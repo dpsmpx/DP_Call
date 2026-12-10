@@ -1,0 +1,25 @@
+name: Speaker model source audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/speaker-model-audit.yml'
+      - 'scripts/audit-speaker-model.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch official and independent historical mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/speaker-audit"
+          cd "$RUNNER_TEMP/speaker-audit"
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 33554432 --retry 2 -o official.zip https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 33554432 --retry 2 -o mirror.zip https://github.com/SEPIA-Framework/sepia-stt-server/releases/download/v0.9.5/vosk-model-spk-0.4.zip
+          python3 "$GITHUB_WORKSPACE/scripts/audit-speaker-model.py" official.zip mirror.zip | tee "$GITHUB_STEP_SUMMARY"

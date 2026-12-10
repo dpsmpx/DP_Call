@@ -100,6 +100,8 @@ class ArchiveActivity : ComponentActivity() {
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
     private var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var speakerAvailable by mutableStateOf(false)
+    private var confirmDiarization by mutableStateOf(false)
     private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
     private var suggestionRecord by mutableStateOf<UUID?>(null)
     private var privateEditor by mutableStateOf<PrivateEditorRequest?>(null)
@@ -215,6 +217,8 @@ class ArchiveActivity : ComponentActivity() {
         taskLedger = PrivateTaskLedger()
         taskProposal = null
         speakerEdit = null
+        speakerAvailable = false
+        confirmDiarization = false
         suggestionBatch = null
         suggestionRecord = null
         privateEditor = null
@@ -421,12 +425,14 @@ class ArchiveActivity : ComponentActivity() {
         status = null
         operation = lifecycleScope.launch {
             try {
-                val text = withContext(Dispatchers.IO) { active.transcript(record.id) }
+                val result = withContext(Dispatchers.IO) { active.transcript(record.id) to VoskModelRepository(this@ArchiveActivity).speakerVerified{!active.isAuthorized()} }
+                val text=result.first
                 if (stamp == generation && active.isAuthorized()) {
                     searchMode = false
                     hits = emptyList()
                     searched = false
                     selectedTranscript = record to text
+                    speakerAvailable=result.second
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
@@ -434,7 +440,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun transcribe(record: ArchiveRecording) {
+    private fun transcribe(record: ArchiveRecording,diarize:Boolean=false) {
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
@@ -453,21 +459,22 @@ class ArchiveActivity : ComponentActivity() {
                         val repo = VoskModelRepository(this@ArchiveActivity)
                         val cancelled = { !worker.isActive || !active.isAuthorized() }
                         var segments = 0
-                        repo.withEngine(cancelled) { engine ->
+                        repo.withEngine(cancelled,diarize) { engine ->
                             TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
                                 onSegment = { _,_ ->
                                     val count = ++segments
                                     runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
                                 })
                         }
-                        active.transcript(record.id)
+                        active.transcript(record.id) to repo.speakerVerified(cancelled)
                     }
                 }
                 if (stamp == generation && active.isAuthorized()) {
                     searchMode = false
                     hits = emptyList()
                     searched = false
-                    selectedTranscript = record to result
+                    selectedTranscript = record to result.first
+                    speakerAvailable=result.second
                 }
             } catch (e: CancellationException) {
                 if (stamp == generation) status = R.string.archive_asr_cancelled
@@ -935,10 +942,15 @@ class ArchiveActivity : ComponentActivity() {
                         Button(onClick = { transcribe(record) }, enabled = !busy) {
                             Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                         }
+                        if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
+                        if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
+                            title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
+                            confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true)}){Text(stringResource(R.string.archive_diarize))}},
+                            dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
-                            Text(stringResource(R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(if(speakerAvailable) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
                             speakerEdit?.let { (index,segment) ->
                                 AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
                                     text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),

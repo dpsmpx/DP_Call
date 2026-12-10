@@ -13,7 +13,13 @@ import java.util.zip.ZipInputStream
  * No links, traversal, overwrite, or unlimited decompression. Caller cleans up on failure. */
 object ModelZip {
     fun unpack(input: InputStream, destination: Path, expectedRoot: String,
-               cancelled: () -> Boolean = { false }, maxBytes: Long = 512L*1024*1024) : Path {
+               cancelled: () -> Boolean = { false }, maxBytes: Long = 512L*1024*1024) : Path =
+        extract(input,destination,expectedRoot,cancelled,maxBytes,false)
+
+    fun unpackSpeaker(input:InputStream,destination:Path,cancelled:()->Boolean={false}):Path =
+        extract(input,destination,"vosk-model-spk-0.4",cancelled,64L*1024*1024,true)
+
+    private fun extract(input:InputStream,destination:Path,expectedRoot:String,cancelled:()->Boolean,maxBytes:Long,speaker:Boolean):Path {
         require(expectedRoot.matches(Regex("[a-zA-Z0-9._-]+")) && expectedRoot !in listOf(".",".."))
         require(maxBytes > 0)
         Files.createDirectories(destination)
@@ -55,10 +61,12 @@ object ModelZip {
             }
         }
         val model = base.resolve(expectedRoot)
-        for (required in listOf("am/final.mdl","conf/model.conf","conf/mfcc.conf")) {
+        val requiredFiles=if(speaker) listOf("mfcc.conf","final.ext.raw","mean.vec","transform.mat") else listOf("am/final.mdl","conf/model.conf","conf/mfcc.conf")
+        for (required in requiredFiles) {
             val file = model.resolve(required)
             if (!Files.isRegularFile(file) || Files.size(file) == 0L) throw IOException("Incomplete Vosk model")
         }
+        if(speaker) return model
         val graph = model.resolve("graph")
         if (!Files.isRegularFile(graph.resolve("HCLG.fst")) &&
             !(Files.isRegularFile(graph.resolve("HCLr.fst")) && Files.isRegularFile(graph.resolve("Gr.fst"))))

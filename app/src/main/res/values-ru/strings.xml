@@ -468,4 +468,8 @@
     <string name="archive_speaker_number">Собеседник %1$d</string>
     <string name="archive_speaker_filter">Фильтр по метке собеседника</string>
     <string name="archive_speaker_all">Все собеседники</string>
+    <string name="archive_speaker_manifest_pending">Установка голосовой модели недоступна до проверки исходных весов.</string>
+    <string name="archive_diarize">Расшифровать с разделением собеседников</string>
+    <string name="archive_diarize_confirm">Экспериментальная локальная кластеризация до двух анонимных собеседников. Заменит расшифровку и ручные метки. Проверьте результат; голосовые отпечатки не сохраняются.</string>
+    <string name="archive_speaker_experimental_notice">Экспериментальные метки относятся только к записи, а не личности. Исправляйте ошибки вручную. Повторная расшифровка заменяет метки.</string>
 </resources>

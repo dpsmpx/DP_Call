@@ -5,6 +5,8 @@ import android.content.Context
 import com.dpsmpx.dpcall.archive.AsrModel
 import com.dpsmpx.dpcall.archive.LocalModelShelf
 import com.dpsmpx.dpcall.archive.ModelZip
+import com.dpsmpx.dpcall.archive.SpeakerModelManifest
+import org.vosk.SpeakerModel
 import java.io.InputStream
 import java.nio.file.Files
 import java.util.concurrent.CancellationException
@@ -14,6 +16,14 @@ import org.vosk.LibVosk
 /** No remote inference. The public model ZIP is imported via SAF on explicit request. */
 internal class VoskModelRepository(context: Context) {
     private val root = context.applicationContext.noBackupFilesDir.resolve("asr-models")
+    private val assets=context.applicationContext.assets
+    fun speakerSpec():AsrModel? = try {
+        assets.open(SpeakerModelManifest.ASSET).use { input ->
+            val bytes=input.readBytes()
+            require(bytes.size<=128)
+            SpeakerModelManifest.parse(bytes.toString(Charsets.UTF_8))
+        }
+    } catch(_:java.io.FileNotFoundException){null}
     private val shelf get() = LocalModelShelf(root.resolve("weights").toPath())
     fun verified(cancelled: () -> Boolean = { false }): Boolean = synchronized(LOCK) { shelf.verified(SMALL_RU,cancelled) }
     fun install(open: () -> InputStream, cancelled: () -> Boolean, progress: (Long) -> Unit) = synchronized(LOCK) {
@@ -27,9 +37,16 @@ internal class VoskModelRepository(context: Context) {
     }
     fun remove(): Boolean = synchronized(LOCK) { shelf.remove(SMALL_RU) }
 
+    fun speakerVerified(cancelled:()->Boolean={false}):Boolean=synchronized(LOCK){speakerSpec()?.let{shelf.verified(it,cancelled)} ?: false}
+    fun installSpeaker(open:()->InputStream,cancelled:()->Boolean,progress:(Long)->Unit)=synchronized(LOCK){
+        shelf.discardInterruptedInstalls()
+        shelf.install(requireNotNull(speakerSpec()),open,cancelled,progress)
+    }
+    fun removeSpeaker():Boolean=synchronized(LOCK){speakerSpec()?.let{shelf.remove(it)} ?: false}
+
     /** Serialize use/install/remove. Extract from freshly verified ZIP, not a mutable cached model tree.
      * Model files are public weights, not decrypted conversations. Delete temporary tree after use. */
-    fun <T> withEngine(cancelled: () -> Boolean, action: (VoskAsrEngine) -> T): T = synchronized(LOCK) {
+    fun <T> withEngine(cancelled: () -> Boolean, diarize:Boolean=false, action: (VoskAsrEngine) -> T): T = synchronized(LOCK) {
         if (cancelled()) throw CancellationException("ASR cancelled")
         val scratch = root.resolve("unpacked")
         if (!scratch.isDirectory && !scratch.mkdirs()) error("Model directory unavailable")
@@ -40,7 +57,14 @@ internal class VoskModelRepository(context: Context) {
             if (cancelled()) throw CancellationException("ASR cancelled")
             LibVosk.vosk_set_log_level(-1)
             Model(path.toString()).use { model ->
-                VoskAsrEngine(SMALL_RU,model).use(action)
+                if(!diarize) VoskAsrEngine(SMALL_RU,model).use(action)
+                else {
+                    val spec=requireNotNull(speakerSpec()){ "Speaker model manifest unavailable" }
+                    val speakerDir=temp.resolve("speaker").toPath()
+                    val speakerPath=shelf.openVerified(spec,cancelled).use{ModelZip.unpackSpeaker(it,speakerDir,cancelled)}
+                    if(cancelled())throw CancellationException("ASR cancelled")
+                    SpeakerModel(speakerPath.toString()).use{speaker -> VoskAsrEngine(SMALL_RU,model,speaker).use(action)}
+                }
             }
         } finally { temp.deleteRecursively() }
     }

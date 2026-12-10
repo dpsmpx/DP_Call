@@ -5,19 +5,25 @@ import com.dpsmpx.dpcall.archive.*
 import kotlinx.serialization.json.*
 import org.vosk.Model
 import org.vosk.Recognizer
+import org.vosk.SpeakerModel
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlin.math.roundToLong
 
 /** Native Vosk, one recognizer per recording, no speaker attribution invented. */
-internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model) : LocalAsrEngine {
+internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null) : LocalAsrEngine {
     override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
         val segments = ArrayList<TranscriptSegment>()
+        SpeakerClustering().use { clustering ->
         Recognizer(nativeModel,16_000f).use { recognizer ->
+            if(speakerModel!=null) recognizer.setSpeakerModel(speakerModel)
             recognizer.setWords(true)
             fun acceptResult(raw: String) {
                 if (cancelled()) throw CancellationException("ASR cancelled")
-                VoskResultParser.segment(raw)?.let {
+                val result=VoskResultParser.segment(raw)
+                result?.let { segment ->
+                    val number=if(speakerModel!=null) VoskSpeakerResult.assign(raw,clustering) else null
+                    val it=segment.copy(speaker=number?.let(SpeakerLabels::code))
                     if (segments.size >= 200_000) throw IOException("Too many segments")
                     if (segments.lastOrNull()?.startMs?.let { previous -> previous > it.startMs } == true)
                         throw IOException("Unordered ASR results")
@@ -29,6 +35,7 @@ internal class VoskAsrEngine(override val model: AsrModel, private val nativeMod
                 if (recognizer.acceptWaveForm(pcm,count)) acceptResult(recognizer.result)
             }
             acceptResult(recognizer.finalResult)
+        }
         }
         return LocalTranscript(model,segments)
     }

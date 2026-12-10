@@ -469,4 +469,8 @@
     <string name="archive_speaker_number">Speaker %1$d</string>
     <string name="archive_speaker_filter">Speaker label filter</string>
     <string name="archive_speaker_all">All speakers</string>
+    <string name="archive_speaker_manifest_pending">Speaker model installation is unavailable until its upstream weights pass source verification.</string>
+    <string name="archive_diarize">Transcribe and estimate speakers</string>
+    <string name="archive_diarize_confirm">Experimental local speaker clustering (up to two anonymous speakers). It replaces this transcript and manual labels. Review the result; no voiceprints are saved.</string>
+    <string name="archive_speaker_experimental_notice">Experimental speaker labels are local to the recording, not identities. Correct errors manually. Retranscription replaces labels.</string>
 </resources>
