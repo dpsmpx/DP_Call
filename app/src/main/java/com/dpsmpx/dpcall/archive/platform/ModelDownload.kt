@@ -8,21 +8,33 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.dpsmpx.dpcall.archive.SpeakerModelManifest
 
 /** Only public fixed weight URLs, no cookies, credentials, conversation data or arbitrary URL input. */
 internal object ModelDownload {
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build()
-    fun open(offset: Long, cancelled: () -> Boolean): ModelResponse {
-        var url = VoskModelRepository.MODEL_URL.toHttpUrl()
+    enum class Source { RUSSIAN, SPEAKER }
+    internal fun trusted(url: HttpUrl, source: Source): Boolean {
+        if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()) return false
+        return when(source) {
+            Source.RUSSIAN -> url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") ||
+                url.host == "cas-bridge.xethub.hf.co"
+            Source.SPEAKER -> url.host == "alphacephei.com"
+        }
+    }
+    fun open(offset: Long, cancelled: () -> Boolean, source: Source = Source.RUSSIAN): ModelResponse {
+        require(offset >= 0)
+        var url = (when(source) {
+            Source.RUSSIAN -> VoskModelRepository.MODEL_URL
+            Source.SPEAKER -> SpeakerModelManifest.SOURCE
+        }).toHttpUrl()
         repeat(6) {
             if (cancelled()) throw CancellationException("Download cancelled")
-            if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-                !(url.host == "huggingface.co" || url.host == "cdn-lfs.huggingface.co" ||
-                  url.host.endsWith(".huggingface.co") || url.host == "cas-bridge.xethub.hf.co"))
-                throw IOException("Untrusted model redirect")
+            if (!trusted(url,source)) throw IOException("Untrusted model redirect")
             val request = Request.Builder().url(url).header("Accept-Encoding","identity")
             if (offset > 0) request.header("Range","bytes=" + offset + "-")
             val response = client.newCall(request.get().build()).execute()

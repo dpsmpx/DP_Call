@@ -19,6 +19,11 @@ class SpeakerModelManifestTest {
         for(s in listOf("unverified","a".repeat(64)+" 0","a".repeat(64)+" 999999999","G".repeat(64)+" 1"))
             assertThrows(IllegalArgumentException::class.java){SpeakerModelManifest.parse(s)}
     }
+    @Test fun auditedManifestIsRepresentable() {
+        val spec=SpeakerModelManifest.parse("a74d8f51144484813e16af689bb0f916b7a111e2347f467c4933c1166097b5a7 13869103\n")
+        assertEquals(13869103L,spec.bytes)
+        assertEquals(SpeakerModelManifest.ID,spec.id)
+    }
     private fun zip(names:List<String>):ByteArray {
         val bytes=ByteArrayOutputStream()
         ZipOutputStream(bytes).use{out->names.forEach{out.putNextEntry(ZipEntry(it));out.write(byteArrayOf(1));out.closeEntry()}}

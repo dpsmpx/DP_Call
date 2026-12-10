@@ -43,6 +43,14 @@ internal class VoskModelRepository(context: Context) {
         shelf.install(requireNotNull(speakerSpec()),open,cancelled,progress)
     }
     fun removeSpeaker():Boolean=synchronized(LOCK){speakerSpec()?.let{shelf.remove(it)} ?: false}
+    fun speakerPartialBytes():Long=synchronized(LOCK){speakerSpec()?.let{shelf.partialBytes(it)} ?: 0L}
+    fun discardSpeakerPartial():Boolean=synchronized(LOCK){speakerSpec()?.let{shelf.discardPartial(it)} ?: false}
+    fun downloadSpeaker(cancelled:()->Boolean,progress:(Long)->Unit)=synchronized(LOCK){
+        val spec=requireNotNull(speakerSpec()){"Speaker manifest unavailable"}
+        shelf.download(spec,com.dpsmpx.dpcall.archive.ModelTransport { offset ->
+            ModelDownload.open(offset,cancelled,ModelDownload.Source.SPEAKER)
+        },cancelled,progress)
+    }
 
     /** Serialize use/install/remove. Extract from freshly verified ZIP, not a mutable cached model tree.
      * Model files are public weights, not decrypted conversations. Delete temporary tree after use. */

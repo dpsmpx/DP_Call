@@ -40,3 +40,9 @@ if official != mirror:
     raise SystemExit("Sources differ; manual review required; no manifest authorized")
 print("MATCH: candidate manifest (review before committing):")
 print(f"{official[0]} {official[1]}")
+
+if len(sys.argv) > 3:
+    pinned = Path(sys.argv[3]).read_text(encoding="ascii").strip().split()
+    if pinned != [official[0], str(official[1])]:
+        raise SystemExit("Pinned manifest differs from audited model")
+    print("MATCH: committed manifest verified")
