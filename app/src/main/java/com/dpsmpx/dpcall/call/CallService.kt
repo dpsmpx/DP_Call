@@ -91,7 +91,7 @@ class CallService : Service() {
     private fun showNotification(state: CallUiState, forceForeground: Boolean) {
         val types = foregroundTypes()
         val key = listOf(
-            state.state, state.contactName, state.isMuted, state.isOnHold, state.isReconnecting, state.remoteRecording,
+            state.state, state.contactName, state.isMuted, state.isOnHold, state.isReconnecting, state.remoteRecording, state.incomingConsent,
             state.signalToCopy != null, state.statusMessage.takeIf { state.state != CallState.CONNECTED }
         )
         val typesChanged = types != foregroundTypes

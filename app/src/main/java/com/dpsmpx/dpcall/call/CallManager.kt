@@ -53,6 +53,8 @@ import org.webrtc.PeerConnection
 import org.webrtc.SessionDescription
 import com.dpsmpx.dpcall.archive.RecordingPresence
 import com.dpsmpx.dpcall.archive.RecordingPresenceTracker
+import com.dpsmpx.dpcall.archive.IncomingCallConsent
+import com.dpsmpx.dpcall.archive.IncomingConsentState
 import java.util.UUID
 import kotlin.math.abs
 
@@ -91,7 +93,8 @@ data class CallUiState(
     val durationSec: Long = 0L,
     val errorMessage: String? = null,
     val statusMessage: String = "",
-    val remoteRecording: RecordingPresence = RecordingPresence.UNKNOWN
+    val remoteRecording: RecordingPresence = RecordingPresence.UNKNOWN,
+    val incomingConsent: IncomingConsentState = IncomingConsentState()
 )
 
 /** Результат обработки строки DPCALL1, пришедшей извне. */
@@ -165,6 +168,7 @@ object CallManager {
     private lateinit var telecom: TelecomBridge
     private var pcm: PeerConnectionManager? = null
     private val remoteRecordingTracker = RecordingPresenceTracker(SystemClock::elapsedRealtime)
+    private val incomingConsent = IncomingCallConsent(SystemClock::elapsedRealtime) { pcm?.sendControl(it) == true }
     // No capture engine yet. Never advertise ACTIVE before the actual recorder starts.
     private var localRecordingPresence = RecordingPresence.INACTIVE
 
@@ -824,6 +828,7 @@ object CallManager {
     /** Сбрасывает всё от предыдущего звонка и возвращает номер нового поколения. */
     private fun beginCall(): Int {
         releaseResources(DisconnectCause.LOCAL, graceful = false)
+        incomingConsent.newCall()
         useFallbackRouting = false
         return generation
     }
@@ -1034,6 +1039,7 @@ object CallManager {
                         errorMessage = null
                     )
                 }
+                refreshIncomingConsent()
                 publishRecordingPresence()
                 if (first) {
                     telecom.setActive()
@@ -1072,6 +1078,7 @@ object CallManager {
                     }, grace)
                 }
             }
+            PeerConnection.PeerConnectionState.CLOSED -> interruptIncomingConsent()
             PeerConnection.PeerConnectionState.CONNECTING -> {
                 if (state == CallState.CONNECTING && _uiState.value.signalToCopy == null) {
                     _uiState.update { it.copy(statusMessage = app.getString(R.string.status_connecting)) }
@@ -1082,6 +1089,7 @@ object CallManager {
     }
 
     private fun markReconnecting() {
+        interruptIncomingConsent()
         if (_uiState.value.isReconnecting) return
         remoteRecordingTracker.reset()
         _uiState.update {
@@ -1102,6 +1110,7 @@ object CallManager {
     /** У телефона сменилась сеть (Wi-Fi ↔ мобильная): старые маршруты больше не работают. */
     fun onNetworkChanged() {
         if (state != CallState.CONNECTED) return
+        interruptIncomingConsent()
         AppLog.add(TAG, "default network changed during call")
         val gen = generation
         main.postDelayed({ if (gen == generation) requestIceRestart() }, 1_500)
@@ -1117,6 +1126,7 @@ object CallManager {
         val now = SystemClock.elapsedRealtime()
         if (now - lastRestartAt < RESTART_MIN_INTERVAL_MS) return
         lastRestartAt = now
+        interruptIncomingConsent()
         val gen = generation
         // Если связь так и не вернулась — пробуем ещё раз.
         main.postDelayed({
@@ -1183,6 +1193,7 @@ object CallManager {
         val decoded = SignalCodec.decode(signal).getOrNull() ?: return
         if (decoded.type != SignalType.OFFER) return
         val manager = pcm ?: return
+        interruptIncomingConsent()
         lastReOfferKey = key
         lastReAnswer = null
         restart = Restart.ANSWERING
@@ -1218,6 +1229,12 @@ object CallManager {
     }
 
     private fun onControlMessage(message: String) {
+        if (message.startsWith(com.dpsmpx.dpcall.archive.ConsentMessage.PREFIX)) {
+            refreshIncomingConsent()
+            incomingConsent.receive(message)
+            updateIncomingConsent()
+            return
+        }
         if (message.startsWith(RecordingPresenceTracker.PREFIX)) {
             if (state.isActive && !_uiState.value.isReconnecting && remoteRecordingTracker.receive(message)) {
                 _uiState.update { it.copy(remoteRecording = remoteRecordingTracker.current()) }
@@ -1235,6 +1252,36 @@ object CallManager {
         }
     }
 
+    private fun updateIncomingConsent() {
+        val snapshot = incomingConsent.snapshot()
+        _uiState.update { it.copy(incomingConsent = snapshot) }
+    }
+
+    private fun refreshIncomingConsent() {
+        val s = _uiState.value
+        // Initial remote SDP is signed in manual mode or carried by the authenticated
+        // relay envelope. Only the current connected peer's ordered channel is used.
+        incomingConsent.ready(s.state == CallState.CONNECTED && !s.isReconnecting &&
+            !s.isOnHold && CodeValidator.isValid(s.contactCode), pcm?.isControlChannelOpen() == true)
+        updateIncomingConsent()
+    }
+
+    private fun interruptIncomingConsent() {
+        incomingConsent.interrupt()
+        updateIncomingConsent()
+    }
+
+    fun decideIncomingRecording(id: String, allow: Boolean) {
+        refreshIncomingConsent()
+        incomingConsent.decide(id, allow)
+        updateIncomingConsent()
+    }
+
+    fun revokeIncomingRecording() {
+        incomingConsent.revoke()
+        updateIncomingConsent()
+    }
+
     private fun publishRecordingPresence() {
         RecordingPresenceTracker.encode(localRecordingPresence)?.let { pcm?.sendControl(it) }
     }
@@ -1248,6 +1295,7 @@ object CallManager {
             while (isActive) {
                 delay(2_000)
                 val manager = pcm ?: break
+                refreshIncomingConsent()
                 if (!_uiState.value.isReconnecting) publishRecordingPresence()
                 val presence = remoteRecordingTracker.current()
                 _uiState.update { it.copy(remoteRecording = presence) }
@@ -1305,6 +1353,7 @@ object CallManager {
     /** Освобождает ресурсы звонка и делает все отложенные колбэки недействительными. */
     private fun releaseResources(telecomCause: Int, graceful: Boolean) {
         generation++
+        interruptIncomingConsent()
         remoteRecordingTracker.reset()
         localRecordingPresence = RecordingPresence.INACTIVE
         statsJob?.cancel()
@@ -1445,8 +1494,11 @@ object CallManager {
 
         override fun onControlMessage(message: String) = onMain { CallManager.onControlMessage(message) }
 
+        override fun onControlChannelClosed() = onMain { interruptIncomingConsent() }
+
         override fun onControlChannelOpen() = onMain {
             if (_uiState.value.isMuted) pcm?.sendControl(MSG_MUTE + "1")
+            refreshIncomingConsent()
             publishRecordingPresence()
         }
     }
@@ -1473,6 +1525,7 @@ object CallManager {
         override fun onTelecomHold(onHold: Boolean) {
             main.post {
                 if (!state.isActive || _uiState.value.isOnHold == onHold) return@post
+                if (onHold) interruptIncomingConsent()
                 _uiState.update { it.copy(isOnHold = onHold) }
                 applyMicState()
                 pcm?.setRemoteAudioEnabled(!onHold)

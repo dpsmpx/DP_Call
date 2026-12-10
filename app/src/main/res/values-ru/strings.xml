@@ -489,4 +489,11 @@
     <string name="sim_dial_service_confirm">Я хочу открыть эту сервисную команду в системной звонилке.</string>
     <string name="sim_dial_error">Системная звонилка недоступна или идёт разговор DP Call.</string>
     <string name="sim_dial_open">Открыть звонилку</string>
+    <string name="recording_consent_request">Собеседник запрашивает разрешение на запись</string>
+    <string name="recording_consent_notice">Собеседник просит разрешить запись разговора на своём устройстве. Разрешайте только при согласии. Разрешение можно отозвать во время разговора. Сторонние и модифицированные рекордеры нельзя надёжно обнаружить.</string>
+    <string name="recording_consent_allow">Разрешить запись</string>
+    <string name="recording_consent_deny">Отказать</string>
+    <string name="recording_consent_granted">Собеседнику разрешена запись</string>
+    <string name="recording_consent_revoke">Отозвать разрешение</string>
+    <string name="local_recording_unavailable">Запись на этом устройстве пока недоступна.</string>
 </resources>

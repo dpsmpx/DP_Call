@@ -119,3 +119,6 @@ K3 run 48642041357 and model audit 48642041220 SUCCESS. Verified published API 1
 
 ## K5 — encrypted PCM journal
 K4 run 48646210259 and audit 48646210285 SUCCESS. Reused DPC1 AES-GCM push writer, bounded two-direction PCM journal with authenticated metadata/footer, per-append capture gate, separate commit authorization, worker drain/wipe, size/storage checks, atomic fsync publication, interruption detection and eight JVM tests. Intermediate format only; no production recorder, consent UI, archive playback or recovery reader wired. See P2P_PCM_JOURNAL.md. CI pending. No release.
+
+## K6 — incoming recording consent on live WebRTC
+K5 build 48650185787 and audit 48650185809 SUCCESS. Receive-only consent integration: authenticated connected call and open ordered data channel gate, explicit request-ID-bound dialog, denial/dismissal, withdrawal, notification status, independent actual presence, no local recorder/request button. Fail closed on data channel closure, hold, network change, ICE restart, disconnect and call end; no rearming within the same call after interruption to prevent delayed SCTP messages from authorizing capture. Seven core tests. No claim of device-tested signaling/recording. Next: journal reader/conversion, authenticated write-only key lifecycle and real native capture. CI pending. No release.

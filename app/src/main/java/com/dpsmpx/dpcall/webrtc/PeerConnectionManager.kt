@@ -127,6 +127,7 @@ class PeerConnectionManager(
         fun onLocalCandidate()
         fun onControlMessage(message: String)
         fun onControlChannelOpen()
+        fun onControlChannelClosed() {}
     }
 
     companion object {
@@ -230,7 +231,11 @@ class PeerConnectionManager(
                     override fun onBufferedAmountChange(previousAmount: Long) {}
                     override fun onStateChange() {
                         AppLog.add(TAG, "control channel=${controlChannel?.state()}")
-                        if (controlChannel?.state() == DataChannel.State.OPEN) listener.onControlChannelOpen()
+                        when (dc.state()) {
+                            DataChannel.State.OPEN -> listener.onControlChannelOpen()
+                            DataChannel.State.CLOSING, DataChannel.State.CLOSED -> listener.onControlChannelClosed()
+                            else -> Unit
+                        }
                     }
 
                     override fun onMessage(buffer: DataChannel.Buffer) {
@@ -388,6 +393,8 @@ class PeerConnectionManager(
             Log.w(TAG, "setRemoteAudioEnabled failed", e)
         }
     }
+
+    fun isControlChannelOpen(): Boolean = runCatching { controlChannel?.state() == DataChannel.State.OPEN }.getOrDefault(false)
 
     fun sendControl(message: String): Boolean {
         val dc = controlChannel ?: return false

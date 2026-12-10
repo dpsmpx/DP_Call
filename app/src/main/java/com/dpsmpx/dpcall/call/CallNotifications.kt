@@ -129,7 +129,13 @@ object CallNotifications {
                     RecordingPresence.INACTIVE -> R.string.remote_recording_inactive
                     RecordingPresence.UNKNOWN -> R.string.remote_recording_unknown
                 }
-                text + " · " + context.getString(recordingText)
+                val consentText = when {
+                    state.incomingConsent.requestId != null -> R.string.recording_consent_request
+                    state.incomingConsent.granted -> R.string.recording_consent_granted
+                    else -> null
+                }
+                text + " · " + context.getString(recordingText) +
+                    (consentText?.let { " · " + context.getString(it) } ?: "")
             } else text)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)

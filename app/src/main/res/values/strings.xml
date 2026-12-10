@@ -490,4 +490,11 @@
     <string name="sim_dial_service_confirm">I intend to open this service code in the system phone app.</string>
     <string name="sim_dial_error">System dialer unavailable or a DP Call conversation is active.</string>
     <string name="sim_dial_open">Open phone app</string>
+    <string name="recording_consent_request">Peer requests permission to record</string>
+    <string name="recording_consent_notice">The other participant requests permission to record this call on their device. Allow only if you agree. You can withdraw permission during the call. External or modified recorders cannot be reliably detected.</string>
+    <string name="recording_consent_allow">Allow recording</string>
+    <string name="recording_consent_deny">Decline</string>
+    <string name="recording_consent_granted">Peer has permission to record</string>
+    <string name="recording_consent_revoke">Withdraw permission</string>
+    <string name="local_recording_unavailable">Recording on this device is not available yet.</string>
 </resources>

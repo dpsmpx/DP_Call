@@ -194,6 +194,29 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
                         textAlign = TextAlign.Center
                     )
                 }
+                if (state.state == CallState.CONNECTED) {
+                    state.incomingConsent.requestId?.let { requestId ->
+                        AlertDialog(
+                            onDismissRequest = { CallManager.decideIncomingRecording(requestId, false) },
+                            title = { Text(stringResource(R.string.recording_consent_request)) },
+                            text = { Text(stringResource(R.string.recording_consent_notice)) },
+                            confirmButton = { TextButton(onClick = { CallManager.decideIncomingRecording(requestId, true) }) {
+                                Text(stringResource(R.string.recording_consent_allow))
+                            } },
+                            dismissButton = { TextButton(onClick = { CallManager.decideIncomingRecording(requestId, false) }) {
+                                Text(stringResource(R.string.recording_consent_deny))
+                            } }
+                        )
+                    }
+                    if (state.incomingConsent.granted) {
+                        Text(stringResource(R.string.recording_consent_granted), textAlign = TextAlign.Center)
+                        TextButton(onClick = CallManager::revokeIncomingRecording) {
+                            Text(stringResource(R.string.recording_consent_revoke))
+                        }
+                    }
+                    Text(stringResource(R.string.local_recording_unavailable),
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
                 if (!state.isKnownContact && CodeValidator.isValid(state.contactCode)) {
                     AddUnknownContact(state.contactCode)
                 }
