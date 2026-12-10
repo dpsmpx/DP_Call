@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.io.Closeable
+import java.io.InputStream
+
+/** No network credentials or remote endpoint in this interface. Backend is platform-local. */
+data class AsrModel(
+    val id: String,
+    val revision: String,
+    val backend: String,
+    val license: String,
+    val sha256: String,
+    val bytes: Long,
+    val language: String = "ru"
+) {
+    init {
+        require(id.isNotBlank() && revision.isNotBlank() && backend.isNotBlank() && license.isNotBlank())
+        require(sha256.matches(Regex("[0-9a-f]{64}")) && bytes > 0 && language == "ru")
+    }
+}
+
+data class TranscriptSegment(val startMs: Long, val endMs: Long, val text: String, val speaker: String? = null) {
+    init { require(startMs >= 0 && endMs >= startMs && text.isNotBlank()) }
+}
+
+data class LocalTranscript(val model: AsrModel, val segments: List<TranscriptSegment>) {
+    init { require(segments.zipWithNext().all { (a,b) -> a.startMs <= b.startMs }) }
+}
+
+interface LocalAsrEngine : Closeable {
+    val model: AsrModel
+    /** Backend decodes/streams locally, honors cancellation and reports timed segments.
+     * Implementation must not upload audio, text, logs or embeddings. */
+    fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean,
+                   onSegment: (TranscriptSegment) -> Unit): LocalTranscript
+}
+
+/** Validates exact model file bytes before installation. Caller owns the stream. */
+object ModelIntegrity {
+    fun verify(input: InputStream, model: AsrModel, cancelled: () -> Boolean = { false }): Boolean {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var size = 0L
+        while (true) {
+            if (cancelled()) throw java.util.concurrent.CancellationException("Model verification canceled")
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (n == 0) continue
+            if (n.toLong() > model.bytes - size) return false
+            size += n
+            md.update(buffer,0,n)
+        }
+        return size == model.bytes && md.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == model.sha256
+    }
+}

@@ -361,4 +361,9 @@
     <string name="archive_unavailable_playback">Playback and transcription are not available in this build yet.</string>
     <string name="archive_password_explain">Without a device lock, this password protects the archive. Keep it safe; there is no password reset.</string>
     <string name="archive_import_stopped">Import stopped. Completed files are retained; re-scan to resume.</string>
+    <string name="archive_play">Play</string>
+    <string name="archive_pause">Pause</string>
+    <string name="archive_stop_playback">Close player</string>
+    <string name="archive_position">%1$s / %2$s</string>
+    <string name="archive_playback_error">Playback unavailable. Check the recording and supported format.</string>
 </resources>

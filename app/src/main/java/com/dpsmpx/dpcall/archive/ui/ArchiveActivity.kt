@@ -6,6 +6,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -28,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
@@ -48,6 +53,16 @@ class ArchiveActivity : ComponentActivity() {
     private var archive: AuthorizedArchive? = null
     private var session: ArchiveSessionPolicy? = null
     private var operation: Job? = null
+    private var player: MediaPlayer? = null
+    private var mediaSource: ArchiveMediaSource? = null
+    private var focus: AudioFocusRequest? = null
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private var playingRecord by mutableStateOf<ArchiveRecording?>(null)
+    private var ready by mutableStateOf(false)
+    private var playing by mutableStateOf(false)
+    private var positionMs by mutableIntStateOf(0)
+    private var durationMs by mutableIntStateOf(0)
+    private var speed by mutableFloatStateOf(1f)
     private var generation = 0L
     private var started = false
     private var awaitingCredential = false
@@ -124,6 +139,7 @@ class ArchiveActivity : ComponentActivity() {
             while (isActive) {
                 delay(500)
                 if (unlocked && archive?.isAuthorized() != true) lock()
+                if (ready) runCatching { player?.let { positionMs = it.currentPosition; playing = it.isPlaying } }
             }
         }
         lifecycleScope.launch {
@@ -156,6 +172,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun lock() {
         generation++
         archive?.revoke()
+        closePlayer()
         archive = null
         session = null
         operation?.cancel()
@@ -246,6 +263,103 @@ class ArchiveActivity : ComponentActivity() {
                 if (stamp == generation) busy = false
             }
         }
+    }
+
+    private fun closePlayer() {
+        val old = player
+        player = null
+        runCatching { old?.release() }
+        runCatching { mediaSource?.close() }
+        mediaSource = null
+        focus?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
+        focus = null
+        ready = false
+        playing = false
+        playingRecord = null
+        positionMs = 0
+        durationMs = 0
+        speed = 1f
+    }
+
+    private fun requestPlaybackFocus(): Boolean {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { change ->
+                if (change < 0) { runCatching { player?.pause() }; playing = false }
+            }.build()
+        if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        focus = request
+        return true
+    }
+
+    private fun openPlayback(record: ArchiveRecording) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            val pending = java.util.concurrent.atomic.AtomicReference<SeekableAudio?>()
+            try {
+                withContext(Dispatchers.IO) { pending.set(active.openAudio(record.id)) }
+                if (stamp != generation || !active.isAuthorized()) return@launch
+                val source = ArchiveMediaSource(requireNotNull(pending.getAndSet(null)))
+                mediaSource = source
+                val p = MediaPlayer()
+                player = p
+                playingRecord = record
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setOnPreparedListener { prepared ->
+                    if (player === prepared && stamp == generation && active.isAuthorized()) {
+                        durationMs = prepared.duration.coerceAtLeast(0)
+                        ready = true
+                    } else if (player === prepared) closePlayer()
+                }
+                p.setOnCompletionListener { if (player === it) { playing = false; positionMs = durationMs } }
+                p.setOnErrorListener { failed, _, _ ->
+                    if (player === failed) { closePlayer(); status = R.string.archive_playback_error }
+                    true
+                }
+                p.setDataSource(source)
+                p.prepareAsync()
+            } catch (e: CancellationException) { if (stamp == generation) closePlayer(); throw e }
+            catch (_: Exception) { if (stamp == generation) { closePlayer(); status = R.string.archive_playback_error } }
+            finally {
+                runCatching { pending.getAndSet(null)?.close() }
+                if (stamp == generation) busy = false
+            }
+        }
+    }
+
+    private fun togglePlayback() {
+        val p = player ?: return
+        if (!ready || archive?.isAuthorized() != true) return
+        try {
+            if (p.isPlaying) { p.pause(); playing = false }
+            else {
+                if (focus == null && !requestPlaybackFocus()) { status = R.string.archive_playback_error; return }
+                if (positionMs >= durationMs && durationMs > 0) p.seekTo(0)
+                p.start(); playing = true
+            }
+        } catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
+    }
+
+    private fun seekPlayback(target: Int) {
+        if (!ready || archive?.isAuthorized() != true) return
+        try { player?.seekTo(target.coerceIn(0,durationMs)); positionMs = target.coerceIn(0,durationMs) }
+        catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
+    }
+
+    private fun nextSpeed() {
+        val p = player ?: return
+        if (!ready || !playing || archive?.isAuthorized() != true) return
+        val options = listOf(0.5f,1f,1.25f,1.5f,2f,3f)
+        val next = options[(options.indexOf(speed)+1)%options.size]
+        try { p.playbackParams = p.playbackParams.setSpeed(next); speed = next }
+        catch (_: Exception) { status = R.string.archive_playback_error }
     }
 
     private fun chooseFolder() {
@@ -374,7 +488,25 @@ class ArchiveActivity : ComponentActivity() {
                         Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
                     }
                     Text(stringResource(R.string.archive_count, rows.size))
-                    Text(stringResource(R.string.archive_unavailable_playback), style = MaterialTheme.typography.bodySmall)
+                    playingRecord?.let { record ->
+                        Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else {
+                            var dragging by remember(record.id) { mutableStateOf<Float?>(null) }
+                            Slider(value = dragging ?: positionMs.toFloat(),
+                                onValueChange = { dragging = it },
+                                onValueChangeFinished = { dragging?.let { seekPlayback(it.toInt()) }; dragging = null },
+                                valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
+                            Text(stringResource(R.string.archive_position, formatTime(positionMs),formatTime(durationMs)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Button(onClick = ::togglePlayback) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
+                                TextButton(onClick = { seekPlayback(positionMs-15_000) }) { Text("−15s") }
+                                TextButton(onClick = { seekPlayback(positionMs+15_000) }) { Text("+15s") }
+                                TextButton(onClick = ::nextSpeed, enabled = playing) { Text("${speed}×") }
+                            }
+                        }
+                        TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
+                    }
                     var query by remember { mutableStateOf("") }
                     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
@@ -385,6 +517,7 @@ class ArchiveActivity : ComponentActivity() {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
+                                    TextButton(onClick = { openPlayback(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
                                     Text(stringResource(R.string.archive_size,
                                         android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, record.byteCount),
                                         DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
@@ -396,6 +529,11 @@ class ArchiveActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun formatTime(ms: Int): String {
+        val seconds = ms.coerceAtLeast(0) / 1000
+        return "%d:%02d".format(java.util.Locale.ROOT,seconds/60,seconds%60)
     }
 
     companion object { private val WRITER = Mutex() }

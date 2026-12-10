@@ -360,4 +360,9 @@
     <string name="archive_unavailable_playback">В этой сборке воспроизведение и расшифровка пока недоступны.</string>
     <string name="archive_password_explain">Если системной блокировки нет, пароль защищает архив. Сохраните его: сброс пароля невозможен.</string>
     <string name="archive_import_stopped">Импорт остановлен. Готовые записи сохранены; повторите проверку папки для продолжения.</string>
+    <string name="archive_play">Воспроизвести</string>
+    <string name="archive_pause">Пауза</string>
+    <string name="archive_stop_playback">Закрыть плеер</string>
+    <string name="archive_position">%1$s / %2$s</string>
+    <string name="archive_playback_error">Воспроизведение недоступно. Проверьте запись и формат.</string>
 </resources>

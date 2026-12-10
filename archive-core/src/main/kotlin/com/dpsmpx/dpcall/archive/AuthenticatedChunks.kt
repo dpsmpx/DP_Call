@@ -18,17 +18,17 @@ import javax.crypto.spec.GCMParameterSpec
  * No plaintext temp files and no whole-record allocation. Key must be dedicated to archive encryption.
  */
 internal object AuthenticatedChunks {
-    private const val MAGIC = 0x44504331 // DPC1
-    private const val BLOCK = 64 * 1024
-    private const val NONCE = 12
-    private const val TAG = 16
+    internal const val MAGIC = 0x44504331 // DPC1
+    internal const val BLOCK = 64 * 1024
+    internal const val NONCE = 12
+    internal const val TAG = 16
     private val random = SecureRandom()
 
     data class Digest(val size: Long, val sha256: String)
-    private fun aad(context: ByteArray, index: Long, length: Int): ByteArray =
+    internal fun aad(context: ByteArray, index: Long, length: Int): ByteArray =
         ByteBuffer.allocate(context.size + 12).put(context).putLong(index).putInt(length).array()
 
-    private fun crypt(mode: Int, key: SecretKey, nonce: ByteArray, aad: ByteArray,
+    internal fun crypt(mode: Int, key: SecretKey, nonce: ByteArray, aad: ByteArray,
                       input: ByteArray, length: Int): ByteArray {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(mode, key, GCMParameterSpec(128, nonce))

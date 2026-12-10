@@ -74,7 +74,7 @@ jobs:
           key: rooms-tor-android29-go1261-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
 
       - name: Unit tests and lint
-        run: ./gradlew --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
+        run: bash scripts/gradle-with-retry.sh --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
 
       - name: Test reports
         if: always()
@@ -116,7 +116,7 @@ jobs:
           else
             echo "::notice::No release keystore in secrets: signing with the shared test key"
           fi
-          ./gradlew --no-daemon assembleRelease
+          bash scripts/gradle-with-retry.sh --no-daemon assembleRelease
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Collect APKs

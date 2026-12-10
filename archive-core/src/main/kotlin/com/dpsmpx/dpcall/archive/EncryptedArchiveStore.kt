@@ -129,6 +129,13 @@ class EncryptedArchiveStore(
         } finally { clear.fill(0) }
     }
 
+    @Synchronized
+    internal fun openAudio(id: UUID, guard: () -> Unit): SeekableAudio {
+        guard()
+        val record = readMetadata(id)
+        return ChunkAudioReader(path(id).resolve("audio.enc"), key, context(id, "audio"), record.byteCount, guard)
+    }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized

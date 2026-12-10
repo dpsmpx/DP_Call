@@ -35,6 +35,11 @@ class AuthorizedArchive(
         return store.importChecked(guarded, ::guard).also { guard() }
     }
 
+    fun openAudio(id: UUID): SeekableAudio {
+        guard()
+        return store.openAudio(id, ::guard)
+    }
+
     /** The caller must discard private output if any exception occurs. */
     fun copyVerified(id: UUID, output: OutputStream): ArchiveRecording {
         guard()
