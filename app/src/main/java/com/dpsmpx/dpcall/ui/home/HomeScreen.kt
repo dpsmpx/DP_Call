@@ -128,6 +128,7 @@ fun HomeScreen(
     var contactToDelete by remember { mutableStateOf<Contact?>(null) }
     var contactToRename by remember { mutableStateOf<Contact?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSimDial by remember { mutableStateOf(false) }
     var showCarrier by remember { mutableStateOf(false) }
     val carrierStatus by com.dpsmpx.dpcall.carrier.CarrierTransport.status.collectAsStateWithLifecycle()
     val roomActive = carrierStatus.phase != "off"
@@ -223,6 +224,13 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    item(key = "sim-dial") {
+                        FilledTonalButton(onClick={showSimDial=true},modifier=Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Call,null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.sim_dial_title))
+                        }
+                    }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {
@@ -348,6 +356,8 @@ fun HomeScreen(
             }
         }
     }
+
+    if(showSimDial) com.dpsmpx.dpcall.telephony.SimDialDialog { showSimDial=false }
 
     if (state.showAddDialog) {
         AddContactDialog(

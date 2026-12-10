@@ -80,18 +80,28 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
-          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
+          restore-keys: |
+            robolectric-sdk-v2-${{ runner.os }}-
+            robolectric-sdk-${{ runner.os }}-
       - name: Prepare pinned Robolectric SDK
-        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricSdk
+        run: |
+          # Reuse cached bytes without Maven HEAD when both exact jars are present.
+          if ! python3 scripts/prepare-robolectric-sdk.py; then
+            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricSdk
+            python3 scripts/prepare-robolectric-sdk.py
+          fi
       - name: Save Robolectric SDK before test execution
         if: steps.robolectric-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
-          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
 
-      - name: Offline diarization scorer tests
-        run: python3 scripts/test-score-diarization.py
+      - name: Offline tooling tests
+        run: |
+          python3 scripts/test-score-diarization.py
+          python3 scripts/test-prepare-robolectric-sdk.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug

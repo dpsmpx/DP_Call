@@ -483,4 +483,11 @@
     <string name="archive_speaker_reviewed_original">Reviewed · initial: %1$s</string>
     <string name="archive_speaker_estimated_original">Initial estimate: %1$s</string>
     <string name="archive_speaker_review_action">Review: %1$s</string>
+    <string name="sim_dial_title">SIM call</string>
+    <string name="sim_dial_notice">Open the system phone app to place a cellular call and choose SIM if supported. DP Call does not record or track this call. Emergency calls and service codes are handled by your phone app.</string>
+    <string name="sim_dial_number">Phone number</string>
+    <string name="sim_dial_clear">Clear</string>
+    <string name="sim_dial_service_confirm">I intend to open this service code in the system phone app.</string>
+    <string name="sim_dial_error">System dialer unavailable or a DP Call conversation is active.</string>
+    <string name="sim_dial_open">Open phone app</string>
 </resources>

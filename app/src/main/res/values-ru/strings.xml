@@ -482,4 +482,11 @@
     <string name="archive_speaker_reviewed_original">Проверено · исходная метка: %1$s</string>
     <string name="archive_speaker_estimated_original">Исходная автометка: %1$s</string>
     <string name="archive_speaker_review_action">Проверить: %1$s</string>
+    <string name="sim_dial_title">SIM-звонок</string>
+    <string name="sim_dial_notice">Откройте системную звонилку для обычного звонка и выбора SIM, если поддерживается. DP Call не записывает и не отслеживает этот звонок. Экстренные вызовы и сервисные команды обрабатывает звонилка.</string>
+    <string name="sim_dial_number">Номер телефона</string>
+    <string name="sim_dial_clear">Очистить</string>
+    <string name="sim_dial_service_confirm">Я хочу открыть эту сервисную команду в системной звонилке.</string>
+    <string name="sim_dial_error">Системная звонилка недоступна или идёт разговор DP Call.</string>
+    <string name="sim_dial_open">Открыть звонилку</string>
 </resources>

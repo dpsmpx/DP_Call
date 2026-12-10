@@ -13,7 +13,14 @@ val robolectricSdk: Configuration by configurations.creating { isTransitive = fa
 val robolectricTargetSdk: Configuration by configurations.creating { isTransitive = false }
 val robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
 val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
-    from(robolectricSdk, robolectricTargetSdk)
+    // CI may supply exact SDK jars recovered from Gradle's content-addressed cache.
+    val localSdk = providers.environmentVariable("DPCALL_ROBOLECTRIC_SDK_DIR").orNull
+    if(localSdk != null) {
+        val expected=listOf("android-all-instrumented-11-robolectric-6757853-i7.jar", "android-all-instrumented-15-robolectric-12650502-i7.jar")
+        val jars=expected.map { file(localSdk).resolve(it) }
+        require(jars.all { it.isFile && it.length()>0 }) { "Incomplete local Robolectric SDK" }
+        from(files(jars))
+    } else from(robolectricSdk, robolectricTargetSdk)
     into(robolectricDir)
 }
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
