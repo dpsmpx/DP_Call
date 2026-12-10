@@ -23,13 +23,27 @@ class EncryptedArchiveStore(
     private val key: SecretKey,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ArchiveStore {
+    // In-memory index lives only for an authorized store instance. Disk remains the source of truth.
+    private var catalog: MutableMap<UUID, ArchiveRecording>? = null
+    private var byDigest: MutableMap<String, ArchiveRecording>? = null
     init { Files.createDirectories(root) }
+
+    private fun ensureIndex() {
+        if (catalog != null) return
+        val rows = loadCatalog()
+        byDigest = rows.associateBy { it.sha256 }.toMutableMap()
+        catalog = rows.associateBy { it.id }.toMutableMap()
+    }
 
     private fun context(id: UUID, purpose: String) = ("dp-call-archive-v1:" + id + ":" + purpose).toByteArray(Charsets.UTF_8)
     private fun path(id: UUID) = root.resolve(id.toString())
 
     @Synchronized
-    override fun import(source: AudioSource): ImportResult {
+    override fun import(source: AudioSource): ImportResult = importChecked(source) {}
+
+    @Synchronized
+    internal fun importChecked(source: AudioSource, guard: () -> Unit): ImportResult {
+        guard()
         ImportPolicy.rejection(source.displayName)?.let { return ImportResult.Rejected(it) }
         val id = UUID.randomUUID()
         val staging = Files.createTempDirectory(root, ".stage-")
@@ -40,7 +54,9 @@ class EncryptedArchiveStore(
                 }
             }
             if (digest.size == 0L) return ImportResult.Rejected(ImportResult.Reason.EMPTY)
-            list().firstOrNull { it.sha256 == digest.sha256 && it.byteCount == digest.size }?.let {
+            guard()
+            ensureIndex()
+            byDigest!![digest.sha256]?.takeIf { it.byteCount == digest.size }?.let {
                 return ImportResult.Duplicate(it)
             }
             val record = ArchiveRecording(id, source.displayName, digest.size, digest.sha256, clock(), source.modifiedAtMs)
@@ -62,7 +78,10 @@ class EncryptedArchiveStore(
                 }
             } finally { metadata.fill(0) }
             // No non-atomic fallback: failed commit leaves no visible partial record.
+            guard()
             Files.move(staging, path(id), StandardCopyOption.ATOMIC_MOVE)
+            catalog!![id] = record
+            byDigest!![record.sha256] = record
             return ImportResult.Added(record)
         } finally {
             if (Files.exists(staging)) {
@@ -74,7 +93,12 @@ class EncryptedArchiveStore(
     }
 
     @Synchronized
-    override fun list(): List<ArchiveRecording> = Files.newDirectoryStream(root).use { dirs ->
+    override fun list(): List<ArchiveRecording> {
+        ensureIndex()
+        return catalog!!.values.sortedWith(compareByDescending<ArchiveRecording> { it.importedAtMs }.thenBy { it.id })
+    }
+
+    private fun loadCatalog(): List<ArchiveRecording> = Files.newDirectoryStream(root).use { dirs ->
         dirs.mapNotNull { dir ->
             val id = runCatching { UUID.fromString(dir.fileName.toString()) }.getOrNull()
                 ?: return@mapNotNull null

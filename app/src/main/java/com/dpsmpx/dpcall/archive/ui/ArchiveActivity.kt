@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
+import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
+import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
+import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.DateFormat
+import java.util.Date
+
+/** Non-exported screen. Every new foreground visit requires authentication.
+ * No sensitive UI state is saved or exposed in recents; no plaintext audio on disk.
+ * Single process writer mutex covers canceled IO and activity recreation. */
+class ArchiveActivity : ComponentActivity() {
+    private lateinit var vault: ArchiveKeyVault
+    private lateinit var settings: ArchiveSettings
+    private var archive: AuthorizedArchive? = null
+    private var session: ArchiveSessionPolicy? = null
+    private var operation: Job? = null
+    private var generation = 0L
+    private var started = false
+    private var awaitingCredential = false
+    private var deviceConfirmed = false
+    private var pendingMode: ArchiveKeyVault.Mode? = null
+    private var unlocked by mutableStateOf(false)
+    private var busy by mutableStateOf(false)
+    private var importing by mutableStateOf(false)
+    private var passwordMode by mutableStateOf(false)
+    private var createPassword by mutableStateOf(false)
+    private var status by mutableStateOf<Int?>(null)
+    private var rows by mutableStateOf(emptyList<ArchiveRecording>())
+    private var preview by mutableStateOf<List<AudioSource>?>(null)
+    private var progress by mutableStateOf<BatchProgress?>(null)
+    private var timeout by mutableIntStateOf(15)
+    private var hasFolder by mutableStateOf(false)
+
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            awaitingCredential = false
+            pendingMode = null
+            lock()
+        }
+    }
+
+    private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val mode = pendingMode
+        val expected = awaitingCredential
+        pendingMode = null
+        awaitingCredential = false
+        if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
+            status = R.string.archive_auth_error
+            return@registerForActivityResult
+        }
+        deviceConfirmed = true
+        if (mode == ArchiveKeyVault.Mode.PASSWORD) {
+            passwordMode = true
+            createPassword = false
+        } else {
+            open(mode, null)
+        }
+    }
+
+    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            try {
+                XiaomiCallSource(contentResolver).persistReadGrant(uri, data.flags)
+                val old = settings.folder
+                settings.folder = uri
+                if (old != null && old != uri) runCatching {
+                    contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                hasFolder = true
+                // Picker is another activity, so the prior authorization is revoked.
+                lock()
+                status = R.string.archive_reauth_folder
+            } catch (_: Exception) { status = R.string.archive_io_error }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+        vault = ArchiveKeyVault(this)
+        settings = ArchiveSettings(this)
+        timeout = settings.timeoutMinutes
+        hasFolder = settings.folder != null
+        ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        setContent { DPCallTheme { Content() } }
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(500)
+                if (unlocked && archive?.isAuthorized() != true) lock()
+            }
+        }
+        lifecycleScope.launch {
+            CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
+        }
+    }
+
+    override fun onStart() { super.onStart(); started = true }
+    override fun onStop() {
+        started = false
+        // Do not preserve decrypted data when leaving for system credential/picker.
+        // Keep only a pending credential result, never a successful token.
+        lock()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        awaitingCredential = false
+        pendingMode = null
+        lock()
+        unregisterReceiver(screenOff)
+        super.onDestroy()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        session?.touch()
+    }
+
+    private fun lock() {
+        generation++
+        archive?.revoke()
+        archive = null
+        session = null
+        operation?.cancel()
+        operation = null
+        rows = emptyList()
+        preview = null
+        progress = null
+        status = null
+        unlocked = false
+        busy = false
+        importing = false
+        passwordMode = false
+        createPassword = false
+        deviceConfirmed = false
+    }
+
+    private fun beginUnlock() {
+        if (busy || awaitingCredential || !started) return
+        status = null
+        try {
+            val mode = vault.mode()
+            if (vault.deviceIsSecure()) {
+                pendingMode = mode
+                val intent = vault.confirmationIntent(getString(R.string.archive_unlock))
+                    ?: throw SecurityException("No device confirmation")
+                awaitingCredential = true
+                credential.launch(intent)
+            } else if (mode == ArchiveKeyVault.Mode.DEVICE) {
+                status = R.string.archive_auth_error
+            } else {
+                passwordMode = true
+                createPassword = mode == ArchiveKeyVault.Mode.NOT_INITIALIZED
+            }
+        } catch (_: Exception) {
+            awaitingCredential = false
+            pendingMode = null
+            status = R.string.archive_auth_error
+        }
+    }
+
+    private fun submitPassword(value: String) {
+        if (busy || value.length !in 8..256) return
+        if (vault.deviceIsSecure() && !deviceConfirmed) { lock(); return }
+        if (!settings.passwordAllowed()) { status = R.string.archive_password_wait; return }
+        settings.passwordAttempt()
+        val mode = if (createPassword) ArchiveKeyVault.Mode.NOT_INITIALIZED else ArchiveKeyVault.Mode.PASSWORD
+        open(mode, value.toCharArray())
+    }
+
+    private fun open(mode: ArchiveKeyVault.Mode, password: CharArray?) {
+        if (busy) { password?.fill('\u0000'); return }
+        val stamp = generation
+        val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
+        val credentialConfirmed = deviceConfirmed
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            try {
+                val pair = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        try {
+                            if (vault.deviceIsSecure() && !credentialConfirmed) throw SecurityException("Device locked")
+                            val key = when (mode) {
+                                ArchiveKeyVault.Mode.NOT_INITIALIZED -> if (password == null) vault.initializeDevice() else vault.initializePassword(password)
+                                ArchiveKeyVault.Mode.DEVICE -> vault.openDevice()
+                                ArchiveKeyVault.Mode.PASSWORD -> vault.openPassword(requireNotNull(password))
+                            }
+                            if (password != null) settings.passwordSuccess()
+                            val store = EncryptedArchiveStore(vault.archiveRoot.toPath(), key)
+                            store.discardInterruptedImports()
+                            policy.authenticated()
+                            val opened = AuthorizedArchive(store, policy)
+                            opened to opened.list()
+                        } finally { password?.fill('\u0000') }
+                    }
+                }
+                if (stamp == generation && started && !isFinishing) {
+                    session = policy
+                    archive = pair.first
+                    rows = pair.second
+                    unlocked = true
+                    passwordMode = false
+                } else pair.first.revoke()
+            } catch (e: CancellationException) { policy.revoke(); throw e }
+            catch (_: Exception) { policy.revoke(); if (stamp == generation) status = R.string.archive_auth_error }
+            finally {
+                password?.fill('\u0000')
+                if (stamp == generation) busy = false
+            }
+        }
+    }
+
+    private fun chooseFolder() {
+        if (!unlocked || busy) return
+        picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        })
+    }
+
+    private fun scan() {
+        val active = archive ?: return
+        val uri = settings.folder ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        status = null
+        preview = null
+        progress = null
+        operation = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { XiaomiCallSource(contentResolver).scan(uri) }
+                if (stamp == generation && active.isAuthorized()) preview = result
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun importBatch() {
+        val active = archive ?: return
+        val sources = preview ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        importing = true
+        status = null
+        operation = lifecycleScope.launch {
+            val workerJob = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        BatchImport.run(sources, active::import,
+                            cancelled = { !workerJob.isActive || !active.isAuthorized() },
+                            progress = { update ->
+                                // Use main queue, never publish sensitive data after revoke.
+                                runOnUiThread { if (stamp == generation && importing) progress = update }
+                            })
+                    }
+                }
+                if (stamp == generation) progress = result
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_import_stopped
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally {
+                if (stamp == generation) {
+                    // After cancellation wait for the worker and refresh committed items.
+                    withContext(NonCancellable) {
+                        try {
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
+                            if (stamp == generation && active.isAuthorized()) rows = latest
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) { importing = false; busy = false }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun Content() {
+        Scaffold(topBar = {
+            TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
+                TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
+            }, actions = {
+                if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
+            })
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!unlocked) {
+                    Text(stringResource(R.string.archive_locked))
+                    Text(stringResource(R.string.archive_timeout))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (choice in ArchiveSettings.OPTIONS) {
+                            FilterChip(selected = timeout == choice, enabled = !busy,
+                                onClick = { timeout = choice; settings.timeoutMinutes = choice },
+                                label = { Text(stringResource(R.string.archive_minutes, choice)) })
+                        }
+                    }
+                    if (passwordMode) {
+                        var password by remember { mutableStateOf("") }
+                        var repeated by remember { mutableStateOf("") }
+                        if (createPassword) Text(stringResource(R.string.archive_password_explain))
+                        OutlinedTextField(password, { password = it.take(256) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.archive_password)) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
+                        if (createPassword) OutlinedTextField(repeated, { repeated = it.take(256) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.archive_password_repeat)) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
+                        Button(enabled = !busy && password.length >= 8 && (!createPassword || password == repeated),
+                            onClick = { val value = password; password = ""; repeated = ""; submitPassword(value) }) {
+                            Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
+                        }
+                    } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
+                } else {
+                    Text(stringResource(R.string.archive_hint))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.archive_choose_folder))
+                        }
+                        Button(onClick = ::scan, enabled = !busy && hasFolder, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.archive_scan))
+                        }
+                    }
+                    preview?.let { files ->
+                        Text(stringResource(R.string.archive_preview, files.size))
+                        if (importing) OutlinedButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel)) }
+                        else Button(onClick = ::importBatch, enabled = !busy && files.isNotEmpty()) { Text(stringResource(R.string.archive_import)) }
+                    }
+                    progress?.let { p ->
+                        LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.processed.toFloat()/p.total }, modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
+                    }
+                    Text(stringResource(R.string.archive_count, rows.size))
+                    Text(stringResource(R.string.archive_unavailable_playback), style = MaterialTheme.typography.bodySmall)
+                    var query by remember { mutableStateOf("") }
+                    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
+                    val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
+                    if (filtered.isEmpty()) Text(stringResource(R.string.archive_empty))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(filtered, key = { it.id.toString() }) { record ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
+                                    Text(stringResource(R.string.archive_size,
+                                        android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, record.byteCount),
+                                        DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    companion object { private val WRITER = Mutex() }
+}

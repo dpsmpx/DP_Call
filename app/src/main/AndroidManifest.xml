@@ -44,6 +44,8 @@
         android:usesCleartextTraffic="false">
 
         <activity android:name=".carrier.CarrierCaptchaActivity" android:exported="false" />
+        <activity android:name=".archive.ui.ArchiveActivity" android:exported="false"
+            android:theme="@style/Theme.DPCall" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

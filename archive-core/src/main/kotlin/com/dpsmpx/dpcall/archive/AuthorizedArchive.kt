@@ -32,7 +32,7 @@ class AuthorizedArchive(
                 }
             }
         })
-        return store.import(guarded).also { guard() }
+        return store.importChecked(guarded, ::guard).also { guard() }
     }
 
     /** The caller must discard private output if any exception occurs. */

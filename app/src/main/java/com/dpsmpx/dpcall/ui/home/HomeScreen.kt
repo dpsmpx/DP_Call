@@ -176,6 +176,11 @@ fun HomeScreen(
                 title = { Text("DP Call", fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 actions = {
+                    IconButton(onClick = {
+                        context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
+                    }) {
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.archive_open))
+                    }
                     // Без приложения собеседнику не дозвониться — ссылка на него всегда под рукой.
                     FilledTonalButton(
                         onClick = { showInvite = true },
