@@ -99,6 +99,8 @@ class ArchiveActivity : ComponentActivity() {
     private var taskMode by mutableStateOf(false)
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
+    private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
+    private var suggestionRecord by mutableStateOf<UUID?>(null)
     private var privateEditor by mutableStateOf<PrivateEditorRequest?>(null)
     private var removeTaskId by mutableStateOf<String?>(null)
 
@@ -211,6 +213,8 @@ class ArchiveActivity : ComponentActivity() {
         confirmReminders = false
         taskLedger = PrivateTaskLedger()
         taskProposal = null
+        suggestionBatch = null
+        suggestionRecord = null
         privateEditor = null
         removeTaskId = null
         confirmBatch = null
@@ -406,6 +410,8 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun loadTranscript(record: ArchiveRecording) {
+        suggestionBatch=null
+        suggestionRecord=null
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         val stamp = generation
@@ -427,6 +433,8 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun transcribe(record: ArchiveRecording) {
+        suggestionBatch=null
+        suggestionRecord=null
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         closePlayer()
@@ -542,6 +550,28 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun findTaskSuggestions(record:ArchiveRecording) {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized()) return
+        val stamp=generation
+        busy=true
+        status=null
+        suggestionBatch=null
+        suggestionRecord=null
+        operation=lifecycleScope.launch {
+            val worker=currentCoroutineContext().job
+            try {
+                val result=withContext(Dispatchers.IO){active.suggestTasks(record.id,{!worker.isActive})}
+                if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
+                    suggestionRecord=record.id
+                    suggestionBatch=result
+                }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation) status=R.string.archive_io_error}
+            finally{if(stamp==generation) busy=false}
+        }
+    }
+
     private fun taskWork(updatePlan:Boolean=true,action: (AuthorizedArchive)->PrivateTaskLedger) {
         val active=archive ?: return
         if (busy || !active.isAuthorized()) return
@@ -556,7 +586,11 @@ class ArchiveActivity : ComponentActivity() {
                     if(updatePlan && reminders.enabled() && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(updated,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
                     updated
                 } }
-                if (stamp==generation && active.isAuthorized()) { taskLedger=ledger;remindersEnabled=reminders.enabled() }
+                if (stamp==generation && active.isAuthorized()) {
+                    taskLedger=ledger;remindersEnabled=reminders.enabled()
+                    val confirmed=ledger.tasks.mapNotNull{it.evidence}.toSet()
+                    suggestionBatch=suggestionBatch?.let{batch->batch.copy(items=batch.items.filterNot{it.proposal.evidence in confirmed})}
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp==generation) status=R.string.archive_io_error }
             finally { if (stamp==generation) busy=false }
@@ -585,6 +619,8 @@ class ArchiveActivity : ComponentActivity() {
         hits=emptyList()
         searched=false
         taskMode=true
+        suggestionBatch=null
+        suggestionRecord=null
         taskWork { it.tasks() }
     }
 
@@ -878,16 +914,39 @@ class ArchiveActivity : ComponentActivity() {
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
+                            val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
+                            if(suggestions!=null) {
+                                Text(stringResource(R.string.archive_suggestion_notice),style=MaterialTheme.typography.bodySmall)
+                                if(suggestions.items.isEmpty()) Text(stringResource(R.string.archive_suggestion_none))
+                                if(suggestions.truncated) Text(stringResource(R.string.archive_suggestion_limit))
+                                TextButton(onClick={suggestionBatch=null;suggestionRecord=null}) { Text(stringResource(R.string.close)) }
+                            }
                             if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
                             LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(transcript.segments) { segment ->
+                                if(suggestions!=null) items(suggestions.items,key={it.proposal.id.toString()}) { candidate ->
+                                    Card(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(stringResource(kindLabel(candidate.proposal.kind)),style=MaterialTheme.typography.titleSmall)
+                                            Text(candidate.quote)
+                                            TextButton(enabled=!busy,onClick={playAt(record,candidate.proposal.evidence.startMs)}) {
+                                                Text(formatTime(candidate.proposal.evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
+                                            }
+                                            Row {
+                                                TextButton(enabled=!busy,onClick={taskProposal=candidate.proposal}) { Text(stringResource(R.string.archive_suggestion_review)) }
+                                                TextButton(enabled=!busy,onClick={suggestionBatch=suggestionBatch?.let{it.copy(items=it.items.filterNot{row->row.proposal.id==candidate.proposal.id})}}) { Text(stringResource(R.string.archive_suggestion_dismiss)) }
+                                            }
+                                        }
+                                    }
+                                }
+                                if(suggestions==null) items(transcript.segments) { segment ->
                                     Column {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
                                             Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
                                         }
                                         TextButton(enabled=!busy,onClick={
                                             taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
-                                                evidence=TaskEvidence(record.id,segment.startMs,segment.endMs))
+                                                evidence=TaskEvidence(record.id,segment.startMs,segment.endMs),sourceFingerprint=TaskSourceFingerprint.of(segment))
                                         }) { Text(stringResource(R.string.archive_task_from_segment)) }
                                     }
                                 }

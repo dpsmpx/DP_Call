@@ -457,4 +457,10 @@
     <string name="archive_reminder_enable">System task reminders</string>
     <string name="archive_reminder_consent">Allow anonymous reminders when the archive is closed? Only scheduled times and timezone are stored outside encryption. No titles or recordings. Delivery is approximate; permanent tasks are preview-only. Open Tasks again after changing timezone.</string>
     <string name="archive_reminder_permission">Allow notifications in Android settings, then enable reminders again.</string>
+    <string name="archive_suggest_tasks">Find possible tasks</string>
+    <string name="archive_suggestion_notice">Local rule-based suggestions, not AI conclusions. Check the original quote and confirm or dismiss each item.</string>
+    <string name="archive_suggestion_none">No new candidates found by the current rules.</string>
+    <string name="archive_suggestion_limit">Only the first 100 candidates are shown. Confirm items and scan again for more.</string>
+    <string name="archive_suggestion_review">Review and edit</string>
+    <string name="archive_suggestion_dismiss">Dismiss</string>
 </resources>

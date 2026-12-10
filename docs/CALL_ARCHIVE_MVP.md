@@ -89,3 +89,6 @@ I2 UI completed: secure task editor with deadlines, repeat choices, permanent ta
 
 ## I3 — private system reminders
 I2 ref fast-forwarded into existing PR #8, CI 48606902749. I3: explicit opt-in, anonymous time projection, inexact alarm/boot restoration, generic secret notification, permissions and invalidation on mutation/timezone, six core tests. No system alarm for permanent tasks, no automatic extraction/diarization. Device QA pending. See TASKS_REUSE.md.
+
+## I4 — integration and task suggestions
+I2 CI 48606902749 SUCCESS, I3 CI 48607557317 SUCCESS including native race/build, tests/lint and strict APK verification. Canonical branch fast-forward to f4b8109, I1-I3 included. PR #8 marked merged by ancestry; #9 branch base fast-forward, no changes to main. I4: local Russian lexical rule-based candidates, source quotation/timestamps, deterministic identity, exclusions, bounded read-only scan, duplicate filtering, stale source fingerprint, explicit edit/confirm or session dismissal, RU/EN UI, six core tests. Not full AI extraction, no model/speaker inference, no automatic scheduling from transcript. CI pending. Next: precision evaluation, model-backed extraction, real speaker diarization, SIM/P2P capture and physical QA.

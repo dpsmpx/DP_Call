@@ -18,11 +18,13 @@ data class TaskProposal(
     val kind: CallTaskKind,
     val title: String,
     val note: String = "",
-    val evidence: TaskEvidence
+    val evidence: TaskEvidence,
+    val sourceFingerprint: String? = null
 ) {
     init {
         require(title.isNotBlank() && title.length <= Task.MAX_TITLE)
         require(note.length <= Task.MAX_NOTE)
+        require(sourceFingerprint == null || sourceFingerprint.matches(Regex("[0-9a-f]{64}")))
     }
 }
 

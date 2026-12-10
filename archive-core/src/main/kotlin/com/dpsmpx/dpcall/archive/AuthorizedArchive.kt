@@ -68,9 +68,17 @@ class AuthorizedArchive(
             val evidence=proposal.evidence
             val transcript=store.readTranscript(evidence.recordingId,::guard)
                 ?: throw IllegalArgumentException("Missing evidence transcript")
-            require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs })
+            require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs &&
+                (proposal.sourceFingerprint==null || TaskSourceFingerprint.of(it)==proposal.sourceFingerprint) })
             ledger.add(CallTaskRules.confirm(proposal,edited,nowMs))
         }
+    }
+    /** Read-only scan; no task or reminder created until explicit confirmation. */
+    fun suggestTasks(id: UUID,cancelled:()->Boolean={false},limit:Int=RussianTaskSuggestions.MAX_RESULTS):TaskSuggestionBatch {
+        guard()
+        val text=transcript(id) ?: return TaskSuggestionBatch(emptyList(),false)
+        val existing=tasks().tasks.mapNotNull{it.evidence}.filter{it.recordingId==id}.toSet()
+        return RussianTaskSuggestions.scan(id,text,existing,{guard();cancelled()},limit).also{guard()}
     }
     fun createTask(draft: TaskDraft, kind: CallTaskKind, nowMs: Long): PrivateTaskLedger =
         store.updateTasks(::guard) { it.add(newPrivateTask(draft,kind,nowMs)) }

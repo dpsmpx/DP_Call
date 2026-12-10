@@ -456,4 +456,10 @@
     <string name="archive_reminder_enable">Системные напоминания о задачах</string>
     <string name="archive_reminder_consent">Разрешить безымянные напоминания при закрытом архиве? Вне шифрования сохраняется только время уведомлений и часовой пояс. Без названий и записей. Доставка приблизительная; постоянные задачи пока только в предварительном расчёте. После смены часового пояса откройте задачи заново.</string>
     <string name="archive_reminder_permission">Разрешите уведомления в настройках Android, затем включите напоминания повторно.</string>
+    <string name="archive_suggest_tasks">Найти возможные задачи</string>
+    <string name="archive_suggestion_notice">Локальные предложения по языковым правилам, не выводы ИИ. Проверьте исходную фразу и подтвердите или отклоните каждый пункт.</string>
+    <string name="archive_suggestion_none">По текущим правилам новые предложения не найдены.</string>
+    <string name="archive_suggestion_limit">Показаны первые 100 предложений. Подтвердите нужные и повторите поиск.</string>
+    <string name="archive_suggestion_review">Проверить и изменить</string>
+    <string name="archive_suggestion_dismiss">Отклонить</string>
 </resources>
