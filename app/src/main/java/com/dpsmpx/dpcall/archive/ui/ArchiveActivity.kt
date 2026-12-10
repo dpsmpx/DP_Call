@@ -95,6 +95,7 @@ class ArchiveActivity : ComponentActivity() {
     private var taskMode by mutableStateOf(false)
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
+    private var privateEditor by mutableStateOf<PrivateEditorRequest?>(null)
     private var removeTaskId by mutableStateOf<String?>(null)
 
     private val screenOff = object : BroadcastReceiver() {
@@ -205,6 +206,7 @@ class ArchiveActivity : ComponentActivity() {
         taskMode = false
         taskLedger = PrivateTaskLedger()
         taskProposal = null
+        privateEditor = null
         removeTaskId = null
         confirmBatch = null
         confirmClear = false
@@ -762,36 +764,38 @@ class ArchiveActivity : ComponentActivity() {
                         }
                         TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
                     }
-                    taskProposal?.let { proposal ->
-                        var title by remember(proposal.id) { mutableStateOf(proposal.title) }
-                        var kind by remember(proposal.id) { mutableStateOf(proposal.kind) }
-                        AlertDialog(onDismissRequest = { taskProposal=null },
-                            title = { Text(stringResource(R.string.archive_task_confirm)) },
-                            text = {
-                                Column {
-                                    OutlinedTextField(title,{ title=it.take(Task.MAX_TITLE) },label={ Text(stringResource(R.string.archive_task_title)) })
-                                    for (option in CallTaskKind.entries) {
-                                        Row {
-                                            RadioButton(selected=kind==option,onClick={kind=option})
-                                            Text(stringResource(kindLabel(option)))
-                                        }
-                                    }
-                                }
-                            },
-                            confirmButton = { TextButton(enabled=title.isNotBlank(),onClick={
-                                taskProposal=null
-                                taskWork { it.confirmTask(proposal.copy(kind=kind),Task(proposal.id.toString(),title.trim()),System.currentTimeMillis()) }
-                            }) { Text(stringResource(R.string.archive_task_save)) } },
-                            dismissButton = { TextButton(onClick={taskProposal=null}) { Text(stringResource(R.string.close)) } })
+                    val editor = privateEditor ?: taskProposal?.let { proposal ->
+                        PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)
                     }
+                    if (editor != null) PrivateTaskEditor(editor,
+                        onDismiss={privateEditor=null;taskProposal=null},
+                        onSave={draft,kind ->
+                            privateEditor=null
+                            taskProposal=null
+                            taskWork { active ->
+                                when {
+                                    editor.proposal!=null -> active.confirmTask(editor.proposal.copy(kind=kind),
+                                        draft.applyTo(editor.initial),System.currentTimeMillis())
+                                    editor.existing -> active.editTask(editor.initial.id,draft,kind)
+                                    else -> active.createTask(draft,kind,System.currentTimeMillis())
+                                }
+                            }
+                        })
                     val selected = selectedTranscript
                     if (taskMode) {
                         var taskQuery by remember { mutableStateOf("") }
                         var includeDone by remember { mutableStateOf(false) }
+                        var taskSort by remember { mutableStateOf(TaskSort.DUE) }
                         OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
                             label={ Text(stringResource(R.string.archive_search)) })
                         FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
-                        val visible=remember(taskLedger,taskQuery,includeDone) { taskLedger.search(taskQuery,includeDone) }
+                        Button(enabled=!busy,onClick={
+                            privateEditor=PrivateEditorRequest(Task(UUID.randomUUID().toString(),""),CallTaskKind.TASK)
+                        }) { Text(stringResource(R.string.archive_task_new)) }
+                        PrivateChoice(stringResource(R.string.archive_task_sort),taskSort,TaskSort.entries.toList(),
+                            {stringResource(taskSortRes(it))}) {taskSort=it}
+                        val visible=remember(taskLedger,taskQuery,includeDone,taskSort) { taskLedger.search(taskQuery,includeDone,taskSort) }
+                        val markCounts=remember(taskLedger) { taskLedger.marks.groupingBy { it.taskId }.eachCount() }
                         if (visible.isEmpty()) Text(stringResource(R.string.archive_tasks_empty))
                         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             items(visible,key={it.task.id}) { row ->
@@ -799,10 +803,18 @@ class ArchiveActivity : ComponentActivity() {
                                     Column(Modifier.padding(10.dp)) {
                                         Text(row.task.title)
                                         Text(stringResource(kindLabel(row.kind)),style=MaterialTheme.typography.bodySmall)
+                                        if(row.task.note.isNotBlank()) Text(row.task.note,maxLines=3)
+                                        row.task.date?.let { date -> Text(date.toString()+(row.task.time?.let { " · " + it.toString() } ?: ""),
+                                            color=if(!row.task.done && date<LocalDate.now()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+                                        if(row.task.permanent) Text(stringResource(R.string.archive_task_marks,markCounts[row.task.id] ?: 0))
+                                        taskLedger.plannedReminder(row,java.time.ZoneId.systemDefault(),java.time.Instant.now())?.let {
+                                            Text(stringResource(R.string.archive_task_planned,java.text.DateFormat.getDateTimeInstance().format(Date(it.at.toEpochMilli()))),style=MaterialTheme.typography.bodySmall)
+                                        }
                                         Row {
                                             TextButton(enabled=!busy,onClick={
                                                 taskWork { if (row.task.done) it.reopenTask(row.task.id) else it.completeTask(row.task.id,LocalDate.now(),System.currentTimeMillis()) }
                                             }) { Text(stringResource(if (row.task.done) R.string.archive_task_reopen else R.string.archive_task_complete)) }
+                                            TextButton(enabled=!busy,onClick={privateEditor=PrivateEditorRequest(row.task,row.kind,existing=true)}) { Text(stringResource(R.string.archive_task_edit)) }
                                             TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
                                         }
                                         row.evidence?.let { evidence ->
