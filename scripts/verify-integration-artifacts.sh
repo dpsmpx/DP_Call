@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Validate the actual generated APK and corresponding native sources, never mask failures.
+set -euo pipefail
+dist=${1:?dist}
+tag=${2:?tag}
+version=${3:?version}
+code=${4:?versionCode}
+standard="$dist/DP_Call-${tag}.apk"
+tor="$dist/DP_Call-Tor-${tag}.apk"
+(cd "$dist" && sha256sum --strict --check SHA256SUMS.txt)
+build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+apksigner="$build_tools/apksigner"
+aapt="$build_tools/aapt"
+cert=""
+for apk in "$standard" "$tor"; do
+  test -s "$apk"
+  # Capture the verifier's exit code before inspecting its output.
+  verification=$("$apksigner" verify --print-certs "$apk")
+  printf '%s\n' "$verification"
+  digest=$(printf '%s\n' "$verification" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+  [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]]
+  if [ -z "$cert" ]; then cert="$digest"; else [ "$digest" = "$cert" ]; fi
+  badging=$("$aapt" dump badging "$apk")
+  package=$(printf '%s\n' "$badging" | grep '^package: ')
+  [[ "$package" == *"name='com.dpsmpx.dpcall'"* ]]
+  [[ "$package" == *"versionCode='$code'"* ]]
+  [[ "$package" == *"versionName='$version'"* ]]
+  echo "$(basename "$apk"): $(stat -c %s "$apk") bytes; package/version/signature verified"
+done
+python3 - "$standard" "$tor" <<'PY'
+import sys
+import zipfile
+import os
+
+for i, path in enumerate(sys.argv[1:]):
+    with zipfile.ZipFile(path) as apk:
+        names = apk.namelist()
+        assert len(names) == len(set(names)), f"duplicate ZIP entry: {path}"
+        assert apk.testzip() is None, f"ZIP CRC failure: {path}"
+        expected = {"AndroidManifest.xml", "classes.dex", "assets/carrier-licenses.txt"}
+        for abi in ("arm64-v8a", "armeabi-v7a"):
+            for lib in ("libgojni.so", "libvosk.so", "libjnidispatch.so"):
+                expected.add(f"lib/{abi}/{lib}")
+            if i == 1:
+                expected.add(f"lib/{abi}/libtor.so")
+            else:
+                assert f"lib/{abi}/libtor.so" not in names, "Tor leaked into standard flavor"
+        absent = expected.difference(names)
+        assert not absent, f"missing entries in {path}: {sorted(absent)}"
+        for name in sorted(expected):
+            assert apk.getinfo(name).file_size > 0, f"empty entry: {name}"
+        print(f"{os.path.basename(path)}: ZIP integrity, assets, both ARM ABIs and native libraries verified")
+PY
+if cmp -s "$standard" "$tor"; then
+  echo "Standard and Tor APKs must differ" >&2
+  exit 1
+fi
+# Reuse the same source completeness gates used by the repair-source workflow.
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+tar -tzf "$dist/DP_Call-native-sources.tar.gz" > "$list"
+for file in './carrier-upstream/vendor/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/LICENSE-GPL3.txt' './carrier-upstream/vendor/github.com/tladesignz/IPtProxy.git/controller.go' './carrier-upstream/native-module-versions.txt' './carrier-upstream/dpcallmobile/mobile.go'; do
+  grep -Fx "$file" "$list"
+done
+echo "Native source archive verified"
