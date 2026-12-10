@@ -104,3 +104,6 @@ J2 CI 48622198820 SUCCESS (Android/core tests, lint, APK verification; carrier c
 
 ## J4 — diarization review and offline evaluation
 Parallel J3 b7b2a22 included; J2 CI 48622198820 and J3 source audit 48631162484 SUCCESS, J3 Android tests/lint passed; APK build in progress at start. J4 adds model provenance, original anonymous labels and reviewed flags (encrypted transcript v2; v1 compatibility), review/filter/summary UI, bounded local interval scorer, tests. No real corpus score or physical QA claimed; no public export or persistent voice vectors. Next: actual device/corpus evaluation, alternative ASR backend, SIM dialer and explicit P2P recording consent. See ASR_VOSK.md. CI pending.
+
+## K1 — recording consent foundation
+J3 build cancelled by parallel work; J4 d401847 includes J3, audit 48632882502 SUCCESS, build 48632882509 running at branch start. Separate branch to preserve that CI. Implemented independent directional, explicit request-ID-bound consent protocol, timeout/lease/heartbeat, revocation, replay bound and fail-closed channel lifecycle contract; nine JVM tests. No capture, UI or live signaling wired yet; do not advertise recording. See P2P_RECORDING_CONSENT.md. Next: WebRTC PCM capability spike, bounded capture pipeline and real channel/UI integration. CI pending.
