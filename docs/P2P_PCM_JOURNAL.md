@@ -1,0 +1,10 @@
+# K5 — encrypted PCM journal (intermediate format)
+
+K4 CI 48646210259 and 48646210285 SUCCESS. This package implements the offline worker-side storage primitive, not an enabled recording feature.
+
+- Reuses existing DPC1 framing, 64 KiB AES-GCM chunks and authenticated final marker. Fresh random nonce per chunk; separate AAD purpose and journal UUID. No per-frame cipher allocation, plaintext files, or entire-call RAM buffer.
+- DPP1 plaintext payload: version, repeated direction/timestamp/rate/channel/frame-count/byte-count and PCM16 payload, authenticated footer with local/remote frame counts and dropped-frame count. Format changes and timestamp gaps are preserved, not repaired or mislabeled as silence. This is not WAV or a playable archive file.
+- Bounded worker drain from K4 lanes, scratch wipe, format and monotonic-per-lane validation, per-append capture guard, 1 GiB default plaintext cap and 32 MiB minimum free space. Caller supplies a dedicated key and private directory. No audio-thread IO.
+- Explicit finish after producers stop, separate archive commit authorization, authenticated end marker, file fsync, atomic rename, no non-atomic fallback. Normal stop can preserve already-consented audio; append after lease loss aborts the journal. Empty, canceled and failed writes are not published. Process death can leave ciphertext .part files: count only, no silent deletion or recovery claim. Directory fsync and power-loss durability still need platform verification.
+- copyVerified is restricted to a trusted discardable sink; never expose partial plaintext. No native capture hook, consent UI, playback, archive index, recovery reader or background key authorization is connected. No production code invokes the journal.
+- Eight JVM tests: push-format interoperability/truncation, roundtrip/footer, permission gates, normal stop, bounds/low storage, bounded drain, tamper/identity. Next: streaming journal validation and WAV/ASR conversion, actual authenticated channel lifecycle, device capture and explicit consent UI. Do not claim ACTIVE until actual capture succeeds.

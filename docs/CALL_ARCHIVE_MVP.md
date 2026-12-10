@@ -116,3 +116,6 @@ K1 run 48633645467 SUCCESS. K2 run 48635312216: exact SDK cache recovery and 7 P
 
 ## K4 — P2P PCM capability and bounded handoff
 K3 run 48642041357 and model audit 48642041220 SUCCESS. Verified published API 1.3.10 for remote AudioTrackSink and raw microphone callback; added exact resolved API tests and bounded two-direction PCM16 handoff with independent FIFO, generation gate, wipe, overflow/format accounting and seven core tests. No production callbacks attached, no writer or consent UI yet. See P2P_PCM_CAPTURE.md. Next: authenticated channel lifecycle, device spike, encrypted streaming writer. CI pending. No release.
+
+## K5 — encrypted PCM journal
+K4 run 48646210259 and audit 48646210285 SUCCESS. Reused DPC1 AES-GCM push writer, bounded two-direction PCM journal with authenticated metadata/footer, per-append capture gate, separate commit authorization, worker drain/wipe, size/storage checks, atomic fsync publication, interruption detection and eight JVM tests. Intermediate format only; no production recorder, consent UI, archive playback or recovery reader wired. See P2P_PCM_JOURNAL.md. CI pending. No release.
