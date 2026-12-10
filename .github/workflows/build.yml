@@ -90,6 +90,9 @@ jobs:
           path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
           key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
 
+      - name: Offline diarization scorer tests
+        run: python3 scripts/test-score-diarization.py
+
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
 

@@ -472,4 +472,14 @@
     <string name="archive_diarize">Расшифровать с разделением собеседников</string>
     <string name="archive_diarize_confirm">Экспериментальная локальная кластеризация до двух анонимных собеседников. Заменит расшифровку и ручные метки. Проверьте результат; голосовые отпечатки не сохраняются.</string>
     <string name="archive_speaker_experimental_notice">Экспериментальные метки относятся только к записи, а не личности. Исправляйте ошибки вручную. Повторная расшифровка заменяет метки.</string>
+    <string name="archive_speaker_review_summary">Автометки: %1$d/%2$d фрагментов · проверено: %3$d · исправлено: %4$d</string>
+    <string name="archive_speaker_review_note">Это статистика распознанных фрагментов, а не оценка точности диаризации.</string>
+    <string name="archive_speaker_review_filter">Фильтр проверки</string>
+    <string name="archive_speaker_unreviewed">Не проверено</string>
+    <string name="archive_speaker_reviewed">Проверено</string>
+    <string name="archive_speaker_changed">Исправленные метки</string>
+    <string name="archive_speaker_no_segments">Нет фрагментов по выбранному фильтру.</string>
+    <string name="archive_speaker_reviewed_original">Проверено · исходная метка: %1$s</string>
+    <string name="archive_speaker_estimated_original">Исходная автометка: %1$s</string>
+    <string name="archive_speaker_review_action">Проверить: %1$s</string>
 </resources>

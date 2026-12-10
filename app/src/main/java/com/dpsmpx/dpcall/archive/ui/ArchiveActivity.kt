@@ -950,7 +950,18 @@ class ArchiveActivity : ComponentActivity() {
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
-                            Text(stringResource(if(speakerAvailable) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(if(transcript.diarization!=null) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
+                            var reviewFilter by remember(record.id) { mutableStateOf(SpeakerReviewFilter.ALL) }
+                            val summary=remember(transcript){DiarizationSummary.from(transcript)}
+                            val run=transcript.diarization
+                            if(run!=null) {
+                                Text(stringResource(R.string.archive_speaker_review_summary,summary.automaticallyLabeled,summary.total,summary.reviewed,summary.changed),
+                                    style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.archive_speaker_review_note),style=MaterialTheme.typography.bodySmall)
+                            }
+                            val reviewOptions=if(run==null) listOf(SpeakerReviewFilter.ALL,SpeakerReviewFilter.UNKNOWN) else SpeakerReviewFilter.entries.toList()
+                            val effectiveFilter=reviewFilter.takeIf{it in reviewOptions} ?: SpeakerReviewFilter.ALL
+                            val visibleSegments=remember(transcript,effectiveFilter){SpeakerReview.indices(transcript,effectiveFilter)}
                             speakerEdit?.let { (index,segment) ->
                                 AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
                                     text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),
@@ -965,6 +976,17 @@ class ArchiveActivity : ComponentActivity() {
                                 if(suggestions.items.isEmpty()) Text(stringResource(R.string.archive_suggestion_none))
                                 if(suggestions.truncated) Text(stringResource(R.string.archive_suggestion_limit))
                                 TextButton(onClick={suggestionBatch=null;suggestionRecord=null}) { Text(stringResource(R.string.close)) }
+                            }
+                            if(suggestions==null) {
+                                PrivateChoice(stringResource(R.string.archive_speaker_review_filter),effectiveFilter,reviewOptions,
+                                    { filter -> stringResource(when(filter){
+                                        SpeakerReviewFilter.ALL -> R.string.archive_speaker_all
+                                        SpeakerReviewFilter.UNKNOWN -> R.string.archive_speaker_unknown
+                                        SpeakerReviewFilter.UNREVIEWED -> R.string.archive_speaker_unreviewed
+                                        SpeakerReviewFilter.REVIEWED -> R.string.archive_speaker_reviewed
+                                        SpeakerReviewFilter.CHANGED -> R.string.archive_speaker_changed
+                                    }) }) {reviewFilter=it}
+                                if(visibleSegments.isEmpty() && transcript.segments.isNotEmpty()) Text(stringResource(R.string.archive_speaker_no_segments))
                             }
                             if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
                             LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -983,15 +1005,23 @@ class ArchiveActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                if(suggestions==null) items(transcript.segments.size) { index ->
+                                if(suggestions==null) items(visibleSegments,key={it}) { index ->
                                     val segment=transcript.segments[index]
                                     Column {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
                                             Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
                                         }
+                                        if(run!=null) {
+                                            val reviewed=index in run.reviewed
+                                            val original=run.originalLabels[index]
+                                            val label=if(original==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,original)
+                                            Text(stringResource(if(reviewed) R.string.archive_speaker_reviewed_original else R.string.archive_speaker_estimated_original,label),
+                                                style=MaterialTheme.typography.bodySmall)
+                                        }
                                         TextButton(enabled=!busy,onClick={speakerEdit=index to segment}) {
                                             val number=SpeakerLabels.number(segment.speaker)
-                                            Text(if(number==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,number))
+                                            val label=if(number==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,number)
+                                            Text(if(run!=null && index !in run.reviewed) stringResource(R.string.archive_speaker_review_action,label) else label)
                                         }
                                         TextButton(enabled=!busy,onClick={
                                             taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
