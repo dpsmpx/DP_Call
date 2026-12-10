@@ -29,6 +29,7 @@ class AsrModelsActivity : ComponentActivity() {
     private var progress by mutableLongStateOf(0L)
     private var status by mutableStateOf<Int?>(null)
     private var confirmRemove by mutableStateOf(false)
+    private var confirmDownload by mutableStateOf(false)
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy) install(uri)
     }
@@ -68,6 +69,15 @@ class AsrModelsActivity : ComponentActivity() {
         installed = true
         status = R.string.archive_model_installed
     }
+    private fun download() = work {
+        val worker = currentCoroutineContext().job
+        withContext(Dispatchers.IO) {
+            repository.install({ com.dpsmpx.dpcall.archive.platform.ModelDownload.open { !worker.isActive } },
+                { !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
+        }
+        installed = true
+        status = R.string.archive_model_installed
+    }
     private fun remove() = work {
         withContext(Dispatchers.IO) { repository.remove() }
         installed = false
@@ -89,6 +99,12 @@ class AsrModelsActivity : ComponentActivity() {
                     try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
                     catch (_: Exception) { status = R.string.archive_model_error }
                 }) { Text(stringResource(R.string.archive_model_download)) }
+                Button(enabled = !busy && !installed,onClick = { confirmDownload = true }) { Text(stringResource(R.string.archive_model_direct_download)) }
+                if (confirmDownload) AlertDialog(onDismissRequest = { confirmDownload = false },
+                    title = { Text(stringResource(R.string.archive_model_direct_download)) },
+                    text = { Text(stringResource(R.string.archive_model_direct_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmDownload = false; download() }) { Text(stringResource(R.string.archive_model_direct_download)) } },
+                    dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text(stringResource(R.string.close)) } })
                 Button(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
                 TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
                 // Also allow removal of a damaged blob.

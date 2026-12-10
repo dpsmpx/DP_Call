@@ -8,6 +8,19 @@ plugins {
 /** Версия Tor для сборки tor; при обновлении — и org/torproject/jni в src/tor/java. */
 val TOR_ANDROID_VERSION = "0.4.9.14"
 val torNative: Configuration by configurations.creating { isTransitive = false }
+// Resolve SDK jars via Gradle once, rather than Robolectric runtime HTTP downloads.
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
+val robolectricTargetSdk: Configuration by configurations.creating { isTransitive = false }
+val robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
+    from(robolectricSdk, robolectricTargetSdk)
+    into(robolectricDir)
+}
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 
 android {
     namespace = "com.dpsmpx.dpcall"
@@ -179,6 +192,9 @@ dependencies {
     testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.16.0")
     // Съёмка скриншотов для страницы приложения на JVM, без эмулятора
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricSdk("org.robolectric:android-all-instrumented:11-robolectric-6757853-i7")
+    // Robolectric may load the target platform resources in addition to the test SDK.
+    robolectricTargetSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
     testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))

@@ -86,6 +86,9 @@ class ArchiveActivity : ComponentActivity() {
     private var searched by mutableStateOf(false)
     private var transcribing by mutableStateOf(false)
     private var asrSegments by mutableIntStateOf(0)
+    private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
+    private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
+    private var confirmClear by mutableStateOf(false)
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -191,6 +194,9 @@ class ArchiveActivity : ComponentActivity() {
         searched = false
         transcribing = false
         asrSegments = 0
+        pendingQueue = null
+        confirmBatch = null
+        confirmClear = false
         preview = null
         progress = null
         status = null
@@ -258,7 +264,7 @@ class ArchiveActivity : ComponentActivity() {
                             store.discardInterruptedImports()
                             policy.authenticated()
                             val opened = AuthorizedArchive(store, policy)
-                            opened to opened.list()
+                            Triple(opened,opened.list(),opened.pendingAsrQueue())
                         } finally { password?.fill('\u0000') }
                     }
                 }
@@ -266,6 +272,7 @@ class ArchiveActivity : ComponentActivity() {
                     session = policy
                     archive = pair.first
                     rows = pair.second
+                    pendingQueue = pair.third
                     unlocked = true
                     passwordMode = false
                 } else pair.first.revoke()
@@ -443,6 +450,80 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun runBatch(ids: List<java.util.UUID>? = null) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        transcribing = true
+        asrSegments = 0
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val repo = VoskModelRepository(this@ArchiveActivity)
+                        val cancelled = { !worker.isActive || !active.isAuthorized() }
+                        if (ids != null) {
+                            check(active.pendingAsrQueue() == null)
+                            active.saveAsrQueue(PendingAsrQueue(VoskModelRepository.SMALL_RU.sha256,ids.distinct()))
+                        }
+                        val queue = active.pendingAsrQueue() ?: return@withLock
+                        runOnUiThread { if (stamp == generation) pendingQueue = queue }
+                        var segments = 0
+                        repo.withEngine(cancelled) { engine ->
+                            ResumableAsrRunner(active).run(engine,cancelled,
+                                progress = { update -> runOnUiThread { if (stamp == generation) pendingQueue = update } },
+                                onSegment = { _,_ ->
+                                    val count = ++segments
+                                    runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
+                                })
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_asr_cancelled
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
+            catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
+            finally {
+                if (stamp == generation) {
+                    withContext(NonCancellable) {
+                        try {
+                            val q = withContext(Dispatchers.IO) { WRITER.withLock { active.pendingAsrQueue() } }
+                            if (stamp == generation) pendingQueue = q
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) { busy = false; transcribing = false }
+                }
+            }
+        }
+    }
+
+    private fun changeQueue(skip: Boolean) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        operation = lifecycleScope.launch {
+            try {
+                val q = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val current = active.pendingAsrQueue()
+                        if (skip && current != null && current.remaining > 1) active.saveAsrQueue(current.advance())
+                        else active.clearAsrQueue()
+                        active.pendingAsrQueue()
+                    }
+                }
+                if (stamp == generation) pendingQueue = q
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
     private fun searchTranscripts(query: String) {
         val active = archive ?: return
         if (busy || query.isBlank() || !active.isAuthorized()) return
@@ -578,6 +659,20 @@ class ArchiveActivity : ComponentActivity() {
                         }
                     } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
+                    pendingQueue?.let { q ->
+                        Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
+                        LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
+                        if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { runBatch() }) { Text(stringResource(R.string.archive_queue_resume)) }
+                            TextButton(onClick = { changeQueue(true) }) { Text(stringResource(R.string.archive_queue_skip)) }
+                            TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.archive_queue_clear)) }
+                        }
+                    }
+                    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+                        title = { Text(stringResource(R.string.archive_queue_clear)) },
+                        text = { Text(stringResource(R.string.archive_queue_clear_confirm)) },
+                        confirmButton = { TextButton(onClick = { confirmClear = false; changeQueue(false) }) { Text(stringResource(R.string.archive_queue_clear)) } },
+                        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.close)) } })
                     if (transcribing) {
                         Text(stringResource(R.string.archive_asr_progress,asrSegments))
                         TextButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
@@ -677,6 +772,17 @@ class ArchiveActivity : ComponentActivity() {
                     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
                     val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
+                    if (pendingQueue == null && filtered.isNotEmpty()) {
+                        Button(enabled = !busy && filtered.size <= PendingAsrQueue.MAX_RECORDS,
+                            onClick = { confirmBatch = filtered.map { it.id } }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
+                    }
+                    confirmBatch?.let { ids ->
+                        AlertDialog(onDismissRequest = { confirmBatch = null },
+                            title = { Text(stringResource(R.string.archive_batch_transcribe,ids.size)) },
+                            text = { Text(stringResource(R.string.archive_batch_confirm)) },
+                            confirmButton = { TextButton(onClick = { confirmBatch = null; runBatch(ids) }) { Text(stringResource(R.string.archive_transcribe)) } },
+                            dismissButton = { TextButton(onClick = { confirmBatch = null }) { Text(stringResource(R.string.close)) } })
+                    }
                     if (filtered.isEmpty()) Text(stringResource(R.string.archive_empty))
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(filtered, key = { it.id.toString() }) { record ->

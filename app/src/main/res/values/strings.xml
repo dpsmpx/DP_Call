@@ -389,4 +389,13 @@
     <string name="archive_text_search">Search transcripts</string>
     <string name="archive_find">Find</string>
     <string name="archive_no_hits">No matching segments</string>
+    <string name="archive_queue_progress">Queue: %1$d of %2$d processed</string>
+    <string name="archive_queue_resume">Resume</string>
+    <string name="archive_queue_skip">Skip current</string>
+    <string name="archive_queue_clear">Clear queue</string>
+    <string name="archive_queue_clear_confirm">Clear the pending queue? Saved transcripts and recordings will be kept.</string>
+    <string name="archive_batch_transcribe">Transcribe selected list (%1$d)</string>
+    <string name="archive_batch_confirm">Existing transcripts will be kept. Processing is local; it pauses when you lock or leave the archive. Resume manually.</string>
+    <string name="archive_model_direct_download">Download in app</string>
+    <string name="archive_model_direct_confirm">Download the public 46.2 MB model from huggingface.co? Only the model is downloaded; no recordings or transcripts are sent. The file is checked before installation.</string>
 </resources>

@@ -388,4 +388,13 @@
     <string name="archive_text_search">Поиск по расшифровкам</string>
     <string name="archive_find">Найти</string>
     <string name="archive_no_hits">Совпадений не найдено</string>
+    <string name="archive_queue_progress">Очередь: обработано %1$d из %2$d</string>
+    <string name="archive_queue_resume">Продолжить</string>
+    <string name="archive_queue_skip">Пропустить</string>
+    <string name="archive_queue_clear">Очистить очередь</string>
+    <string name="archive_queue_clear_confirm">Очистить очередь? Готовые расшифровки и аудиозаписи сохранятся.</string>
+    <string name="archive_batch_transcribe">Расшифровать список (%1$d)</string>
+    <string name="archive_batch_confirm">Готовые расшифровки сохранятся. Обработка локальная; при блокировке или выходе из архива она остановится. Продолжение вручную.</string>
+    <string name="archive_model_direct_download">Скачать в приложении</string>
+    <string name="archive_model_direct_confirm">Скачать публичную модель 46,2 МБ с huggingface.co? Передаётся только запрос модели, записи и тексты не отправляются. Файл проверяется перед установкой.</string>
 </resources>

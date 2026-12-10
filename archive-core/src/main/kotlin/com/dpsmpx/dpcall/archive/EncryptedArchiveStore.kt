@@ -179,6 +179,39 @@ class EncryptedArchiveStore(
         } finally { clear.wipe() }
     }
 
+    private val queueContext = "dp-call-archive-v1:asr-queue".toByteArray(Charsets.UTF_8)
+    @Synchronized
+    internal fun saveAsrQueue(queue: PendingAsrQueue, guard: () -> Unit) {
+        guard()
+        val clear = ByteArrayOutputStream()
+        PendingQueueCodec.write(queue,clear)
+        val bytes = clear.toByteArray()
+        val pending = Files.createTempFile(root,".queue-",".part")
+        try {
+            FileOutputStream(pending.toFile()).use { out ->
+                AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,queueContext)
+                out.fd.sync()
+            }
+            guard()
+            Files.move(pending,root.resolve("asr-queue.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+        } finally { bytes.fill(0); Files.deleteIfExists(pending) }
+    }
+    @Synchronized
+    internal fun pendingAsrQueue(guard: () -> Unit): PendingAsrQueue? {
+        guard()
+        val file = root.resolve("asr-queue.enc")
+        if (Files.notExists(file)) return null
+        val clear = BoundedBytes(PendingQueueCodec.MAX_BYTES.toInt())
+        try {
+            Files.newInputStream(file).use { AuthenticatedChunks.decrypt(it,clear,key,queueContext,PendingQueueCodec.MAX_BYTES) }
+            guard()
+            val bytes = clear.toByteArray()
+            return try { PendingQueueCodec.read(ByteArrayInputStream(bytes)).also { guard() } } finally { bytes.fill(0) }
+        } finally { clear.wipe() }
+    }
+    @Synchronized
+    internal fun clearAsrQueue(guard: () -> Unit) { guard(); Files.deleteIfExists(root.resolve("asr-queue.enc")) }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized
@@ -196,6 +229,9 @@ class EncryptedArchiveStore(
     @Synchronized
     fun discardInterruptedImports(): Int {
         var count = 0
+        Files.newDirectoryStream(root,".queue-*.part").use { files ->
+            for (file in files) if (Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file)
+        }
         Files.newDirectoryStream(root, ".stage-*").use { dirs ->
             for (dir in dirs) {
                 if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue

@@ -50,15 +50,21 @@ class AuthorizedArchive(
         return store.readTranscript(id,::guard)
     }
 
+    fun saveAsrQueue(queue: PendingAsrQueue) { guard(); store.saveAsrQueue(queue,::guard) }
+    fun pendingAsrQueue(): PendingAsrQueue? { guard(); return store.pendingAsrQueue(::guard) }
+    fun clearAsrQueue() { guard(); store.clearAsrQueue(::guard) }
+
     fun buildTranscriptIndex(cancelled: () -> Boolean = { false }): TranscriptIndex {
         guard()
         val index = TranscriptIndex(::guard)
-        for (record in list()) {
-            if (cancelled()) throw java.util.concurrent.CancellationException("Index cancelled")
-            transcript(record.id)?.let { index.add(record.id,it,cancelled) }
-        }
-        guard()
-        return index
+        try {
+            for (record in list()) {
+                if (cancelled()) throw java.util.concurrent.CancellationException("Index cancelled")
+                transcript(record.id)?.let { index.add(record.id,it,cancelled) }
+            }
+            guard()
+            return index
+        } catch (e: Throwable) { index.close(); throw e }
     }
 
     /** The caller must discard private output if any exception occurs. */
