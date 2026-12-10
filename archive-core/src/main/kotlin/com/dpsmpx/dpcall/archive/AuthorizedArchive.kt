@@ -72,6 +72,10 @@ class AuthorizedArchive(
             ledger.add(CallTaskRules.confirm(proposal,edited,nowMs))
         }
     }
+    fun createTask(draft: TaskDraft, kind: CallTaskKind, nowMs: Long): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.add(newPrivateTask(draft,kind,nowMs)) }
+    fun editTask(id: String,draft: TaskDraft,kind: CallTaskKind): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.edit(id,draft,kind) }
     fun completeTask(id: String,today: LocalDate,nowMs: Long): PrivateTaskLedger =
         store.updateTasks(::guard) { it.complete(id,today,nowMs) }
     fun reopenTask(id: String): PrivateTaskLedger = store.updateTasks(::guard) { it.reopen(id) }

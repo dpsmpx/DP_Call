@@ -43,6 +43,12 @@ data class PrivateTaskLedger(val tasks: List<CallTask> = emptyList(), val marks:
         require(tasks.none { it.task.id == row.task.id })
         return copy(tasks=tasks+row)
     }
+    fun edit(id: String, draft: TaskDraft, kind: CallTaskKind): PrivateTaskLedger {
+        val old=tasks.single { it.task.id==id }
+        require(old.task.permanent==draft.permanent || marks.none{it.taskId==id})
+        val replacement=old.copy(task=draft.applyTo(old.task),kind=kind)
+        return copy(tasks=tasks.map{if(it.task.id==id) replacement else it})
+    }
     fun complete(id: String, today: LocalDate, now: Long): PrivateTaskLedger {
         val row = tasks.single { it.task.id == id }
         if (row.task.done) return this
@@ -58,9 +64,9 @@ data class PrivateTaskLedger(val tasks: List<CallTask> = emptyList(), val marks:
         require(tasks.any { it.task.id == id } && tasks.none { it.task.parentId == id })
         return copy(tasks=tasks.filterNot { it.task.id == id },marks=marks.filterNot { it.taskId == id })
     }
-    fun search(query: String, includeDone: Boolean = false): List<CallTask> =
+    fun search(query: String, includeDone: Boolean = false, sort: TaskSort = TaskSort.DUE): List<CallTask> =
         tasks.filter { (includeDone || !it.task.done) && TaskTree.matches(it.task,query) }
-            .sortedWith(compareBy<CallTask,Task>(TaskTree.order(TaskSort.DUE,emptyMap())) { it.task })
+            .sortedWith(compareBy<CallTask,Task>(TaskTree.order(sort,marks.groupBy{it.taskId}.mapValues{(_,rows)->rows.maxOf{it.at}})) { it.task })
 }
 
 /** Bounded, versioned binary codec; all data is encrypted by EncryptedArchiveStore. */

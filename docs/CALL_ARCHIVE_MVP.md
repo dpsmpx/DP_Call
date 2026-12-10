@@ -81,3 +81,6 @@ H CI 48588490811 success (core, Android Standard/Tor tests+lint, release APKs, c
 
 ## Пакет I1 — защищённые задачи из разговоров
 Отдельная ветка feature/archive-private-tasks от integration 63efadb, чтобы не отменять контрольный CI 48595212010. PrivateTaskLedger + bounded codec, AES-GCM tasks.enc, atomic update, validation parent/cycle/repeat/marks, authenticated confirmation with real transcript timestamp, completion/reopen/delete and search, UI manual selection task/promise/agreement from segment, explicit save/delete, navigation to audio. Reuse DP Clock TaskRules/TaskTree/TaskHistory; source TaskStore reviewed. Four JVM tests. Не считать AI extraction/diarization/scheduler готовыми; сроки/повторы пока core only. CI pending. См. TASKS_REUSE.md.
+
+## I2 core
+PR #8 CI 48598308436 success (fresh native transport, Android tests/lint, release builds, strict artifact verification); earlier #7 control failure was Maven Central 429. I1 integrated as parent of I2. Task draft and editable encrypted ledger, standalone create, evidence/history preservation, sort and reminder preview. Six new tests. UI integration follows; no system notification or AI extraction. CI pending.
