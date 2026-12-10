@@ -366,4 +366,27 @@
     <string name="archive_stop_playback">Close player</string>
     <string name="archive_position">%1$s / %2$s</string>
     <string name="archive_playback_error">Playback unavailable. Check the recording and supported format.</string>
+    <string name="archive_models">Models</string>
+    <string name="archive_model_description">Russian speech recognition, 46.2 MB ZIP, Apache-2.0. Download manually, then import the exact ZIP. No audio is sent anywhere.</string>
+    <string name="archive_model_installed">Model file verified</string>
+    <string name="archive_model_missing">Model not installed or damaged</string>
+    <string name="archive_model_error">Model operation failed. Check ZIP, space and checksum.</string>
+    <string name="archive_model_download">Download model in browser</string>
+    <string name="archive_model_import">Import ZIP</string>
+    <string name="archive_model_verify">Verify model</string>
+    <string name="archive_model_remove">Remove model</string>
+    <string name="archive_model_remove_confirm">Remove the model file? Existing transcripts are kept.</string>
+    <string name="archive_recordings">Recordings</string>
+    <string name="archive_transcript">Transcript</string>
+    <string name="archive_transcribe">Transcribe locally</string>
+    <string name="archive_retranscribe">Transcribe again</string>
+    <string name="archive_transcript_missing">No transcript yet. Install the Russian model in Models first.</string>
+    <string name="archive_asr_progress">Recognized segments: %1$d</string>
+    <string name="archive_cancel_asr">Cancel</string>
+    <string name="archive_asr_cancelled">Transcription cancelled; previous results kept.</string>
+    <string name="archive_asr_error">Local recognition failed. Check model, audio format and available memory.</string>
+    <string name="archive_no_speech">No speech recognized.</string>
+    <string name="archive_text_search">Search transcripts</string>
+    <string name="archive_find">Find</string>
+    <string name="archive_no_hits">No matching segments</string>
 </resources>

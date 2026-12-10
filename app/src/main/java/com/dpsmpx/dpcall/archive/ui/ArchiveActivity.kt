@@ -36,6 +36,7 @@ import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
+import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
@@ -79,6 +80,12 @@ class ArchiveActivity : ComponentActivity() {
     private var progress by mutableStateOf<BatchProgress?>(null)
     private var timeout by mutableIntStateOf(15)
     private var hasFolder by mutableStateOf(false)
+    private var selectedTranscript by mutableStateOf<Pair<ArchiveRecording,LocalTranscript?>?>(null)
+    private var searchMode by mutableStateOf(false)
+    private var hits by mutableStateOf(emptyList<TranscriptHit>())
+    private var searched by mutableStateOf(false)
+    private var transcribing by mutableStateOf(false)
+    private var asrSegments by mutableIntStateOf(0)
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -178,6 +185,12 @@ class ArchiveActivity : ComponentActivity() {
         operation?.cancel()
         operation = null
         rows = emptyList()
+        selectedTranscript = null
+        searchMode = false
+        hits = emptyList()
+        searched = false
+        transcribing = false
+        asrSegments = 0
         preview = null
         progress = null
         status = null
@@ -293,7 +306,7 @@ class ArchiveActivity : ComponentActivity() {
         return true
     }
 
-    private fun openPlayback(record: ArchiveRecording) {
+    private fun openPlayback(record: ArchiveRecording, startAtMs: Long = 0) {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         closePlayer()
@@ -316,6 +329,7 @@ class ArchiveActivity : ComponentActivity() {
                     if (player === prepared && stamp == generation && active.isAuthorized()) {
                         durationMs = prepared.duration.coerceAtLeast(0)
                         ready = true
+                        if (startAtMs > 0) seekPlayback(startAtMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                     } else if (player === prepared) closePlayer()
                 }
                 p.setOnCompletionListener { if (player === it) { playing = false; positionMs = durationMs } }
@@ -360,6 +374,100 @@ class ArchiveActivity : ComponentActivity() {
         val next = options[(options.indexOf(speed)+1)%options.size]
         try { p.playbackParams = p.playbackParams.setSpeed(next); speed = next }
         catch (_: Exception) { status = R.string.archive_playback_error }
+    }
+
+    private fun models() {
+        if (!busy) startActivity(Intent(this,AsrModelsActivity::class.java))
+    }
+
+    private fun loadTranscript(record: ArchiveRecording) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { active.transcript(record.id) }
+                if (stamp == generation && active.isAuthorized()) {
+                    searchMode = false
+                    hits = emptyList()
+                    searched = false
+                    selectedTranscript = record to text
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun transcribe(record: ArchiveRecording) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        transcribing = true
+        asrSegments = 0
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val repo = VoskModelRepository(this@ArchiveActivity)
+                        val cancelled = { !worker.isActive || !active.isAuthorized() }
+                        var segments = 0
+                        repo.withEngine(cancelled) { engine ->
+                            TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
+                                onSegment = { _,_ ->
+                                    val count = ++segments
+                                    runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
+                                })
+                        }
+                        active.transcript(record.id)
+                    }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    searchMode = false
+                    hits = emptyList()
+                    searched = false
+                    selectedTranscript = record to result
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_asr_cancelled
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
+            catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
+            finally { if (stamp == generation) { busy = false; transcribing = false } }
+        }
+    }
+
+    private fun searchTranscripts(query: String) {
+        val active = archive ?: return
+        if (busy || query.isBlank() || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        hits = emptyList()
+        searched = false
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val index = active.buildTranscriptIndex { !worker.isActive }
+                    try { index.search(query) } finally { index.close() }
+                }
+                if (stamp == generation && active.isAuthorized()) { hits = result; searched = true }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun playAt(record: ArchiveRecording, ms: Long) {
+        if (playingRecord?.id == record.id && ready) seekPlayback(ms.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        else openPlayback(record,ms)
     }
 
     private fun chooseFolder() {
@@ -435,6 +543,7 @@ class ArchiveActivity : ComponentActivity() {
             TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
                 TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
             }, actions = {
+                TextButton(onClick = ::models, enabled = !busy) { Text(stringResource(R.string.archive_models)) }
                 if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
             })
         }) { padding ->
@@ -469,6 +578,19 @@ class ArchiveActivity : ComponentActivity() {
                         }
                     } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
+                    if (transcribing) {
+                        Text(stringResource(R.string.archive_asr_progress,asrSegments))
+                        TextButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !searchMode && selectedTranscript == null, enabled = !busy,
+                            onClick = { searchMode = false; selectedTranscript = null; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_recordings)) })
+                        FilterChip(selected = searchMode, enabled = !busy,
+                            onClick = { searchMode = true; selectedTranscript = null; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_text_search)) })
+                    }
+                    if (!searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     Text(stringResource(R.string.archive_hint))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
@@ -488,6 +610,7 @@ class ArchiveActivity : ComponentActivity() {
                         Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
                     }
                     Text(stringResource(R.string.archive_count, rows.size))
+                    }
                     playingRecord?.let { record ->
                         Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -507,6 +630,49 @@ class ArchiveActivity : ComponentActivity() {
                         }
                         TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
                     }
+                    val selected = selectedTranscript
+                    if (selected != null) {
+                        val (record, transcript) = selected
+                        Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Button(onClick = { transcribe(record) }, enabled = !busy) {
+                            Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
+                        }
+                        if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
+                        else {
+                            Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
+                            LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(transcript.segments) { segment ->
+                                    TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
+                                        Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (searchMode) {
+                        var textQuery by remember { mutableStateOf("") }
+                        OutlinedTextField(textQuery,{ textQuery = it.take(512); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
+                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
+                        Button(onClick = { searchTranscripts(textQuery) },enabled = !busy && textQuery.isNotBlank()) {
+                            Text(stringResource(R.string.archive_find))
+                        }
+                        if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
+                        val byId = remember(rows) { rows.associateBy { it.id } }
+                        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(hits) { hit ->
+                                val record = byId[hit.recordingId]
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                                        Text(hit.text)
+                                        TextButton(enabled = !busy && record != null,onClick = { record?.let { playAt(it,hit.startMs) } }) {
+                                            Text(formatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                     var query by remember { mutableStateOf("") }
                     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
@@ -517,7 +683,10 @@ class ArchiveActivity : ComponentActivity() {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
-                                    TextButton(onClick = { openPlayback(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = { openPlayback(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
+                                        TextButton(onClick = { loadTranscript(record) }, enabled = !busy) { Text(stringResource(R.string.archive_transcript)) }
+                                    }
                                     Text(stringResource(R.string.archive_size,
                                         android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, record.byteCount),
                                         DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
@@ -525,6 +694,7 @@ class ArchiveActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

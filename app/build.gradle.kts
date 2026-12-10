@@ -135,6 +135,8 @@ android {
 
 dependencies {
     implementation(project(":archive-core"))
+    // Local speech recognition; model weights are installed explicitly, never bundled.
+    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.core:core-telecom:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

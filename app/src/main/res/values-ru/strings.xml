@@ -365,4 +365,27 @@
     <string name="archive_stop_playback">Закрыть плеер</string>
     <string name="archive_position">%1$s / %2$s</string>
     <string name="archive_playback_error">Воспроизведение недоступно. Проверьте запись и формат.</string>
+    <string name="archive_models">Модели</string>
+    <string name="archive_model_description">Распознавание русской речи, ZIP 46,2 МБ, Apache-2.0. Скачайте вручную, затем импортируйте ZIP. Аудио никуда не отправляется.</string>
+    <string name="archive_model_installed">Файл модели проверен</string>
+    <string name="archive_model_missing">Модель не установлена или повреждена</string>
+    <string name="archive_model_error">Ошибка операции с моделью. Проверьте ZIP, свободное место и контрольную сумму.</string>
+    <string name="archive_model_download">Скачать модель в браузере</string>
+    <string name="archive_model_import">Импортировать ZIP</string>
+    <string name="archive_model_verify">Проверить модель</string>
+    <string name="archive_model_remove">Удалить модель</string>
+    <string name="archive_model_remove_confirm">Удалить файл модели? Сохранённые расшифровки останутся.</string>
+    <string name="archive_recordings">Записи</string>
+    <string name="archive_transcript">Расшифровка</string>
+    <string name="archive_transcribe">Расшифровать локально</string>
+    <string name="archive_retranscribe">Расшифровать повторно</string>
+    <string name="archive_transcript_missing">Расшифровки ещё нет. Сначала установите русскую модель в разделе «Модели».</string>
+    <string name="archive_asr_progress">Распознано сегментов: %1$d</string>
+    <string name="archive_cancel_asr">Отмена</string>
+    <string name="archive_asr_cancelled">Расшифровка отменена, прежние результаты сохранены.</string>
+    <string name="archive_asr_error">Ошибка локального распознавания. Проверьте модель, формат записи и доступную память.</string>
+    <string name="archive_no_speech">Речь не распознана.</string>
+    <string name="archive_text_search">Поиск по расшифровкам</string>
+    <string name="archive_find">Найти</string>
+    <string name="archive_no_hits">Совпадений не найдено</string>
 </resources>

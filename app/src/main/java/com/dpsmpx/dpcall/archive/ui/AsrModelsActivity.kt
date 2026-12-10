@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+
+/** Public model files only; no access to the private call archive. */
+class AsrModelsActivity : ComponentActivity() {
+    private lateinit var repository: VoskModelRepository
+    private var job: Job? = null
+    private var busy by mutableStateOf(false)
+    private var installed by mutableStateOf(false)
+    private var progress by mutableLongStateOf(0L)
+    private var status by mutableStateOf<Int?>(null)
+    private var confirmRemove by mutableStateOf(false)
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) install(uri)
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        repository = VoskModelRepository(this)
+        setContent { DPCallTheme { Content() } }
+        verify()
+    }
+    override fun onStop() {
+        job?.cancel()
+        super.onStop()
+    }
+    private fun work(action: suspend CoroutineScope.() -> Unit) {
+        if (busy) return
+        busy = true
+        status = null
+        progress = 0L
+        job = lifecycleScope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = R.string.archive_model_error }
+            finally { busy = false }
+        }
+    }
+    private fun verify() = work {
+        val worker = currentCoroutineContext().job
+        installed = withContext(Dispatchers.IO) { repository.verified { !worker.isActive } }
+    }
+    private fun install(uri: Uri) = work {
+        val worker = currentCoroutineContext().job
+        withContext(Dispatchers.IO) {
+            repository.install({ contentResolver.openInputStream(uri) ?: error("Model unavailable") },
+                { !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
+        }
+        installed = true
+        status = R.string.archive_model_installed
+    }
+    private fun remove() = work {
+        withContext(Dispatchers.IO) { repository.remove() }
+        installed = false
+    }
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun Content() {
+        Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.archive_models)) },
+            navigationIcon = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) } }) }) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.archive_model_description))
+                Text(if (installed) stringResource(R.string.archive_model_installed) else stringResource(R.string.archive_model_missing))
+                if (busy) {
+                    LinearProgressIndicator(progress = { (progress.toFloat()/VoskModelRepository.SMALL_RU.bytes).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
+                }
+                status?.let { Text(stringResource(it)) }
+                OutlinedButton(enabled = !busy,onClick = {
+                    try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
+                    catch (_: Exception) { status = R.string.archive_model_error }
+                }) { Text(stringResource(R.string.archive_model_download)) }
+                Button(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
+                TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
+                // Also allow removal of a damaged blob.
+                TextButton(enabled = !busy,onClick = { confirmRemove = true }) { Text(stringResource(R.string.archive_model_remove)) }
+                if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
+                    title = { Text(stringResource(R.string.archive_model_remove)) },
+                    text = { Text(stringResource(R.string.archive_model_remove_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmRemove = false; remove() }) { Text(stringResource(R.string.archive_model_remove)) } },
+                    dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.close)) } })
+            }
+        }
+    }
+}

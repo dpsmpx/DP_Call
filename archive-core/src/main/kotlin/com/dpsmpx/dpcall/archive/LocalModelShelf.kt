@@ -64,6 +64,12 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
         return Files.newInputStream(path).use { ModelIntegrity.verify(it,model,cancelled) }
     }
     @Synchronized
+    fun openVerified(model: AsrModel, cancelled: () -> Boolean = { false }): InputStream {
+        if (!verified(model,cancelled)) throw IOException("Model is missing or damaged")
+        return Files.newInputStream(target(model))
+    }
+
+    @Synchronized
     fun remove(model: AsrModel): Boolean = Files.deleteIfExists(target(model))
 
     /** Only call at exclusive startup, not during install. */
