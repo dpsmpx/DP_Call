@@ -462,4 +462,10 @@
     <string name="archive_suggestion_limit">Показаны первые 100 предложений. Подтвердите нужные и повторите поиск.</string>
     <string name="archive_suggestion_review">Проверить и изменить</string>
     <string name="archive_suggestion_dismiss">Отклонить</string>
+    <string name="archive_speaker_manual_notice">Ручные метки собеседников относятся только к этой записи. Автоматическое разделение речи пока недоступно. Повторная расшифровка заменяет метки.</string>
+    <string name="archive_speaker_edit">Метка собеседника</string>
+    <string name="archive_speaker_unknown">Неизвестный собеседник</string>
+    <string name="archive_speaker_number">Собеседник %1$d</string>
+    <string name="archive_speaker_filter">Фильтр по метке собеседника</string>
+    <string name="archive_speaker_all">Все собеседники</string>
 </resources>

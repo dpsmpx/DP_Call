@@ -99,6 +99,7 @@ class ArchiveActivity : ComponentActivity() {
     private var taskMode by mutableStateOf(false)
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
+    private var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
     private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
     private var suggestionRecord by mutableStateOf<UUID?>(null)
     private var privateEditor by mutableStateOf<PrivateEditorRequest?>(null)
@@ -213,6 +214,7 @@ class ArchiveActivity : ComponentActivity() {
         confirmReminders = false
         taskLedger = PrivateTaskLedger()
         taskProposal = null
+        speakerEdit = null
         suggestionBatch = null
         suggestionRecord = null
         privateEditor = null
@@ -550,6 +552,28 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun changeSpeaker(record:ArchiveRecording,index:Int,segment:TranscriptSegment,number:Int?) {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        status=null
+        operation=lifecycleScope.launch {
+            try {
+                val updated=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.labelSpeaker(record.id,index,TaskSourceFingerprint.of(segment),number)
+                }}
+                if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
+                    selectedTranscript=record to updated
+                    suggestionBatch=null
+                    suggestionRecord=null
+                }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
     private fun findTaskSuggestions(record:ArchiveRecording) {
         val active=archive ?: return
         if(busy || !active.isAuthorized()) return
@@ -624,7 +648,7 @@ class ArchiveActivity : ComponentActivity() {
         taskWork { it.tasks() }
     }
 
-    private fun searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String) {
+    private fun searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String,speaker:Int) {
         val active = archive ?: return
         if (busy || query.isBlank() || !active.isAuthorized()) return
         val stamp = generation
@@ -637,7 +661,7 @@ class ArchiveActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.list(),fileQuery).map { it.id }.toSet()
-                    active.searchTranscripts(query,TranscriptSearchFilter(ids,phraseOnly),cancelled = { !worker.isActive })
+                    active.searchTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive })
                 }
                 if (stamp == generation && active.isAuthorized()) { hits = result; searched = true }
             } catch (e: CancellationException) { throw e }
@@ -914,6 +938,14 @@ class ArchiveActivity : ComponentActivity() {
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
+                            speakerEdit?.let { (index,segment) ->
+                                AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
+                                    text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),
+                                        { if(it==0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) { number ->
+                                        speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
+                                    } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
+                            }
                             Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                             val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
                             if(suggestions!=null) {
@@ -939,10 +971,15 @@ class ArchiveActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                if(suggestions==null) items(transcript.segments) { segment ->
+                                if(suggestions==null) items(transcript.segments.size) { index ->
+                                    val segment=transcript.segments[index]
                                     Column {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
                                             Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                        }
+                                        TextButton(enabled=!busy,onClick={speakerEdit=index to segment}) {
+                                            val number=SpeakerLabels.number(segment.speaker)
+                                            Text(if(number==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,number))
                                         }
                                         TextButton(enabled=!busy,onClick={
                                             taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
@@ -956,13 +993,18 @@ class ArchiveActivity : ComponentActivity() {
                         var textQuery by remember { mutableStateOf("") }
                         var fileQuery by remember { mutableStateOf("") }
                         var phraseOnly by remember { mutableStateOf(false) }
+                        var speakerFilter by remember { mutableIntStateOf(0) }
                         OutlinedTextField(textQuery,{ textQuery = it.take(512); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
                             singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
                         OutlinedTextField(fileQuery,{ fileQuery = it.take(256); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
                             singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
                         FilterChip(selected = phraseOnly,enabled = !busy,onClick = { phraseOnly = !phraseOnly; hits = emptyList(); searched = false },
                             label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
-                        Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery) },enabled = !busy && textQuery.isNotBlank()) {
+                        PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
+                            { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
+                            if(!busy){speakerFilter=it;hits=emptyList();searched=false}
+                        }
+                        Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
                             Text(stringResource(R.string.archive_find))
                         }
                         if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
@@ -973,6 +1015,7 @@ class ArchiveActivity : ComponentActivity() {
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(10.dp)) {
                                         Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                                        SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
                                         Text(hit.text)
                                         TextButton(enabled = !busy && record != null,onClick = { record?.let { playAt(it,hit.startMs) } }) {
                                             Text(formatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))

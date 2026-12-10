@@ -7,7 +7,10 @@ import java.util.concurrent.CancellationException
 
 data class TranscriptHit(val recordingId: UUID, val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
-data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false)
+data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false,
+    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false) {
+    init { require(speakerNumber==null || speakerNumber in 1..SpeakerLabels.MAX_SPEAKERS); require(speakerNumber==null || !unknownSpeakerOnly) }
+}
 
 /** Session-only inverted index, no plaintext index files. Exact whole-word AND,
  * phrase match bonus. Not morphology, semantic retrieval or a persistent FTS engine. */
@@ -57,7 +60,9 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         val candidates = sets.first().sequence().filter { i ->
             checkAccess()
             if (cancelled()) throw CancellationException("Search cancelled")
-            (filter.recordingIds == null || rows[i].recordingId in filter.recordingIds) && sets.all { it.contains(i) }
+            (filter.recordingIds == null || rows[i].recordingId in filter.recordingIds) &&
+                (filter.speakerNumber==null || SpeakerLabels.number(rows[i].speaker)==filter.speakerNumber) &&
+                (!filter.unknownSpeakerOnly || SpeakerLabels.number(rows[i].speaker)==null) && sets.all { it.contains(i) }
         }
         val phrase = " " + queryTokens.joinToString(" ") + " "
         val best = java.util.PriorityQueue<Pair<Int,Int>>(compareBy<Pair<Int,Int>> { it.first }.thenByDescending { it.second })

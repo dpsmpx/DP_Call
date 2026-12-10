@@ -73,6 +73,23 @@ jobs:
             app/src/tor/assets/carrier-licenses.txt
           key: rooms-tor-android29-go1261-integration2-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
 
+      # Explicit cache of the large instrumented SDK artifacts, saved before lint/tests.
+      # Gradle still resolves the same pinned coordinates; never skip SDK verification or tests.
+      - name: Restore Robolectric SDK artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+      - name: Prepare pinned Robolectric SDK
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricSdk
+      - name: Save Robolectric SDK before test execution
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
 

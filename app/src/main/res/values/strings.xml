@@ -463,4 +463,10 @@
     <string name="archive_suggestion_limit">Only the first 100 candidates are shown. Confirm items and scan again for more.</string>
     <string name="archive_suggestion_review">Review and edit</string>
     <string name="archive_suggestion_dismiss">Dismiss</string>
+    <string name="archive_speaker_manual_notice">Manual speaker labels are local to this recording. Automatic diarization is not available yet. Retranscription replaces labels.</string>
+    <string name="archive_speaker_edit">Speaker label</string>
+    <string name="archive_speaker_unknown">Unknown speaker</string>
+    <string name="archive_speaker_number">Speaker %1$d</string>
+    <string name="archive_speaker_filter">Speaker label filter</string>
+    <string name="archive_speaker_all">All speakers</string>
 </resources>

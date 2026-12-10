@@ -56,6 +56,18 @@ class AuthorizedArchive(
         }
     }
 
+    fun labelSpeaker(id:UUID,index:Int,fingerprint:String,number:Int?):LocalTranscript = synchronized(searchLock) {
+        guard()
+        val current=store.readTranscript(id,::guard) ?: throw IllegalArgumentException("Missing transcript")
+        val edited=SpeakerLabels.relabel(current,index,fingerprint,number)
+        if(edited!==current) {
+            try {store.saveTranscript(id,edited,::guard)}
+            finally {indexCache.getAndSet(null)?.close()}
+        }
+        guard()
+        edited
+    }
+
     fun transcript(id: UUID): LocalTranscript? {
         guard()
         return store.readTranscript(id,::guard)
