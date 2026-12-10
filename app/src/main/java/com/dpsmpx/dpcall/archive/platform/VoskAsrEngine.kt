@@ -11,7 +11,8 @@ import java.util.concurrent.CancellationException
 import kotlin.math.roundToLong
 
 /** Native Vosk, one recognizer per recording, no speaker attribution invented. */
-internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null) : LocalAsrEngine {
+internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null,private val speakerModelHash:String?=null) : LocalAsrEngine {
+    init { require((speakerModel==null)==(speakerModelHash==null)) }
     override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
         val segments = ArrayList<TranscriptSegment>()
         SpeakerClustering().use { clustering ->
@@ -37,7 +38,7 @@ internal class VoskAsrEngine(override val model: AsrModel, private val nativeMod
             acceptResult(recognizer.finalResult)
         }
         }
-        return LocalTranscript(model,segments)
+        return LocalTranscript(model,segments,speakerModelHash?.let{DiarizationRun.from(it,segments)})
     }
     override fun close() { /* repository owns native Model */ }
 }

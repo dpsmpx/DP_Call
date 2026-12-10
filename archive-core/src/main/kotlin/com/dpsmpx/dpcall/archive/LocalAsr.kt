@@ -24,8 +24,15 @@ data class TranscriptSegment(val startMs: Long, val endMs: Long, val text: Strin
     init { require(startMs >= 0 && endMs >= startMs && text.isNotBlank()) }
 }
 
-data class LocalTranscript(val model: AsrModel, val segments: List<TranscriptSegment>) {
-    init { require(segments.zipWithNext().all { (a,b) -> a.startMs <= b.startMs }) }
+data class LocalTranscript(val model: AsrModel, val segments: List<TranscriptSegment>,
+    val diarization:DiarizationRun?=null) {
+    init {
+        require(segments.zipWithNext().all { (a,b) -> a.startMs <= b.startMs })
+        require(diarization==null || diarization.originalLabels.size==segments.size)
+        if(diarization!=null) require(segments.indices.all{ i ->
+            i in diarization.reviewed || SpeakerLabels.number(segments[i].speaker)==diarization.originalLabels[i]
+        })
+    }
 }
 
 interface LocalAsrEngine : Closeable {

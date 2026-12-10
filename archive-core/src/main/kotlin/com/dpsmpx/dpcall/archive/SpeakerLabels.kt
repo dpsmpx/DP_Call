@@ -17,7 +17,9 @@ object SpeakerLabels {
         val old=transcript.segments[index]
         require(TaskSourceFingerprint.of(old)==fingerprint) {"Segment has changed"}
         val label=number?.let(::code)
-        if(old.speaker==label)return transcript
-        return transcript.copy(segments=transcript.segments.toMutableList().apply{set(index,old.copy(speaker=label))})
+        val reviewed=transcript.diarization?.markReviewed(index)
+        if(old.speaker==label && reviewed==transcript.diarization)return transcript
+        val segments=if(old.speaker==label) transcript.segments else transcript.segments.toMutableList().apply{set(index,old.copy(speaker=label))}
+        return transcript.copy(segments=segments,diarization=reviewed)
     }
 }

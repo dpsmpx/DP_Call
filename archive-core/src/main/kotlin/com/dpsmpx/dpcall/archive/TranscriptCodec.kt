@@ -18,7 +18,7 @@ internal object TranscriptCodec {
     fun write(value: LocalTranscript, output: OutputStream) {
         require(value.segments.size <= MAX_SEGMENTS)
         val out = DataOutputStream(output)
-        out.writeInt(1)
+        out.writeInt(if(value.diarization==null) 1 else 2)
         with(value.model) {
             for (value in listOf(id,revision,backend,license,sha256,language)) field(out,value,MAX_FIELD)
             out.writeLong(bytes)
@@ -31,11 +31,21 @@ internal object TranscriptCodec {
             out.writeBoolean(segment.speaker != null)
             segment.speaker?.let { field(out,it,MAX_FIELD) }
         }
+        value.diarization?.let{run ->
+            field(out,run.modelHash,MAX_FIELD)
+            field(out,run.algorithm,MAX_FIELD)
+            // One byte per recognized segment: original anonymous label + review flag.
+            for(i in run.originalLabels.indices) {
+                val label=run.originalLabels[i] ?: 0
+                out.writeByte(label or (if(i in run.reviewed) 0x80 else 0))
+            }
+        }
         out.flush()
     }
     fun read(input: InputStream): LocalTranscript {
         val data = DataInputStream(input)
-        if (data.readInt() != 1) throw IOException("Unsupported transcript version")
+        val version=data.readInt()
+        if(version !in 1..2) throw IOException("Unsupported transcript version")
         val id = field(data,MAX_FIELD)
         val revision = field(data,MAX_FIELD)
         val backend = field(data,MAX_FIELD)
@@ -53,8 +63,22 @@ internal object TranscriptCodec {
             val speaker = if (data.readBoolean()) field(data,MAX_FIELD) else null
             segments.add(TranscriptSegment(start,end,text,speaker))
         }
+        val diarization=if(version==2) {
+            val hash=field(data,MAX_FIELD)
+            val algorithm=field(data,MAX_FIELD)
+            val originals=ArrayList<Int?>(count)
+            val reviewed=HashSet<Int>()
+            repeat(count){i ->
+                val flags=data.readUnsignedByte()
+                val label=flags and 0x7f
+                if(label>SpeakerLabels.MAX_SPEAKERS) throw IOException("Invalid original speaker")
+                originals.add(label.takeIf{it!=0})
+                if(flags and 0x80 != 0) reviewed.add(i)
+            }
+            DiarizationRun(hash,algorithm,originals,reviewed)
+        } else null
         if (data.read() != -1) throw IOException("Trailing transcript data")
-        return LocalTranscript(model,segments)
+        return LocalTranscript(model,segments,diarization)
     }
     private fun field(out: DataOutputStream, value: String, max: Int) {
         val bytes = value.toByteArray(Charsets.UTF_8)

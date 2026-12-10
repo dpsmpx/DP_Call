@@ -71,7 +71,7 @@ internal class VoskModelRepository(context: Context) {
                     val speakerDir=temp.resolve("speaker").toPath()
                     val speakerPath=shelf.openVerified(spec,cancelled).use{ModelZip.unpackSpeaker(it,speakerDir,cancelled)}
                     if(cancelled())throw CancellationException("ASR cancelled")
-                    SpeakerModel(speakerPath.toString()).use{speaker -> VoskAsrEngine(SMALL_RU,model,speaker).use(action)}
+                    SpeakerModel(speakerPath.toString()).use{speaker -> VoskAsrEngine(SMALL_RU,model,speaker,spec.sha256).use(action)}
                 }
             }
         } finally { temp.deleteRecursively() }
