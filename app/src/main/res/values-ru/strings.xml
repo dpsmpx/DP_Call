@@ -329,4 +329,8 @@
     <string name="carrier_captcha">Пройти капчу VK</string>
     <string name="carrier_join_first">Подключите оба телефона к одной комнате и укажите коды DP Call друг друга. Дождитесь доступности собеседника, затем звоните.</string>
     <string name="carrier_tor_disclosure">В режиме комнат Tor приостановлен. Подключение к Телемосту / VK идёт напрямую: сервис видит ваш IP. При выходе вернётся прежняя настройка Tor.</string>
+    <string name="remote_recording_active">Собеседник записывает в DP Call</string>
+    <string name="remote_recording_paused">Запись собеседника в DP Call приостановлена</string>
+    <string name="remote_recording_inactive">Собеседник сообщает: запись в DP Call не ведётся</string>
+    <string name="remote_recording_unknown">Статус записи собеседника неизвестен</string>
 </resources>

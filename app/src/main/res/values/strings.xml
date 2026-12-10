@@ -330,4 +330,8 @@
     <string name="carrier_captcha">Complete VK captcha</string>
     <string name="carrier_join_first">Join the same room on both phones and enter each other’s DP Call codes. Wait for the peer to become reachable, then call.</string>
     <string name="carrier_tor_disclosure">Tor is paused in room mode. Telemost / VK connections are direct: the service sees your IP address. Leaving the room restores your previous Tor setting.</string>
+    <string name="remote_recording_active">Peer reports recording in DP Call</string>
+    <string name="remote_recording_paused">Peer recording in DP Call is paused</string>
+    <string name="remote_recording_inactive">Peer reports no recording in DP Call</string>
+    <string name="remote_recording_unknown">Peer recording status unknown</string>
 </resources>

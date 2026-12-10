@@ -51,6 +51,8 @@ import kotlinx.coroutines.launch
 import org.webrtc.IceCandidate
 import org.webrtc.PeerConnection
 import org.webrtc.SessionDescription
+import com.dpsmpx.dpcall.archive.RecordingPresence
+import com.dpsmpx.dpcall.archive.RecordingPresenceTracker
 import java.util.UUID
 import kotlin.math.abs
 
@@ -88,7 +90,8 @@ data class CallUiState(
     /** Длительность разговора (для экрана завершения), сек. */
     val durationSec: Long = 0L,
     val errorMessage: String? = null,
-    val statusMessage: String = ""
+    val statusMessage: String = "",
+    val remoteRecording: RecordingPresence = RecordingPresence.UNKNOWN
 )
 
 /** Результат обработки строки DPCALL1, пришедшей извне. */
@@ -161,6 +164,9 @@ object CallManager {
     private lateinit var audio: AudioCallManager
     private lateinit var telecom: TelecomBridge
     private var pcm: PeerConnectionManager? = null
+    private val remoteRecordingTracker = RecordingPresenceTracker(SystemClock::elapsedRealtime)
+    // No capture engine yet. Never advertise ACTIVE before the actual recorder starts.
+    private var localRecordingPresence = RecordingPresence.INACTIVE
 
     private var myIdentity: String? = null
     /** Секретный ключ — для подписи приглашений и ответов. */
@@ -1028,6 +1034,7 @@ object CallManager {
                         errorMessage = null
                     )
                 }
+                publishRecordingPresence()
                 if (first) {
                     telecom.setActive()
                     startStatsPolling()
@@ -1076,8 +1083,9 @@ object CallManager {
 
     private fun markReconnecting() {
         if (_uiState.value.isReconnecting) return
+        remoteRecordingTracker.reset()
         _uiState.update {
-            it.copy(isReconnecting = true, quality = LinkQuality.POOR, statusMessage = app.getString(R.string.status_reconnecting))
+            it.copy(remoteRecording = RecordingPresence.UNKNOWN, isReconnecting = true, quality = LinkQuality.POOR, statusMessage = app.getString(R.string.status_reconnecting))
         }
         val gen = generation
         val epoch = connectionEpoch
@@ -1210,6 +1218,12 @@ object CallManager {
     }
 
     private fun onControlMessage(message: String) {
+        if (message.startsWith(RecordingPresenceTracker.PREFIX)) {
+            if (state.isActive && !_uiState.value.isReconnecting && remoteRecordingTracker.receive(message)) {
+                _uiState.update { it.copy(remoteRecording = remoteRecordingTracker.current()) }
+            }
+            return
+        }
         AppLog.add(TAG, "control in: $message")
         when {
             message == MSG_BYE -> {
@@ -1221,6 +1235,10 @@ object CallManager {
         }
     }
 
+    private fun publishRecordingPresence() {
+        RecordingPresenceTracker.encode(localRecordingPresence)?.let { pcm?.sendControl(it) }
+    }
+
     private fun startStatsPolling() {
         statsJob?.cancel()
         bitrate = BitrateController()
@@ -1230,6 +1248,9 @@ object CallManager {
             while (isActive) {
                 delay(2_000)
                 val manager = pcm ?: break
+                if (!_uiState.value.isReconnecting) publishRecordingPresence()
+                val presence = remoteRecordingTracker.current()
+                _uiState.update { it.copy(remoteRecording = presence) }
                 manager.pollStats { stats -> main.post { if (gen == generation) onStats(stats) } }
             }
         }
@@ -1284,6 +1305,8 @@ object CallManager {
     /** Освобождает ресурсы звонка и делает все отложенные колбэки недействительными. */
     private fun releaseResources(telecomCause: Int, graceful: Boolean) {
         generation++
+        remoteRecordingTracker.reset()
+        localRecordingPresence = RecordingPresence.INACTIVE
         statsJob?.cancel()
         statsJob = null
         resendJob?.cancel()
@@ -1424,6 +1447,7 @@ object CallManager {
 
         override fun onControlChannelOpen() = onMain {
             if (_uiState.value.isMuted) pcm?.sendControl(MSG_MUTE + "1")
+            publishRecordingPresence()
         }
     }
 

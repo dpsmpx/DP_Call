@@ -234,7 +234,7 @@ class PeerConnectionManager(
                     }
 
                     override fun onMessage(buffer: DataChannel.Buffer) {
-                        if (buffer.binary) return
+                        if (buffer.binary || buffer.data.remaining() > 1024) return
                         val bytes = ByteArray(buffer.data.remaining())
                         buffer.data.get(bytes)
                         listener.onControlMessage(String(bytes, Charsets.UTF_8))

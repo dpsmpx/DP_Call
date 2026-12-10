@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.dpsmpx.dpcall.archive.RecordingPresence
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.signaling.SignalCodec
 import android.telephony.SmsMessage
@@ -177,6 +178,22 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
                 }
                 Spacer(Modifier.height(6.dp))
                 StatusLine(state)
+                if (state.state == CallState.CONNECTED) {
+                    Spacer(Modifier.height(8.dp))
+                    val recording = state.remoteRecording
+                    Text(
+                        stringResource(when (recording) {
+                            RecordingPresence.ACTIVE -> R.string.remote_recording_active
+                            RecordingPresence.PAUSED -> R.string.remote_recording_paused
+                            RecordingPresence.INACTIVE -> R.string.remote_recording_inactive
+                            RecordingPresence.UNKNOWN -> R.string.remote_recording_unknown
+                        }),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (recording == RecordingPresence.ACTIVE) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 if (!state.isKnownContact && CodeValidator.isValid(state.contactCode)) {
                     AddUnknownContact(state.contactCode)
                 }

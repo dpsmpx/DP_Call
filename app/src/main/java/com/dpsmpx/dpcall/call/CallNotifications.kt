@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.RecordingPresence
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.ui.MainActivity
@@ -121,7 +122,15 @@ object CallNotifications {
         val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setContentTitle(state.contactName.ifBlank { context.getString(R.string.peer_default_name) })
-            .setContentText(text)
+            .setContentText(if (connected) {
+                val recordingText = when (state.remoteRecording) {
+                    RecordingPresence.ACTIVE -> R.string.remote_recording_active
+                    RecordingPresence.PAUSED -> R.string.remote_recording_paused
+                    RecordingPresence.INACTIVE -> R.string.remote_recording_inactive
+                    RecordingPresence.UNKNOWN -> R.string.remote_recording_unknown
+                }
+                text + " · " + context.getString(recordingText)
+            } else text)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
