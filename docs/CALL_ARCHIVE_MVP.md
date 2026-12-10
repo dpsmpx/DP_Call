@@ -86,3 +86,6 @@ H CI 48588490811 success (core, Android Standard/Tor tests+lint, release APKs, c
 PR #8 CI 48598308436 success (fresh native transport, Android tests/lint, release builds, strict artifact verification); earlier #7 control failure was Maven Central 429. I1 integrated as parent of I2. Task draft and editable encrypted ledger, standalone create, evidence/history preservation, sort and reminder preview. Six new tests. UI integration follows; no system notification or AI extraction. CI pending.
 
 I2 UI completed: secure task editor with deadlines, repeat choices, permanent tasks, note, urgency/difficulty, list sorting, planned reminder and completed count. Six new JVM tests in core commit. Native ASR, automatic extraction and device smoke still not tested. No publication.
+
+## I3 — private system reminders
+I2 ref fast-forwarded into existing PR #8, CI 48606902749. I3: explicit opt-in, anonymous time projection, inexact alarm/boot restoration, generic secret notification, permissions and invalidation on mutation/timezone, six core tests. No system alarm for permanent tasks, no automatic extraction/diarization. Device QA pending. See TASKS_REUSE.md.

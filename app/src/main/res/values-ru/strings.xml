@@ -438,7 +438,7 @@
     <string name="archive_task_minutes_before">За %1$d мин до срока</string>
     <string name="archive_task_days_after">Через %1$d дн.</string>
     <string name="archive_task_late">Когда дольше обычного</string>
-    <string name="archive_task_reminder_notice">Настройки напоминаний сохраняются. Системные уведомления пока не запланированы.</string>
+    <string name="archive_task_reminder_notice">Включите системные напоминания в разделе задач. Доставка приблизительная; для постоянных задач пока только предварительный расчёт.</string>
     <string name="archive_task_urgency">Срочность</string>
     <string name="archive_task_difficulty">Сложность</string>
     <string name="archive_level_low">Низкая</string>
@@ -450,4 +450,10 @@
     <string name="archive_sort_name">По названию</string>
     <string name="archive_task_marks">Отметок: %1$d</string>
     <string name="archive_task_planned">План напоминания: %1$s</string>
+    <string name="archive_reminder_channel">Приватные напоминания</string>
+    <string name="archive_reminder_title">Напоминание DP Call</string>
+    <string name="archive_reminder_body">Откройте защищённый архив для просмотра задач.</string>
+    <string name="archive_reminder_enable">Системные напоминания о задачах</string>
+    <string name="archive_reminder_consent">Разрешить безымянные напоминания при закрытом архиве? Вне шифрования сохраняется только время уведомлений и часовой пояс. Без названий и записей. Доставка приблизительная; постоянные задачи пока только в предварительном расчёте. После смены часового пояса откройте задачи заново.</string>
+    <string name="archive_reminder_permission">Разрешите уведомления в настройках Android, затем включите напоминания повторно.</string>
 </resources>

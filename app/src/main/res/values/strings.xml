@@ -439,7 +439,7 @@
     <string name="archive_task_minutes_before">%1$d min before due</string>
     <string name="archive_task_days_after">After %1$d days</string>
     <string name="archive_task_late">When overdue relative to history</string>
-    <string name="archive_task_reminder_notice">Reminder settings are stored. System notifications are not yet scheduled.</string>
+    <string name="archive_task_reminder_notice">Enable system reminders in Tasks. Ordinary task reminders are approximate; permanent tasks are preview-only.</string>
     <string name="archive_task_urgency">Urgency</string>
     <string name="archive_task_difficulty">Difficulty</string>
     <string name="archive_level_low">Low</string>
@@ -451,4 +451,10 @@
     <string name="archive_sort_name">Name</string>
     <string name="archive_task_marks">Completions: %1$d</string>
     <string name="archive_task_planned">Planned reminder: %1$s</string>
+    <string name="archive_reminder_channel">Private task reminders</string>
+    <string name="archive_reminder_title">DP Call reminder</string>
+    <string name="archive_reminder_body">Open the protected archive to view your tasks.</string>
+    <string name="archive_reminder_enable">System task reminders</string>
+    <string name="archive_reminder_consent">Allow anonymous reminders when the archive is closed? Only scheduled times and timezone are stored outside encryption. No titles or recordings. Delivery is approximate; permanent tasks are preview-only. Open Tasks again after changing timezone.</string>
+    <string name="archive_reminder_permission">Allow notifications in Android settings, then enable reminders again.</string>
 </resources>

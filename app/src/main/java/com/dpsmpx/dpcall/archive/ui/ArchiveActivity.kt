@@ -40,6 +40,7 @@ import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
+import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
@@ -92,6 +93,9 @@ class ArchiveActivity : ComponentActivity() {
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
+    private val reminders by lazy { PrivateReminderScheduler(this) }
+    private var remindersEnabled by mutableStateOf(false)
+    private var confirmReminders by mutableStateOf(false)
     private var taskMode by mutableStateOf(false)
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
@@ -204,6 +208,7 @@ class ArchiveActivity : ComponentActivity() {
         asrSegments = 0
         pendingQueue = null
         taskMode = false
+        confirmReminders = false
         taskLedger = PrivateTaskLedger()
         taskProposal = null
         privateEditor = null
@@ -537,7 +542,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun taskWork(action: (AuthorizedArchive)->PrivateTaskLedger) {
+    private fun taskWork(updatePlan:Boolean=true,action: (AuthorizedArchive)->PrivateTaskLedger) {
         val active=archive ?: return
         if (busy || !active.isAuthorized()) return
         val stamp=generation
@@ -545,14 +550,35 @@ class ArchiveActivity : ComponentActivity() {
         status=null
         operation=lifecycleScope.launch {
             try {
-                val ledger=withContext(Dispatchers.IO) { WRITER.withLock { action(active) } }
-                if (stamp==generation && active.isAuthorized()) taskLedger=ledger
+                val ledger=withContext(Dispatchers.IO) { WRITER.withLock {
+                    if(updatePlan && reminders.enabled()) reminders.invalidate()
+                    val updated=action(active)
+                    if(updatePlan && reminders.enabled() && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(updated,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
+                    updated
+                } }
+                if (stamp==generation && active.isAuthorized()) { taskLedger=ledger;remindersEnabled=reminders.enabled() }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp==generation) status=R.string.archive_io_error }
             finally { if (stamp==generation) busy=false }
         }
     }
 
+    private fun toggleReminders(enable:Boolean) {
+        if(archive?.isAuthorized()!=true || busy) return
+        if(enable && !reminders.permitted()) {
+            if(android.os.Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),7413)
+            status=R.string.archive_reminder_permission
+            return
+        }
+        taskWork(updatePlan=false) { active ->
+            val ledger=active.tasks()
+            check(active.isAuthorized())
+            reminders.setEnabled(enable)
+            if(enable && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(ledger,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
+            ledger
+        }
+    }
     private fun showTasks() {
         searchMode=false
         selectedTranscript=null
@@ -786,6 +812,14 @@ class ArchiveActivity : ComponentActivity() {
                         var taskQuery by remember { mutableStateOf("") }
                         var includeDone by remember { mutableStateOf(false) }
                         var taskSort by remember { mutableStateOf(TaskSort.DUE) }
+                        Row {
+                            Checkbox(checked=remindersEnabled,enabled=!busy,onCheckedChange={if(it) confirmReminders=true else toggleReminders(false)})
+                            Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
+                        }
+                        if(confirmReminders) AlertDialog(onDismissRequest={confirmReminders=false},
+                            title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
+                            confirmButton={TextButton(onClick={confirmReminders=false;toggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
+                            dismissButton={TextButton(onClick={confirmReminders=false}){Text(stringResource(R.string.close))}})
                         OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
                             label={ Text(stringResource(R.string.archive_search)) })
                         FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
