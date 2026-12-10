@@ -74,7 +74,7 @@ jobs:
           key: rooms-tor-android29-go1261-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
 
       - name: Unit tests and lint
-        run: ./gradlew --no-daemon --continue testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
+        run: ./gradlew --no-daemon --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
 
       - name: Test reports
         if: always()
@@ -82,6 +82,7 @@ jobs:
         with:
           name: tests
           path: |
+            archive-core/build/reports/tests/
             app/build/reports/tests/
             app/build/reports/lint-results-*.html
 

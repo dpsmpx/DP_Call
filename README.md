@@ -5,6 +5,11 @@
 В обычном режиме разговор идёт напрямую между двумя телефонами (WebRTC, DTLS-SRTP). Вызов доставляется
 зашифрованным через публичные релеи Nostr — собственных серверов у приложения нет.
 
+## Разработка следующего поколения
+
+[ТЗ v0.4: SIM-звонилка и локальный архив](docs/CALL_ARCHIVE_TZ.md) · [Статус MVP](docs/CALL_ARCHIVE_MVP.md).
+Текущая рабочая ветка переводится на GPL-3.0-only; описанные ниже возможности прежнего выпуска не означают, что новый архив уже готов. Старые MIT-выпуски сохраняют свою лицензию.
+
 ## Установка
 
 - **Скачать APK:** [DP_Call.apk][apk] — всегда последняя версия (Android 8.0+)
@@ -89,7 +94,7 @@
 
 - Только голос (без видео, чатов, файлов)
 - Только Android (8.0+)
-- Полностью открытый исходный код: собственный код MIT, лицензии компонентов — в carrier/UPSTREAM.md
+- Полностью открытый исходный код: собственный код GPL-3.0-only, лицензии компонентов — в carrier/UPSTREAM.md
 - Никаких собственных серверов разработчика
 - Дистрибуция: GitHub Releases
 
@@ -130,7 +135,7 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 ## Лицензия
 
-[MIT](LICENSE)
+[GPL-3.0-only](LICENSE); [исходное MIT-уведомление](LICENSES/MIT-DP-Call.txt), [переход лицензии](docs/LICENSE_TRANSITION.md).
 
 [releases]: https://github.com/dpsmpx/DP_Call/releases/latest
 [apk]: https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk

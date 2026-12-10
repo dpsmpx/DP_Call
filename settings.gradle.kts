@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "DP_Call"
 include(":app")
+include(":archive-core")
