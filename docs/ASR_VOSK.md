@@ -8,3 +8,6 @@
 
 ## G update
 Explicit in-app download from pinned Hugging Face URL, HTTPS-only allowlisted redirects, no audio upload, full verified ZIP before installation; browser/SAF still supported. No HTTP range yet. Published SHA also independently listed at https://github.com/BartekReterski/VoskModels/releases ; no actual model bytes downloaded here. Persistent encrypted queue supports manual restart and skips existing transcripts. 
+
+## H update
+Докачка по expected SHA-256, строгие HTTP 206 и full fallback 200, SHA всего checkpoint перед атомарной установкой. Исследовательские серверные модели показаны отдельно без установки; официальная таблица https://alphacephei.com/vosk/models . Только small-ru-0.22 имеет текущий install manifest. Кандидаты более новых мобильных моделей: https://alphacephei.com/nsh/2025/04/18/russian-models.html ; не считать проверенными.

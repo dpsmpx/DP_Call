@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,6 +32,8 @@ class AsrModelsActivity : ComponentActivity() {
     private var status by mutableStateOf<Int?>(null)
     private var confirmRemove by mutableStateOf(false)
     private var confirmDownload by mutableStateOf(false)
+    private var partial by mutableLongStateOf(0L)
+    private var confirmDiscard by mutableStateOf(false)
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy) install(uri)
     }
@@ -53,7 +57,12 @@ class AsrModelsActivity : ComponentActivity() {
             try { action() }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { status = R.string.archive_model_error }
-            finally { busy = false }
+            finally {
+                withContext(NonCancellable) {
+                    runCatching { withContext(Dispatchers.IO) { repository.partialBytes() } }.getOrNull()?.let { partial = it }
+                }
+                busy = false
+            }
         }
     }
     private fun verify() = work {
@@ -72,12 +81,12 @@ class AsrModelsActivity : ComponentActivity() {
     private fun download() = work {
         val worker = currentCoroutineContext().job
         withContext(Dispatchers.IO) {
-            repository.install({ com.dpsmpx.dpcall.archive.platform.ModelDownload.open { !worker.isActive } },
-                { !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
+            repository.download({ !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
         }
         installed = true
         status = R.string.archive_model_installed
     }
+    private fun discard() = work { withContext(Dispatchers.IO) { repository.discardPartial() }; partial = 0L }
     private fun remove() = work {
         withContext(Dispatchers.IO) { repository.remove() }
         installed = false
@@ -86,7 +95,7 @@ class AsrModelsActivity : ComponentActivity() {
     @Composable private fun Content() {
         Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.archive_models)) },
             navigationIcon = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) } }) }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.archive_model_description))
                 Text(if (installed) stringResource(R.string.archive_model_installed) else stringResource(R.string.archive_model_missing))
@@ -99,7 +108,16 @@ class AsrModelsActivity : ComponentActivity() {
                     try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
                     catch (_: Exception) { status = R.string.archive_model_error }
                 }) { Text(stringResource(R.string.archive_model_download)) }
-                Button(enabled = !busy && !installed,onClick = { confirmDownload = true }) { Text(stringResource(R.string.archive_model_direct_download)) }
+                if (partial > 0 && !installed) {
+                    Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,partial)))
+                    TextButton(enabled = !busy,onClick = { confirmDiscard = true }) { Text(stringResource(R.string.archive_model_discard_partial)) }
+                }
+                if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false },
+                    title = { Text(stringResource(R.string.archive_model_discard_partial)) },
+                    text = { Text(stringResource(R.string.archive_model_discard_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmDiscard = false; discard() }) { Text(stringResource(R.string.archive_model_discard_partial)) } },
+                    dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.close)) } })
+                Button(enabled = !busy && !installed,onClick = { confirmDownload = true }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) }
                 if (confirmDownload) AlertDialog(onDismissRequest = { confirmDownload = false },
                     title = { Text(stringResource(R.string.archive_model_direct_download)) },
                     text = { Text(stringResource(R.string.archive_model_direct_confirm)) },
@@ -109,6 +127,12 @@ class AsrModelsActivity : ComponentActivity() {
                 TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
                 // Also allow removal of a damaged blob.
                 TextButton(enabled = !busy,onClick = { confirmRemove = true }) { Text(stringResource(R.string.archive_model_remove)) }
+                HorizontalDivider()
+                Text(stringResource(R.string.archive_model_research),style = MaterialTheme.typography.titleMedium)
+                for (entry in com.dpsmpx.dpcall.archive.AsrResearchCatalog.entries) {
+                    Text(entry.id,style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.archive_model_server_only,entry.approximateSize,entry.license))
+                }
                 if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
                     title = { Text(stringResource(R.string.archive_model_remove)) },
                     text = { Text(stringResource(R.string.archive_model_remove_confirm)) },

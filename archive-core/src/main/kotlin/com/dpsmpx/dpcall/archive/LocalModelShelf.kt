@@ -54,9 +54,75 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
                 throw IOException("Model integrity mismatch")
             if (cancelled()) throw CancellationException("Model install cancelled")
             Files.move(pending,dest,StandardCopyOption.ATOMIC_MOVE)
+            discardPartial(model)
             return dest
         } finally { Files.deleteIfExists(pending) }
     }
+    private fun partial(model: AsrModel): Path = root.resolve("resume-" + model.sha256 + ".part")
+    @Synchronized
+    fun partialBytes(model: AsrModel): Long {
+        val file = partial(model)
+        if (Files.notExists(file)) return 0
+        if (!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw IOException("Invalid checkpoint")
+        val size = Files.size(file)
+        if (size > model.bytes) throw IOException("Invalid checkpoint size")
+        return size
+    }
+    @Synchronized
+    fun discardPartial(model: AsrModel): Boolean = Files.deleteIfExists(partial(model))
+
+    /** A checkpoint belongs to a trusted model digest, not a mutable URL. */
+    @Synchronized
+    fun download(model: AsrModel, transport: ModelTransport, cancelled: () -> Boolean = { false },
+                 progress: (Long) -> Unit = {}): Path {
+        val dest = target(model)
+        if (Files.exists(dest)) {
+            if (!verified(model,cancelled)) throw IOException("Existing model is corrupt; remove it explicitly")
+            discardPartial(model)
+            return dest
+        }
+        val pending = partial(model)
+        var copied = partialBytes(model)
+        fun check() { if (cancelled()) throw CancellationException("Model download cancelled") }
+        check()
+        if (copied < model.bytes) {
+            if (Files.getFileStore(root).usableSpace - reserveBytes < model.bytes-copied)
+                throw IOException("Insufficient space for model")
+            try {
+                transport.open(copied).use { response ->
+                    val start = ModelRange.start(response,copied,model.bytes)
+                    if (start == 0L && Files.getFileStore(root).usableSpace - reserveBytes + copied < model.bytes)
+                        throw IOException("Insufficient space for restarted download")
+                    copied = start
+                    FileOutputStream(pending.toFile(),start > 0).use { output ->
+                        val buffer = ByteArray(64*1024)
+                        try {
+                            while (true) {
+                                check()
+                                val n = response.input.read(buffer)
+                                if (n < 0) break
+                                if (n == 0) continue
+                                if (n.toLong() > model.bytes-copied) throw InvalidModelBytes()
+                                output.write(buffer,0,n)
+                                copied += n
+                                if (Files.getFileStore(root).usableSpace < reserveBytes) throw IOException("Storage reserve exhausted")
+                                progress(copied)
+                            }
+                        } finally { output.fd.sync() }
+                    }
+                }
+            } catch (e: InvalidModelBytes) { discardPartial(model); throw e }
+        }
+        check()
+        if (copied != model.bytes) throw IOException("Incomplete download; resume manually")
+        val valid = Files.newInputStream(pending).use { ModelIntegrity.verify(it,model,cancelled) }
+        if (!valid) { discardPartial(model); throw IOException("Model integrity mismatch") }
+        check()
+        Files.move(pending,dest,StandardCopyOption.ATOMIC_MOVE)
+        return dest
+    }
+    private class InvalidModelBytes : IOException("Model response exceeds expected length")
+
     @Synchronized
     fun verified(model: AsrModel, cancelled: () -> Boolean = { false }): Boolean {
         val path = target(model)
@@ -70,7 +136,11 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
     }
 
     @Synchronized
-    fun remove(model: AsrModel): Boolean = Files.deleteIfExists(target(model))
+    fun remove(model: AsrModel): Boolean {
+        val removed = Files.deleteIfExists(target(model))
+        val discarded = discardPartial(model)
+        return removed || discarded
+    }
 
     /** Only call at exclusive startup, not during install. */
     @Synchronized

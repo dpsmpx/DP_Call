@@ -397,4 +397,12 @@
     <string name="archive_batch_confirm">Готовые расшифровки сохранятся. Обработка локальная; при блокировке или выходе из архива она остановится. Продолжение вручную.</string>
     <string name="archive_model_direct_download">Скачать в приложении</string>
     <string name="archive_model_direct_confirm">Скачать публичную модель 46,2 МБ с huggingface.co? Передаётся только запрос модели, записи и тексты не отправляются. Файл проверяется перед установкой.</string>
+    <string name="archive_model_partial">Сохранено: %1$s</string>
+    <string name="archive_model_resume">Продолжить загрузку</string>
+    <string name="archive_model_discard_partial">Удалить незавершённую загрузку</string>
+    <string name="archive_model_discard_confirm">Удалить только незавершённую загрузку модели?</string>
+    <string name="archive_model_research">Модели для дальнейших испытаний</string>
+    <string name="archive_model_server_only">Около %1$s · %2$s · серверная модель, недоступна на Android</string>
+    <string name="archive_search_file_filter">Фильтр по имени записи (необязательно)</string>
+    <string name="archive_search_exact_phrase">Точная фраза</string>
 </resources>

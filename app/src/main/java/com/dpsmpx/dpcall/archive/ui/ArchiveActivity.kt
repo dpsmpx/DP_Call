@@ -524,7 +524,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun searchTranscripts(query: String) {
+    private fun searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String) {
         val active = archive ?: return
         if (busy || query.isBlank() || !active.isAuthorized()) return
         val stamp = generation
@@ -536,8 +536,8 @@ class ArchiveActivity : ComponentActivity() {
             val worker = currentCoroutineContext().job
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val index = active.buildTranscriptIndex { !worker.isActive }
-                    try { index.search(query) } finally { index.close() }
+                    val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.list(),fileQuery).map { it.id }.toSet()
+                    active.searchTranscripts(query,TranscriptSearchFilter(ids,phraseOnly),cancelled = { !worker.isActive })
                 }
                 if (stamp == generation && active.isAuthorized()) { hits = result; searched = true }
             } catch (e: CancellationException) { throw e }
@@ -746,9 +746,15 @@ class ArchiveActivity : ComponentActivity() {
                         }
                     } else if (searchMode) {
                         var textQuery by remember { mutableStateOf("") }
+                        var fileQuery by remember { mutableStateOf("") }
+                        var phraseOnly by remember { mutableStateOf(false) }
                         OutlinedTextField(textQuery,{ textQuery = it.take(512); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
                             singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
-                        Button(onClick = { searchTranscripts(textQuery) },enabled = !busy && textQuery.isNotBlank()) {
+                        OutlinedTextField(fileQuery,{ fileQuery = it.take(256); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
+                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
+                        FilterChip(selected = phraseOnly,enabled = !busy,onClick = { phraseOnly = !phraseOnly; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
+                        Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery) },enabled = !busy && textQuery.isNotBlank()) {
                             Text(stringResource(R.string.archive_find))
                         }
                         if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))

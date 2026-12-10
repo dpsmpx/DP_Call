@@ -3,7 +3,7 @@ package com.dpsmpx.dpcall.archive.platform
 
 import java.io.FilterInputStream
 import java.io.IOException
-import java.io.InputStream
+import com.dpsmpx.dpcall.archive.ModelResponse
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -15,7 +15,7 @@ internal object ModelDownload {
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build()
-    fun open(cancelled: () -> Boolean): InputStream {
+    fun open(offset: Long, cancelled: () -> Boolean): ModelResponse {
         var url = VoskModelRepository.MODEL_URL.toHttpUrl()
         repeat(6) {
             if (cancelled()) throw CancellationException("Download cancelled")
@@ -23,23 +23,27 @@ internal object ModelDownload {
                 !(url.host == "huggingface.co" || url.host == "cdn-lfs.huggingface.co" ||
                   url.host.endsWith(".huggingface.co") || url.host == "cas-bridge.xethub.hf.co"))
                 throw IOException("Untrusted model redirect")
-            val response = client.newCall(Request.Builder().url(url).header("Accept-Encoding","identity").get().build()).execute()
+            val request = Request.Builder().url(url).header("Accept-Encoding","identity")
+            if (offset > 0) request.header("Range","bytes=" + offset + "-")
+            val response = client.newCall(request.get().build()).execute()
             if (response.code in listOf(301,302,303,307,308)) {
                 val next = response.header("Location")?.let(url::resolve)
                 response.close()
                 url = next ?: throw IOException("Invalid model redirect")
             } else {
                 val body = response.body
-                if (response.code != 200 || body == null || (body.contentLength() >= 0 && body.contentLength() != VoskModelRepository.SMALL_RU.bytes)) {
+                if (response.code !in listOf(200,206) || body == null ||
+                    response.header("Content-Encoding")?.let { !it.equals("identity",true) } == true) {
                     response.close()
                     throw IOException("Unexpected model response")
                 }
-                return object : FilterInputStream(body.byteStream()) {
+                val stream = object : FilterInputStream(body.byteStream()) {
                     private fun guard() { if (cancelled()) throw CancellationException("Download cancelled") }
                     override fun read(): Int { guard(); return super.read() }
                     override fun read(b: ByteArray, off: Int, len: Int): Int { guard(); return super.read(b,off,len) }
                     override fun close() { response.close() }
                 }
+                return ModelResponse(response.code,response.header("Content-Range"),body.contentLength(),stream)
             }
         }
         throw IOException("Too many model redirects")

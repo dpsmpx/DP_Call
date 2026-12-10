@@ -20,6 +20,11 @@ internal class VoskModelRepository(context: Context) {
         shelf.discardInterruptedInstalls()
         shelf.install(SMALL_RU,open,cancelled,progress)
     }
+    fun partialBytes(): Long = synchronized(LOCK) { shelf.partialBytes(SMALL_RU) }
+    fun discardPartial(): Boolean = synchronized(LOCK) { shelf.discardPartial(SMALL_RU) }
+    fun download(cancelled: () -> Boolean, progress: (Long) -> Unit) = synchronized(LOCK) {
+        shelf.download(SMALL_RU,com.dpsmpx.dpcall.archive.ModelTransport { offset -> ModelDownload.open(offset,cancelled) },cancelled,progress)
+    }
     fun remove(): Boolean = synchronized(LOCK) { shelf.remove(SMALL_RU) }
 
     /** Serialize use/install/remove. Extract from freshly verified ZIP, not a mutable cached model tree.

@@ -11,7 +11,13 @@ class AuthorizedArchive(
     private val store: EncryptedArchiveStore,
     private val session: ArchiveSessionPolicy
 ) {
-    fun revoke() = session.revoke()
+    private val searchLock = Any()
+    private val indexCache = java.util.concurrent.atomic.AtomicReference<TranscriptIndex?>()
+    fun revoke() {
+        session.revoke()
+        // Do not block the UI while an IO search unwinds; no cache remains reachable here.
+        indexCache.set(null)
+    }
     fun isAuthorized(): Boolean = session.isAuthorized()
     private fun guard() { if (!session.isAuthorized()) throw SecurityException("Archive locked") }
 
@@ -42,7 +48,10 @@ class AuthorizedArchive(
 
     fun saveTranscript(id: UUID, transcript: LocalTranscript) {
         guard()
-        store.saveTranscript(id,transcript,::guard)
+        synchronized(searchLock) {
+            try { store.saveTranscript(id,transcript,::guard) }
+            finally { indexCache.getAndSet(null)?.close() }
+        }
     }
 
     fun transcript(id: UUID): LocalTranscript? {
@@ -53,6 +62,18 @@ class AuthorizedArchive(
     fun saveAsrQueue(queue: PendingAsrQueue) { guard(); store.saveAsrQueue(queue,::guard) }
     fun pendingAsrQueue(): PendingAsrQueue? { guard(); return store.pendingAsrQueue(::guard) }
     fun clearAsrQueue() { guard(); store.clearAsrQueue(::guard) }
+
+    fun searchTranscripts(query: String, filter: TranscriptSearchFilter = TranscriptSearchFilter(),
+                          limit: Int = 50, cancelled: () -> Boolean = { false }): List<TranscriptHit> = synchronized(searchLock) {
+        guard()
+        val index = indexCache.get() ?: buildTranscriptIndex(cancelled).also {
+            guard()
+            indexCache.set(it)
+            if (!isAuthorized()) { indexCache.compareAndSet(it,null); it.close(); guard() }
+        }
+        try { index.search(query,limit,filter,cancelled).also { guard() } }
+        finally { if (!isAuthorized()) { indexCache.compareAndSet(index,null); index.close() } }
+    }
 
     fun buildTranscriptIndex(cancelled: () -> Boolean = { false }): TranscriptIndex {
         guard()

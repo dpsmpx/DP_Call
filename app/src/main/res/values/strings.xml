@@ -398,4 +398,12 @@
     <string name="archive_batch_confirm">Existing transcripts will be kept. Processing is local; it pauses when you lock or leave the archive. Resume manually.</string>
     <string name="archive_model_direct_download">Download in app</string>
     <string name="archive_model_direct_confirm">Download the public 46.2 MB model from huggingface.co? Only the model is downloaded; no recordings or transcripts are sent. The file is checked before installation.</string>
+    <string name="archive_model_partial">Saved download: %1$s</string>
+    <string name="archive_model_resume">Resume download</string>
+    <string name="archive_model_discard_partial">Discard partial download</string>
+    <string name="archive_model_discard_confirm">Delete only the unfinished model download?</string>
+    <string name="archive_model_research">Models for future testing</string>
+    <string name="archive_model_server_only">About %1$s · %2$s · server model, unavailable on Android</string>
+    <string name="archive_search_file_filter">Filter by recording name (optional)</string>
+    <string name="archive_search_exact_phrase">Exact phrase</string>
 </resources>
