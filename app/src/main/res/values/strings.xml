@@ -406,4 +406,18 @@
     <string name="archive_model_server_only">About %1$s · %2$s · server model, unavailable on Android</string>
     <string name="archive_search_file_filter">Filter by recording name (optional)</string>
     <string name="archive_search_exact_phrase">Exact phrase</string>
+    <string name="archive_tasks">Tasks</string>
+    <string name="archive_task_confirm">Confirm task from conversation</string>
+    <string name="archive_task_title">Title</string>
+    <string name="archive_task_kind_task">Task</string>
+    <string name="archive_task_kind_promise">Promise</string>
+    <string name="archive_task_kind_agreement">Agreement</string>
+    <string name="archive_task_save">Save task</string>
+    <string name="archive_tasks_done">Include completed</string>
+    <string name="archive_tasks_empty">No tasks</string>
+    <string name="archive_task_reopen">Reopen</string>
+    <string name="archive_task_complete">Complete</string>
+    <string name="archive_task_remove">Delete task</string>
+    <string name="archive_task_remove_confirm">Delete the task only? The audio and transcript will be kept.</string>
+    <string name="archive_task_from_segment">Create task from this segment</string>
 </resources>

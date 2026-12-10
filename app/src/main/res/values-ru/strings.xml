@@ -405,4 +405,18 @@
     <string name="archive_model_server_only">Около %1$s · %2$s · серверная модель, недоступна на Android</string>
     <string name="archive_search_file_filter">Фильтр по имени записи (необязательно)</string>
     <string name="archive_search_exact_phrase">Точная фраза</string>
+    <string name="archive_tasks">Задачи</string>
+    <string name="archive_task_confirm">Подтвердить задачу из разговора</string>
+    <string name="archive_task_title">Название</string>
+    <string name="archive_task_kind_task">Задача</string>
+    <string name="archive_task_kind_promise">Обещание</string>
+    <string name="archive_task_kind_agreement">Договорённость</string>
+    <string name="archive_task_save">Сохранить задачу</string>
+    <string name="archive_tasks_done">Показать выполненные</string>
+    <string name="archive_tasks_empty">Нет задач</string>
+    <string name="archive_task_reopen">Возобновить</string>
+    <string name="archive_task_complete">Выполнено</string>
+    <string name="archive_task_remove">Удалить задачу</string>
+    <string name="archive_task_remove_confirm">Удалить только задачу? Аудиозапись и расшифровка сохранятся.</string>
+    <string name="archive_task_from_segment">Создать задачу из фрагмента</string>
 </resources>

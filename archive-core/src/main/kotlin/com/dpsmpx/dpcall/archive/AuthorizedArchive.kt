@@ -4,6 +4,8 @@ package com.dpsmpx.dpcall.archive
 import java.io.FilterInputStream
 import java.io.OutputStream
 import java.util.UUID
+import com.dpsmpx.dpcall.archive.tasks.*
+import java.time.LocalDate
 
 /** Explicit foreground access boundary. A separate restricted worker API is required
  * for opted-in locked-screen processing; do not extend foreground sessions to workers. */
@@ -58,6 +60,22 @@ class AuthorizedArchive(
         guard()
         return store.readTranscript(id,::guard)
     }
+
+    fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
+    fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
+        guard()
+        return store.updateTasks(::guard) { ledger ->
+            val evidence=proposal.evidence
+            val transcript=store.readTranscript(evidence.recordingId,::guard)
+                ?: throw IllegalArgumentException("Missing evidence transcript")
+            require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs })
+            ledger.add(CallTaskRules.confirm(proposal,edited,nowMs))
+        }
+    }
+    fun completeTask(id: String,today: LocalDate,nowMs: Long): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.complete(id,today,nowMs) }
+    fun reopenTask(id: String): PrivateTaskLedger = store.updateTasks(::guard) { it.reopen(id) }
+    fun removeTask(id: String): PrivateTaskLedger = store.updateTasks(::guard) { it.remove(id) }
 
     fun saveAsrQueue(queue: PendingAsrQueue) { guard(); store.saveAsrQueue(queue,::guard) }
     fun pendingAsrQueue(): PendingAsrQueue? { guard(); return store.pendingAsrQueue(::guard) }

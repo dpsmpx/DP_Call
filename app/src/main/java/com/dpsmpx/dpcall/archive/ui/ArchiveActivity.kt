@@ -32,6 +32,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.tasks.*
+import java.time.LocalDate
+import java.util.UUID
 import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
@@ -89,6 +92,10 @@ class ArchiveActivity : ComponentActivity() {
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
+    private var taskMode by mutableStateOf(false)
+    private var taskLedger by mutableStateOf(PrivateTaskLedger())
+    private var taskProposal by mutableStateOf<TaskProposal?>(null)
+    private var removeTaskId by mutableStateOf<String?>(null)
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -195,6 +202,10 @@ class ArchiveActivity : ComponentActivity() {
         transcribing = false
         asrSegments = 0
         pendingQueue = null
+        taskMode = false
+        taskLedger = PrivateTaskLedger()
+        taskProposal = null
+        removeTaskId = null
         confirmBatch = null
         confirmClear = false
         preview = null
@@ -524,6 +535,31 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun taskWork(action: (AuthorizedArchive)->PrivateTaskLedger) {
+        val active=archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp=generation
+        busy=true
+        status=null
+        operation=lifecycleScope.launch {
+            try {
+                val ledger=withContext(Dispatchers.IO) { WRITER.withLock { action(active) } }
+                if (stamp==generation && active.isAuthorized()) taskLedger=ledger
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp==generation) status=R.string.archive_io_error }
+            finally { if (stamp==generation) busy=false }
+        }
+    }
+
+    private fun showTasks() {
+        searchMode=false
+        selectedTranscript=null
+        hits=emptyList()
+        searched=false
+        taskMode=true
+        taskWork { it.tasks() }
+    }
+
     private fun searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String) {
         val active = archive ?: return
         if (busy || query.isBlank() || !active.isAuthorized()) return
@@ -678,14 +714,15 @@ class ArchiveActivity : ComponentActivity() {
                         TextButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !searchMode && selectedTranscript == null, enabled = !busy,
-                            onClick = { searchMode = false; selectedTranscript = null; hits = emptyList(); searched = false },
+                        FilterChip(selected = !taskMode && !searchMode && selectedTranscript == null, enabled = !busy,
+                            onClick = { taskMode = false; searchMode = false; selectedTranscript = null; hits = emptyList(); searched = false },
                             label = { Text(stringResource(R.string.archive_recordings)) })
                         FilterChip(selected = searchMode, enabled = !busy,
-                            onClick = { searchMode = true; selectedTranscript = null; hits = emptyList(); searched = false },
+                            onClick = { taskMode = false; searchMode = true; selectedTranscript = null; hits = emptyList(); searched = false },
                             label = { Text(stringResource(R.string.archive_text_search)) })
+                        FilterChip(selected = taskMode,enabled = !busy,onClick = ::showTasks,label = { Text(stringResource(R.string.archive_tasks)) })
                     }
-                    if (!searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
+                    if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     Text(stringResource(R.string.archive_hint))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
@@ -725,8 +762,68 @@ class ArchiveActivity : ComponentActivity() {
                         }
                         TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
                     }
+                    taskProposal?.let { proposal ->
+                        var title by remember(proposal.id) { mutableStateOf(proposal.title) }
+                        var kind by remember(proposal.id) { mutableStateOf(proposal.kind) }
+                        AlertDialog(onDismissRequest = { taskProposal=null },
+                            title = { Text(stringResource(R.string.archive_task_confirm)) },
+                            text = {
+                                Column {
+                                    OutlinedTextField(title,{ title=it.take(Task.MAX_TITLE) },label={ Text(stringResource(R.string.archive_task_title)) })
+                                    for (option in CallTaskKind.entries) {
+                                        Row {
+                                            RadioButton(selected=kind==option,onClick={kind=option})
+                                            Text(stringResource(kindLabel(option)))
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = { TextButton(enabled=title.isNotBlank(),onClick={
+                                taskProposal=null
+                                taskWork { it.confirmTask(proposal.copy(kind=kind),Task(proposal.id.toString(),title.trim()),System.currentTimeMillis()) }
+                            }) { Text(stringResource(R.string.archive_task_save)) } },
+                            dismissButton = { TextButton(onClick={taskProposal=null}) { Text(stringResource(R.string.close)) } })
+                    }
                     val selected = selectedTranscript
-                    if (selected != null) {
+                    if (taskMode) {
+                        var taskQuery by remember { mutableStateOf("") }
+                        var includeDone by remember { mutableStateOf(false) }
+                        OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
+                            label={ Text(stringResource(R.string.archive_search)) })
+                        FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
+                        val visible=remember(taskLedger,taskQuery,includeDone) { taskLedger.search(taskQuery,includeDone) }
+                        if (visible.isEmpty()) Text(stringResource(R.string.archive_tasks_empty))
+                        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            items(visible,key={it.task.id}) { row ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(row.task.title)
+                                        Text(stringResource(kindLabel(row.kind)),style=MaterialTheme.typography.bodySmall)
+                                        Row {
+                                            TextButton(enabled=!busy,onClick={
+                                                taskWork { if (row.task.done) it.reopenTask(row.task.id) else it.completeTask(row.task.id,LocalDate.now(),System.currentTimeMillis()) }
+                                            }) { Text(stringResource(if (row.task.done) R.string.archive_task_reopen else R.string.archive_task_complete)) }
+                                            TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
+                                        }
+                                        row.evidence?.let { evidence ->
+                                            rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
+                                                TextButton(enabled=!busy,onClick={playAt(record,evidence.startMs)}) {
+                                                    Text(formatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        removeTaskId?.let { id ->
+                            AlertDialog(onDismissRequest={removeTaskId=null},
+                                title={Text(stringResource(R.string.archive_task_remove))},
+                                text={Text(stringResource(R.string.archive_task_remove_confirm))},
+                                confirmButton={TextButton(onClick={removeTaskId=null;taskWork { it.removeTask(id) }}) {Text(stringResource(R.string.archive_task_remove))}},
+                                dismissButton={TextButton(onClick={removeTaskId=null}) {Text(stringResource(R.string.close))}})
+                        }
+                    } else if (selected != null) {
                         val (record, transcript) = selected
                         Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         Button(onClick = { transcribe(record) }, enabled = !busy) {
@@ -738,8 +835,14 @@ class ArchiveActivity : ComponentActivity() {
                             if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
                             LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(transcript.segments) { segment ->
-                                    TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
-                                        Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                    Column {
+                                        TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
+                                            Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                        }
+                                        TextButton(enabled=!busy,onClick={
+                                            taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
+                                                evidence=TaskEvidence(record.id,segment.startMs,segment.endMs))
+                                        }) { Text(stringResource(R.string.archive_task_from_segment)) }
                                     }
                                 }
                             }
@@ -811,6 +914,12 @@ class ArchiveActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun kindLabel(kind: CallTaskKind): Int = when(kind) {
+        CallTaskKind.TASK -> R.string.archive_task_kind_task
+        CallTaskKind.PROMISE -> R.string.archive_task_kind_promise
+        CallTaskKind.AGREEMENT -> R.string.archive_task_kind_agreement
     }
 
     private fun formatTime(ms: Int): String {

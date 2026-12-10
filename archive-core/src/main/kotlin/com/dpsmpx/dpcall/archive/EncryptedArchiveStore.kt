@@ -212,6 +212,49 @@ class EncryptedArchiveStore(
     @Synchronized
     internal fun clearAsrQueue(guard: () -> Unit) { guard(); Files.deleteIfExists(root.resolve("asr-queue.enc")) }
 
+    private val taskContext = "dp-call-archive-v1:private-tasks".toByteArray(Charsets.UTF_8)
+    @Synchronized
+    internal fun readTasks(guard: () -> Unit): com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger {
+        guard()
+        val file=root.resolve("tasks.enc")
+        if (Files.notExists(file)) return com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger()
+        val clear=BoundedBytes(com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES)
+        try {
+            Files.newInputStream(file).use { AuthenticatedChunks.decrypt(it,clear,key,taskContext,
+                com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES.toLong()) }
+            guard()
+            val bytes=clear.toByteArray()
+            return try { com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.read(ByteArrayInputStream(bytes)).also { guard() } }
+                finally { bytes.fill(0) }
+        } finally { clear.wipe() }
+    }
+
+    @Synchronized
+    internal fun updateTasks(guard: () -> Unit,
+        change: (com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger) -> com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger
+    ): com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger {
+        guard()
+        val next=change(readTasks(guard))
+        val clear=BoundedBytes(com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES)
+        var pending: Path?=null
+        try {
+            com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.write(next,clear)
+            guard()
+            val bytes=clear.toByteArray()
+            try {
+                val temp=Files.createTempFile(root,".tasks-",".part")
+                pending=temp
+                FileOutputStream(temp.toFile()).use { out ->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,taskContext)
+                    out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("tasks.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            } finally { bytes.fill(0) }
+            return next
+        } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
+    }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized
@@ -229,6 +272,9 @@ class EncryptedArchiveStore(
     @Synchronized
     fun discardInterruptedImports(): Int {
         var count = 0
+        Files.newDirectoryStream(root,".tasks-*.part").use { files ->
+            for (file in files) if (Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file)
+        }
         Files.newDirectoryStream(root,".queue-*.part").use { files ->
             for (file in files) if (Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file)
         }
