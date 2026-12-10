@@ -40,6 +40,27 @@ class AuthorizedArchive(
         return store.openAudio(id, ::guard)
     }
 
+    fun saveTranscript(id: UUID, transcript: LocalTranscript) {
+        guard()
+        store.saveTranscript(id,transcript,::guard)
+    }
+
+    fun transcript(id: UUID): LocalTranscript? {
+        guard()
+        return store.readTranscript(id,::guard)
+    }
+
+    fun buildTranscriptIndex(cancelled: () -> Boolean = { false }): TranscriptIndex {
+        guard()
+        val index = TranscriptIndex(::guard)
+        for (record in list()) {
+            if (cancelled()) throw java.util.concurrent.CancellationException("Index cancelled")
+            transcript(record.id)?.let { index.add(record.id,it,cancelled) }
+        }
+        guard()
+        return index
+    }
+
     /** The caller must discard private output if any exception occurs. */
     fun copyVerified(id: UUID, output: OutputStream): ArchiveRecording {
         guard()

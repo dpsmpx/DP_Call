@@ -136,6 +136,49 @@ class EncryptedArchiveStore(
         return ChunkAudioReader(path(id).resolve("audio.enc"), key, context(id, "audio"), record.byteCount, guard)
     }
 
+    /** Transcript is bound to the recording id and authenticated audio hash. */
+    @Synchronized
+    internal fun saveTranscript(id: UUID, transcript: LocalTranscript, guard: () -> Unit) {
+        guard()
+        val record = readMetadata(id)
+        val dir = path(id)
+        val clear = BoundedBytes(TranscriptCodec.MAX_BYTES)
+        var pending: Path? = null
+        try {
+            TranscriptCodec.write(transcript,clear)
+            guard()
+            val bytes = clear.toByteArray()
+            try {
+                val temp = Files.createTempFile(dir,".transcript-",".part")
+                pending = temp
+                FileOutputStream(temp.toFile()).use { out ->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,context(id,"transcript:" + record.sha256))
+                    out.fd.sync()
+                }
+                guard()
+                Files.move(temp,dir.resolve("transcript.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            } finally { bytes.fill(0) }
+        } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
+    }
+
+    @Synchronized
+    internal fun readTranscript(id: UUID, guard: () -> Unit): LocalTranscript? {
+        guard()
+        val record = readMetadata(id)
+        val file = path(id).resolve("transcript.enc")
+        if (Files.notExists(file)) return null
+        val clear = BoundedBytes(TranscriptCodec.MAX_BYTES)
+        try {
+            Files.newInputStream(file).use {
+                AuthenticatedChunks.decrypt(it,clear,key,context(id,"transcript:" + record.sha256),TranscriptCodec.MAX_BYTES.toLong())
+            }
+            guard()
+            val bytes = clear.toByteArray()
+            return try { TranscriptCodec.read(ByteArrayInputStream(bytes)).also { guard() } }
+                finally { bytes.fill(0) }
+        } finally { clear.wipe() }
+    }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized
