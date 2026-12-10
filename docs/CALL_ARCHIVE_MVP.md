@@ -50,3 +50,6 @@ Desktop и синхронизация после первой полной ст�
 - Android MediaDataSource/MediaPlayer, play/pause, seek, ±15 s, speed 0.5–3×, позиция/длительность, аудиофокус, закрытие на lock/call/leave. Нет временных plaintext файлов. Плеер foreground only; реальные MP3/кодеки, seek и аудиофокус не проверены физически.
 - Локальные ASR model/engine/segment contracts и SHA-256+size проверка модели, без фиктивной расшифровки и без сети. Сам inference, установщик модели, очередь, персистентные транскрипты/FTS еще не реализованы.
 - 6 новых JVM tests (seek, revoke, tamper, truncate, model integrity, transcript ordering). CI ожидается. Следующий пакет: фактический локальный RU backend и model install, хранение сегментов и поиск. 
+
+## Дополнение — перенос ядра задач DP Clock
+Пакет D CI success, run 48559658835. По требованию владельца перенесены Task, TaskRepeat, TaskRules, TaskHistory, TaskTree, TaskMark и связанные модели из DP Clock 52067de9ce64b36809ab661894aa6b505dfa2619; 8 адаптированных исходных тестов и 3 новых теста привязки задач к записи. Добавлены TaskProposal/CallTask/TaskEvidence и правила явного подтверждения, opaque reminder. Нет реального защищенного хранилища задач, UI, системного планировщика, AI extraction; эти компоненты остаются в roadmap 6. Приоритет MVP ASR не меняется. 
