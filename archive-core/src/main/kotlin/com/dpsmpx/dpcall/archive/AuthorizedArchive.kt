@@ -43,6 +43,17 @@ class AuthorizedArchive(
         return store.importChecked(guarded, ::guard).also { guard() }
     }
 
+    /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.
+     * Original is retained. Each direction is imported separately through the existing guarded
+     * atomic archive path. WAV is generated in memory in bounded chunks, never on disk in clear. */
+    fun importPcmJournal(journalRoot:java.nio.file.Path,id:UUID,journalKey:javax.crypto.SecretKey,
+                         direction:PcmDirection,cancelled:()->Boolean={false}):Pair<PcmJournalInfo,ImportResult> {
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
+        val (info,source)=PcmJournalWav.source(journalRoot,id,journalKey,direction,check)
+        check()
+        return info to import(source)
+    }
+
     fun openAudio(id: UUID): SeekableAudio {
         guard()
         return store.openAudio(id, ::guard)
