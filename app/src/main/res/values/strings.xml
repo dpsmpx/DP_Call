@@ -678,4 +678,7 @@
     <string name="system_history_linked_only">Only calls with recording links</string>
     <string name="system_history_open_recording">Open recording</string>
     <string name="system_history_missing_recording">Recording unavailable</string>
+    <string name="managed_direction_incoming">Incoming call</string>
+    <string name="managed_direction_outgoing">Outgoing call</string>
+    <string name="managed_audio_unavailable_now">Audio controls are unavailable in the current call state or during a DP Call connection.</string>
 </resources>

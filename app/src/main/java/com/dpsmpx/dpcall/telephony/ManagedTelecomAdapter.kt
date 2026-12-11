@@ -127,8 +127,17 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             val choices=if(currentPhase==ManagedCallPhase.SELECT_ACCOUNT)
                 accounts.update(offeredAccounts(),accountLabel)
             else {accounts.clear();emptyList()}
+            val direction=if(Build.VERSION.SDK_INT>=29)when(d.callDirection){
+                Call.Details.DIRECTION_INCOMING->ManagedCallDirection.INCOMING
+                Call.Details.DIRECTION_OUTGOING->ManagedCallDirection.OUTGOING
+                else->ManagedCallDirection.UNKNOWN
+            }else ManagedCallDirection.UNKNOWN
+            // Android's actual contact lookup, not a remote-supplied caller name.
+            val contact=if(Build.VERSION.SDK_INT>=30 && number!=null)
+                ManagedCallPrivacy.contactLabel(number,d.contactDisplayName) else null
             return ManagedCallSnapshot(id,currentPhase,number,
-                d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices)
+                d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices,
+                direction=direction,contactName=contact)
         }
         @Suppress("DEPRECATION")
         private fun offeredAccounts():List<PhoneAccountHandle>{

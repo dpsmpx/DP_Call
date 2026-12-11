@@ -9,6 +9,7 @@ enum class ManagedCallPhase {
     NEW, SELECT_ACCOUNT, CONNECTING, DIALING, RINGING, ACTIVE, HOLDING,
     DISCONNECTING, DISCONNECTED, UNKNOWN
 }
+enum class ManagedCallDirection { INCOMING, OUTGOING, UNKNOWN }
 enum class ManagedCallAction { ANSWER, REJECT, HANG_UP, HOLD, RESUME, DTMF }
 data class ManagedCallSnapshot(
     val id:UUID,
@@ -17,7 +18,9 @@ data class ManagedCallSnapshot(
     val canHold:Boolean=false,
     val conference:Boolean=false,
     val accounts:List<ManagedAccountChoice> = emptyList(),
-    val conferenceableIds:List<UUID> = emptyList()
+    val conferenceableIds:List<UUID> = emptyList(),
+    val direction:ManagedCallDirection=ManagedCallDirection.UNKNOWN,
+    val contactName:String?=null
 ) {
     fun permits(action:ManagedCallAction):Boolean=when(action) {
         ManagedCallAction.ANSWER,ManagedCallAction.REJECT -> phase==ManagedCallPhase.RINGING
@@ -34,6 +37,12 @@ object ManagedCallPrivacy {
     fun visibleNumber(raw:String?,allowed:Boolean):String? {
         if(!allowed || raw==null)return null
         return DialInput.parse(raw)?.takeIf{it.kind==DialInput.Kind.NUMBER}?.value
+    }
+    /** Never display a name for a restricted or invalid handle, even if Telecom supplies one. */
+    fun contactLabel(number:String?,raw:String?):String?{
+        if(number==null||raw==null)return null
+        return raw.take(512).filterNot{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()}
+            .trim().take(128).takeIf{it.isNotBlank()&&it!=number}
     }
     fun validTone(digit:Char)=digit in "0123456789*#"
 }

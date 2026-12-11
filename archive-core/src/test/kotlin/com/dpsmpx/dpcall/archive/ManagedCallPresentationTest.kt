@@ -56,6 +56,41 @@ class ManagedCallPresentationTest{
         assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(a.copy(phase=ManagedCallPhase.ACTIVE)),owner,a.id))
         assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(a),UUID(1,2),a.id))
     }
+    @Test fun activeScreenOrdersIncomingBeforeOtherCalls(){
+        val ringing=call(5,ManagedCallPhase.RINGING)
+        val active=call(4,ManagedCallPhase.ACTIVE)
+        val held=call(1,ManagedCallPhase.HOLDING)
+        val outgoing=call(3,ManagedCallPhase.DIALING)
+        val ended=call(2,ManagedCallPhase.DISCONNECTED)
+        assertEquals(listOf(ringing,active,outgoing,held,ended),
+            ManagedCallPresentation.ordered(listOf(ended,held,outgoing,active,ringing)))
+    }
+    @Test fun audioRequiresEligiblePhaseAndIdlePeer(){
+        for(phase in ManagedCallPhase.entries){
+            val calls=listOf(call(1,phase))
+            assertEquals(phase in setOf(ManagedCallPhase.ACTIVE,ManagedCallPhase.DIALING,ManagedCallPhase.CONNECTING),
+                ManagedCallPresentation.audioAllowed(calls,true))
+            assertFalse(ManagedCallPresentation.audioAllowed(calls,false))
+        }
+        assertFalse(ManagedCallPresentation.audioAllowed(emptyList(),true))
+    }
+    @Test fun setupHiddenWhileCallPresentOrLocked(){
+        assertTrue(ManagedCallPresentation.setupVisible(emptyList(),false))
+        assertFalse(ManagedCallPresentation.setupVisible(emptyList(),true))
+        assertFalse(ManagedCallPresentation.setupVisible(listOf(call(1,ManagedCallPhase.RINGING)),false))
+    }
+    @Test fun contactLabelsRequireVisibleNumberAndStripControlCharacters(){
+        assertNull(ManagedCallPrivacy.contactLabel(null,"Alice"))
+        assertNull(ManagedCallPrivacy.contactLabel("123","123"))
+        assertNull(ManagedCallPrivacy.contactLabel("123","   "))
+        assertEquals("Alice",ManagedCallPrivacy.contactLabel("123"," A\u202Eli\nce "))
+        assertEquals(128,ManagedCallPrivacy.contactLabel("123","a".repeat(1000))?.length)
+    }
+    @Test fun directionAndContactDoNotAlterCommandPermissions(){
+        val original=call(1,ManagedCallPhase.RINGING)
+        val enriched=original.copy(direction=ManagedCallDirection.INCOMING,contactName="Alice")
+        for(action in ManagedCallAction.entries)assertEquals(original.permits(action),enriched.permits(action))
+    }
     @Test fun ambiguousEndpointRejected(){
         val e=ManagedAudioEndpoint("bt",ManagedAudioKind.BLUETOOTH)
         assertFalse(ManagedAudioSnapshot(available=listOf(e,e)).permitsRoute("bt"))

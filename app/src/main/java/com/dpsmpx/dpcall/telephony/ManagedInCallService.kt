@@ -83,8 +83,7 @@ class ManagedInCallService:InCallService() {
     }
     private fun publishAudio(){owner?.let{ManagedCallUiBridge.publishAudio(it,audio)}}
     private fun audioAllowed():Boolean=hasRole() && owner?.let(ManagedCallUiBridge::owns)==true &&
-        adapter.state.value.any{it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING} &&
-        CallManager.uiState.value.state==CallState.IDLE
+        ManagedCallPresentation.audioAllowed(adapter.state.value,CallManager.uiState.value.state==CallState.IDLE)
 
     @Suppress("DEPRECATION")
     private fun legacyAudio(state:CallAudioState){

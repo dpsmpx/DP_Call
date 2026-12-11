@@ -12,8 +12,14 @@ object ManagedCallPresentation {
         ManagedCallPhase.HOLDING->3
         else->Int.MAX_VALUE
     }
+    private val order=compareBy<ManagedCallSnapshot>({priority(it.phase)},{it.id})
     fun target(calls:List<ManagedCallSnapshot>):ManagedCallSnapshot?=
-        calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(compareBy({priority(it.phase)},{it.id}))
+        calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(order)
+    /** Deterministic UI order: incoming, active, outgoing/setup, held, then terminal/unknown. */
+    fun ordered(calls:List<ManagedCallSnapshot>):List<ManagedCallSnapshot> = calls.sortedWith(order)
+    fun audioAllowed(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):Boolean=
+        peerIdle && calls.any{it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING}
+    fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean):Boolean=!locked&&calls.isEmpty()
     /** A notification-launched screen must never silently attach to a different service or call. */
     fun screenAllowed(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean{
         return owner!=null && owner==requestedOwner && requestedCall!=null &&

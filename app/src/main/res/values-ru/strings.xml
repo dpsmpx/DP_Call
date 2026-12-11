@@ -677,4 +677,7 @@
     <string name="system_history_linked_only">Только звонки со связанными записями</string>
     <string name="system_history_open_recording">Открыть запись</string>
     <string name="system_history_missing_recording">Запись недоступна</string>
+    <string name="managed_direction_incoming">Входящий вызов</string>
+    <string name="managed_direction_outgoing">Исходящий вызов</string>
+    <string name="managed_audio_unavailable_now">Управление звуком недоступно в текущем состоянии вызова или во время соединения DP Call.</string>
 </resources>
