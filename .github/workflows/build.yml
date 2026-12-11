@@ -11,6 +11,11 @@ on:
       - 'LICENSE'
   pull_request:
   workflow_dispatch:
+    inputs:
+      experimental_dialer:
+        description: Build isolated experimental SIM dialer for device QA
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -210,7 +215,7 @@ jobs:
           done
 
       - name: Validate experimental dialer debug APK
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
         run: |
           bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalDialer :app:lintStandardDebug :app:assembleStandardDebug
           apk=app/build/outputs/apk/standard/debug/app-standard-debug.apk
@@ -224,7 +229,7 @@ jobs:
           (cd experimental-dialer && sha256sum *.apk > SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
         with:
           name: experimental-dialer-debug
           path: experimental-dialer/*
@@ -243,7 +248,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish GitHub release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.apks.outputs.tag }}
