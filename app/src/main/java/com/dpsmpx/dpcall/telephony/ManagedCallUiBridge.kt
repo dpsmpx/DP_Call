@@ -46,6 +46,13 @@ internal object ManagedCallUiBridge {
             result
         }
     }
+    fun conference(token:UUID,id:UUID,target:UUID):ManagedDispatch{
+        main()
+        return session.dispatch(token){
+            if(allowed?.invoke()!=true)ManagedDispatch.UNAVAILABLE
+            else adapter?.conference(id,target)?:ManagedDispatch.STALE
+        }
+    }
     fun selectAccount(token:UUID,id:UUID,choice:UUID):ManagedDispatch{
         main()
         return session.dispatch(token){

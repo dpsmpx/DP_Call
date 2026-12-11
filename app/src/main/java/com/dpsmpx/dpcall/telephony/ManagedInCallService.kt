@@ -2,6 +2,10 @@
 package com.dpsmpx.dpcall.telephony
 
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.OutcomeReceiver
 import android.telecom.Call
@@ -19,6 +23,15 @@ import java.util.UUID
 /** Not registered until role, account selection and real-device acceptance. */
 class ManagedInCallService:InCallService() {
     private var owner:UUID?=null
+    private var watchingRole=false
+    private val roleReceiver=object:BroadcastReceiver(){
+        override fun onReceive(context:Context?,intent:Intent?){if(!hasRole())release()}
+    }
+    override fun onCreate(){
+        super.onCreate()
+        ContextCompat.registerReceiver(this,roleReceiver,IntentFilter(TelecomManager.ACTION_DEFAULT_DIALER_CHANGED),ContextCompat.RECEIVER_EXPORTED)
+        watchingRole=true
+    }
     private var audio=ManagedAudioSnapshot()
     private var endpoints:List<CallEndpoint> = emptyList()
     private var routeRequest=0L
@@ -26,9 +39,7 @@ class ManagedInCallService:InCallService() {
     internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
         runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
     }) }
-    private fun hasRole():Boolean=runCatching{
-        getSystemService(TelecomManager::class.java)?.defaultDialerPackage==packageName
-    }.getOrDefault(false)
+    private fun hasRole():Boolean=ExperimentalDialer.isHeld(this)
     private fun changed(){
         val token=owner?:return
         if(!ManagedCallUiBridge.owns(token))return
@@ -162,6 +173,9 @@ class ManagedInCallService:InCallService() {
     }
     override fun onDestroy() {
         try {release()}
-        finally {super.onDestroy()}
+        finally {
+            if(watchingRole){unregisterReceiver(roleReceiver);watchingRole=false}
+            super.onDestroy()
+        }
     }
 }

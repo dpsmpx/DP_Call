@@ -28,7 +28,16 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
     private fun assertThread(){check(Looper.myLooper()==handler.looper)}
-    private fun publish(){mutable.value=registry.snapshots();onChanged()}
+    private fun publish(){
+        val rows=registry.snapshots()
+        val byId=rows.associateBy{it.id}
+        mutable.value=rows.map{row->
+            val source=bindings.entries.singleOrNull{it.value.id==row.id}?.key
+            val offered=source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()
+            row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{ManagedConferencePolicy.permits(row,it,offered)}==true})
+        }
+        onChanged()
+    }
 
     fun add(call:Call) {
         assertThread()
@@ -41,6 +50,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             override fun onStateChanged(call:Call,state:Int){changed(call)}
             override fun onDetailsChanged(call:Call,details:Call.Details){changed(call)}
             override fun onCallDestroyed(call:Call){remove(call)}
+            override fun onConferenceableCallsChanged(call:Call,conferenceableCalls:MutableList<Call>){changed(call)}
         }
         bindings[call]=Binding(id,callback,port)
         try {
@@ -62,6 +72,21 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val result=registry.dispatch(id,action,digit)
         publish()
         return result
+    }
+    fun conference(sourceId:UUID,targetId:UUID):ManagedDispatch{
+        assertThread()
+        val source=bindings.entries.singleOrNull{it.value.id==sourceId}?:return ManagedDispatch.STALE
+        val target=bindings.entries.singleOrNull{it.value.id==targetId}?:return ManagedDispatch.STALE
+        return try{
+            val offered=source.key.conferenceableCalls.mapNotNull{bindings[it]?.id}.toSet()
+            if(source.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
+                target.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
+                !ManagedConferencePolicy.permits(source.value.port.read(sourceId),target.value.port.read(targetId),offered))
+                return ManagedDispatch.UNAVAILABLE
+            source.value.port.stopTone();target.value.port.stopTone()
+            source.key.conference(target.key)
+            ManagedDispatch.SENT
+        }catch(_:Exception){ManagedDispatch.FAILED}
     }
     fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
         assertThread()

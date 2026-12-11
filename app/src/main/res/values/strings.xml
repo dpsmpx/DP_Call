@@ -630,4 +630,13 @@
     <string name="dialer_fullscreen">Fullscreen permission</string>
     <string name="dialer_system_fallback">Preinstalled dialer fallback</string>
     <string name="dialer_not_enabled">Role activation is disabled in this build pending device tests. System dialer handles all placed calls, including emergencies.</string>
+    <string name="experimental_dialer_notice">Experimental debug dialer. Use only on a test device, not as your everyday dialer. Enable notifications and fullscreen access first; restore the original default dialer before uninstalling. Real calls and emergency handling are not device-verified.</string>
+    <string name="experimental_dialer_request">Request test dialer role</string>
+    <string name="experimental_dialer_settings">Change default dialer in system settings</string>
+    <string name="experimental_dialer_error">Role request unavailable. Check notification and fullscreen access.</string>
+    <string name="experimental_dial_notice">Experimental direct call through Android Telecom. The system selects the account and handles emergency routing.</string>
+    <string name="experimental_dial_call">Call</string>
+    <string name="managed_merge">Merge calls</string>
+    <string name="managed_merge_confirm">Merge these two calls into a conference? The carrier must support it.</string>
+    <string name="managed_merge_with">Merge with %1$s</string>
 </resources>

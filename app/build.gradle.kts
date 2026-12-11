@@ -87,6 +87,7 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", "false")
             // -PnoMinify собирает ту же версию без R8 — для сравнения при поиске ошибок.
             val minify = !project.hasProperty("noMinify")
             isMinifyEnabled = minify
@@ -106,9 +107,15 @@ android {
             )
         }
         debug {
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", project.hasProperty("experimentalDialer").toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
         }
+    }
+
+    // Only the opted-in debug APK is eligible for the dialer role.
+    if (project.hasProperty("experimentalDialer")) {
+        sourceSets.getByName("debug").manifest.srcFile("src/experimentalDialer/AndroidManifest.xml")
     }
 
     compileOptions {

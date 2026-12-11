@@ -173,3 +173,6 @@ M1 green (48784806825, 48784806854). Separate generic silent notification channe
 
 ## M3 — phone-account selection and dialer readiness
 M2 green (48787456347,48787456353). Actual Telecom-offered account list with per-call opaque tokens, live revalidation, no default mutation; internal ACTION_DIAL entry validates prefill and retains system handoff, avoids recursion if current dialer is DP Call. Read-only prerequisites report, no role request or new permissions. Eight tests, RU/EN. No physical SIM/emergency or audio DSP validation. CI pending. No release.
+
+## M4 — guarded debug dialer and conference
+M3 audit green, build 48789595005 failed API29 NewApi lint; fixed both calls. Explicit property-only debug overlay and role request, permission-gated user call via Telecom (including emergency handling by OS), role-loss cleanup, conference offered-pair validation and confirmation. No normal APK role enablement; no claim of experimental APK validation, no live SIM DSP. Four core tests and device QA checklist. CI pending. No release.

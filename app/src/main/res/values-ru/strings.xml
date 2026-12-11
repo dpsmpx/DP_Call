@@ -629,4 +629,13 @@
     <string name="dialer_fullscreen">Полноэкранные уведомления разрешены</string>
     <string name="dialer_system_fallback">Резервная предустановленная звонилка</string>
     <string name="dialer_not_enabled">Активация роли отключена до проверки на устройствах. Все вызовы, включая экстренные, выполняются системной звонилкой.</string>
+    <string name="experimental_dialer_notice">Экспериментальная debug-звонилка. Используйте только на тестовом устройстве, не как основную повседневную звонилку. Сначала разрешите уведомления и полноэкранный режим. Перед удалением восстановите прежнюю звонилку. Реальные и экстренные вызовы на устройствах ещё не проверены.</string>
+    <string name="experimental_dialer_request">Запросить роль тестовой звонилки</string>
+    <string name="experimental_dialer_settings">Изменить звонилку в настройках системы</string>
+    <string name="experimental_dialer_error">Запрос роли недоступен. Проверьте разрешения уведомлений и полноэкранного режима.</string>
+    <string name="experimental_dial_notice">Экспериментальный прямой вызов через Android Telecom. Система выбирает аккаунт и обрабатывает экстренные вызовы.</string>
+    <string name="experimental_dial_call">Позвонить</string>
+    <string name="managed_merge">Объединить звонки</string>
+    <string name="managed_merge_confirm">Объединить два звонка в конференцию? Необходима поддержка оператора.</string>
+    <string name="managed_merge_with">Объединить с %1$s</string>
 </resources>

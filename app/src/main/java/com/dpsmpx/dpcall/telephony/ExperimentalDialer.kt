@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.telephony
+
+import android.Manifest
+import android.app.NotificationManager
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.telecom.TelecomManager
+import androidx.core.content.ContextCompat
+import com.dpsmpx.dpcall.BuildConfig
+import com.dpsmpx.dpcall.archive.DialInput
+
+/** Explicit opt-in debug build only. Never request role on startup or in release. */
+internal object ExperimentalDialer{
+    val enabled:Boolean get()=BuildConfig.EXPERIMENTAL_DIALER
+    fun isHeld(context:Context):Boolean=enabled && runCatching{
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage==context.packageName
+    }.getOrDefault(false)
+    @Suppress("DEPRECATION")
+    fun roleIntent(context:Context):Intent?{
+        if(!enabled || isHeld(context))return null
+        val nm=context.getSystemService(NotificationManager::class.java)?:return null
+        if(!nm.areNotificationsEnabled() || (Build.VERSION.SDK_INT>=34&&!nm.canUseFullScreenIntent()))return null
+        return if(Build.VERSION.SDK_INT>=29){
+            val roles=context.getSystemService(RoleManager::class.java)?:return null
+            if(!roles.isRoleAvailable(RoleManager.ROLE_DIALER))null
+            else roles.createRequestRoleIntent(RoleManager.ROLE_DIALER)
+        }else Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+            .putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME,context.packageName)
+    }
+    fun settingsIntent()=Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    fun canCall(context:Context)=ContextCompat.checkSelfPermission(context,Manifest.permission.CALL_PHONE)==PackageManager.PERMISSION_GRANTED
+
+    /** All placement (including emergencies) through Telecom, no forced account,
+     * no hidden API or second attempt after a dispatch. User presses Call. */
+    fun place(context:Context,raw:String):Boolean{
+        val dest=DialInput.parse(raw)?:return false
+        if(!isHeld(context)||!canCall(context))return false
+        val telecom=context.getSystemService(TelecomManager::class.java)?:return false
+        return try{
+            telecom.placeCall(Uri.fromParts("tel",dest.value,null),Bundle())
+            true
+        }catch(_:SecurityException){false}catch(_:IllegalArgumentException){false}
+    }
+}

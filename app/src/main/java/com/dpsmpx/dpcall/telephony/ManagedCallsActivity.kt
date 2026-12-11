@@ -9,6 +9,8 @@ import java.util.UUID
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,10 +56,23 @@ class ManagedCallsActivity:ComponentActivity(){
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
         var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
+        var confirmRole by remember{mutableStateOf(false)}
+        var roleError by remember{mutableStateOf(false)}
+        val roleRequest=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){refresh++}
         LaunchedEffect(refresh){
             val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
             report=result.first;readiness=result.second
         }
+        if(confirmRole)AlertDialog(onDismissRequest={confirmRole=false},
+            title={Text(stringResource(R.string.experimental_dialer_request))},
+            text={Text(stringResource(R.string.experimental_dialer_notice))},
+            confirmButton={TextButton(onClick={
+                confirmRole=false;roleError=false
+                val request=ExperimentalDialer.roleIntent(this@ManagedCallsActivity)
+                if(request==null)roleError=true
+                else runCatching{roleRequest.launch(request)}.onFailure{roleError=true}
+            }){Text(stringResource(R.string.experimental_dialer_request))}},
+            dismissButton={TextButton(onClick={confirmRole=false}){Text(stringResource(R.string.close))}})
         Scaffold{padding->
             LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -73,7 +88,8 @@ class ManagedCallsActivity:ComponentActivity(){
                 items(state.calls,key={it.id.toString()}){call->
                     val token=state.owner
                     if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true,
-                        selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)}){action,digit->
+                        selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)},
+                        conference={target->ManagedCallUiBridge.conference(token,call.id,target)},peers=state.calls){action,digit->
                         ManagedCallUiBridge.dispatch(token,call.id,action,digit)
                     }
                 }
@@ -91,7 +107,16 @@ class ManagedCallsActivity:ComponentActivity(){
                         CapabilityRow(R.string.dialer_fullscreen,it.fullscreen)
                         CapabilityRow(R.string.dialer_system_fallback,it.systemFallback)
                     }
-                    Text(stringResource(R.string.dialer_not_enabled))
+                    if(ExperimentalDialer.enabled){
+                        Text(stringResource(R.string.experimental_dialer_notice))
+                        if(readiness?.roleHeld==true)TextButton(onClick={
+                            runCatching{roleRequest.launch(ExperimentalDialer.settingsIntent())}.onFailure{roleError=true}
+                        }){Text(stringResource(R.string.experimental_dialer_settings))}
+                        else OutlinedButton(enabled=readiness!=null,onClick={confirmRole=true}){
+                            Text(stringResource(R.string.experimental_dialer_request))
+                        }
+                        if(roleError)Text(stringResource(R.string.experimental_dialer_error),color=MaterialTheme.colorScheme.error)
+                    }else Text(stringResource(R.string.dialer_not_enabled))
                 }
                 item(key="capabilities"){
                     Text(stringResource(R.string.sim_audio_capabilities),style=MaterialTheme.typography.titleMedium)
@@ -120,9 +145,14 @@ class ManagedCallsActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
     var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
     var keypad by remember(call.id){mutableStateOf(false)}
+    var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
+    mergeTarget?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
+        title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
+        confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
+        dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(call.number?.takeUnless{locked}?:stringResource(R.string.managed_call_private),style=MaterialTheme.typography.titleMedium)
@@ -159,6 +189,11 @@ class ManagedCallsActivity:ComponentActivity(){
             )){
                 if(call.permits(action))OutlinedButton(onClick={result=dispatch(action,null)},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(label))
+                }
+            }
+            if(!locked)for(target in peers.filter{it.id in call.conferenceableIds}){
+                OutlinedButton(onClick={mergeTarget=target.id},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.managed_merge_with,target.number?:stringResource(R.string.managed_call_private)))
                 }
             }
             if(call.permits(ManagedCallAction.DTMF)){
