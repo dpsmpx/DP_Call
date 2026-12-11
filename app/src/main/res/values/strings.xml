@@ -533,4 +533,9 @@
     <string name="phone_contacts_edit_error">Invalid number, duplicate or contact changed.</string>
     <string name="phone_contacts_vcf_error">Unable to read vCard. Use UTF-8 vCard 3.0/4.0 or plain UTF-8 2.1.</string>
     <string name="phone_contacts_skipped">Unsupported numbers skipped: %1$d</string>
+    <string name="phone_contacts_add_number">Add another number</string>
+    <string name="phone_contacts_export">Export VCF</string>
+    <string name="phone_contacts_export_confirm">Export all %1$d saved numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
+    <string name="phone_contacts_exported">Contacts exported.</string>
+    <string name="phone_contacts_export_error">Export failed. The destination may contain an incomplete file.</string>
 </resources>

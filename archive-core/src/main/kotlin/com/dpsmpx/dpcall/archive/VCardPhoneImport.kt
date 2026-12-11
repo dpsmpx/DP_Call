@@ -65,8 +65,9 @@ object VCardPhoneImport {
             if(type=="END"){
                 if(!value.equals("VCARD",true)||version !in listOf("2.1","3.0","4.0"))throw IOException("Unsupported vCard version")
                 val name=formatted.ifBlank{structured}
+                val group=java.util.UUID.randomUUID().toString()
                 for(n in numbers){
-                    val candidate=PhoneContactImport.normalize(PhoneContactCandidate(name,n,PhoneContactSource.VCF))
+                    val candidate=PhoneContactImport.normalize(PhoneContactCandidate(name,n,PhoneContactSource.VCF,groupId=group))
                     if(candidate==null)skipped++ else {
                         rows.putIfAbsent(candidate.number,candidate)
                         if(rows.size>PhoneContactImport.MAX_CONTACTS)throw IOException("vCard contact limit")

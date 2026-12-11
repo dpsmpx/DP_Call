@@ -143,3 +143,6 @@ Owner requested live SIM audio enhancement and phone/SIM/Google/other contact im
 
 ## L2 — VCF and phonebook management
 K11 build 48741547473 and audit 48741547405 SUCCESS. L1 PR #11 build 48742609209 failed Kotlin compile in both flavors: missing OutlinedButton import; fixed. Added bounded local UTF-8 vCard parser and SAF import preview, multi-number/dedup/skip handling, local manual add/edit/delete with source preservation and confirmation, RU/EN and ten tests. Continue on PR #11 so K11 stays green; integrate after CI. SIM DSP and K12 recorder auth remain pending. No new dependencies or permissions. No release.
+
+## L3 — contact groups and export, cache-first CI
+L2 CI 48758306210: no compile error observed in logs; test/lint dependency resolution blocked by Maven HTTP 429. Native carrier/SDK caches reused, partial Gradle cache saved. Offline-first identical task graph on restored CI cache, normal retry only for missing cached dependencies; no arbitrary mirror or relaxed checks. Added explicit source-based group IDs, manual extra number, grouped UI, bounded UTF-8 vCard 3.0 export and plaintext confirmation, RU/EN, eight regression tests. Existing data preserved, no name-based association or automatic re-link. Continue PR #11 until green. K12 and SIM audio remain pending. No release.

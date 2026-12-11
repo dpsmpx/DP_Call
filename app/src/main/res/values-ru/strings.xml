@@ -532,4 +532,9 @@
     <string name="phone_contacts_edit_error">Некорректный номер, дубликат или контакт изменён.</string>
     <string name="phone_contacts_vcf_error">Не удалось прочитать vCard. Используйте UTF-8 vCard 3.0/4.0 или простой UTF-8 2.1.</string>
     <string name="phone_contacts_skipped">Пропущено неподдерживаемых номеров: %1$d</string>
+    <string name="phone_contacts_add_number">Добавить ещё номер</string>
+    <string name="phone_contacts_export">Экспорт VCF</string>
+    <string name="phone_contacts_export_confirm">Экспортировать все сохранённые номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
+    <string name="phone_contacts_exported">Контакты экспортированы.</string>
+    <string name="phone_contacts_export_error">Ошибка экспорта. В выбранном хранилище мог остаться неполный файл.</string>
 </resources>

@@ -3,7 +3,7 @@ package com.dpsmpx.dpcall.archive
 
 enum class PhoneContactSource { DEVICE, GOOGLE, OTHER_ACCOUNT, SIM, UNKNOWN, VCF, MANUAL }
 
-data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null)
+data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null,val groupId:String?=null)
 
 object PhoneContactImport {
     const val MAX_CONTACTS=20_000
@@ -11,7 +11,10 @@ object PhoneContactImport {
     fun normalize(candidate:PhoneContactCandidate):PhoneContactCandidate? {
         val n=DialInput.parse(candidate.number)?.takeIf{it.kind==DialInput.Kind.NUMBER}?.value ?: return null
         val name=candidate.name.filterNot{it.isISOControl()}.trim().take(256).ifBlank{n}
-        return candidate.copy(name=name,number=n,simSlot=candidate.simSlot?.takeIf{it>=0 && candidate.source==PhoneContactSource.SIM})
+        val group=candidate.groupId?.let{value->
+            runCatching{java.util.UUID.fromString(value)}.getOrNull()?.takeIf{it.toString()==value}?.toString()
+        }
+        return candidate.copy(name=name,number=n,simSlot=candidate.simSlot?.takeIf{it>=0 && candidate.source==PhoneContactSource.SIM},groupId=group)
     }
     /** Existing local names and source provenance win. Never merge by name. */
     fun merge(existing:List<PhoneContactCandidate>,incoming:List<PhoneContactCandidate>):List<PhoneContactCandidate>{
@@ -33,6 +36,21 @@ object PhoneContactImport {
     fun remove(existing:List<PhoneContactCandidate>,number:String):List<PhoneContactCandidate>{
         require(existing.any{it.number==number}){"Contact changed"}
         return existing.filterNot{it.number==number}
+    }
+    data class Group(val key:String,val rows:List<PhoneContactCandidate>)
+    /** Group only explicitly linked numbers, never name collisions. */
+    fun groups(rows:List<PhoneContactCandidate>):List<Group> =
+        rows.groupBy{it.groupId?.let{g->"g:$g"} ?: "n:${it.source}:${it.simSlot}:${it.number}"}
+            .map{Group(it.key,it.value)}
+
+    fun addNumber(existing:List<PhoneContactCandidate>,anchorNumber:String,number:String):List<PhoneContactCandidate>{
+        val anchor=existing.singleOrNull{it.number==anchorNumber}?:throw IllegalArgumentException("Contact changed")
+        val group=anchor.groupId?:java.util.UUID.randomUUID().toString()
+        val updated=existing.map{if(it.number==anchorNumber)it.copy(groupId=group) else it}
+        val new=normalize(PhoneContactCandidate(anchor.name,number,PhoneContactSource.MANUAL,groupId=group))
+            ?:throw IllegalArgumentException("Invalid phone number")
+        require(updated.size<MAX_CONTACTS && updated.none{it.number==new.number})
+        return updated+new
     }
     fun source(accountType:String?):PhoneContactSource=when(accountType){
         null,""->PhoneContactSource.DEVICE

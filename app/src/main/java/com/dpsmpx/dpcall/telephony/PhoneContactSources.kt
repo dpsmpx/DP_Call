@@ -24,6 +24,7 @@ internal class PhoneContactSources(private val resolver:ContentResolver) {
             }
         }
         val raw=HashMap<Long,PhoneContactSource>()
+        val groups=HashMap<Long,String>()
         resolver.query(ContactsContract.RawContacts.CONTENT_URI,
             arrayOf(ContactsContract.RawContacts._ID,ContactsContract.RawContacts.ACCOUNT_TYPE),
             "${ContactsContract.RawContacts.DELETED}=0",null,null)?.use{c->
@@ -40,7 +41,7 @@ internal class PhoneContactSources(private val resolver:ContentResolver) {
             while(c.moveToNext()){
                 cancel()
                 add(PhoneContactCandidate(c.getString(0).orEmpty(),c.getString(1).orEmpty(),
-                    raw[c.getLong(2)]?:PhoneContactSource.UNKNOWN))
+                    raw[c.getLong(2)]?:PhoneContactSource.UNKNOWN,groupId=groups.getOrPut(c.getLong(2)){java.util.UUID.randomUUID().toString()}))
             }
         }?:throw IOException("Contacts provider unavailable")
         var unavailable=Build.VERSION.SDK_INT<31

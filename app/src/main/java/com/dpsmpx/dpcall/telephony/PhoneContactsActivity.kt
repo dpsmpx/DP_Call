@@ -38,6 +38,10 @@ class PhoneContactsActivity:ComponentActivity(){
     private var skipped by mutableIntStateOf(0)
     private var editing by mutableStateOf(false)
     private var editRow by mutableStateOf<PhoneContactCandidate?>(null)
+    private var addingTo by mutableStateOf<PhoneContactCandidate?>(null)
+    private var confirmExport by mutableStateOf(false)
+    private var exported by mutableStateOf(false)
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->uri?.let(::exportVCard)}
     private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
     private val vcardPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let(::scanVCard)}
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
@@ -98,13 +102,39 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
+    private fun exportVCard(uri:Uri){
+        if(busy||saved.isEmpty())return
+        busy=true;failure=null;exported=false
+        val snapshot=saved.toList()
+        lifecycleScope.launch{
+            try{
+                val job=currentCoroutineContext().job
+                withContext(Dispatchers.IO){
+                    val bytes=VCardPhoneExport.encode(snapshot){job.ensureActive()}
+                    try{
+                        job.ensureActive()
+                        contentResolver.openOutputStream(uri,"wt")?.use{out->out.write(bytes);out.flush()}
+                            ?:throw java.io.IOException("No destination")
+                    }finally{bytes.fill(0)}
+                }
+                exported=true
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_export_error}
+            finally{busy=false}
+        }
+    }
     private fun editContact(old:PhoneContactCandidate?,name:String,number:String){
         if(busy)return
         busy=true;failure=null;added=null
+        val anchor=addingTo
         lifecycleScope.launch{
             try{
-                saved=withContext(Dispatchers.IO){repository.edit(old?.number,name,number);repository.list()}
-                editing=false;editRow=null
+                saved=withContext(Dispatchers.IO){
+                    if(anchor!=null)repository.addNumber(anchor.number,number)
+                    else repository.edit(old?.number,name,number)
+                    repository.list()
+                }
+                editing=false;editRow=null;addingTo=null
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_edit_error}
             finally{busy=false}
@@ -140,17 +170,19 @@ class PhoneContactsActivity:ComponentActivity(){
             (current?.contacts?:saved).filter{(filter==null||it.source==filter) &&
                 (it.name.contains(query,true)||it.number.contains(query))}.sortedBy{it.name.lowercase()}
         }
+        val groups=remember(rows){PhoneContactImport.groups(rows)}
         if(editing){
             val old=editRow
-            var name by remember(old){mutableStateOf(old?.name.orEmpty())}
+            val anchor=addingTo
+            var name by remember(old,anchor){mutableStateOf(old?.name?:anchor?.name.orEmpty())}
             var number by remember(old){mutableStateOf(old?.number.orEmpty())}
             val valid=DialInput.parse(number)?.kind==DialInput.Kind.NUMBER
-            AlertDialog(onDismissRequest={if(!busy){editing=false;editRow=null}},
-                title={Text(stringResource(if(old==null)R.string.phone_contacts_new else R.string.phone_contacts_edit))},
+            AlertDialog(onDismissRequest={if(!busy){editing=false;editRow=null;addingTo=null}},
+                title={Text(stringResource(if(anchor!=null)R.string.phone_contacts_add_number else if(old==null)R.string.phone_contacts_new else R.string.phone_contacts_edit))},
                 text={
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedTextField(name,{name=it.take(256)},singleLine=true,
-                            label={Text(stringResource(R.string.phone_contacts_name))},enabled=!busy)
+                            label={Text(stringResource(R.string.phone_contacts_name))},enabled=!busy&&anchor==null)
                         OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH)},singleLine=true,
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                             label={Text(stringResource(R.string.sim_dial_number))},enabled=!busy,
@@ -160,9 +192,15 @@ class PhoneContactsActivity:ComponentActivity(){
                 },
                 confirmButton={TextButton(enabled=valid&&!busy,onClick={editContact(old,name,number)}){
                     Text(stringResource(R.string.phone_contacts_save))}},
-                dismissButton={TextButton(enabled=!busy,onClick={editing=false;editRow=null}){
+                dismissButton={TextButton(enabled=!busy,onClick={editing=false;editRow=null;addingTo=null}){
                     Text(stringResource(R.string.archive_cancel))}})
         }
+        if(confirmExport)AlertDialog(onDismissRequest={confirmExport=false},
+            title={Text(stringResource(R.string.phone_contacts_export))},
+            text={Text(stringResource(R.string.phone_contacts_export_confirm,saved.size))},
+            confirmButton={TextButton(onClick={confirmExport=false;exportPicker.launch("DP_Call_contacts.vcf")}){
+                Text(stringResource(R.string.phone_contacts_export))}},
+            dismissButton={TextButton(onClick={confirmExport=false}){Text(stringResource(R.string.archive_cancel))}})
         deleting?.let{row->
             AlertDialog(onDismissRequest={if(!busy)deleting=null},
                 title={Text(stringResource(R.string.phone_contacts_delete))},
@@ -184,10 +222,13 @@ class PhoneContactsActivity:ComponentActivity(){
                     OutlinedButton(enabled=!busy,onClick={
                         vcardPicker.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))
                     }){Text(stringResource(R.string.phone_contacts_vcf))}
-                    if(current==null)OutlinedButton(enabled=!busy,onClick={editRow=null;failure=null;editing=true}){
+                    if(current==null)OutlinedButton(enabled=!busy,onClick={editRow=null;addingTo=null;failure=null;editing=true}){
                         Text(stringResource(R.string.phone_contacts_new))
                     }
                 }
+                if(current==null)TextButton(enabled=!busy&&saved.isNotEmpty(),onClick={confirmExport=true}){
+                    Text(stringResource(R.string.phone_contacts_export))}
+                if(exported)Text(stringResource(R.string.phone_contacts_exported))
                 failure?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
                 if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))
                 added?.let{Text(stringResource(R.string.phone_contacts_added,it))}
@@ -216,10 +257,12 @@ class PhoneContactsActivity:ComponentActivity(){
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    items(rows,key={"${it.source}:${it.simSlot}:${it.number}"}){row->
+                    items(groups,key={it.key}){group->
                         Card(Modifier.fillMaxWidth()){
                             Column(Modifier.padding(12.dp)){
-                                Text(row.name,style=MaterialTheme.typography.titleMedium)
+                                Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
+                                for(row in group.rows){
+                                if(row.name!=group.rows.first().name)Text(row.name)
                                 Text(row.number)
                                 Text(stringResource(sourceLabel(row.source))+
                                     (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
@@ -228,11 +271,15 @@ class PhoneContactsActivity:ComponentActivity(){
                                         if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(this@PhoneContactsActivity,row.number))
                                             failure=R.string.sim_dial_error
                                     }){Text(stringResource(R.string.sim_dial_open))}
-                                    TextButton(enabled=!busy,onClick={editRow=row;failure=null;editing=true}){
+                                    TextButton(enabled=!busy,onClick={editRow=row;addingTo=null;failure=null;editing=true}){
                                         Text(stringResource(R.string.phone_contacts_edit))}
                                     TextButton(enabled=!busy,onClick={deleting=row}){
                                         Text(stringResource(R.string.phone_contacts_delete))}
                                 }
+                                }
+                                if(current==null)TextButton(enabled=!busy,onClick={
+                                    editRow=null;addingTo=group.rows.first();failure=null;editing=true
+                                }){Text(stringResource(R.string.phone_contacts_add_number))}
                             }
                         }
                     }
