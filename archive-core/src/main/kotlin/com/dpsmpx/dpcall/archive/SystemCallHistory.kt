@@ -9,6 +9,9 @@ import java.io.IOException
 
 /** Android system call log provenance, NOT proof of a SIM call or audio identity.
  * Provider IDs are only local deduplication hints, never used to place calls. */
+data class SystemCallKey(val providerId:Long,val startedAtMs:Long){
+    init{require(providerId>=0 && startedAtMs>0)}
+}
 enum class SystemCallKind { INCOMING, OUTGOING, MISSED, REJECTED, BLOCKED, ANSWERED_ELSEWHERE, OTHER }
 data class SystemCallEntry(val providerId:Long,val startedAtMs:Long,val durationSec:Long,
                            val kind:SystemCallKind,val number:String?){
@@ -22,7 +25,7 @@ object SystemCallHistory {
     const val MAX_SCAN=5000
     const val MAX_ENTRIES=20_000
     // Include date to guard against provider row ID reuse. Keep existing copies.
-    private fun key(row:SystemCallEntry)=row.providerId to row.startedAtMs
+    fun key(row:SystemCallEntry)=SystemCallKey(row.providerId,row.startedAtMs)
     fun merge(existing:List<SystemCallEntry>,incoming:List<SystemCallEntry>,guard:()->Unit={}):SystemCallHistoryMerge{
         require(existing.size<=MAX_ENTRIES && incoming.size<=MAX_SCAN)
         val seen=existing.mapTo(HashSet()){key(it)}

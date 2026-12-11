@@ -91,6 +91,14 @@ class AuthorizedArchive(
         store.readSystemHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
     fun importSystemHistory(rows:List<SystemCallEntry>,cancelled:()->Boolean={false}):SystemCallHistoryMerge =
         store.importSystemHistory(rows){guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
+    fun systemCallLinks(cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.systemCallLinks{guard();if(cancelled())throw java.util.concurrent.CancellationException("Call links cancelled")}
+    fun linkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,linkedAtMs:Long=System.currentTimeMillis(),
+                                 cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.linkSystemCallRecording(callKey,recordingId,linkedAtMs){guard();if(cancelled())throw java.util.concurrent.CancellationException("Call link cancelled")}
+    fun unlinkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,
+                                   cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.unlinkSystemCallRecording(callKey,recordingId){guard();if(cancelled())throw java.util.concurrent.CancellationException("Call unlink cancelled")}
 
     fun openAudio(id: UUID): SeekableAudio {
         guard()

@@ -258,6 +258,7 @@ class EncryptedArchiveStore(
         } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
     }
 
+    private val linksContext="dp-call-archive-v1:system-call-recording-links".toByteArray(Charsets.UTF_8)
     private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
     @Synchronized
     internal fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
@@ -272,6 +273,62 @@ class EncryptedArchiveStore(
             return try{SystemCallHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
         }finally{clear.wipe()}
     }
+    @Synchronized
+    internal fun systemCallLinks(guard:()->Unit):List<CallRecordingAssociation>{
+        guard()
+        val file=root.resolve("system-call-links.enc")
+        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            Files.size(file)>CallRecordingAssociationCodec.MAX_ENCRYPTED_BYTES)
+            throw IOException("Invalid call link ledger")
+        val clear=BoundedBytes(CallRecordingAssociationCodec.MAX_BYTES)
+        try{
+            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,linksContext,CallRecordingAssociationCodec.MAX_BYTES.toLong())}
+            guard()
+            val bytes=clear.toByteArray()
+            val links=try{CallRecordingAssociationCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
+            val calls=readSystemHistory(guard).mapTo(HashSet()){SystemCallHistory.key(it)}
+            ensureIndex()
+            if(links.any{it.callKey !in calls || it.recordingId !in catalog!!})
+                throw IOException("Dangling call recording link")
+            guard()
+            return links
+        }finally{clear.wipe()}
+    }
+    @Synchronized
+    internal fun linkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,linkedAtMs:Long,guard:()->Unit):List<CallRecordingAssociation>{
+        guard()
+        val calls=readSystemHistory(guard)
+        ensureIndex()
+        val next=CallRecordingAssociations.add(systemCallLinks(guard),calls,catalog!!.keys,callKey,recordingId,linkedAtMs,guard)
+        writeSystemCallLinks(next,guard)
+        return next
+    }
+    @Synchronized
+    internal fun unlinkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,guard:()->Unit):List<CallRecordingAssociation>{
+        guard()
+        val next=CallRecordingAssociations.remove(systemCallLinks(guard),callKey,recordingId)
+        writeSystemCallLinks(next,guard)
+        return next
+    }
+    private fun writeSystemCallLinks(rows:List<CallRecordingAssociation>,guard:()->Unit){
+        val clear=BoundedBytes(CallRecordingAssociationCodec.MAX_BYTES)
+        var pending:Path?=null
+        try{
+            CallRecordingAssociationCodec.write(rows,clear,guard)
+            guard()
+            val bytes=clear.toByteArray()
+            try{
+                val temp=Files.createTempFile(root,".links-",".part");pending=temp
+                FileOutputStream(temp.toFile()).use{out->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,linksContext);out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("system-call-links.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            }finally{bytes.fill(0)}
+        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
+    }
+
     @Synchronized
     internal fun importSystemHistory(rows:List<SystemCallEntry>,guard:()->Unit):SystemCallHistoryMerge{
         val next=SystemCallHistory.merge(readSystemHistory(guard),rows,guard)
@@ -310,6 +367,9 @@ class EncryptedArchiveStore(
     @Synchronized
     fun discardInterruptedImports(): Int {
         var count = 0
+        Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
         Files.newDirectoryStream(root,".history-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
