@@ -672,4 +672,9 @@
     <string name="dialer_notification_settings">Открыть настройки уведомлений</string>
     <string name="dialer_enable_fullscreen">Настроить полноэкранные уведомления</string>
     <string name="dialer_prerequisites_incomplete">Выполните недостающие условия перед запросом роли тестовой звонилки.</string>
+    <string name="system_history_contact_search">Номер или имя локального контакта</string>
+    <string name="system_history_contacts_unavailable">Локальная телефонная книга недоступна. Поиск по номеру работает.</string>
+    <string name="system_history_linked_only">Только звонки со связанными записями</string>
+    <string name="system_history_open_recording">Открыть запись</string>
+    <string name="system_history_missing_recording">Запись недоступна</string>
 </resources>

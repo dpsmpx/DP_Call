@@ -48,6 +48,7 @@ import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.telephony.ExperimentalDialer
 import com.dpsmpx.dpcall.telephony.SystemCallLogSource
 import com.dpsmpx.dpcall.telephony.SystemCallLogScan
+import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -98,6 +99,9 @@ class ArchiveActivity : ComponentActivity() {
     private var historyLinkTarget by mutableStateOf<SystemCallEntry?>(null)
     private var historyLinks by mutableStateOf(emptyList<CallRecordingAssociation>())
     private var historyLinkCandidates by mutableStateOf(emptyList<ArchiveRecording>())
+    private var historyDirectory by mutableStateOf(SystemHistoryDirectory())
+    private var historyLinkCounts by mutableStateOf(emptyMap<SystemCallKey,Int>())
+    private var historyContactsUnavailable by mutableStateOf(false)
     private var storageUsage by mutableStateOf<ArchiveStorageUsage?>(null)
     private var storageThresholds by mutableStateOf(ArchiveStorageThresholds())
     private var storageNotifications by mutableStateOf(false)
@@ -252,6 +256,9 @@ class ArchiveActivity : ComponentActivity() {
         historyLinkTarget = null
         historyLinks = emptyList()
         historyLinkCandidates = emptyList()
+        historyDirectory = SystemHistoryDirectory()
+        historyLinkCounts = emptyMap()
+        historyContactsUnavailable = false
         pendingImportInfo = null
         pendingImportResult = null
         selectedTranscript = null
@@ -887,8 +894,22 @@ class ArchiveActivity : ComponentActivity() {
         operation=lifecycleScope.launch{
             val job=currentCoroutineContext().job
             try{
-                val entries=withContext(Dispatchers.IO){WRITER.withLock{active.systemHistory{!job.isActive}}}
-                if(stamp==generation&&active.isAuthorized()){systemHistory=entries;showSystemHistory=true}
+                val saved=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.systemHistory{!job.isActive} to active.systemCallLinks{!job.isActive}
+                }}
+                val directory=withContext(Dispatchers.IO){
+                    job.ensureActive()
+                    try{SystemHistoryDirectory(PhoneContactsRepository(applicationContext).list())}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }
+                if(stamp==generation&&active.isAuthorized()){
+                    systemHistory=saved.first
+                    historyLinkCounts=SystemHistoryDirectory.linkCounts(saved.second)
+                    historyDirectory=directory?:SystemHistoryDirectory()
+                    historyContactsUnavailable=directory==null
+                    showSystemHistory=true
+                }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
             finally{if(stamp==generation)busy=false}
@@ -965,6 +986,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()){
                     historyLinks=result.first
+                    historyLinkCounts=SystemHistoryDirectory.linkCounts(result.first)
                     rows=result.second
                     val used=result.first.mapTo(HashSet()){it.recordingId}
                     historyLinkCandidates=result.second.filter{it.id !in used}
@@ -988,6 +1010,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()){
                     historyLinks=next
+                    historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
                     historyLinkCandidates=rows.filter{it.id !in used}
                 }
@@ -1009,6 +1032,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()){
                     historyLinks=next
+                    historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
                     historyLinkCandidates=rows.filter{it.id !in used}
                 }
@@ -1021,7 +1045,8 @@ class ArchiveActivity : ComponentActivity() {
     @Composable private fun SystemCallRecordingLinkDialog(){
         val entry=historyLinkTarget?:return
         val key=SystemCallHistory.key(entry)
-        val linked=CallRecordingAssociations.forCall(historyLinks,key)
+        val linked=remember(historyLinks,key){CallRecordingAssociations.forCall(historyLinks,key)}
+        val recordsById=remember(rows){rows.associateBy{it.id}}
         var query by remember(key){mutableStateOf("")}
         val candidates=remember(historyLinkCandidates,query){
             historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
@@ -1030,16 +1055,23 @@ class ArchiveActivity : ComponentActivity() {
             title={Text(stringResource(R.string.system_history_link_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    historyDirectory.name(entry)?.let{Text(it,style=MaterialTheme.typography.titleMedium)}
                     Text(entry.number?:stringResource(R.string.managed_call_private))
                     Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.system_history_linked,linked.size))
                     LazyColumn(Modifier.heightIn(max=140.dp)){
                         items(linked,key={it.recordingId.toString()}){link->
-                            val record=rows.firstOrNull{it.id==link.recordingId}
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                                Text(record?.displayName?:link.recordingId.toString(),modifier=Modifier.weight(1f),maxLines=2)
-                                TextButton(enabled=!busy,onClick={unlinkSystemCallRecording(entry,link.recordingId)}){
-                                    Text(stringResource(R.string.system_history_unlink))
+                            val record=recordsById[link.recordingId]
+                            Column(Modifier.fillMaxWidth()){
+                                Text(record?.displayName?:stringResource(R.string.system_history_missing_recording),maxLines=2)
+                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    if(record!=null)TextButton(enabled=!busy,onClick={
+                                        closeSystemHistory()
+                                        openPlayback(record)
+                                    }){Text(stringResource(R.string.system_history_open_recording))}
+                                    TextButton(enabled=!busy,onClick={unlinkSystemCallRecording(entry,link.recordingId)}){
+                                        Text(stringResource(R.string.system_history_unlink))
+                                    }
                                 }
                             }
                         }
@@ -1069,6 +1101,9 @@ class ArchiveActivity : ComponentActivity() {
         systemHistory=emptyList()
         historyPreview=null
         historyAdded=null
+        historyDirectory=SystemHistoryDirectory()
+        historyLinkCounts=emptyMap()
+        historyContactsUnavailable=false
         closeSystemCallLinks()
     }
 
@@ -1093,15 +1128,20 @@ class ArchiveActivity : ComponentActivity() {
         var kind by remember{mutableStateOf<SystemCallKind?>(null)}
         var privateOnly by remember{mutableStateOf(false)}
         var showKinds by remember{mutableStateOf(false)}
+        var linkedOnly by remember{mutableStateOf(false)}
         val preview=historyPreview
         val source=preview?.entries?:systemHistory
-        val visible=remember(source,query,kind,privateOnly){SystemCallHistory.filter(source,query,kind,privateOnly)}
+        val visible=remember(source,query,kind,privateOnly,linkedOnly,preview,historyDirectory,historyLinkCounts){
+            historyDirectory.filter(source,query,kind,privateOnly,
+                linkedOnly&&preview==null,historyLinkCounts)
+        }
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
         AlertDialog(onDismissRequest={if(!busy){closeSystemHistory()}},
             title={Text(stringResource(R.string.system_history_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
+                    if(historyContactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
                     historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
                     if(preview!=null){
                         Text(stringResource(R.string.system_history_preview,preview.entries.size,preview.skipped))
@@ -1119,7 +1159,7 @@ class ArchiveActivity : ComponentActivity() {
                         TextButton(enabled=!busy,onClick=::scanSystemHistory){Text(stringResource(R.string.system_history_scan))}
                     }
                     OutlinedTextField(query,{query=it.take(80)},singleLine=true,
-                        label={Text(stringResource(R.string.sim_dial_number))},modifier=Modifier.fillMaxWidth())
+                        label={Text(stringResource(R.string.system_history_contact_search))},modifier=Modifier.fillMaxWidth())
                     Box{
                         OutlinedButton(enabled=!busy,onClick={showKinds=true}){
                             Text(stringResource(kind?.let(::historyKindLabel)?:R.string.system_history_all_kinds))
@@ -1137,16 +1177,25 @@ class ArchiveActivity : ComponentActivity() {
                         Checkbox(checked=privateOnly,onCheckedChange={privateOnly=it},enabled=!busy)
                         Text(stringResource(R.string.system_history_private_only),modifier=Modifier.padding(top=12.dp))
                     }
+                    if(preview==null)Row{
+                        Checkbox(checked=linkedOnly,onCheckedChange={linkedOnly=it},enabled=!busy)
+                        Text(stringResource(R.string.system_history_linked_only),modifier=Modifier.padding(top=12.dp))
+                    }
                     Text(stringResource(R.string.system_history_count,visible.size))
                     if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
                     LazyColumn(Modifier.heightIn(max=260.dp)){
                         items(visible,key={"${it.providerId}:${it.startedAtMs}"}){entry->
                             Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                                historyDirectory.name(entry)?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
                                 Text(entry.number?:stringResource(R.string.managed_call_private))
                                 Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
                                 Text(stringResource(R.string.system_history_row,stringResource(historyKindLabel(entry.kind)),entry.durationSec),style=MaterialTheme.typography.bodySmall)
-                                if(preview==null)TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
-                                    Text(stringResource(R.string.system_history_link_recording))
+                                if(preview==null){
+                                    val count=historyLinkCounts[SystemCallHistory.key(entry)]?:0
+                                    TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
+                                        Text(if(count>0)stringResource(R.string.system_history_linked,count)
+                                            else stringResource(R.string.system_history_link_recording))
+                                    }
                                 }
                             }
                         }
