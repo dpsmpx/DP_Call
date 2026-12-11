@@ -4,6 +4,9 @@ package com.dpsmpx.dpcall.telephony
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.net.Uri
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,16 +35,23 @@ class PhoneContactsActivity:ComponentActivity(){
     private var busy by mutableStateOf(false)
     private var failure by mutableStateOf<Int?>(null)
     private var added by mutableStateOf<Int?>(null)
+    private var skipped by mutableIntStateOf(0)
+    private var editing by mutableStateOf(false)
+    private var editRow by mutableStateOf<PhoneContactCandidate?>(null)
+    private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
+    private val vcardPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let(::scanVCard)}
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(granted)scan() else failure=R.string.phone_contacts_permission
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         setContent{DPCallTheme{Content()}}
+        busy=true
         lifecycleScope.launch{
             try{saved=withContext(Dispatchers.IO){repository.list()}}
             catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_error}
+            finally{busy=false}
         }
     }
     private fun scan(){
@@ -49,7 +59,7 @@ class PhoneContactsActivity:ComponentActivity(){
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
             permission.launch(Manifest.permission.READ_CONTACTS);return
         }
-        busy=true;failure=null;added=null
+        busy=true;failure=null;added=null;skipped=0
         lifecycleScope.launch{
             try{
                 val job=currentCoroutineContext().job
@@ -71,12 +81,55 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
+    private fun scanVCard(uri:Uri){
+        if(busy)return
+        busy=true;failure=null;added=null;skipped=0;preview=null
+        lifecycleScope.launch{
+            try{
+                val job=currentCoroutineContext().job
+                val result=withContext(Dispatchers.IO){
+                    contentResolver.openInputStream(uri)?.use{VCardPhoneImport.read(it){job.ensureActive()}}
+                        ?:throw java.io.IOException("No vCard stream")
+                }
+                skipped=result.skippedNumbers
+                preview=ContactScan(result.rows,false)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_vcf_error}
+            finally{busy=false}
+        }
+    }
+    private fun editContact(old:PhoneContactCandidate?,name:String,number:String){
+        if(busy)return
+        busy=true;failure=null;added=null
+        lifecycleScope.launch{
+            try{
+                saved=withContext(Dispatchers.IO){repository.edit(old?.number,name,number);repository.list()}
+                editing=false;editRow=null
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_edit_error}
+            finally{busy=false}
+        }
+    }
+    private fun deleteContact(row:PhoneContactCandidate){
+        if(busy)return
+        busy=true;failure=null;added=null
+        lifecycleScope.launch{
+            try{
+                saved=withContext(Dispatchers.IO){repository.remove(row.number);repository.list()}
+                deleting=null
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_error}
+            finally{busy=false}
+        }
+    }
     private fun sourceLabel(s:PhoneContactSource)=when(s){
         PhoneContactSource.DEVICE->R.string.phone_contacts_device
         PhoneContactSource.GOOGLE->R.string.phone_contacts_google
         PhoneContactSource.OTHER_ACCOUNT->R.string.phone_contacts_other
         PhoneContactSource.SIM->R.string.phone_contacts_sim
         PhoneContactSource.UNKNOWN->R.string.phone_contacts_unknown
+        PhoneContactSource.VCF->R.string.phone_contacts_vcf
+        PhoneContactSource.MANUAL->R.string.phone_contacts_manual
     }
     @Composable private fun Content(){
         val call by CallManager.uiState.collectAsStateWithLifecycle()
@@ -87,6 +140,38 @@ class PhoneContactsActivity:ComponentActivity(){
             (current?.contacts?:saved).filter{(filter==null||it.source==filter) &&
                 (it.name.contains(query,true)||it.number.contains(query))}.sortedBy{it.name.lowercase()}
         }
+        if(editing){
+            val old=editRow
+            var name by remember(old){mutableStateOf(old?.name.orEmpty())}
+            var number by remember(old){mutableStateOf(old?.number.orEmpty())}
+            val valid=DialInput.parse(number)?.kind==DialInput.Kind.NUMBER
+            AlertDialog(onDismissRequest={if(!busy){editing=false;editRow=null}},
+                title={Text(stringResource(if(old==null)R.string.phone_contacts_new else R.string.phone_contacts_edit))},
+                text={
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedTextField(name,{name=it.take(256)},singleLine=true,
+                            label={Text(stringResource(R.string.phone_contacts_name))},enabled=!busy)
+                        OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH)},singleLine=true,
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
+                            label={Text(stringResource(R.string.sim_dial_number))},enabled=!busy,
+                            isError=number.isNotBlank()&&!valid)
+                        if(failure==R.string.phone_contacts_edit_error)Text(stringResource(R.string.phone_contacts_edit_error),color=MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton={TextButton(enabled=valid&&!busy,onClick={editContact(old,name,number)}){
+                    Text(stringResource(R.string.phone_contacts_save))}},
+                dismissButton={TextButton(enabled=!busy,onClick={editing=false;editRow=null}){
+                    Text(stringResource(R.string.archive_cancel))}})
+        }
+        deleting?.let{row->
+            AlertDialog(onDismissRequest={if(!busy)deleting=null},
+                title={Text(stringResource(R.string.phone_contacts_delete))},
+                text={Text(stringResource(R.string.phone_contacts_delete_confirm,row.name,row.number))},
+                confirmButton={TextButton(enabled=!busy,onClick={deleteContact(row)}){
+                    Text(stringResource(R.string.phone_contacts_delete))}},
+                dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){
+                    Text(stringResource(R.string.archive_cancel))}})
+        }
         Scaffold{padding->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(stringResource(R.string.phone_contacts_title),style=MaterialTheme.typography.titleLarge)
@@ -95,7 +180,16 @@ class PhoneContactsActivity:ComponentActivity(){
                     Button(onClick=::scan,enabled=!busy){Text(stringResource(R.string.phone_contacts_scan))}
                     TextButton(onClick={finish()}){Text(stringResource(R.string.close))}
                 }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedButton(enabled=!busy,onClick={
+                        vcardPicker.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))
+                    }){Text(stringResource(R.string.phone_contacts_vcf))}
+                    if(current==null)OutlinedButton(enabled=!busy,onClick={editRow=null;failure=null;editing=true}){
+                        Text(stringResource(R.string.phone_contacts_new))
+                    }
+                }
                 failure?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))
                 added?.let{Text(stringResource(R.string.phone_contacts_added,it))}
                 if(current?.simUnavailable==true)Text(stringResource(R.string.phone_contacts_sim_unavailable))
                 var menu by remember{mutableStateOf(false)}
@@ -129,10 +223,16 @@ class PhoneContactsActivity:ComponentActivity(){
                                 Text(row.number)
                                 Text(stringResource(sourceLabel(row.source))+
                                     (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
-                                if(current==null)TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
-                                    if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(this@PhoneContactsActivity,row.number))
-                                        failure=R.string.sim_dial_error
-                                }){Text(stringResource(R.string.sim_dial_open))}
+                                if(current==null)Row{
+                                    TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
+                                        if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(this@PhoneContactsActivity,row.number))
+                                            failure=R.string.sim_dial_error
+                                    }){Text(stringResource(R.string.sim_dial_open))}
+                                    TextButton(enabled=!busy,onClick={editRow=row;failure=null;editing=true}){
+                                        Text(stringResource(R.string.phone_contacts_edit))}
+                                    TextButton(enabled=!busy,onClick={deleting=row}){
+                                        Text(stringResource(R.string.phone_contacts_delete))}
+                                }
                             }
                         }
                     }

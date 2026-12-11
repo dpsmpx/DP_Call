@@ -140,3 +140,6 @@ K10 build 48729815011 and audit 48729815030 SUCCESS (unit tests/lint and APK; na
 
 ## L1 — phone contacts and SIM audio requirement
 Owner requested live SIM audio enhancement and phone/SIM/Google/other contact import. K11 audit success, build running at start; separate branch avoids canceling canonical CI. Added READ_CONTACTS on demand, read-only provider + source classification, API31+ per-SIM ADN, source-filtered preview and local phonebook, exact normalized-number dedup (no P2P identity merge), explicit ACTION_DIAL, RU/EN, eight core tests. No cloud login, VCF yet, pre-31 direct SIM API or real SIM DSP claim. See PHONE_CONTACTS.md and SIM_TELEPHONY.md; K12 recorder auth remains pending. CI pending. No release.
+
+## L2 — VCF and phonebook management
+K11 build 48741547473 and audit 48741547405 SUCCESS. L1 PR #11 build 48742609209 failed Kotlin compile in both flavors: missing OutlinedButton import; fixed. Added bounded local UTF-8 vCard parser and SAF import preview, multi-number/dedup/skip handling, local manual add/edit/delete with source preservation and confirmation, RU/EN and ten tests. Continue on PR #11 so K11 stays green; integrate after CI. SIM DSP and K12 recorder auth remain pending. No new dependencies or permissions. No release.

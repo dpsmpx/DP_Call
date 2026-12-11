@@ -521,4 +521,15 @@
     <string name="phone_contacts_all">Все источники</string>
     <string name="phone_contacts_search">Поиск</string>
     <string name="phone_contacts_import">Импорт показанных (%1$d)</string>
+    <string name="phone_contacts_vcf">Файл VCF</string>
+    <string name="phone_contacts_manual">Вручную</string>
+    <string name="phone_contacts_new">Добавить номер</string>
+    <string name="phone_contacts_edit">Изменить</string>
+    <string name="phone_contacts_name">Имя</string>
+    <string name="phone_contacts_save">Сохранить</string>
+    <string name="phone_contacts_delete">Удалить</string>
+    <string name="phone_contacts_delete_confirm">Удалить %1$s (%2$s) только из DP Call?</string>
+    <string name="phone_contacts_edit_error">Некорректный номер, дубликат или контакт изменён.</string>
+    <string name="phone_contacts_vcf_error">Не удалось прочитать vCard. Используйте UTF-8 vCard 3.0/4.0 или простой UTF-8 2.1.</string>
+    <string name="phone_contacts_skipped">Пропущено неподдерживаемых номеров: %1$d</string>
 </resources>

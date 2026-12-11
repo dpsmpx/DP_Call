@@ -23,14 +23,22 @@ internal class PhoneContactsRepository(context:Context){
         raw?.let{Json.decodeFromString<List<Row>>(it).map{r->
             PhoneContactCandidate(r.name,r.number,PhoneContactSource.valueOf(r.source),r.simSlot)
         }}?:emptyList()
+    private fun encode(rows:List<PhoneContactCandidate>)=
+        Json.encodeToString(rows.map{Row(it.name,it.number,it.source.name,it.simSlot)})
     suspend fun list()=decode(store.data.first()[key])
+    suspend fun edit(oldNumber:String?,name:String,number:String){
+        store.edit{prefs->prefs[key]=encode(PhoneContactImport.edit(decode(prefs[key]),oldNumber,name,number))}
+    }
+    suspend fun remove(number:String){
+        store.edit{prefs->prefs[key]=encode(PhoneContactImport.remove(decode(prefs[key]),number))}
+    }
     suspend fun import(rows:List<PhoneContactCandidate>):Int{
         var added=0
         store.edit{prefs->
             val old=decode(prefs[key])
             val next=PhoneContactImport.merge(old,rows)
             added=next.size-old.size
-            prefs[key]=Json.encodeToString(next.map{Row(it.name,it.number,it.source.name,it.simSlot)})
+            prefs[key]=encode(next)
         }
         return added
     }

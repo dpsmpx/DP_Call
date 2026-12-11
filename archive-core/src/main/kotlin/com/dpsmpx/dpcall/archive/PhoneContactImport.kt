@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive
 
-enum class PhoneContactSource { DEVICE, GOOGLE, OTHER_ACCOUNT, SIM, UNKNOWN }
+enum class PhoneContactSource { DEVICE, GOOGLE, OTHER_ACCOUNT, SIM, UNKNOWN, VCF, MANUAL }
 
 data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null)
 
@@ -20,6 +20,19 @@ object PhoneContactImport {
         val added=incoming.mapNotNull(::normalize).filter{known.add(it.number)}
         require(existing.size+added.size<=MAX_CONTACTS){"Phonebook capacity exceeded"}
         return existing+added
+    }
+    /** Edit one exact normalized number, preserving provenance. Never overwrite another row. */
+    fun edit(existing:List<PhoneContactCandidate>,oldNumber:String?,name:String,number:String):List<PhoneContactCandidate>{
+        val old=oldNumber?.let{n->existing.singleOrNull{it.number==n} ?: throw IllegalArgumentException("Contact changed")}
+        val next=normalize((old ?: PhoneContactCandidate(name,number,PhoneContactSource.MANUAL)).copy(name=name,number=number))
+            ?: throw IllegalArgumentException("Invalid phone number")
+        require(existing.none{it.number==next.number && it.number!=oldNumber}){"Duplicate phone number"}
+        if(old==null){require(existing.size<MAX_CONTACTS);return existing+next}
+        return existing.map{if(it.number==oldNumber)next else it}
+    }
+    fun remove(existing:List<PhoneContactCandidate>,number:String):List<PhoneContactCandidate>{
+        require(existing.any{it.number==number}){"Contact changed"}
+        return existing.filterNot{it.number==number}
     }
     fun source(accountType:String?):PhoneContactSource=when(accountType){
         null,""->PhoneContactSource.DEVICE

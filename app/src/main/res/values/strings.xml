@@ -522,4 +522,15 @@
     <string name="phone_contacts_all">All sources</string>
     <string name="phone_contacts_search">Search</string>
     <string name="phone_contacts_import">Import shown (%1$d)</string>
+    <string name="phone_contacts_vcf">VCF file</string>
+    <string name="phone_contacts_manual">Manual</string>
+    <string name="phone_contacts_new">Add number</string>
+    <string name="phone_contacts_edit">Edit</string>
+    <string name="phone_contacts_name">Name</string>
+    <string name="phone_contacts_save">Save</string>
+    <string name="phone_contacts_delete">Delete</string>
+    <string name="phone_contacts_delete_confirm">Delete %1$s (%2$s) from DP Call only?</string>
+    <string name="phone_contacts_edit_error">Invalid number, duplicate or contact changed.</string>
+    <string name="phone_contacts_vcf_error">Unable to read vCard. Use UTF-8 vCard 3.0/4.0 or plain UTF-8 2.1.</string>
+    <string name="phone_contacts_skipped">Unsupported numbers skipped: %1$d</string>
 </resources>
