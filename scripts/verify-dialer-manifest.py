@@ -36,10 +36,15 @@ def check(root, experimental):
         require(component(tag, name) is not None, "base component missing: "+name)
     call_service = component("service", ".call.CallService")
     listen_service = component("service", ".call.ListenService")
-    require(call_service.get(A+"foregroundServiceType") == "microphone|phoneCall",
-            "call foreground service type missing")
-    require(listen_service.get(A+"foregroundServiceType") == "remoteMessaging",
-            "listen foreground service type missing")
+    def foreground_types(service):
+        # aapt2/apkanalyzer may normalize the symbolic flag order in the
+        # merged binary manifest; compare the set, not its serialized order.
+        value = service.get(A+"foregroundServiceType")
+        return {part.strip() for part in (value or "").split("|") if part.strip()}
+    require(foreground_types(call_service) == {"microphone", "phoneCall"},
+            "call foreground service types missing or unexpected")
+    require(foreground_types(listen_service) == {"remoteMessaging"},
+            "listen foreground service type missing or unexpected")
     dial = component("activity", ".telephony.DialEntryActivity")
     service = component("service", ".telephony.ManagedInCallService")
     receiver = component("receiver", ".telephony.ManagedCallActionReceiver")
