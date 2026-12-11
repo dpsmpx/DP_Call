@@ -17,3 +17,6 @@ AuthorizedArchive.prepareRecording requires an unlocked archive and explicit liv
 
 ## K11 — foreground import UI
 After unlocking the archive, open pending P2P recordings. The dialog lists only finalized journal IDs, counts interrupted directories, and explicitly imports local or remote track. Existing worker mutex/authorization/cancellation and atomic WAV import are reused. Shows added/duplicate/failure and authenticated duration/frame/drop summary; original ciphertext retained, no recovery or deletion action. Lock clears dialog state, list and summary; no automatic import. Actual capture activation still pending.
+
+## K15 — recovery and storage
+Recover only explicitly selected operation on unlocked archive: canonical staged UUID directory containing exactly envelope and finalized journal, authenticate every frame and footer/timeline before atomic directory publication. Existing destination never overwritten, incomplete/unknown/corrupt stages retained. Publication and recovery serialized in process. Dialog shows logical pending file sizes and filesystem free space (not total app usage). Default 32MiB reserve checked at most once per second while positive, forced fresh before finalization; I/O failures remain fatal. No background recovery or deletion. Nine tests, physical QA outstanding.

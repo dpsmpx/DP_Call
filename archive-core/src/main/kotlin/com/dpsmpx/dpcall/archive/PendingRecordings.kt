@@ -14,6 +14,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
+// Serialize final publication with explicit recovery within this process.
+private val pendingPublicationLock=Any()
+
+data class PendingStorage(val completedBytes:Long,val interruptedBytes:Long,val freeBytes:Long)
+data class PendingRecovery(val recovered:Int,val retained:Int)
+
 /**
  * Restricted worker capability for ONE explicitly authorized recording.
  * No archive key, catalog, decryption or generic filesystem API is exposed.
@@ -49,11 +55,13 @@ class RecordingWriteSession internal constructor(
         check(!closed)
         stopAccepting()
         try{
-            journal.finish(droppedFrames,withinWindow)
-            if(!withinWindow())throw SecurityException("Recording authorization expired")
-            if(Files.exists(target,NOFOLLOW_LINKS))throw IOException("Recording already exists")
-            Files.move(stage,target,StandardCopyOption.ATOMIC_MOVE)
-            finished=true;closed=true
+            synchronized(pendingPublicationLock){
+                journal.finish(droppedFrames,withinWindow)
+                if(!withinWindow())throw SecurityException("Recording authorization expired")
+                if(Files.exists(target,NOFOLLOW_LINKS))throw IOException("Recording already exists")
+                Files.move(stage,target,StandardCopyOption.ATOMIC_MOVE)
+                finished=true;closed=true
+            }
             return id
         }catch(e:Exception){close();throw e}
     }
@@ -131,9 +139,88 @@ internal class PendingRecordings(private val root:Path,private val archiveKey:Se
             dirs.count{guard();Files.isDirectory(it,NOFOLLOW_LINKS)}
         }.also{guard()}
     }
-    fun source(id:UUID,direction:PcmDirection,guard:()->Unit):Pair<PcmJournalInfo,AudioSource>{
+    /** Explicit foreground recovery only. Never repair a truncated journal or
+     * regenerate its authenticated footer. An already completed stage is checked
+     * in full, then published without overwriting any destination.
+     */
+    fun recover(guard:()->Unit):PendingRecovery = synchronized(pendingPublicationLock){
         guard()
-        val dir=target(id)
+        if(Files.notExists(root))return@synchronized PendingRecovery(0,0)
+        if(!Files.isDirectory(root,NOFOLLOW_LINKS))throw IOException("Invalid pending root")
+        var recovered=0
+        var retained=0
+        Files.newDirectoryStream(root,".recording-*").use{dirs->
+            for(dir in dirs){
+                guard()
+                if(!Files.isDirectory(dir,NOFOLLOW_LINKS))continue
+                val name=dir.fileName.toString().removePrefix(".recording-")
+                val id=runCatching{UUID.fromString(name)}.getOrNull()
+                if(id==null || id.toString()!=name || Files.exists(target(id),NOFOLLOW_LINKS) ||
+                    !Files.isRegularFile(dir.resolve("$id.pcm.enc"),NOFOLLOW_LINKS)){
+                    retained++;continue
+                }
+                val valid=try{
+                    // Unknown files or partial siblings are not silently moved.
+                    val expected=setOf("key.enc","$id.pcm.enc")
+                    if(Files.newDirectoryStream(dir).use{it.map{p->p.fileName.toString()}.toSet()}!=expected)
+                        false
+                    else withKey(dir,id,guard){key->PcmJournalWav.inspect(dir,id,key,guard);true}
+                }catch(e:java.util.concurrent.CancellationException){throw e}
+                catch(e:SecurityException){throw e}
+                catch(_:IOException){false}
+                catch(_:java.security.GeneralSecurityException){false}
+                guard()
+                if(!valid){retained++;continue}
+                if(Files.exists(target(id),NOFOLLOW_LINKS)){retained++;continue}
+                try{Files.move(dir,target(id),StandardCopyOption.ATOMIC_MOVE);recovered++}
+                catch(_:IOException){retained++}
+            }
+        }
+        guard()
+        PendingRecovery(recovered,retained)
+    }
+
+    /** Logical sizes of regular files directly inside known pending directories.
+     * No symlink traversal, unknown directories or recursive deletion.
+     */
+    fun storage(guard:()->Unit):PendingStorage {
+        guard()
+        if(Files.notExists(root)){
+            val parent=root.parent
+            val free=if(parent!=null && Files.exists(parent))Files.getFileStore(parent).usableSpace else 0L
+            return PendingStorage(0,0,free)
+        }
+        if(!Files.isDirectory(root,NOFOLLOW_LINKS))throw IOException("Invalid pending root")
+        var completed=0L
+        var interrupted=0L
+        Files.newDirectoryStream(root).use{dirs->
+            for(dir in dirs){
+                guard()
+                if(!Files.isDirectory(dir,NOFOLLOW_LINKS))continue
+                val name=dir.fileName.toString()
+                val staged=name.startsWith(".recording-")
+                val id=name.removePrefix(".recording-")
+                if(!staged && runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false).not())continue
+                Files.newDirectoryStream(dir).use{files->
+                    for(file in files){
+                        guard()
+                        if(!Files.isRegularFile(file,NOFOLLOW_LINKS))continue
+                        val size=Files.size(file)
+                        if(staged)interrupted=Math.addExact(interrupted,size)
+                        else completed=Math.addExact(completed,size)
+                    }
+                }
+            }
+        }
+        guard()
+        return PendingStorage(completed,interrupted,Files.getFileStore(root).usableSpace)
+    }
+
+    fun source(id:UUID,direction:PcmDirection,guard:()->Unit):Pair<PcmJournalInfo,AudioSource> =
+        withKey(target(id),id,guard){key->PcmJournalWav.source(target(id),id,key,direction,guard)}
+
+    private fun <T> withKey(dir:Path,id:UUID,guard:()->Unit,action:(SecretKey)->T):T {
+        guard()
         val envelope=dir.resolve("key.enc")
         if(!Files.isDirectory(dir,NOFOLLOW_LINKS)||!Files.isRegularFile(envelope,NOFOLLOW_LINKS))
             throw IOException("Pending recording missing")
@@ -155,7 +242,7 @@ internal class PendingRecordings(private val root:Path,private val archiveKey:Se
             }
             if(used!=32)throw IOException("Invalid recording key")
             guard()
-            return PcmJournalWav.source(dir,id,SecretKeySpec(raw,"AES"),direction,guard)
+            return action(SecretKeySpec(raw,"AES"))
         }finally{raw.fill(0)}
     }
 }

@@ -83,6 +83,8 @@ class ArchiveActivity : ComponentActivity() {
     private var showPendingRecordings by mutableStateOf(false)
     private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
     private var interruptedRecordings by mutableIntStateOf(0)
+    private var pendingStorage by mutableStateOf<PendingStorage?>(null)
+    private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
     private var pendingImportInfo by mutableStateOf<PcmJournalInfo?>(null)
     private var pendingImportResult by mutableStateOf<Int?>(null)
     private var preview by mutableStateOf<List<AudioSource>?>(null)
@@ -213,6 +215,8 @@ class ArchiveActivity : ComponentActivity() {
         showPendingRecordings = false
         pendingRecordingIds = emptyList()
         interruptedRecordings = 0
+        pendingStorage = null
+        recoveryResult = null
         pendingImportInfo = null
         pendingImportResult = null
         selectedTranscript = null
@@ -766,19 +770,60 @@ class ArchiveActivity : ComponentActivity() {
         busy = true
         pendingImportInfo = null
         pendingImportResult = null
+        recoveryResult = null
         operation = lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    WRITER.withLock { active.pendingRecordingIds() to active.interruptedRecordingCount() }
+                    WRITER.withLock { Triple(active.pendingRecordingIds(),active.interruptedRecordingCount(),active.pendingStorage()) }
                 }
                 if (stamp == generation && active.isAuthorized()) {
                     pendingRecordingIds = result.first
                     interruptedRecordings = result.second
+                    pendingStorage = result.third
                     showPendingRecordings = true
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
             finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun recoverPending() {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        recoveryResult=null
+        pendingImportResult=null
+        pendingImportInfo=null
+        operation=lifecycleScope.launch {
+            val job=currentCoroutineContext().job
+            try {
+                val result=withContext(Dispatchers.IO){
+                    WRITER.withLock {
+                        active.recoverPendingRecordings { !job.isActive || !active.isAuthorized() }
+                    }
+                }
+                if(stamp==generation && active.isAuthorized())recoveryResult=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)pendingImportResult=R.string.pending_recording_failed}
+            finally {
+                if(stamp==generation){
+                    withContext(NonCancellable){
+                        try{
+                            val current=withContext(Dispatchers.IO){WRITER.withLock{
+                                Triple(active.pendingRecordingIds(),active.interruptedRecordingCount(),active.pendingStorage())
+                            }}
+                            if(stamp==generation && active.isAuthorized()){
+                                pendingRecordingIds=current.first
+                                interruptedRecordings=current.second
+                                pendingStorage=current.third
+                            }
+                        }catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+                    }
+                    if(stamp==generation)busy=false
+                }
+            }
         }
     }
 
@@ -834,7 +879,15 @@ class ArchiveActivity : ComponentActivity() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.pending_recordings_hint))
-                    if (interruptedRecordings > 0) Text(stringResource(R.string.pending_recordings_interrupted,interruptedRecordings))
+                    pendingStorage?.let{
+                        val mib=1024.0*1024.0
+                        Text(stringResource(R.string.pending_storage_usage,it.completedBytes/mib,it.interruptedBytes/mib,it.freeBytes/mib))
+                    }
+                    if (interruptedRecordings > 0) {
+                        Text(stringResource(R.string.pending_recordings_interrupted,interruptedRecordings))
+                        TextButton(enabled=!busy,onClick=::recoverPending){Text(stringResource(R.string.pending_recover))}
+                    }
+                    recoveryResult?.let{Text(stringResource(R.string.pending_recovery_result,it.recovered,it.retained))}
                     pendingImportResult?.let { Text(stringResource(it)) }
                     pendingImportInfo?.let {
                         Text(stringResource(R.string.pending_recording_summary,it.durationMs/1000,it.localFrames,it.remoteFrames,it.droppedFrames))

@@ -66,6 +66,9 @@ class AuthorizedArchive(
 
     fun pendingRecordingIds():List<UUID> = store.pendingRecordings().ids(::guard)
     fun interruptedRecordingCount():Int = store.pendingRecordings().interruptedCount(::guard)
+    fun pendingStorage():PendingStorage = store.pendingRecordings().storage(::guard)
+    fun recoverPendingRecordings(cancelled:()->Boolean={false}):PendingRecovery =
+        store.pendingRecordings().recover{guard();if(cancelled())throw java.util.concurrent.CancellationException("Recovery cancelled")}
 
     /** Explicit foreground conversion; source is preserved, including on duplicate/failure. */
     fun importPendingRecording(id:UUID,direction:PcmDirection,

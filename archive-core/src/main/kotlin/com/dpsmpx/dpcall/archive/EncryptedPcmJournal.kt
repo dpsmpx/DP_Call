@@ -20,7 +20,8 @@ internal class EncryptedPcmJournal private constructor(
     private val root:Path, private val key:SecretKey, val id:UUID,
     private val stage:Path, private val file:FileOutputStream,
     private val captureAllowed:()->Boolean, private val maxBytes:Long,
-    private val reserveAvailable:()->Boolean
+    private val reserveAvailable:()->Boolean,
+    private val finalReserveAvailable:()->Boolean
 ):AutoCloseable {
     private val encrypted=ChunkEncryptingOutput(file,key,context(id))
     private val out=DataOutputStream(encrypted)
@@ -98,7 +99,7 @@ internal class EncryptedPcmJournal private constructor(
             require(droppedFrames>=0)
             if(!commitAllowed())throw SecurityException("Archive write not authorized")
             if(counts.all{it==0L})throw IOException("Empty recording")
-            if(!reserveAvailable())throw IOException("Recording storage reserve")
+            if(!finalReserveAvailable())throw IOException("Recording storage reserve")
             out.writeByte(END);out.writeLong(counts[0]);out.writeLong(counts[1]);out.writeLong(droppedFrames)
             encrypted.finish()
             file.fd.sync()
@@ -129,17 +130,21 @@ internal class EncryptedPcmJournal private constructor(
         private const val DEFAULT_MAX=1L*1024*1024*1024
         private fun context(id:UUID)="dp-call-pcm-journal-v1:$id".toByteArray(Charsets.UTF_8)
         fun open(root:Path,key:SecretKey,captureAllowed:()->Boolean,maxBytes:Long=DEFAULT_MAX,
-                 reserveAvailable:()->Boolean={Files.getFileStore(root).usableSpace>=32L*1024*1024},
+                 reserveAvailable:(()->Boolean)?=null,
                  id:UUID=UUID.randomUUID()):EncryptedPcmJournal {
             require(maxBytes in 128..DEFAULT_MAX)
             if(!captureAllowed())throw SecurityException("Capture permission required")
             Files.createDirectories(root)
-            if(!reserveAvailable())throw IOException("Recording storage reserve")
+            val probe=RecordingStorageProbe({System.nanoTime()/1_000_000L},
+                {Files.getFileStore(root).usableSpace>=32L*1024*1024})
+            val reserve=reserveAvailable ?: {probe.check()}
+            val finalReserve=reserveAvailable ?: {probe.check(force=true)}
+            if(!reserve())throw IOException("Recording storage reserve")
             val stage=Files.createTempFile(root,".pcm-$id-",".part")
             var file:FileOutputStream?=null
             try{
                 val opened=FileOutputStream(stage.toFile());file=opened
-                return EncryptedPcmJournal(root,key,id,stage,opened,captureAllowed,maxBytes,reserveAvailable)
+                return EncryptedPcmJournal(root,key,id,stage,opened,captureAllowed,maxBytes,reserve,finalReserve)
             }catch(e:Exception){try{file?.close()}finally{Files.deleteIfExists(stage)};throw e}
         }
         /** Only private discardable sink; authentication of the complete file

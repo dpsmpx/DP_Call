@@ -559,4 +559,7 @@
     <string name="recording_duration_limit">Maximum recording duration</string>
     <string name="pending_recording_both">Import both tracks</string>
     <string name="pending_recording_both_done">Both tracks imported or already present.</string>
+    <string name="pending_storage_usage">Completed: %1$.1f MiB · interrupted: %2$.1f MiB · free: %3$.1f MiB</string>
+    <string name="pending_recover">Verify and recover finalized recordings</string>
+    <string name="pending_recovery_result">Recovered: %1$d · retained without changes: %2$d</string>
 </resources>

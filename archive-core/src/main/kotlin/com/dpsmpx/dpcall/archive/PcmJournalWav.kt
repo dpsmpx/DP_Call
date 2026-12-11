@@ -100,6 +100,7 @@ internal object PcmJournalWav {
             }
         }finally{scratch.fill(0)}
     }
+    fun inspect(root:Path,id:UUID,key:SecretKey,guard:()->Unit):PcmJournalInfo = plan(root,id,key,guard).info
     fun source(root:Path,id:UUID,key:SecretKey,direction:PcmDirection,guard:()->Unit):Pair<PcmJournalInfo,AudioSource>{
         val p=plan(root,id,key,guard)
         if((if(direction==PcmDirection.LOCAL)p.info.localFrames else p.info.remoteFrames)==0L)
