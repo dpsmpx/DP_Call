@@ -8,6 +8,9 @@ plugins {
 /** Версия Tor для сборки tor; при обновлении — и org/torproject/jni в src/tor/java. */
 val TOR_ANDROID_VERSION = "0.4.9.14"
 val torNative: Configuration by configurations.creating { isTransitive = false }
+// Repack audited Java classes; reuse original cached AAR/JNI.
+val webrtcOriginal: Configuration by configurations.creating { isTransitive = false }
+val webrtcPatchAnnotations: Configuration by configurations.creating { isTransitive = false }
 // Resolve SDK jars via Gradle once, rather than Robolectric runtime HTTP downloads.
 val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
 val robolectricTargetSdk: Configuration by configurations.creating { isTransitive = false }
@@ -175,7 +178,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("io.getstream:stream-webrtc-android:1.3.10")
+    webrtcOriginal("io.getstream:stream-webrtc-android:1.3.10@aar")
+    webrtcPatchAnnotations("androidx.annotation:annotation-jvm:1.9.1")
+    implementation("androidx.annotation:annotation:1.9.1")
     // Сигналинг через релеи Nostr: WebSocket и ключи secp256k1
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.16.0")
@@ -232,4 +237,50 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
+}
+
+val webrtcPatchDir = layout.buildDirectory.dir("webrtc-java-patch")
+val extractWebrtcClasses = tasks.register<Sync>("extractWebrtcClasses") {
+    from({ zipTree(webrtcOriginal.singleFile) }) { include("classes.jar") }
+    into(webrtcPatchDir.map { it.dir("original") })
+}
+val compileWebrtcPatch = tasks.register<JavaCompile>("compileWebrtcPatch") {
+    dependsOn(extractWebrtcClasses)
+    source(rootProject.file("third_party/webrtc-java-patch/src"))
+    classpath = files(webrtcPatchDir.map { it.file("original/classes.jar") },
+        providers.provider { android.bootClasspath }, webrtcPatchAnnotations)
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("classes") })
+    sourceCompatibility = "11"
+    targetCompatibility = "11"
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-proc:none")
+}
+val patchedWebrtcClasses = tasks.register<Jar>("patchedWebrtcClasses") {
+    dependsOn(compileWebrtcPatch)
+    archiveFileName.set("classes.jar")
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("patched") })
+    from({ zipTree(webrtcPatchDir.get().file("original/classes.jar").asFile) }) {
+        exclude("META-INF/MANIFEST.MF")
+        exclude("org/webrtc/audio/JavaAudioDeviceModule.class",
+            "org/webrtc/audio/JavaAudioDeviceModule\$*.class",
+            "org/webrtc/audio/WebRtcAudioRecord.class",
+            "org/webrtc/audio/WebRtcAudioRecord\$*.class")
+    }
+    from(compileWebrtcPatch.flatMap { it.destinationDirectory })
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+val patchedWebrtcAar = tasks.register<Zip>("patchedWebrtcAar") {
+    dependsOn(patchedWebrtcClasses)
+    archiveFileName.set("stream-webrtc-android-1.3.10-dpcall.aar")
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("aar") })
+    from({ zipTree(webrtcOriginal.singleFile) }) { exclude("classes.jar") }
+    from(patchedWebrtcClasses.flatMap { it.archiveFile })
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+dependencies {
+    implementation(files(patchedWebrtcAar.flatMap { it.archiveFile }).builtBy(patchedWebrtcAar))
 }

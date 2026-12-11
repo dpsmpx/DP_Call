@@ -40,6 +40,7 @@ internal object RtcEngine {
 
     private var factory: PeerConnectionFactory? = null
     private var processing: ExternalAudioProcessingFactory? = null
+    internal val rawMicRouter = RawMicCaptureRouter(SystemClock::elapsedRealtimeNanos)
 
     @Synchronized
     fun factory(context: Context): PeerConnectionFactory {
@@ -64,6 +65,7 @@ internal object RtcEngine {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            .setAudioRecordDataCallback(rawMicRouter::onData)
             .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
                 override fun onWebRtcAudioRecordInitError(msg: String?) = Log.e(TAG, "record init: $msg").let {}
                 override fun onWebRtcAudioRecordStartError(
@@ -149,6 +151,7 @@ class PeerConnectionManager(
     private var trackGeneration = 0
     private var remoteCapture: Pair<AudioTrack, AudioTrackSink>? = null
     private var capturePump: RecordingPump? = null
+    private var rawMicConsumer: RawMicCaptureRouter.Consumer? = null
 
     private val collectedCandidates = CopyOnWriteArrayList<IceCandidate>()
 
@@ -395,12 +398,13 @@ class PeerConnectionManager(
     /**
      * Explicit experimental remote-track adapter. Call-control thread only.
      * The caller must own a live authenticated grant and prepared recording pump;
-     * this does not enable recording, send presence, or attach a microphone tap.
+     * attaches both PCM adapters only for this explicitly supplied pump; does not
+     * start recording or send presence. Native delivery must pass device QA.
      * Receiver wrappers are invalidated by getReceivers(), so detach before
      * enumerating again or disposing the connection.
      */
     internal fun attachRemoteCapture(pump: RecordingPump): Boolean {
-        if (remoteCapture != null || !isControlChannelOpen()) return false
+        if (remoteCapture != null || !micEnabled || !isControlChannelOpen()) return false
         val pc = peerConnection ?: return false
         return try {
             val track = pc.receivers.mapNotNull { it.track() as? AudioTrack }.singleOrNull() ?: return false
@@ -411,15 +415,26 @@ class PeerConnectionManager(
             track.addSink(sink)
             remoteCapture = track to sink
             capturePump = pump
+            val mic = RawMicCaptureRouter.Consumer { timestamp, rate, channels, frames, pcm ->
+                pump.offer(PcmDirection.LOCAL, timestamp, rate, channels, frames, pcm)
+            }
+            if (!RtcEngine.rawMicRouter.bind(mic)) {
+                detachRemoteCapture()
+                return false
+            }
+            rawMicConsumer = mic
             true
         } catch (_: Exception) {
             pump.revoke()
+            detachRemoteCapture()
             false
         }
     }
 
     internal fun detachRemoteCapture() {
         capturePump?.stopAccepting()
+        rawMicConsumer?.let(RtcEngine.rawMicRouter::unbind)
+        rawMicConsumer = null
         capturePump = null
         val capture = remoteCapture
         remoteCapture = null

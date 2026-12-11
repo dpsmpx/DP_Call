@@ -29,13 +29,19 @@ class IncomingCallConsent(elapsedMs:()->Long,send:(String)->Boolean) {
         if(!armed || blocked)return IncomingConsentState()
         return IncomingConsentState(protocol.incomingRequestId(),protocol.incomingPhase()==ConsentPhase.GRANTED)
     }
+    /** Caller-controlled; do not invoke until recorder/auth are ready. */
+    fun requestOutgoing():Boolean = armed && !blocked && protocol.request()
+    fun outgoingPhase():ConsentPhase = if(armed && !blocked)protocol.outgoingPhase() else ConsentPhase.NONE
+    fun outgoingGrantAtMs():Long? = if(armed && !blocked)protocol.outgoingGrantAtMs() else null
+    fun tick(){if(armed && !blocked)protocol.tick()}
+    fun stopOutgoing():Boolean = armed && !blocked && protocol.stop()
     fun decide(id:String,allow:Boolean):Boolean =
         armed && !blocked && protocol.decide(id,allow)
     fun revoke():Boolean = armed && !blocked && protocol.revoke()
     fun interrupt() {
         if(blocked)return
         blocked=true
-        if(armed)protocol.revoke()
+        if(armed){protocol.stop();protocol.revoke()}
         protocol.disconnect()
         armed=false
     }

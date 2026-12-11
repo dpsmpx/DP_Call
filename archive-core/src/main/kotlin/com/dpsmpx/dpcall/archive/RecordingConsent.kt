@@ -85,6 +85,8 @@ class RecordingConsent(
     fun incomingPhase():ConsentPhase {expire();return incoming?.phase ?: ConsentPhase.NONE}
     fun incomingRequestId():String? {expire();return incoming?.takeIf{it.phase==ConsentPhase.PENDING}?.id}
     fun mayCapture():Boolean = connected && outgoingPhase()==ConsentPhase.GRANTED
+    /** Exact peer ALLOW/RENEW receipt time; control thread only. */
+    fun outgoingGrantAtMs():Long? {expire();return outgoing?.takeIf{connected && it.phase==ConsentPhase.GRANTED}?.at}
     fun request():Boolean {
         expire()
         if(!connected || outgoing!=null)return false
