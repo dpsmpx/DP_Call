@@ -49,6 +49,26 @@ class AutoAsrPolicyTest{
         assertFalse(AutoAsrPolicy.canStart(p,queue,true,false,true,0,false))
         assertFalse(AutoAsrPolicy.canStart(p,queue.copy(completed=3),true,false,true,23,false))
     }
+    private val good=AutoAsrPolicy.Power(true,80,false,false)
+    @Test fun powerAllowsKnownSafeState(){assertNull(auto.powerBlock(good))}
+    @Test fun lowBatteryAndChargingAreDistinct(){
+        assertEquals(AutoAsrPolicy.PowerBlock.BATTERY,auto.powerBlock(good.copy(batteryPercent=29)))
+        assertNull(auto.powerBlock(good.copy(batteryPercent=30)))
+        assertEquals(AutoAsrPolicy.PowerBlock.CHARGING,auto.powerBlock(good.copy(charging=false)))
+        assertNull(auto.copy(chargingOnly=false).powerBlock(good.copy(charging=false)))
+    }
+    @Test fun powerSaverAndThermalAlwaysBlock(){
+        assertEquals(AutoAsrPolicy.PowerBlock.POWER_SAVER,auto.powerBlock(good.copy(saver=true)))
+        assertEquals(AutoAsrPolicy.PowerBlock.THERMAL,auto.powerBlock(good.copy(severeThermal=true)))
+    }
+    @Test fun unknownPowerFailsClosed(){
+        for(p in listOf(good.copy(batteryPercent=null),good.copy(batteryPercent=101),good.copy(charging=null),
+            good.copy(saver=null),good.copy(severeThermal=null)))assertEquals(AutoAsrPolicy.PowerBlock.UNKNOWN,auto.powerBlock(p))
+    }
+    @Test fun batteryThresholdValidated(){
+        assertThrows(IllegalArgumentException::class.java){auto.copy(minimumBattery=31)}
+        assertEquals(AutoAsrPolicy.PowerBlock.BATTERY,auto.copy(minimumBattery=80).powerBlock(good.copy(batteryPercent=79)))
+    }
     @Test fun automaticFlagRoundTrips(){
         val out=ByteArrayOutputStream()
         PendingQueueCodec.write(queue,out)

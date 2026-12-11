@@ -93,3 +93,5 @@
 - M23: lazy batch model setup, authenticated existing transcript preflight, grouped checkpoints, encrypted outcome counts and explicit manual skip. Integration after CI.
 
 - M24: opt-in automatic queue for successful folder import, immediate or local-hour start, charging condition, foreground authorized session only. Background scheduling requires separate privacy design. M18–M23 integrated at d823dd8.
+
+- M25: fix M24 compile errors; automatic ASR battery/thermal/power saver guards, cooperative pause and explicit resume. Background closed-archive processing remains gated on separate security design.

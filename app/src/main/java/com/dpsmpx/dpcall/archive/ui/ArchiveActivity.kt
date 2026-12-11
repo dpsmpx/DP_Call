@@ -13,6 +13,8 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -21,6 +23,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -128,6 +131,11 @@ class ArchiveActivity : ComponentActivity() {
     private var finishedQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var autoAsr by mutableStateOf(AutoAsrPolicy())
     private var autoAttempted=false
+    private var autoRunning=false
+    private var resumed=false
+    private var showAutoSettings by mutableStateOf(false)
+    private var autoPowerBlock by mutableStateOf<AutoAsrPolicy.PowerBlock?>(null)
+    private var autoPaused by mutableStateOf(false)
     private var autoQueueWarning by mutableStateOf(false)
     private var confirmSkip by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
@@ -218,7 +226,7 @@ class ArchiveActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch{
-            while(isActive){delay(15_000);maybeAutoAsr()}
+            while(isActive){delay(15_000);checkAutoAsr()}
         }
         lifecycleScope.launch {
             CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
@@ -229,6 +237,12 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); started = true }
+    override fun onResume(){super.onResume();resumed=true}
+    override fun onPause(){
+        resumed=false
+        if(autoRunning){autoPaused=true;operation?.cancel()}
+        super.onPause()
+    }
     override fun onStop() {
         started = false
         // Do not preserve decrypted data when leaving for system credential/picker.
@@ -290,6 +304,10 @@ class ArchiveActivity : ComponentActivity() {
         pendingQueue = null
         finishedQueue = null
         autoAttempted=false
+        autoRunning=false
+        showAutoSettings=false
+        autoPowerBlock=null
+        autoPaused=false
         autoQueueWarning=false
         confirmSkip = null
         taskMode = false
@@ -585,24 +603,56 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun autoPower():AutoAsrPolicy.Power{
+        val battery=runCatching{registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))}.getOrNull()
+        val level=battery?.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)?:-1
+        val scale=battery?.getIntExtra(BatteryManager.EXTRA_SCALE,-1)?:-1
+        val percent=if(level>=0&&scale>0&&level<=scale)(level.toLong()*100/scale).toInt() else null
+        val charging=runCatching{getSystemService(BatteryManager::class.java)?.isCharging}.getOrNull()
+        val manager=getSystemService(PowerManager::class.java)
+        val saver=runCatching{manager?.isPowerSaveMode}.getOrNull()
+        val hot=if(Build.VERSION.SDK_INT>=29)runCatching{
+            manager?.currentThermalStatus?.let{it>=PowerManager.THERMAL_STATUS_SEVERE}
+        }.getOrNull() else false
+        return AutoAsrPolicy.Power(charging,percent,saver,hot)
+    }
+    private fun checkAutoAsr(){
+        if(!resumed||!unlocked||archive?.isAuthorized()!=true)return
+        if(autoRunning){
+            val block=autoAsr.powerBlock(autoPower())
+            if(block!=null){
+                autoPowerBlock=block
+                autoPaused=true
+                operation?.cancel()
+            }
+        }else maybeAutoAsr()
+    }
     private fun maybeAutoAsr(){
         val q=pendingQueue?:return
-        if(autoAttempted||!AutoAsrPolicy.canStart(autoAsr,q,started&&unlocked&&archive?.isAuthorized()==true,
-            busy||playingRecord!=null||showPendingRecordings||showSystemHistory||storageDialog||confirmSkip!=null||confirmClear||confirmBatch!=null,
-            callsPermitArchive(),java.time.LocalTime.now().hour,
-            runCatching{getSystemService(BatteryManager::class.java)?.isCharging==true}.getOrDefault(false)))return
-        autoAttempted=true
-        runBatch()
+        if(autoAttempted||autoAsr.mode==AutoAsrPolicy.Mode.MANUAL||!q.automatic||
+            q.modelHash!=VoskModelRepository.SMALL_RU.sha256||q.remaining==0||
+            !resumed||!started||!unlocked||archive?.isAuthorized()!=true)return
+        val power=autoPower()
+        autoPowerBlock=autoAsr.powerBlock(power)
+        if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
+            busy||playingRecord!=null||showAutoSettings||showPendingRecordings||showSystemHistory||storageDialog||
+                confirmSkip!=null||confirmClear||confirmBatch!=null||confirmDiarization||privateEditor!=null||
+                speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+            callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
+        runBatch(automatic=true)
     }
     private fun updateAutoAsr(value:AutoAsrPolicy){
         if(busy)return
         autoAsr=value
         settings.autoAsr=value
     }
-    private fun runBatch(ids: List<java.util.UUID>? = null) {
+    private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {
         val active = archive ?: return
-        if (busy || !active.isAuthorized()) return
+        if (busy || !active.isAuthorized() || !callsPermitArchive()) return
         autoAttempted=true
+        autoRunning=automatic
+        autoPaused=false
+        if(!automatic)autoPowerBlock=null
         finishedQueue=null
         closePlayer()
         val stamp = generation
@@ -616,12 +666,13 @@ class ArchiveActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     WRITER.withLock {
                         val repo = VoskModelRepository(this@ArchiveActivity)
-                        val cancelled = { !worker.isActive || !active.isAuthorized() }
+                        val cancelled = { !worker.isActive || !active.isAuthorized() || !callsPermitArchive() }
                         if (ids != null) {
                             check(active.pendingAsrQueue() == null)
                             active.saveAsrQueue(PendingAsrQueue(VoskModelRepository.SMALL_RU.sha256,ids.distinct()))
                         }
                         val queue = active.pendingAsrQueue() ?: return@withLock
+                        if(automatic&&!queue.automatic)return@withLock
                         runOnUiThread { if (stamp == generation) pendingQueue = queue }
                         var segments = 0
                         ResumableAsrRunner(active).runLazy(VoskModelRepository.SMALL_RU.sha256,
@@ -637,7 +688,7 @@ class ArchiveActivity : ComponentActivity() {
                     }
                 }
             } catch (e: CancellationException) {
-                if (stamp == generation) status = R.string.archive_asr_cancelled
+                if (stamp == generation) status = if(autoPaused)R.string.archive_auto_asr_paused else R.string.archive_asr_cancelled
                 throw e
             } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
             catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
@@ -649,7 +700,7 @@ class ArchiveActivity : ComponentActivity() {
                             if (stamp == generation) pendingQueue = q
                         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
                     }
-                    if (stamp == generation) { busy = false; transcribing = false }
+                    if (stamp == generation) { busy = false; transcribing = false; autoRunning=false }
                 }
             }
         }
@@ -860,7 +911,8 @@ class ArchiveActivity : ComponentActivity() {
                         val current=active.pendingAsrQueue()
                         val decision=AutoAsrPolicy.enqueue(policy,current,VoskModelRepository.SMALL_RU.sha256,added)
                         workerJob.ensureActive()
-                        if(decision.queue!=current&&decision.queue!=null)active.saveAsrQueue(decision.queue)
+                        val next=decision.queue
+                        if(next!=null&&next!=current)active.saveAsrQueue(next)
                         Triple(result,decision.queue,decision.deferred)
                     }
                 }
@@ -880,7 +932,7 @@ class ArchiveActivity : ComponentActivity() {
                             if (stamp == generation && active.isAuthorized()) rows = latest
                         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
                     }
-                    if (stamp == generation) { importing = false; busy = false }
+                    if (stamp == generation) { importing = false; busy = false; if(progress?.processed==sources.size)preview=null }
                 }
             }
             if(stamp==generation&&active.isAuthorized())maybeAutoAsr()
@@ -1488,8 +1540,16 @@ class ArchiveActivity : ComponentActivity() {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
                     if (storageDialog) StorageDialog()
-                    var showAutoSettings by remember{mutableStateOf(false)}
                     TextButton(enabled=!busy,onClick={showAutoSettings=true}){Text(stringResource(R.string.archive_auto_asr_settings))}
+                    if(autoAsr.mode!=AutoAsrPolicy.Mode.MANUAL)autoPowerBlock?.let{reason->
+                        Text(stringResource(when(reason){
+                            AutoAsrPolicy.PowerBlock.CHARGING->R.string.archive_auto_asr_wait_charging
+                            AutoAsrPolicy.PowerBlock.BATTERY->R.string.archive_auto_asr_wait_battery
+                            AutoAsrPolicy.PowerBlock.POWER_SAVER->R.string.archive_auto_asr_wait_saver
+                            AutoAsrPolicy.PowerBlock.THERMAL->R.string.archive_auto_asr_wait_thermal
+                            AutoAsrPolicy.PowerBlock.UNKNOWN->R.string.archive_auto_asr_wait_unknown
+                        }),style=MaterialTheme.typography.bodySmall)
+                    }
                     if(autoQueueWarning)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
                     if(showAutoSettings)AlertDialog(onDismissRequest={showAutoSettings=false},
                         title={Text(stringResource(R.string.archive_auto_asr_settings))},
@@ -1511,6 +1571,13 @@ class ArchiveActivity : ComponentActivity() {
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                 Checkbox(checked=autoAsr.chargingOnly,enabled=!busy,onCheckedChange={updateAutoAsr(autoAsr.copy(chargingOnly=it))})
                                 Text(stringResource(R.string.archive_auto_asr_charging))
+                            }
+                            Text(stringResource(R.string.archive_auto_asr_min_battery))
+                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                for(value in AutoAsrPolicy.BATTERY_OPTIONS)FilterChip(
+                                    selected=autoAsr.minimumBattery==value,enabled=!busy,
+                                    onClick={updateAutoAsr(autoAsr.copy(minimumBattery=value))},
+                                    label={Text("$value%")})
                             }
                         }},
                         confirmButton={TextButton(onClick={showAutoSettings=false;maybeAutoAsr()}){Text(stringResource(R.string.close))}})

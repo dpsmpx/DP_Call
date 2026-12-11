@@ -726,4 +726,11 @@
     <string name="archive_auto_asr_hour">Час: %1$02d:00</string>
     <string name="archive_auto_asr_charging">Запуск только при зарядке</string>
     <string name="archive_auto_asr_deferred">Новые записи не добавлены в автоочередь: другая очередь или её лимит. Их можно поставить в очередь вручную.</string>
+    <string name="archive_auto_asr_min_battery">Минимальный заряд</string>
+    <string name="archive_auto_asr_wait_charging">Авто-ASR ожидает зарядки.</string>
+    <string name="archive_auto_asr_wait_battery">Авто-ASR ожидает достаточного заряда.</string>
+    <string name="archive_auto_asr_wait_saver">Авто-ASR остановлена энергосбережением.</string>
+    <string name="archive_auto_asr_wait_thermal">Авто-ASR остановлена из-за высокой температуры.</string>
+    <string name="archive_auto_asr_wait_unknown">Авто-ASR ожидает доступных данных питания.</string>
+    <string name="archive_auto_asr_paused">Авто-ASR приостановлена. Очередь сохранена; можно продолжить вручную.</string>
 </resources>

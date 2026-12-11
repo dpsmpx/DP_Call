@@ -24,9 +24,10 @@ internal class ArchiveSettings(context: Context) {
         set(value){prefs.edit().putInt("archive_warning_mib",value.archiveMiB).putInt("free_warning_mib",value.freeMiB).apply()}
     var autoAsr:AutoAsrPolicy
         get()=AutoAsrPolicy(AutoAsrPolicy.Mode.entries.firstOrNull{it.name==prefs.getString("auto_asr_mode",null)}
-            ?:AutoAsrPolicy.Mode.MANUAL,prefs.getInt("auto_asr_hour",2).coerceIn(0,23),prefs.getBoolean("auto_asr_charging",true))
+            ?:AutoAsrPolicy.Mode.MANUAL,prefs.getInt("auto_asr_hour",2).coerceIn(0,23),prefs.getBoolean("auto_asr_charging",true),
+            prefs.getInt("auto_asr_min_battery",30).takeIf{it in AutoAsrPolicy.BATTERY_OPTIONS}?:30)
         set(value){prefs.edit().putString("auto_asr_mode",value.mode.name).putInt("auto_asr_hour",value.hour)
-            .putBoolean("auto_asr_charging",value.chargingOnly).apply()}
+            .putBoolean("auto_asr_charging",value.chargingOnly).putInt("auto_asr_min_battery",value.minimumBattery).apply()}
     var folder: Uri?
         get() = prefs.getString("folder", null)?.let(Uri::parse)
         set(value) { prefs.edit().putString("folder", value?.toString()).apply() }
