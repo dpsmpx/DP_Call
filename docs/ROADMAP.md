@@ -103,3 +103,5 @@
 - M28: explicit one-shot background queue service, private ongoing notification, bounded in-memory authorization, stop/call/screen/power revocation, writer exclusivity. Device validation remains required.
 
 - M29: throttled fail-closed background conditions, event revocation, guarded stale callbacks, private coarse progress, capability cleanup. Verify on physical device before relying on background ASR.
+
+- M30: optional SAF import on authenticated foreground unlock; cancellation and bounded scanning, incremental encrypted ASR queue checkpoints, no change to originals. M24–M29 integrated at f5a981f.

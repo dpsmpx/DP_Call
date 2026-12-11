@@ -745,4 +745,6 @@
     <string name="archive_asr_background_channel">Background transcription</string>
     <string name="archive_asr_background_title">Local transcription</string>
     <string name="archive_asr_background_body">Processing authorized queue. Tap Stop to revoke access.</string>
+    <string name="archive_auto_import">Import selected folder on archive unlock</string>
+    <string name="archive_auto_import_consent">After authentication, scan the current folder and import supported recordings without a separate confirmation. Original files are not changed. Content is checked for duplicates; a large folder may take time. Cancel at any time. Changing the folder disables this option.</string>
 </resources>

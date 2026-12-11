@@ -28,9 +28,16 @@ internal class ArchiveSettings(context: Context) {
             prefs.getInt("auto_asr_min_battery",30).takeIf{it in AutoAsrPolicy.BATTERY_OPTIONS}?:30)
         set(value){prefs.edit().putString("auto_asr_mode",value.mode.name).putInt("auto_asr_hour",value.hour)
             .putBoolean("auto_asr_charging",value.chargingOnly).putInt("auto_asr_min_battery",value.minimumBattery).apply()}
+    var autoImportOnUnlock:Boolean
+        get()=prefs.getBoolean("auto_import_on_unlock",false)
+        set(value){prefs.edit().putBoolean("auto_import_on_unlock",value).apply()}
     var folder: Uri?
         get() = prefs.getString("folder", null)?.let(Uri::parse)
-        set(value) { prefs.edit().putString("folder", value?.toString()).apply() }
+        set(value) {
+            val edit=prefs.edit().putString("folder",value?.toString())
+            if(value!=folder)edit.putBoolean("auto_import_on_unlock",false)
+            edit.apply()
+        }
 
     // Persist a bounded delay across process restarts. Wall-clock manipulation is
     // not a cryptographic defense; the password envelope still uses a costly KDF.

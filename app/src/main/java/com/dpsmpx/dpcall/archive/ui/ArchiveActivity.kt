@@ -121,6 +121,9 @@ class ArchiveActivity : ComponentActivity() {
     private var progress by mutableStateOf<BatchProgress?>(null)
     private var timeout by mutableIntStateOf(15)
     private var hasFolder by mutableStateOf(false)
+    private var autoImportOnUnlock by mutableStateOf(false)
+    private var confirmAutoImport by mutableStateOf(false)
+    private var scanning by mutableStateOf(false)
     private var selectedTranscript by mutableStateOf<Pair<ArchiveRecording,LocalTranscript?>?>(null)
     private var searchMode by mutableStateOf(false)
     private var hits by mutableStateOf(emptyList<TranscriptHit>())
@@ -204,6 +207,7 @@ class ArchiveActivity : ComponentActivity() {
                     contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 hasFolder = true
+                autoImportOnUnlock=settings.autoImportOnUnlock
                 // Picker is another activity, so the prior authorization is revoked.
                 lock()
                 status = R.string.archive_reauth_folder
@@ -223,6 +227,7 @@ class ArchiveActivity : ComponentActivity() {
         storageThresholds=settings.storageThresholds
         storageNotifications=settings.storageNotifications
         hasFolder = settings.folder != null
+        autoImportOnUnlock=settings.autoImportOnUnlock
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent { DPCallTheme { Content() } }
         lifecycleScope.launch {
@@ -347,6 +352,8 @@ class ArchiveActivity : ComponentActivity() {
         unlocked = false
         busy = false
         importing = false
+        scanning=false
+        confirmAutoImport=false
         passwordMode = false
         createPassword = false
         deviceConfirmed = false
@@ -431,7 +438,8 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked && storageNotifications)refreshStorage(false)
+                    if(unlocked&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    else if(unlocked && storageNotifications)refreshStorage(false)
                 }
             }
         }
@@ -654,7 +662,7 @@ class ArchiveActivity : ComponentActivity() {
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||playingRecord!=null||showAutoSettings||showPendingRecordings||showSystemHistory||storageDialog||
-                confirmSkip!=null||confirmClear||confirmBatch!=null||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
+                confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
@@ -941,29 +949,38 @@ class ArchiveActivity : ComponentActivity() {
         })
     }
 
-    private fun scan() {
+    private fun scan(automatic:Boolean=false) {
         val active = archive ?: return
         val uri = settings.folder ?: return
-        if (busy || !active.isAuthorized()) return
+        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         val stamp = generation
         busy = true
+        scanning=true
         status = null
         preview = null
         progress = null
         operation = lifecycleScope.launch {
+            val job=currentCoroutineContext().job
             try {
-                val result = withContext(Dispatchers.IO) { XiaomiCallSource(contentResolver).scan(uri) }
+                val result = withContext(Dispatchers.IO) { XiaomiCallSource(contentResolver).scan(uri){
+                    !job.isActive||!active.isAuthorized()||!callsPermitArchive()
+                } }
                 if (stamp == generation && active.isAuthorized()) preview = result
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
-            finally { if (stamp == generation) busy = false }
+            } catch (e: CancellationException) {
+                if(stamp==generation){autoAttempted=true;status=R.string.archive_import_stopped}
+                throw e
+            }
+            catch (_: Exception) { if (stamp == generation) {autoAttempted=true;status = R.string.archive_io_error} }
+            finally { if (stamp == generation) {busy = false;scanning=false} }
+            if(automatic&&stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive()&&preview?.isNotEmpty()==true)importBatch()
+            else if(stamp==generation&&preview?.isEmpty()==true)preview=null
         }
     }
 
     private fun importBatch() {
         val active = archive ?: return
         val sources = preview ?: return
-        if (busy || !active.isAuthorized()) return
+        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         val policy=autoAsr
         val stamp = generation
         busy = true
@@ -974,35 +991,44 @@ class ArchiveActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     WRITER.withLock {
-                        val added=ArrayList<UUID>()
-                        val result=BatchImport.run(sources,{source->active.import(source).also{if(it is ImportResult.Added)added.add(it.recording.id)}},
-                            cancelled = { !workerJob.isActive || !active.isAuthorized() },
-                            progress = { update ->
-                                // Use main queue, never publish sensitive data after revoke.
-                                runOnUiThread { if (stamp == generation && importing) progress = update }
-                            })
-                        val current=active.pendingAsrQueue()
-                        val decision=AutoAsrPolicy.enqueue(policy,current,VoskModelRepository.SMALL_RU.sha256,added)
-                        workerJob.ensureActive()
-                        val next=decision.queue
-                        if(next!=null&&next!=current)active.saveAsrQueue(next)
-                        Triple(result,decision.queue,decision.deferred)
+                        val enqueuer=ImportAsrEnqueuer(policy,VoskModelRepository.SMALL_RU.sha256,
+                            active::pendingAsrQueue,active::saveAsrQueue)
+                        var failed:Throwable?=null
+                        val result=try{
+                            BatchImport.run(sources,{source->active.import(source).also{enqueuer.record(it)}},
+                                cancelled = { !workerJob.isActive || !active.isAuthorized() || !callsPermitArchive() },
+                                progress = { update ->
+                                    runOnUiThread { if (stamp == generation && importing) progress = update }
+                                })
+                        }catch(e:Throwable){failed=e;throw e}
+                        finally{
+                            if(active.isAuthorized()&&callsPermitArchive()){
+                                try{enqueuer.flush()}catch(e:Exception){
+                                    val original=failed
+                                    if(original!=null)original.addSuppressed(e) else throw e
+                                }
+                            }
+                            if(enqueuer.deferred)runOnUiThread{
+                                if(stamp==generation&&active.isAuthorized())autoQueueWarning=true
+                            }
+                        }
+                        Triple(result,active.pendingAsrQueue(),enqueuer.deferred)
                     }
                 }
                 if(stamp==generation&&active.isAuthorized()){
                     progress=result.first;pendingQueue=result.second;autoQueueWarning=result.third
                 }
             } catch (e: CancellationException) {
-                if (stamp == generation) status = R.string.archive_import_stopped
+                if (stamp == generation) {autoAttempted=true;status = R.string.archive_import_stopped}
                 throw e
-            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            } catch (_: Exception) { if (stamp == generation) {autoAttempted=true;status = R.string.archive_io_error} }
             finally {
                 if (stamp == generation) {
                     // After cancellation wait for the worker and refresh committed items.
                     withContext(NonCancellable) {
                         try {
-                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
-                            if (stamp == generation && active.isAuthorized()) rows = latest
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() to active.pendingAsrQueue() } }
+                            if (stamp == generation && active.isAuthorized()) {rows = latest.first;pendingQueue=latest.second}
                         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
                     }
                     if (stamp == generation) { importing = false; busy = false; if(progress?.processed==sources.size)preview=null }
@@ -1737,10 +1763,27 @@ class ArchiveActivity : ComponentActivity() {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.archive_choose_folder))
                         }
-                        Button(onClick = ::scan, enabled = !busy && hasFolder, modifier = Modifier.weight(1f)) {
+                        Button(onClick = {scan()}, enabled = !busy && hasFolder, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.archive_scan))
                         }
                     }
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        Checkbox(checked=autoImportOnUnlock,enabled=!busy&&hasFolder,onCheckedChange={enabled->
+                            if(enabled)confirmAutoImport=true else{
+                                settings.autoImportOnUnlock=false
+                                autoImportOnUnlock=false
+                            }
+                        })
+                        Text(stringResource(R.string.archive_auto_import))
+                    }
+                    if(confirmAutoImport)AlertDialog(onDismissRequest={confirmAutoImport=false},
+                        title={Text(stringResource(R.string.archive_auto_import))},
+                        text={Text(stringResource(R.string.archive_auto_import_consent))},
+                        confirmButton={TextButton(enabled=!busy&&hasFolder,onClick={
+                            confirmAutoImport=false;settings.autoImportOnUnlock=true;autoImportOnUnlock=true
+                        }){Text(stringResource(R.string.archive_task_save))}},
+                        dismissButton={TextButton(onClick={confirmAutoImport=false}){Text(stringResource(R.string.close))}})
+                    if(scanning)OutlinedButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
                     preview?.let { files ->
                         Text(stringResource(R.string.archive_preview, files.size))
                         if (importing) OutlinedButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel)) }

@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import com.dpsmpx.dpcall.archive.AudioSource
 import com.dpsmpx.dpcall.archive.ImportPolicy
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 /** User selects the call_rec folder via ACTION_OPEN_DOCUMENT_TREE.
  * No raw /storage access, broad storage permission or automatic deletion.
@@ -24,7 +25,9 @@ class XiaomiCallSource(private val resolver: ContentResolver) {
         resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    fun scan(tree: Uri): List<AudioSource> {
+    fun scan(tree: Uri,cancelled:()->Boolean={false}): List<AudioSource> {
+        fun checkCancelled(){if(cancelled())throw CancellationException("Scan cancelled")}
+        checkCancelled()
         require(DocumentsContract.isTreeUri(tree))
         val parent = DocumentsContract.getTreeDocumentId(tree)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
@@ -38,8 +41,13 @@ class XiaomiCallSource(private val resolver: ContentResolver) {
         )
         return resolver.query(children, fields, null, null, null)?.use { rows ->
             buildList {
+                val seen=HashSet<String>()
+                var visited=0
                 while (rows.moveToNext()) {
+                    checkCancelled()
+                    if(++visited>20_000)throw IOException("Source directory exceeds scan limit")
                     val id = rows.getString(0) ?: continue
+                    if(!seen.add(id))continue
                     val name = rows.getString(1) ?: continue
                     val mime = rows.getString(2)
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR ||
@@ -52,6 +60,7 @@ class XiaomiCallSource(private val resolver: ContentResolver) {
                         resolver.openInputStream(uri) ?: throw IOException("Audio document unavailable")
                     })
                 }
+                checkCancelled()
             }
         } ?: throw IOException("Selected source unavailable")
     }
