@@ -3,6 +3,12 @@
     <uses-permission android:name="android.permission.CALL_PHONE"/>
     <uses-permission android:name="android.permission.READ_CALL_LOG"/>
     <application>
+        <!-- Repeat the two foreground declarations in this overlay: lint analyses this
+             source-set manifest independently while checking startForeground call sites. -->
+        <service android:name=".call.CallService" android:exported="false"
+            android:foregroundServiceType="microphone|phoneCall" tools:replace="android:foregroundServiceType"/>
+        <service android:name=".call.ListenService" android:exported="false"
+            android:foregroundServiceType="remoteMessaging" tools:replace="android:foregroundServiceType"/>
         <activity android:name=".telephony.DialEntryActivity" android:exported="true" tools:replace="android:exported">
             <intent-filter>
                 <action android:name="android.intent.action.DIAL"/>

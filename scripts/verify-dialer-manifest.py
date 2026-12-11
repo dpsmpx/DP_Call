@@ -15,6 +15,31 @@ def check(root, experimental):
     require(app is not None, "missing application")
     def component(tag, name):
         return next((e for e in app.findall(tag) if e.get(A+"name") in (name, BASE+name)), None)
+    # The opt-in overlay must remain an additive overlay over the real application.
+    for permission in (
+        "android.permission.INTERNET",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_PHONE_CALL",
+        "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING",
+        "android.permission.MANAGE_OWN_CALLS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.USE_FULL_SCREEN_INTENT",
+        "android.permission.WAKE_LOCK",
+    ):
+        require(permission in permissions, "base permission missing: "+permission)
+    for name in (".ui.MainActivity", ".call.CallService", ".call.ListenService",
+                 ".call.SignalReceiverActivity", ".archive.ui.ArchiveActivity",
+                 ".telephony.PhoneContactsActivity"):
+        tag = "service" if name.endswith("Service") else "activity"
+        require(component(tag, name) is not None, "base component missing: "+name)
+    call_service = component("service", ".call.CallService")
+    listen_service = component("service", ".call.ListenService")
+    require(call_service.get(A+"foregroundServiceType") == "microphone|phoneCall",
+            "call foreground service type missing")
+    require(listen_service.get(A+"foregroundServiceType") == "remoteMessaging",
+            "listen foreground service type missing")
     dial = component("activity", ".telephony.DialEntryActivity")
     service = component("service", ".telephony.ManagedInCallService")
     receiver = component("receiver", ".telephony.ManagedCallActionReceiver")
