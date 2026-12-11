@@ -23,7 +23,9 @@ class ManagedInCallService:InCallService() {
     private var endpoints:List<CallEndpoint> = emptyList()
     private var routeRequest=0L
     private var lastNotification:Pair<UUID,Pair<UUID,ManagedCallPhase>>?=null
-    internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed) }
+    internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
+        runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
+    }) }
     private fun hasRole():Boolean=runCatching{
         getSystemService(TelecomManager::class.java)?.defaultDialerPackage==packageName
     }.getOrDefault(false)

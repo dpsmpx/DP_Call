@@ -20,10 +20,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Deliberately local transient state; system dialer asks for the final call action. */
 @Composable
-internal fun SimDialDialog(onDismiss:()->Unit) {
+internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val context=LocalContext.current
     val call by CallManager.uiState.collectAsStateWithLifecycle()
-    var input by remember{mutableStateOf("")}
+    var input by remember(initial){mutableStateOf(initial)}
     var failed by remember{mutableStateOf(false)}
     var confirmed by remember{mutableStateOf(false)}
     val destination=remember(input){DialInput.parse(input)}

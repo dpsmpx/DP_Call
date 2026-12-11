@@ -46,6 +46,13 @@ internal object ManagedCallUiBridge {
             result
         }
     }
+    fun selectAccount(token:UUID,id:UUID,choice:UUID):ManagedDispatch{
+        main()
+        return session.dispatch(token){
+            if(allowed?.invoke()!=true)ManagedDispatch.UNAVAILABLE
+            else adapter?.selectAccount(id,choice)?:ManagedDispatch.STALE
+        }
+    }
     fun notificationAction(token:UUID,id:UUID,action:ManagedCallAction):ManagedDispatch{
         main()
         if(!session.owns(token))return ManagedDispatch.STALE

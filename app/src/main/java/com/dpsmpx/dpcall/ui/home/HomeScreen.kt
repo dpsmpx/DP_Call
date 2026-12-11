@@ -134,7 +134,6 @@ fun HomeScreen(
     var contactToDelete by remember { mutableStateOf<Contact?>(null) }
     var contactToRename by remember { mutableStateOf<Contact?>(null) }
     var showSettings by remember { mutableStateOf(false) }
-    var showSimDial by remember { mutableStateOf(false) }
     var showCarrier by remember { mutableStateOf(false) }
     val carrierStatus by com.dpsmpx.dpcall.carrier.CarrierTransport.status.collectAsStateWithLifecycle()
     val roomActive = carrierStatus.phase != "off"
@@ -249,7 +248,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item(key = "sim-dial") {
-                        FilledTonalButton(onClick={showSimDial=true},modifier=Modifier.fillMaxWidth()) {
+                        FilledTonalButton(onClick={context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))},modifier=Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Call,null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.sim_dial_title))
@@ -432,7 +431,6 @@ fun HomeScreen(
         }
     }
 
-    if(showSimDial) com.dpsmpx.dpcall.telephony.SimDialDialog { showSimDial=false }
 
     if (state.showAddDialog) {
         AddContactDialog(

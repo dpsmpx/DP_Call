@@ -16,9 +16,13 @@ internal object SystemDialer {
         val intent=Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",dest.value,null))
         // Pin the currently selected dialer when known. Never recurse into DP Call.
         val telecom=context.getSystemService(TelecomManager::class.java)
-        val pkg=try{telecom?.defaultDialerPackage}catch(_:SecurityException){null}
+        val pkg=try{
+            val current=telecom?.defaultDialerPackage
+            if(current==context.packageName)telecom.systemDialerPackage else current
+        }catch(_:SecurityException){null}
         if(pkg==context.packageName)return false
         if(!pkg.isNullOrBlank())intent.setPackage(pkg)
+        else if(runCatching{telecom?.defaultDialerPackage==context.packageName}.getOrDefault(false))return false
         return try{context.startActivity(intent);true}
         catch(_:ActivityNotFoundException){false}
         catch(_:SecurityException){false}

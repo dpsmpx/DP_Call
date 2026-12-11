@@ -620,4 +620,14 @@
     <string name="managed_audio_wired">Wired headset</string>
     <string name="managed_audio_bluetooth">Bluetooth</string>
     <string name="managed_audio_streaming">External audio endpoint</string>
+    <string name="managed_account_unavailable">Telecom did not provide selectable accounts.</string>
+    <string name="managed_account_index">Phone account %1$d</string>
+    <string name="managed_account_label">Account %1$d: %2$s</string>
+    <string name="dialer_readiness_title">Default dialer prerequisites</string>
+    <string name="dialer_role_available">System dialer role available</string>
+    <string name="dialer_role_held">Role currently held</string>
+    <string name="dialer_notifications">Notifications enabled</string>
+    <string name="dialer_fullscreen">Fullscreen permission</string>
+    <string name="dialer_system_fallback">Preinstalled dialer fallback</string>
+    <string name="dialer_not_enabled">Role activation is disabled in this build pending device tests. System dialer handles all placed calls, including emergencies.</string>
 </resources>

@@ -619,4 +619,14 @@
     <string name="managed_audio_wired">Проводная гарнитура</string>
     <string name="managed_audio_bluetooth">Bluetooth</string>
     <string name="managed_audio_streaming">Внешнее аудиоустройство</string>
+    <string name="managed_account_unavailable">Telecom не предоставил доступных аккаунтов.</string>
+    <string name="managed_account_index">Телефонный аккаунт %1$d</string>
+    <string name="managed_account_label">Аккаунт %1$d: %2$s</string>
+    <string name="dialer_readiness_title">Готовность к роли основной звонилки</string>
+    <string name="dialer_role_available">Системная роль звонилки доступна</string>
+    <string name="dialer_role_held">Роль сейчас предоставлена</string>
+    <string name="dialer_notifications">Уведомления разрешены</string>
+    <string name="dialer_fullscreen">Полноэкранные уведомления разрешены</string>
+    <string name="dialer_system_fallback">Резервная предустановленная звонилка</string>
+    <string name="dialer_not_enabled">Активация роли отключена до проверки на устройствах. Все вызовы, включая экстренные, выполняются системной звонилкой.</string>
 </resources>

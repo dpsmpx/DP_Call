@@ -53,8 +53,10 @@ class ManagedCallsActivity:ComponentActivity(){
         LaunchedEffect(state.owner,state.calls){updateLockscreen(intent)}
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
+        var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
         LaunchedEffect(refresh){
-            report=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext)}
+            val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
+            report=result.first;readiness=result.second
         }
         Scaffold{padding->
             LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),
@@ -70,7 +72,8 @@ class ManagedCallsActivity:ComponentActivity(){
                 }
                 items(state.calls,key={it.id.toString()}){call->
                     val token=state.owner
-                    if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true){action,digit->
+                    if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true,
+                        selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)}){action,digit->
                         ManagedCallUiBridge.dispatch(token,call.id,action,digit)
                     }
                 }
@@ -78,6 +81,17 @@ class ManagedCallsActivity:ComponentActivity(){
                 if(owner!=null && state.calls.isNotEmpty())item(key="audio"){
                     ManagedAudioControls(state.audio,{id->ManagedCallUiBridge.changeRoute(owner,id)},
                         {muted->ManagedCallUiBridge.changeMute(owner,muted)})
+                }
+                item(key="role-readiness"){
+                    Text(stringResource(R.string.dialer_readiness_title),style=MaterialTheme.typography.titleMedium)
+                    readiness?.let{
+                        CapabilityRow(R.string.dialer_role_available,it.roleAvailable)
+                        CapabilityRow(R.string.dialer_role_held,it.roleHeld)
+                        CapabilityRow(R.string.dialer_notifications,it.notifications)
+                        CapabilityRow(R.string.dialer_fullscreen,it.fullscreen)
+                        CapabilityRow(R.string.dialer_system_fallback,it.systemFallback)
+                    }
+                    Text(stringResource(R.string.dialer_not_enabled))
                 }
                 item(key="capabilities"){
                     Text(stringResource(R.string.sim_audio_capabilities),style=MaterialTheme.typography.titleMedium)
@@ -106,7 +120,7 @@ class ManagedCallsActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
     var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
     var keypad by remember(call.id){mutableStateOf(false)}
     Card(Modifier.fillMaxWidth()){
@@ -125,6 +139,17 @@ class ManagedCallsActivity:ComponentActivity(){
                 ManagedCallPhase.UNKNOWN->R.string.sim_audio_unknown
             }))
             if(call.conference)Text(stringResource(R.string.managed_conference))
+            if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
+                if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
+                else for((index,choice) in call.accounts.withIndex()){
+                    val label=choice.label?.takeUnless{locked}
+                    val title=if(label==null)stringResource(R.string.managed_account_index,index+1)
+                        else stringResource(R.string.managed_account_label,index+1,label)
+                    OutlinedButton(enabled=!locked,onClick={result=selectAccount(choice.token)},modifier=Modifier.fillMaxWidth()){
+                        Text(title)
+                    }
+                }
+            }
             for((action,label) in listOf(
                 ManagedCallAction.ANSWER to R.string.managed_answer,
                 ManagedCallAction.REJECT to R.string.managed_reject,

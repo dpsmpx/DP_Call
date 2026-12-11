@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.telephony
 
 import android.os.Build
+import android.telecom.PhoneAccountHandle
+import android.telecom.PhoneAccountSuggestion
 import android.os.Handler
 import android.os.Looper
 import android.telecom.Call
@@ -18,9 +20,10 @@ import java.util.UUID
  * Keeps only live managed call state; never logs numbers or persists call data.
  * All callbacks, commands and teardown occur on the main looper. */
 internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),
-                                     private val onChanged:()->Unit={}) {
+                                     private val onChanged:()->Unit={},
+                                     private val accountLabel:(PhoneAccountHandle)->String?={null}) {
     private val registry=ManagedCallRegistry()
-    private data class Binding(val id:UUID,val callback:Call.Callback)
+    private data class Binding(val id:UUID,val callback:Call.Callback,val port:AndroidPort)
     private val bindings=IdentityHashMap<Call,Binding>()
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
@@ -32,13 +35,14 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         if(bindings.containsKey(call))return
         // Self-managed P2P calls have their own TelecomBridge and UI.
         if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED))return
-        val id=registry.attach(AndroidPort(call,handler))
+        val port=AndroidPort(call,handler,accountLabel)
+        val id=registry.attach(port)
         val callback=object:Call.Callback(){
             override fun onStateChanged(call:Call,state:Int){changed(call)}
             override fun onDetailsChanged(call:Call,details:Call.Details){changed(call)}
             override fun onCallDestroyed(call:Call){remove(call)}
         }
-        bindings[call]=Binding(id,callback)
+        bindings[call]=Binding(id,callback,port)
         try {
             call.registerCallback(callback,handler)
         } catch(e:Exception) {
@@ -59,6 +63,13 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         publish()
         return result
     }
+    fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
+        assertThread()
+        val binding=bindings.values.singleOrNull{it.id==id}?:return ManagedDispatch.STALE
+        val result=try{binding.port.selectAccount(token)}catch(_:Exception){ManagedDispatch.FAILED}
+        publish()
+        return result
+    }
     fun remove(call:Call) {
         assertThread()
         val binding=bindings.remove(call) ?: return
@@ -73,7 +84,9 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         onChanged()
     }
 
-    private class AndroidPort(private val call:Call,private val handler:Handler):ManagedCallPort {
+    private class AndroidPort(private val call:Call,private val handler:Handler,
+                              private val accountLabel:(PhoneAccountHandle)->String?):ManagedCallPort {
+        private val accounts=ManagedAccountChoices<PhoneAccountHandle>()
         private var tonePlaying=false
         private val stop=Runnable{stopTone()}
         @Suppress("DEPRECATION")
@@ -83,8 +96,34 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             val number=ManagedCallPrivacy.visibleNumber(
                 d.handle?.takeIf{it.scheme=="tel"}?.schemeSpecificPart,
                 d.handlePresentation==TelecomManager.PRESENTATION_ALLOWED)
-            return ManagedCallSnapshot(id,phase(state),number,
-                d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE))
+            val currentPhase=phase(state)
+            val choices=if(currentPhase==ManagedCallPhase.SELECT_ACCOUNT)
+                accounts.update(offeredAccounts(),accountLabel)
+            else {accounts.clear();emptyList()}
+            return ManagedCallSnapshot(id,currentPhase,number,
+                d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices)
+        }
+        @Suppress("DEPRECATION")
+        private fun offeredAccounts():List<PhoneAccountHandle>{
+            val extras=call.details.extras?:return emptyList()
+            if(Build.VERSION.SDK_INT>=29){
+                val suggested=extras.getParcelableArrayList<PhoneAccountSuggestion>(Call.EXTRA_SUGGESTED_PHONE_ACCOUNTS)
+                if(suggested!=null)return suggested.map{it.phoneAccountHandle}
+            }
+            return extras.getParcelableArrayList<PhoneAccountHandle>(Call.AVAILABLE_PHONE_ACCOUNTS).orEmpty()
+        }
+        @Suppress("DEPRECATION")
+        fun selectAccount(token:UUID):ManagedDispatch{
+            val details=call.details
+            val state=if(Build.VERSION.SDK_INT>=31)details.state else call.state
+            if(state!=Call.STATE_SELECT_PHONE_ACCOUNT || details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
+                accounts.clear();return ManagedDispatch.UNAVAILABLE
+            }
+            val selected=accounts.resolve(token,offeredAccounts())?:return ManagedDispatch.STALE
+            // Never change a default account, even if Telecom suggests one.
+            accounts.clear()
+            call.phoneAccountSelected(selected,false)
+            return ManagedDispatch.SENT
         }
         override fun perform(action:ManagedCallAction,digit:Char?) {
             if(action!=ManagedCallAction.DTMF)stopTone()

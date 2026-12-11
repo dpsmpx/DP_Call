@@ -46,6 +46,7 @@
         android:usesCleartextTraffic="false">
 
         <activity android:name=".carrier.CarrierCaptchaActivity" android:exported="false" />
+        <activity android:name=".telephony.DialEntryActivity" android:exported="false" android:theme="@style/Theme.DPCall" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".telephony.ManagedCallsActivity" android:exported="false" android:theme="@style/Theme.DPCall" />
         <activity android:name=".telephony.PhoneContactsActivity" android:exported="false" android:theme="@style/Theme.DPCall" />
         <activity android:name=".archive.ui.RecordingAuthorizationActivity" android:exported="false" android:theme="@style/Theme.DPCall" android:windowSoftInputMode="adjustResize" />
