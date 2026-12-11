@@ -1,0 +1,1652 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.app.Activity
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.tasks.*
+import java.time.LocalDate
+import java.util.UUID
+import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
+import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
+import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
+import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
+import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
+import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
+import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
+import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.telephony.ExperimentalDialer
+import com.dpsmpx.dpcall.telephony.SystemCallLogSource
+import com.dpsmpx.dpcall.telephony.SystemCallLogScan
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.DateFormat
+import java.util.Date
+
+/** Non-exported screen. Every new foreground visit requires authentication.
+ * No sensitive UI state is saved or exposed in recents; no plaintext audio on disk.
+ * Single process writer mutex covers canceled IO and activity recreation. */
+class ArchiveActivity : ComponentActivity() {
+    private lateinit var vault: ArchiveKeyVault
+    private lateinit var settings: ArchiveSettings
+    private var archive: AuthorizedArchive? = null
+    private var session: ArchiveSessionPolicy? = null
+    private var operation: Job? = null
+    private var player: MediaPlayer? = null
+    private var mediaSource: ArchiveMediaSource? = null
+    private var focus: AudioFocusRequest? = null
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private var playingRecord by mutableStateOf<ArchiveRecording?>(null)
+    private var ready by mutableStateOf(false)
+    private var playing by mutableStateOf(false)
+    private var positionMs by mutableIntStateOf(0)
+    private var durationMs by mutableIntStateOf(0)
+    private var speed by mutableFloatStateOf(1f)
+    private var generation = 0L
+    private var started = false
+    private var awaitingCredential = false
+    private var deviceConfirmed = false
+    private var pendingMode: ArchiveKeyVault.Mode? = null
+    private var unlocked by mutableStateOf(false)
+    private var busy by mutableStateOf(false)
+    private var importing by mutableStateOf(false)
+    private var passwordMode by mutableStateOf(false)
+    private var createPassword by mutableStateOf(false)
+    private var status by mutableStateOf<Int?>(null)
+    private var rows by mutableStateOf(emptyList<ArchiveRecording>())
+    private var showPendingRecordings by mutableStateOf(false)
+    private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
+    private var interruptedRecordings by mutableIntStateOf(0)
+    private var pendingStorage by mutableStateOf<PendingStorage?>(null)
+    private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
+    private var showSystemHistory by mutableStateOf(false)
+    private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
+    private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
+    private var historyAdded by mutableStateOf<Int?>(null)
+    private var historyLinkTarget by mutableStateOf<SystemCallEntry?>(null)
+    private var historyLinks by mutableStateOf(emptyList<CallRecordingAssociation>())
+    private var historyLinkCandidates by mutableStateOf(emptyList<ArchiveRecording>())
+    private var storageUsage by mutableStateOf<ArchiveStorageUsage?>(null)
+    private var storageThresholds by mutableStateOf(ArchiveStorageThresholds())
+    private var storageNotifications by mutableStateOf(false)
+    private var storageDialog by mutableStateOf(false)
+    private var storageAlertSent=false
+    private var pendingImportInfo by mutableStateOf<PcmJournalInfo?>(null)
+    private var pendingImportResult by mutableStateOf<Int?>(null)
+    private var preview by mutableStateOf<List<AudioSource>?>(null)
+    private var progress by mutableStateOf<BatchProgress?>(null)
+    private var timeout by mutableIntStateOf(15)
+    private var hasFolder by mutableStateOf(false)
+    private var selectedTranscript by mutableStateOf<Pair<ArchiveRecording,LocalTranscript?>?>(null)
+    private var searchMode by mutableStateOf(false)
+    private var hits by mutableStateOf(emptyList<TranscriptHit>())
+    private var searched by mutableStateOf(false)
+    private var transcribing by mutableStateOf(false)
+    private var asrSegments by mutableIntStateOf(0)
+    private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
+    private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
+    private var confirmClear by mutableStateOf(false)
+    private val reminders by lazy { PrivateReminderScheduler(this) }
+    private var remindersEnabled by mutableStateOf(false)
+    private var confirmReminders by mutableStateOf(false)
+    private var taskMode by mutableStateOf(false)
+    private var taskLedger by mutableStateOf(PrivateTaskLedger())
+    private var taskProposal by mutableStateOf<TaskProposal?>(null)
+    private var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var speakerAvailable by mutableStateOf(false)
+    private var confirmDiarization by mutableStateOf(false)
+    private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
+    private var suggestionRecord by mutableStateOf<UUID?>(null)
+    private var privateEditor by mutableStateOf<PrivateEditorRequest?>(null)
+    private var removeTaskId by mutableStateOf<String?>(null)
+
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            awaitingCredential = false
+            pendingMode = null
+            lock()
+        }
+    }
+
+    private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val mode = pendingMode
+        val expected = awaitingCredential
+        pendingMode = null
+        awaitingCredential = false
+        if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
+            status = R.string.archive_auth_error
+            return@registerForActivityResult
+        }
+        deviceConfirmed = true
+        if (mode == ArchiveKeyVault.Mode.PASSWORD) {
+            passwordMode = true
+            createPassword = false
+        } else {
+            open(mode, null)
+        }
+    }
+
+    private val historyPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        lock()
+        status=if(granted)R.string.system_history_reauth else R.string.system_history_denied
+    }
+
+    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            try {
+                XiaomiCallSource(contentResolver).persistReadGrant(uri, data.flags)
+                val old = settings.folder
+                settings.folder = uri
+                if (old != null && old != uri) runCatching {
+                    contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                hasFolder = true
+                // Picker is another activity, so the prior authorization is revoked.
+                lock()
+                status = R.string.archive_reauth_folder
+            } catch (_: Exception) { status = R.string.archive_io_error }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+        vault = ArchiveKeyVault(this)
+        settings = ArchiveSettings(this)
+        timeout = settings.timeoutMinutes
+        storageThresholds=settings.storageThresholds
+        storageNotifications=settings.storageNotifications
+        hasFolder = settings.folder != null
+        ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        setContent { DPCallTheme { Content() } }
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(500)
+                if (unlocked && archive?.isAuthorized() != true) lock()
+                if (ready) runCatching { player?.let { positionMs = it.currentPosition; playing = it.isPlaying } }
+            }
+        }
+        lifecycleScope.launch {
+            CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
+        }
+    }
+
+    override fun onStart() { super.onStart(); started = true }
+    override fun onStop() {
+        started = false
+        // Do not preserve decrypted data when leaving for system credential/picker.
+        // Keep only a pending credential result, never a successful token.
+        lock()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        awaitingCredential = false
+        pendingMode = null
+        lock()
+        unregisterReceiver(screenOff)
+        super.onDestroy()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        session?.touch()
+    }
+
+    private fun lock() {
+        generation++
+        archive?.revoke()
+        closePlayer()
+        archive = null
+        session = null
+        operation?.cancel()
+        operation = null
+        rows = emptyList()
+        showPendingRecordings = false
+        pendingRecordingIds = emptyList()
+        interruptedRecordings = 0
+        pendingStorage = null
+        storageUsage = null
+        storageDialog = false
+        storageAlertSent = false
+        recoveryResult = null
+        showSystemHistory = false
+        systemHistory = emptyList()
+        historyPreview = null
+        historyAdded = null
+        historyLinkTarget = null
+        historyLinks = emptyList()
+        historyLinkCandidates = emptyList()
+        pendingImportInfo = null
+        pendingImportResult = null
+        selectedTranscript = null
+        searchMode = false
+        hits = emptyList()
+        searched = false
+        transcribing = false
+        asrSegments = 0
+        pendingQueue = null
+        taskMode = false
+        confirmReminders = false
+        taskLedger = PrivateTaskLedger()
+        taskProposal = null
+        speakerEdit = null
+        speakerAvailable = false
+        confirmDiarization = false
+        suggestionBatch = null
+        suggestionRecord = null
+        privateEditor = null
+        removeTaskId = null
+        confirmBatch = null
+        confirmClear = false
+        preview = null
+        progress = null
+        status = null
+        unlocked = false
+        busy = false
+        importing = false
+        passwordMode = false
+        createPassword = false
+        deviceConfirmed = false
+    }
+
+    private fun beginUnlock() {
+        if (busy || awaitingCredential || !started) return
+        status = null
+        try {
+            val mode = vault.mode()
+            if (vault.deviceIsSecure()) {
+                pendingMode = mode
+                val intent = vault.confirmationIntent(getString(R.string.archive_unlock))
+                    ?: throw SecurityException("No device confirmation")
+                awaitingCredential = true
+                credential.launch(intent)
+            } else if (mode == ArchiveKeyVault.Mode.DEVICE) {
+                status = R.string.archive_auth_error
+            } else {
+                passwordMode = true
+                createPassword = mode == ArchiveKeyVault.Mode.NOT_INITIALIZED
+            }
+        } catch (_: Exception) {
+            awaitingCredential = false
+            pendingMode = null
+            status = R.string.archive_auth_error
+        }
+    }
+
+    private fun submitPassword(value: String) {
+        if (busy || value.length !in 8..256) return
+        if (vault.deviceIsSecure() && !deviceConfirmed) { lock(); return }
+        if (!settings.passwordAllowed()) { status = R.string.archive_password_wait; return }
+        settings.passwordAttempt()
+        val mode = if (createPassword) ArchiveKeyVault.Mode.NOT_INITIALIZED else ArchiveKeyVault.Mode.PASSWORD
+        open(mode, value.toCharArray())
+    }
+
+    private fun open(mode: ArchiveKeyVault.Mode, password: CharArray?) {
+        if (busy) { password?.fill('\u0000'); return }
+        val stamp = generation
+        val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
+        val credentialConfirmed = deviceConfirmed
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            try {
+                val pair = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        try {
+                            if (vault.deviceIsSecure() && !credentialConfirmed) throw SecurityException("Device locked")
+                            val key = when (mode) {
+                                ArchiveKeyVault.Mode.NOT_INITIALIZED -> if (password == null) vault.initializeDevice() else vault.initializePassword(password)
+                                ArchiveKeyVault.Mode.DEVICE -> vault.openDevice()
+                                ArchiveKeyVault.Mode.PASSWORD -> vault.openPassword(requireNotNull(password))
+                            }
+                            if (password != null) settings.passwordSuccess()
+                            val store = EncryptedArchiveStore(vault.archiveRoot.toPath(), key)
+                            store.discardInterruptedImports()
+                            policy.authenticated()
+                            val opened = AuthorizedArchive(store, policy)
+                            Triple(opened,opened.list(),opened.pendingAsrQueue())
+                        } finally { password?.fill('\u0000') }
+                    }
+                }
+                if (stamp == generation && started && !isFinishing) {
+                    session = policy
+                    archive = pair.first
+                    rows = pair.second
+                    pendingQueue = pair.third
+                    unlocked = true
+                    passwordMode = false
+                } else pair.first.revoke()
+            } catch (e: CancellationException) { policy.revoke(); throw e }
+            catch (_: Exception) { policy.revoke(); if (stamp == generation) status = R.string.archive_auth_error }
+            finally {
+                password?.fill('\u0000')
+                if (stamp == generation) {
+                    busy = false
+                    if(unlocked && storageNotifications)refreshStorage(false)
+                }
+            }
+        }
+    }
+
+    private fun closePlayer() {
+        val old = player
+        player = null
+        runCatching { old?.release() }
+        runCatching { mediaSource?.close() }
+        mediaSource = null
+        focus?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
+        focus = null
+        ready = false
+        playing = false
+        playingRecord = null
+        positionMs = 0
+        durationMs = 0
+        speed = 1f
+    }
+
+    private fun requestPlaybackFocus(): Boolean {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { change ->
+                if (change < 0) { runCatching { player?.pause() }; playing = false }
+            }.build()
+        if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        focus = request
+        return true
+    }
+
+    private fun openPlayback(record: ArchiveRecording, startAtMs: Long = 0) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            val pending = java.util.concurrent.atomic.AtomicReference<SeekableAudio?>()
+            try {
+                withContext(Dispatchers.IO) { pending.set(active.openAudio(record.id)) }
+                if (stamp != generation || !active.isAuthorized()) return@launch
+                val source = ArchiveMediaSource(requireNotNull(pending.getAndSet(null)))
+                mediaSource = source
+                val p = MediaPlayer()
+                player = p
+                playingRecord = record
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setOnPreparedListener { prepared ->
+                    if (player === prepared && stamp == generation && active.isAuthorized()) {
+                        durationMs = prepared.duration.coerceAtLeast(0)
+                        ready = true
+                        if (startAtMs > 0) seekPlayback(startAtMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    } else if (player === prepared) closePlayer()
+                }
+                p.setOnCompletionListener { if (player === it) { playing = false; positionMs = durationMs } }
+                p.setOnErrorListener { failed, _, _ ->
+                    if (player === failed) { closePlayer(); status = R.string.archive_playback_error }
+                    true
+                }
+                p.setDataSource(source)
+                p.prepareAsync()
+            } catch (e: CancellationException) { if (stamp == generation) closePlayer(); throw e }
+            catch (_: Exception) { if (stamp == generation) { closePlayer(); status = R.string.archive_playback_error } }
+            finally {
+                runCatching { pending.getAndSet(null)?.close() }
+                if (stamp == generation) busy = false
+            }
+        }
+    }
+
+    private fun togglePlayback() {
+        val p = player ?: return
+        if (!ready || archive?.isAuthorized() != true) return
+        try {
+            if (p.isPlaying) { p.pause(); playing = false }
+            else {
+                if (focus == null && !requestPlaybackFocus()) { status = R.string.archive_playback_error; return }
+                if (positionMs >= durationMs && durationMs > 0) p.seekTo(0)
+                p.start(); playing = true
+            }
+        } catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
+    }
+
+    private fun seekPlayback(target: Int) {
+        if (!ready || archive?.isAuthorized() != true) return
+        try { player?.seekTo(target.coerceIn(0,durationMs)); positionMs = target.coerceIn(0,durationMs) }
+        catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
+    }
+
+    private fun nextSpeed() {
+        val p = player ?: return
+        if (!ready || !playing || archive?.isAuthorized() != true) return
+        val options = listOf(0.5f,1f,1.25f,1.5f,2f,3f)
+        val next = options[(options.indexOf(speed)+1)%options.size]
+        try { p.playbackParams = p.playbackParams.setSpeed(next); speed = next }
+        catch (_: Exception) { status = R.string.archive_playback_error }
+    }
+
+    private fun models() {
+        if (!busy) startActivity(Intent(this,AsrModelsActivity::class.java))
+    }
+
+    private fun loadTranscript(record: ArchiveRecording) {
+        suggestionBatch=null
+        suggestionRecord=null
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        status = null
+        operation = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { active.transcript(record.id) to VoskModelRepository(this@ArchiveActivity).speakerVerified{!active.isAuthorized()} }
+                val text=result.first
+                if (stamp == generation && active.isAuthorized()) {
+                    searchMode = false
+                    hits = emptyList()
+                    searched = false
+                    selectedTranscript = record to text
+                    speakerAvailable=result.second
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun transcribe(record: ArchiveRecording,diarize:Boolean=false) {
+        suggestionBatch=null
+        suggestionRecord=null
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        transcribing = true
+        asrSegments = 0
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val repo = VoskModelRepository(this@ArchiveActivity)
+                        val cancelled = { !worker.isActive || !active.isAuthorized() }
+                        var segments = 0
+                        repo.withEngine(cancelled,diarize) { engine ->
+                            TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
+                                onSegment = { _,_ ->
+                                    val count = ++segments
+                                    runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
+                                })
+                        }
+                        active.transcript(record.id) to repo.speakerVerified(cancelled)
+                    }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    searchMode = false
+                    hits = emptyList()
+                    searched = false
+                    selectedTranscript = record to result.first
+                    speakerAvailable=result.second
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_asr_cancelled
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
+            catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
+            finally { if (stamp == generation) { busy = false; transcribing = false } }
+        }
+    }
+
+    private fun runBatch(ids: List<java.util.UUID>? = null) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        closePlayer()
+        val stamp = generation
+        busy = true
+        transcribing = true
+        asrSegments = 0
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val repo = VoskModelRepository(this@ArchiveActivity)
+                        val cancelled = { !worker.isActive || !active.isAuthorized() }
+                        if (ids != null) {
+                            check(active.pendingAsrQueue() == null)
+                            active.saveAsrQueue(PendingAsrQueue(VoskModelRepository.SMALL_RU.sha256,ids.distinct()))
+                        }
+                        val queue = active.pendingAsrQueue() ?: return@withLock
+                        runOnUiThread { if (stamp == generation) pendingQueue = queue }
+                        var segments = 0
+                        repo.withEngine(cancelled) { engine ->
+                            ResumableAsrRunner(active).run(engine,cancelled,
+                                progress = { update -> runOnUiThread { if (stamp == generation) pendingQueue = update } },
+                                onSegment = { _,_ ->
+                                    val count = ++segments
+                                    runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
+                                })
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_asr_cancelled
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
+            catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
+            finally {
+                if (stamp == generation) {
+                    withContext(NonCancellable) {
+                        try {
+                            val q = withContext(Dispatchers.IO) { WRITER.withLock { active.pendingAsrQueue() } }
+                            if (stamp == generation) pendingQueue = q
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) { busy = false; transcribing = false }
+                }
+            }
+        }
+    }
+
+    private fun changeQueue(skip: Boolean) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        operation = lifecycleScope.launch {
+            try {
+                val q = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val current = active.pendingAsrQueue()
+                        if (skip && current != null && current.remaining > 1) active.saveAsrQueue(current.advance())
+                        else active.clearAsrQueue()
+                        active.pendingAsrQueue()
+                    }
+                }
+                if (stamp == generation) pendingQueue = q
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun changeSpeaker(record:ArchiveRecording,index:Int,segment:TranscriptSegment,number:Int?) {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        status=null
+        operation=lifecycleScope.launch {
+            try {
+                val updated=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.labelSpeaker(record.id,index,TaskSourceFingerprint.of(segment),number)
+                }}
+                if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
+                    selectedTranscript=record to updated
+                    suggestionBatch=null
+                    suggestionRecord=null
+                }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun findTaskSuggestions(record:ArchiveRecording) {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized()) return
+        val stamp=generation
+        busy=true
+        status=null
+        suggestionBatch=null
+        suggestionRecord=null
+        operation=lifecycleScope.launch {
+            val worker=currentCoroutineContext().job
+            try {
+                val result=withContext(Dispatchers.IO){active.suggestTasks(record.id,{!worker.isActive})}
+                if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
+                    suggestionRecord=record.id
+                    suggestionBatch=result
+                }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation) status=R.string.archive_io_error}
+            finally{if(stamp==generation) busy=false}
+        }
+    }
+
+    private fun taskWork(updatePlan:Boolean=true,action: (AuthorizedArchive)->PrivateTaskLedger) {
+        val active=archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp=generation
+        busy=true
+        status=null
+        operation=lifecycleScope.launch {
+            try {
+                val ledger=withContext(Dispatchers.IO) { WRITER.withLock {
+                    if(updatePlan && reminders.enabled()) reminders.invalidate()
+                    val updated=action(active)
+                    if(updatePlan && reminders.enabled() && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(updated,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
+                    updated
+                } }
+                if (stamp==generation && active.isAuthorized()) {
+                    taskLedger=ledger;remindersEnabled=reminders.enabled()
+                    val confirmed=ledger.tasks.mapNotNull{it.evidence}.toSet()
+                    suggestionBatch=suggestionBatch?.let{batch->batch.copy(items=batch.items.filterNot{it.proposal.evidence in confirmed})}
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp==generation) status=R.string.archive_io_error }
+            finally { if (stamp==generation) busy=false }
+        }
+    }
+
+    private fun toggleReminders(enable:Boolean) {
+        if(archive?.isAuthorized()!=true || busy) return
+        if(enable && !reminders.permitted()) {
+            if(android.os.Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),7413)
+            status=R.string.archive_reminder_permission
+            return
+        }
+        taskWork(updatePlan=false) { active ->
+            val ledger=active.tasks()
+            check(active.isAuthorized())
+            reminders.setEnabled(enable)
+            if(enable && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(ledger,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
+            ledger
+        }
+    }
+    private fun showTasks() {
+        searchMode=false
+        selectedTranscript=null
+        hits=emptyList()
+        searched=false
+        taskMode=true
+        suggestionBatch=null
+        suggestionRecord=null
+        taskWork { it.tasks() }
+    }
+
+    private fun searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String,speaker:Int) {
+        val active = archive ?: return
+        if (busy || query.isBlank() || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        hits = emptyList()
+        searched = false
+        status = null
+        operation = lifecycleScope.launch {
+            val worker = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.list(),fileQuery).map { it.id }.toSet()
+                    active.searchTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive })
+                }
+                if (stamp == generation && active.isAuthorized()) { hits = result; searched = true }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun playAt(record: ArchiveRecording, ms: Long) {
+        if (playingRecord?.id == record.id && ready) seekPlayback(ms.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        else openPlayback(record,ms)
+    }
+
+    private fun chooseFolder() {
+        if (!unlocked || busy) return
+        picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        })
+    }
+
+    private fun scan() {
+        val active = archive ?: return
+        val uri = settings.folder ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        status = null
+        preview = null
+        progress = null
+        operation = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { XiaomiCallSource(contentResolver).scan(uri) }
+                if (stamp == generation && active.isAuthorized()) preview = result
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun importBatch() {
+        val active = archive ?: return
+        val sources = preview ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        importing = true
+        status = null
+        operation = lifecycleScope.launch {
+            val workerJob = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        BatchImport.run(sources, active::import,
+                            cancelled = { !workerJob.isActive || !active.isAuthorized() },
+                            progress = { update ->
+                                // Use main queue, never publish sensitive data after revoke.
+                                runOnUiThread { if (stamp == generation && importing) progress = update }
+                            })
+                    }
+                }
+                if (stamp == generation) progress = result
+            } catch (e: CancellationException) {
+                if (stamp == generation) status = R.string.archive_import_stopped
+                throw e
+            } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally {
+                if (stamp == generation) {
+                    // After cancellation wait for the worker and refresh committed items.
+                    withContext(NonCancellable) {
+                        try {
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
+                            if (stamp == generation && active.isAuthorized()) rows = latest
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) { importing = false; busy = false }
+                }
+            }
+        }
+    }
+
+    private fun refreshStorage(openDialog:Boolean){
+        val active=archive ?: return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        if(openDialog)storageDialog=true
+        busy=true
+        storageUsage=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val usage=withContext(Dispatchers.IO){
+                    WRITER.withLock{active.storageUsage{!job.isActive || !active.isAuthorized()}}
+                }
+                if(stamp==generation && active.isAuthorized()){
+                    storageUsage=usage
+                    val warning=storageThresholds.evaluate(usage)
+                    if(!warning.any)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
+                    else if(storageNotifications&&!storageAlertSent)
+                        storageAlertSent=ArchiveStorageNotifications.publish(this@ArchiveActivity)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    @Composable private fun StorageThresholdMenu(label:Int,value:Int,choices:List<Int>,onChange:(Int)->Unit){
+        var expanded by remember{mutableStateOf(false)}
+        Text(stringResource(label))
+        Box{
+            OutlinedButton(enabled=!busy,onClick={expanded=true}){
+                Text(if(value==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,value))
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                for(choice in choices)DropdownMenuItem(
+                    text={Text(if(choice==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,choice))},
+                    onClick={expanded=false;onChange(choice)})
+            }
+        }
+    }
+
+    @Composable private fun StorageDialog(){
+        AlertDialog(onDismissRequest={if(!busy)storageDialog=false},
+            title={Text(stringResource(R.string.storage_warning_title))},
+            text={
+                Column(Modifier.heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(stringResource(R.string.storage_warning_scope))
+                    storageUsage?.let{
+                        val mib=ArchiveStorageThresholds.MIB.toDouble()
+                        Text(stringResource(R.string.storage_warning_usage,it.archiveBytes/mib,it.freeBytes/mib))
+                    }
+                    StorageThresholdMenu(R.string.storage_warning_archive_limit,storageThresholds.archiveMiB,
+                        ArchiveStorageThresholds.ARCHIVE_CHOICES){
+                        storageThresholds=storageThresholds.copy(archiveMiB=it);settings.storageThresholds=storageThresholds
+                    }
+                    StorageThresholdMenu(R.string.storage_warning_free_limit,storageThresholds.freeMiB,
+                        ArchiveStorageThresholds.FREE_CHOICES){
+                        storageThresholds=storageThresholds.copy(freeMiB=it);settings.storageThresholds=storageThresholds
+                    }
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        Switch(checked=storageNotifications,enabled=!busy,onCheckedChange={
+                            storageNotifications=it;settings.storageNotifications=it
+                            if(!it)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
+                            else storageAlertSent=false
+                        })
+                        Text(stringResource(R.string.storage_warning_notifications),modifier=Modifier.padding(start=8.dp))
+                    }
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    TextButton(enabled=!busy,onClick={refreshStorage(true)}){
+                        Text(stringResource(R.string.storage_warning_refresh))
+                    }
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={storageDialog=false}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
+    private fun openSystemHistory(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        busy=true;historyPreview=null;historyAdded=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val entries=withContext(Dispatchers.IO){WRITER.withLock{active.systemHistory{!job.isActive}}}
+                if(stamp==generation&&active.isAuthorized()){systemHistory=entries;showSystemHistory=true}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun scanSystemHistory(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||!ExperimentalDialer.isHeld(this))return
+        if(!SystemCallLogSource.allowed(this)){
+            lock()
+            historyPermission.launch(Manifest.permission.READ_CALL_LOG)
+            return
+        }
+        val stamp=generation
+        busy=true;historyPreview=null;historyAdded=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){
+                    SystemCallLogSource.scan(applicationContext){
+                        job.ensureActive()
+                        if(!active.isAuthorized())throw SecurityException("Archive locked")
+                    }
+                }
+                if(stamp==generation&&active.isAuthorized())historyPreview=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.system_history_denied}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun importSystemHistory(){
+        val active=archive?:return
+        val preview=historyPreview?:return
+        if(busy||!active.isAuthorized()||!SystemCallLogSource.allowed(this))return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){
+                    WRITER.withLock{
+                        if(!SystemCallLogSource.allowed(applicationContext))throw SecurityException("Role lost")
+                        // Role rechecked before the commit guard returns; no automatic role/permission request.
+                        active.importSystemHistory(preview.entries){!job.isActive||!active.isAuthorized()||!SystemCallLogSource.allowed(applicationContext)}
+                    }
+                }
+                if(stamp==generation&&active.isAuthorized()){
+                    systemHistory=result.entries;historyAdded=result.added;historyPreview=null
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun openSystemCallLinks(entry:SystemCallEntry){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||historyPreview!=null)return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    val links=active.systemCallLinks{!job.isActive}
+                    val records=active.list()
+                    links to records
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=result.first
+                    rows=result.second
+                    val used=result.first.mapTo(HashSet()){it.recordingId}
+                    historyLinkCandidates=result.second.filter{it.id !in used}
+                    historyLinkTarget=entry
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun linkSystemCallRecording(entry:SystemCallEntry,recordingId:UUID){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||historyPreview!=null)return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val next=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.linkSystemCallRecording(SystemCallHistory.key(entry),recordingId){!job.isActive}
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=next
+                    val used=next.mapTo(HashSet()){it.recordingId}
+                    historyLinkCandidates=rows.filter{it.id !in used}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun unlinkSystemCallRecording(entry:SystemCallEntry,recordingId:UUID){
+        val active=archive?:return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val next=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.unlinkSystemCallRecording(SystemCallHistory.key(entry),recordingId){!job.isActive}
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=next
+                    historyLinkCandidates=rows.filter{record->next.none{it.recordingId==record.id}}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    @Composable private fun SystemCallRecordingLinkDialog(){
+        val entry=historyLinkTarget?:return
+        val key=SystemCallHistory.key(entry)
+        val linked=CallRecordingAssociations.forCall(historyLinks,key)
+        var query by remember(key){mutableStateOf("")}
+        val candidates=remember(historyLinkCandidates,query){
+            historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
+        }
+        AlertDialog(onDismissRequest={if(!busy)historyLinkTarget=null},
+            title={Text(stringResource(R.string.system_history_link_title))},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(entry.number?:stringResource(R.string.managed_call_private))
+                    Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.system_history_linked,linked.size))
+                    LazyColumn(Modifier.heightIn(max=140.dp)){
+                        items(linked,key={it.recordingId.toString()}){link->
+                            val record=rows.firstOrNull{it.id==link.recordingId}
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(record?.displayName?:link.recordingId.toString(),modifier=Modifier.weight(1f),maxLines=2)
+                                TextButton(enabled=!busy,onClick={unlinkSystemCallRecording(entry,link.recordingId)}){
+                                    Text(stringResource(R.string.system_history_unlink))
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(query,{query=it.take(128)},singleLine=true,
+                        label={Text(stringResource(R.string.system_history_link_search))},modifier=Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.heightIn(max=180.dp)){
+                        items(candidates,key={it.id.toString()}){record->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(record.displayName,modifier=Modifier.weight(1f),maxLines=2)
+                                TextButton(enabled=!busy,onClick={linkSystemCallRecording(entry,record.id)}){
+                                    Text(stringResource(R.string.system_history_link))
+                                }
+                            }
+                        }
+                    }
+                    if(candidates.isEmpty())Text(stringResource(R.string.system_history_link_none))
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={historyLinkTarget=null}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
+    @Composable private fun SystemHistoryDialog(){
+        var query by remember{mutableStateOf("")}
+        val preview=historyPreview
+        val source=preview?.entries?:systemHistory
+        val visible=remember(source,query){source.filter{SystemCallHistory.matches(it,query)}}
+        if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
+        AlertDialog(onDismissRequest={if(!busy){showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}},
+            title={Text(stringResource(R.string.system_history_title))},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
+                    historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
+                    if(preview!=null){
+                        Text(stringResource(R.string.system_history_preview,preview.entries.size,preview.skipped))
+                        if(preview.truncated)Text(stringResource(R.string.system_history_truncated))
+                        TextButton(enabled=!busy&&preview.entries.isNotEmpty(),onClick=::importSystemHistory){
+                            Text(stringResource(R.string.system_history_save))
+                        }
+                        TextButton(enabled=!busy,onClick={historyPreview=null}){Text(stringResource(R.string.archive_cancel))}
+                    }else if(ExperimentalDialer.isHeld(this@ArchiveActivity)){
+                        TextButton(enabled=!busy,onClick=::scanSystemHistory){Text(stringResource(R.string.system_history_scan))}
+                    }
+                    OutlinedTextField(query,{query=it.take(80)},singleLine=true,
+                        label={Text(stringResource(R.string.sim_dial_number))},modifier=Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.system_history_count,visible.size))
+                    LazyColumn(Modifier.heightIn(max=260.dp)){
+                        items(visible,key={"${it.providerId}:${it.startedAtMs}"}){entry->
+                            Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                                Text(entry.number?:stringResource(R.string.managed_call_private))
+                                Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.system_history_row,stringResource(when(entry.kind){
+                                    SystemCallKind.INCOMING->R.string.system_history_incoming
+                                    SystemCallKind.OUTGOING->R.string.system_history_outgoing
+                                    SystemCallKind.MISSED->R.string.system_history_missed
+                                    SystemCallKind.REJECTED->R.string.system_history_rejected
+                                    SystemCallKind.BLOCKED->R.string.system_history_blocked
+                                    SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
+                                    SystemCallKind.OTHER->R.string.sim_audio_unknown
+                                }),entry.durationSec),style=MaterialTheme.typography.bodySmall)
+                                if(preview==null)TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
+                                    Text(stringResource(R.string.system_history_link_recording))
+                                }
+                            }
+                        }
+                    }
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
+    private fun showPending() {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        pendingImportInfo = null
+        pendingImportResult = null
+        recoveryResult = null
+        operation = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock { Triple(active.pendingRecordingIds(),active.interruptedRecordingCount(),active.pendingStorage()) }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    pendingRecordingIds = result.first
+                    interruptedRecordings = result.second
+                    pendingStorage = result.third
+                    showPendingRecordings = true
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun recoverPending() {
+        val active=archive ?: return
+        if(busy || !active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        recoveryResult=null
+        pendingImportResult=null
+        pendingImportInfo=null
+        operation=lifecycleScope.launch {
+            val job=currentCoroutineContext().job
+            try {
+                val result=withContext(Dispatchers.IO){
+                    WRITER.withLock {
+                        active.recoverPendingRecordings { !job.isActive || !active.isAuthorized() }
+                    }
+                }
+                if(stamp==generation && active.isAuthorized())recoveryResult=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)pendingImportResult=R.string.pending_recording_failed}
+            finally {
+                if(stamp==generation){
+                    withContext(NonCancellable){
+                        try{
+                            val current=withContext(Dispatchers.IO){WRITER.withLock{
+                                Triple(active.pendingRecordingIds(),active.interruptedRecordingCount(),active.pendingStorage())
+                            }}
+                            if(stamp==generation && active.isAuthorized()){
+                                pendingRecordingIds=current.first
+                                interruptedRecordings=current.second
+                                pendingStorage=current.third
+                            }
+                        }catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+                    }
+                    if(stamp==generation)busy=false
+                }
+            }
+        }
+    }
+
+    private fun importPending(id:UUID,direction:PcmDirection?) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized() || id !in pendingRecordingIds) return
+        val stamp = generation
+        busy = true
+        pendingImportInfo = null
+        pendingImportResult = null
+        operation = lifecycleScope.launch {
+            val workerJob = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        val cancelled={ !workerJob.isActive || !active.isAuthorized() }
+                        if(direction==null) null to active.importPendingBoth(id,cancelled)
+                        else active.importPendingRecording(id,direction,cancelled).let{it.first to listOf(it.second)}
+                    }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    pendingImportInfo = result.first
+                    pendingImportResult = when {
+                        result.second.any{it is ImportResult.Rejected}->R.string.pending_recording_failed
+                        result.second.all{it is ImportResult.Duplicate}->R.string.pending_recording_duplicate
+                        direction==null->R.string.pending_recording_both_done
+                        else->R.string.pending_recording_added
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) pendingImportResult = R.string.archive_import_stopped
+                throw e
+            } catch (_: Exception) {
+                if (stamp == generation) pendingImportResult = R.string.pending_recording_failed
+            } finally {
+                if (stamp == generation) {
+                    withContext(NonCancellable) {
+                        try {
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
+                            if (stamp == generation && active.isAuthorized()) rows = latest
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) busy = false
+                }
+            }
+        }
+    }
+
+    @Composable private fun PendingRecordingsDialog() {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showPendingRecordings = false },
+            title = { Text(stringResource(R.string.pending_recordings_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.pending_recordings_hint))
+                    pendingStorage?.let{
+                        val mib=1024.0*1024.0
+                        Text(stringResource(R.string.pending_storage_usage,it.completedBytes/mib,it.interruptedBytes/mib,it.freeBytes/mib))
+                    }
+                    if (interruptedRecordings > 0) {
+                        Text(stringResource(R.string.pending_recordings_interrupted,interruptedRecordings))
+                        TextButton(enabled=!busy,onClick=::recoverPending){Text(stringResource(R.string.pending_recover))}
+                    }
+                    recoveryResult?.let{Text(stringResource(R.string.pending_recovery_result,it.recovered,it.retained))}
+                    pendingImportResult?.let { Text(stringResource(it)) }
+                    pendingImportInfo?.let {
+                        Text(stringResource(R.string.pending_recording_summary,it.durationMs/1000,it.localFrames,it.remoteFrames,it.droppedFrames))
+                    }
+                    if (pendingRecordingIds.isEmpty()) Text(stringResource(R.string.pending_recordings_empty))
+                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(pendingRecordingIds,key={it.toString()}) { id ->
+                            Column {
+                                Text(id.toString(),style=MaterialTheme.typography.bodySmall)
+                                Row {
+                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.LOCAL)}) {
+                                        Text(stringResource(R.string.pending_recording_local))
+                                    }
+                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.REMOTE)}) {
+                                        Text(stringResource(R.string.pending_recording_remote))
+                                    }
+                                }
+                                TextButton(enabled=!busy,onClick={importPending(id,null)}){
+                                    Text(stringResource(R.string.pending_recording_both))
+                                }
+                            }
+                        }
+                    }
+                    if (busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        TextButton(onClick={operation?.cancel()}) { Text(stringResource(R.string.archive_cancel)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled=!busy,onClick={showPendingRecordings=false}) { Text(stringResource(R.string.close)) } }
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun Content() {
+        Scaffold(topBar = {
+            TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
+                TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
+            }, actions = {
+                TextButton(onClick = ::models, enabled = !busy) { Text(stringResource(R.string.archive_models)) }
+                if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
+            })
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!unlocked) {
+                    Text(stringResource(R.string.archive_locked))
+                    Text(stringResource(R.string.archive_timeout))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (choice in ArchiveSettings.OPTIONS) {
+                            FilterChip(selected = timeout == choice, enabled = !busy,
+                                onClick = { timeout = choice; settings.timeoutMinutes = choice },
+                                label = { Text(stringResource(R.string.archive_minutes, choice)) })
+                        }
+                    }
+                    if (passwordMode) {
+                        var password by remember { mutableStateOf("") }
+                        var repeated by remember { mutableStateOf("") }
+                        if (createPassword) Text(stringResource(R.string.archive_password_explain))
+                        OutlinedTextField(password, { password = it.take(256) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.archive_password)) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
+                        if (createPassword) OutlinedTextField(repeated, { repeated = it.take(256) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.archive_password_repeat)) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
+                        Button(enabled = !busy && password.length >= 8 && (!createPassword || password == repeated),
+                            onClick = { val value = password; password = ""; repeated = ""; submitPassword(value) }) {
+                            Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
+                        }
+                    } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
+                } else {
+                    if (showPendingRecordings) PendingRecordingsDialog()
+                    if (showSystemHistory) SystemHistoryDialog()
+                    if (storageDialog) StorageDialog()
+                    pendingQueue?.let { q ->
+                        Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
+                        LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
+                        if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { runBatch() }) { Text(stringResource(R.string.archive_queue_resume)) }
+                            TextButton(onClick = { changeQueue(true) }) { Text(stringResource(R.string.archive_queue_skip)) }
+                            TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.archive_queue_clear)) }
+                        }
+                    }
+                    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+                        title = { Text(stringResource(R.string.archive_queue_clear)) },
+                        text = { Text(stringResource(R.string.archive_queue_clear_confirm)) },
+                        confirmButton = { TextButton(onClick = { confirmClear = false; changeQueue(false) }) { Text(stringResource(R.string.archive_queue_clear)) } },
+                        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.close)) } })
+                    if (transcribing) {
+                        Text(stringResource(R.string.archive_asr_progress,asrSegments))
+                        TextButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !taskMode && !searchMode && selectedTranscript == null, enabled = !busy,
+                            onClick = { taskMode = false; searchMode = false; selectedTranscript = null; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_recordings)) })
+                        FilterChip(selected = searchMode, enabled = !busy,
+                            onClick = { taskMode = false; searchMode = true; selectedTranscript = null; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_text_search)) })
+                        FilterChip(selected = taskMode,enabled = !busy,onClick = ::showTasks,label = { Text(stringResource(R.string.archive_tasks)) })
+                    }
+                    if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
+                    Text(stringResource(R.string.archive_hint))
+                    storageUsage?.let{usage->
+                        val warning=storageThresholds.evaluate(usage)
+                        if(warning.archiveHigh)Text(stringResource(R.string.storage_warning_archive_high),color=MaterialTheme.colorScheme.error)
+                        if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
+                    }
+                    OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
+                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.system_history_title))}
+                    OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.archive_choose_folder))
+                        }
+                        Button(onClick = ::scan, enabled = !busy && hasFolder, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.archive_scan))
+                        }
+                    }
+                    preview?.let { files ->
+                        Text(stringResource(R.string.archive_preview, files.size))
+                        if (importing) OutlinedButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel)) }
+                        else Button(onClick = ::importBatch, enabled = !busy && files.isNotEmpty()) { Text(stringResource(R.string.archive_import)) }
+                    }
+                    progress?.let { p ->
+                        LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.processed.toFloat()/p.total }, modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
+                    }
+                    Text(stringResource(R.string.archive_count, rows.size))
+                    }
+                    playingRecord?.let { record ->
+                        Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else {
+                            var dragging by remember(record.id) { mutableStateOf<Float?>(null) }
+                            Slider(value = dragging ?: positionMs.toFloat(),
+                                onValueChange = { dragging = it },
+                                onValueChangeFinished = { dragging?.let { seekPlayback(it.toInt()) }; dragging = null },
+                                valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
+                            Text(stringResource(R.string.archive_position, formatTime(positionMs),formatTime(durationMs)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Button(onClick = ::togglePlayback) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
+                                TextButton(onClick = { seekPlayback(positionMs-15_000) }) { Text("−15s") }
+                                TextButton(onClick = { seekPlayback(positionMs+15_000) }) { Text("+15s") }
+                                TextButton(onClick = ::nextSpeed, enabled = playing) { Text("${speed}×") }
+                            }
+                        }
+                        TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
+                    }
+                    val editor = privateEditor ?: taskProposal?.let { proposal ->
+                        PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)
+                    }
+                    if (editor != null) PrivateTaskEditor(editor,
+                        onDismiss={privateEditor=null;taskProposal=null},
+                        onSave={draft,kind ->
+                            privateEditor=null
+                            taskProposal=null
+                            taskWork { active ->
+                                when {
+                                    editor.proposal!=null -> active.confirmTask(editor.proposal.copy(kind=kind),
+                                        draft.applyTo(editor.initial),System.currentTimeMillis())
+                                    editor.existing -> active.editTask(editor.initial.id,draft,kind)
+                                    else -> active.createTask(draft,kind,System.currentTimeMillis())
+                                }
+                            }
+                        })
+                    val selected = selectedTranscript
+                    if (taskMode) {
+                        var taskQuery by remember { mutableStateOf("") }
+                        var includeDone by remember { mutableStateOf(false) }
+                        var taskSort by remember { mutableStateOf(TaskSort.DUE) }
+                        Row {
+                            Checkbox(checked=remindersEnabled,enabled=!busy,onCheckedChange={if(it) confirmReminders=true else toggleReminders(false)})
+                            Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
+                        }
+                        if(confirmReminders) AlertDialog(onDismissRequest={confirmReminders=false},
+                            title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
+                            confirmButton={TextButton(onClick={confirmReminders=false;toggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
+                            dismissButton={TextButton(onClick={confirmReminders=false}){Text(stringResource(R.string.close))}})
+                        OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
+                            label={ Text(stringResource(R.string.archive_search)) })
+                        FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
+                        Button(enabled=!busy,onClick={
+                            privateEditor=PrivateEditorRequest(Task(UUID.randomUUID().toString(),""),CallTaskKind.TASK)
+                        }) { Text(stringResource(R.string.archive_task_new)) }
+                        PrivateChoice(stringResource(R.string.archive_task_sort),taskSort,TaskSort.entries.toList(),
+                            {stringResource(taskSortRes(it))}) {taskSort=it}
+                        val visible=remember(taskLedger,taskQuery,includeDone,taskSort) { taskLedger.search(taskQuery,includeDone,taskSort) }
+                        val markCounts=remember(taskLedger) { taskLedger.marks.groupingBy { it.taskId }.eachCount() }
+                        if (visible.isEmpty()) Text(stringResource(R.string.archive_tasks_empty))
+                        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            items(visible,key={it.task.id}) { row ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(row.task.title)
+                                        Text(stringResource(kindLabel(row.kind)),style=MaterialTheme.typography.bodySmall)
+                                        if(row.task.note.isNotBlank()) Text(row.task.note,maxLines=3)
+                                        row.task.date?.let { date -> Text(date.toString()+(row.task.time?.let { " · " + it.toString() } ?: ""),
+                                            color=if(!row.task.done && date<LocalDate.now()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+                                        if(row.task.permanent) Text(stringResource(R.string.archive_task_marks,markCounts[row.task.id] ?: 0))
+                                        taskLedger.plannedReminder(row,java.time.ZoneId.systemDefault(),java.time.Instant.now())?.let {
+                                            Text(stringResource(R.string.archive_task_planned,java.text.DateFormat.getDateTimeInstance().format(Date(it.at.toEpochMilli()))),style=MaterialTheme.typography.bodySmall)
+                                        }
+                                        Row {
+                                            TextButton(enabled=!busy,onClick={
+                                                taskWork { if (row.task.done) it.reopenTask(row.task.id) else it.completeTask(row.task.id,LocalDate.now(),System.currentTimeMillis()) }
+                                            }) { Text(stringResource(if (row.task.done) R.string.archive_task_reopen else R.string.archive_task_complete)) }
+                                            TextButton(enabled=!busy,onClick={privateEditor=PrivateEditorRequest(row.task,row.kind,existing=true)}) { Text(stringResource(R.string.archive_task_edit)) }
+                                            TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
+                                        }
+                                        row.evidence?.let { evidence ->
+                                            rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
+                                                TextButton(enabled=!busy,onClick={playAt(record,evidence.startMs)}) {
+                                                    Text(formatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        removeTaskId?.let { id ->
+                            AlertDialog(onDismissRequest={removeTaskId=null},
+                                title={Text(stringResource(R.string.archive_task_remove))},
+                                text={Text(stringResource(R.string.archive_task_remove_confirm))},
+                                confirmButton={TextButton(onClick={removeTaskId=null;taskWork { it.removeTask(id) }}) {Text(stringResource(R.string.archive_task_remove))}},
+                                dismissButton={TextButton(onClick={removeTaskId=null}) {Text(stringResource(R.string.close))}})
+                        }
+                    } else if (selected != null) {
+                        val (record, transcript) = selected
+                        Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Button(onClick = { transcribe(record) }, enabled = !busy) {
+                            Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
+                        }
+                        if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
+                        if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
+                            title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
+                            confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true)}){Text(stringResource(R.string.archive_diarize))}},
+                            dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
+                        if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
+                        else {
+                            Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(if(transcript.diarization!=null) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
+                            var reviewFilter by remember(record.id) { mutableStateOf(SpeakerReviewFilter.ALL) }
+                            val summary=remember(transcript){DiarizationSummary.from(transcript)}
+                            val run=transcript.diarization
+                            if(run!=null) {
+                                Text(stringResource(R.string.archive_speaker_review_summary,summary.automaticallyLabeled,summary.total,summary.reviewed,summary.changed),
+                                    style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.archive_speaker_review_note),style=MaterialTheme.typography.bodySmall)
+                            }
+                            val reviewOptions=if(run==null) listOf(SpeakerReviewFilter.ALL,SpeakerReviewFilter.UNKNOWN) else SpeakerReviewFilter.entries.toList()
+                            val effectiveFilter=reviewFilter.takeIf{it in reviewOptions} ?: SpeakerReviewFilter.ALL
+                            val visibleSegments=remember(transcript,effectiveFilter){SpeakerReview.indices(transcript,effectiveFilter)}
+                            speakerEdit?.let { (index,segment) ->
+                                AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
+                                    text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),
+                                        { if(it==0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) { number ->
+                                        speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
+                                    } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
+                            }
+                            Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
+                            val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
+                            if(suggestions!=null) {
+                                Text(stringResource(R.string.archive_suggestion_notice),style=MaterialTheme.typography.bodySmall)
+                                if(suggestions.items.isEmpty()) Text(stringResource(R.string.archive_suggestion_none))
+                                if(suggestions.truncated) Text(stringResource(R.string.archive_suggestion_limit))
+                                TextButton(onClick={suggestionBatch=null;suggestionRecord=null}) { Text(stringResource(R.string.close)) }
+                            }
+                            if(suggestions==null) {
+                                PrivateChoice(stringResource(R.string.archive_speaker_review_filter),effectiveFilter,reviewOptions,
+                                    { filter -> stringResource(when(filter){
+                                        SpeakerReviewFilter.ALL -> R.string.archive_speaker_all
+                                        SpeakerReviewFilter.UNKNOWN -> R.string.archive_speaker_unknown
+                                        SpeakerReviewFilter.UNREVIEWED -> R.string.archive_speaker_unreviewed
+                                        SpeakerReviewFilter.REVIEWED -> R.string.archive_speaker_reviewed
+                                        SpeakerReviewFilter.CHANGED -> R.string.archive_speaker_changed
+                                    }) }) {reviewFilter=it}
+                                if(visibleSegments.isEmpty() && transcript.segments.isNotEmpty()) Text(stringResource(R.string.archive_speaker_no_segments))
+                            }
+                            if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
+                            LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if(suggestions!=null) items(suggestions.items,key={it.proposal.id.toString()}) { candidate ->
+                                    Card(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(stringResource(kindLabel(candidate.proposal.kind)),style=MaterialTheme.typography.titleSmall)
+                                            Text(candidate.quote)
+                                            TextButton(enabled=!busy,onClick={playAt(record,candidate.proposal.evidence.startMs)}) {
+                                                Text(formatTime(candidate.proposal.evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
+                                            }
+                                            Row {
+                                                TextButton(enabled=!busy,onClick={taskProposal=candidate.proposal}) { Text(stringResource(R.string.archive_suggestion_review)) }
+                                                TextButton(enabled=!busy,onClick={suggestionBatch=suggestionBatch?.let{it.copy(items=it.items.filterNot{row->row.proposal.id==candidate.proposal.id})}}) { Text(stringResource(R.string.archive_suggestion_dismiss)) }
+                                            }
+                                        }
+                                    }
+                                }
+                                if(suggestions==null) items(visibleSegments,key={it}) { index ->
+                                    val segment=transcript.segments[index]
+                                    Column {
+                                        TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
+                                            Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                        }
+                                        if(run!=null) {
+                                            val reviewed=index in run.reviewed
+                                            val original=run.originalLabels[index]
+                                            val label=if(original==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,original)
+                                            Text(stringResource(if(reviewed) R.string.archive_speaker_reviewed_original else R.string.archive_speaker_estimated_original,label),
+                                                style=MaterialTheme.typography.bodySmall)
+                                        }
+                                        TextButton(enabled=!busy,onClick={speakerEdit=index to segment}) {
+                                            val number=SpeakerLabels.number(segment.speaker)
+                                            val label=if(number==null) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,number)
+                                            Text(if(run!=null && index !in run.reviewed) stringResource(R.string.archive_speaker_review_action,label) else label)
+                                        }
+                                        TextButton(enabled=!busy,onClick={
+                                            taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
+                                                evidence=TaskEvidence(record.id,segment.startMs,segment.endMs),sourceFingerprint=TaskSourceFingerprint.of(segment))
+                                        }) { Text(stringResource(R.string.archive_task_from_segment)) }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (searchMode) {
+                        var textQuery by remember { mutableStateOf("") }
+                        var fileQuery by remember { mutableStateOf("") }
+                        var phraseOnly by remember { mutableStateOf(false) }
+                        var speakerFilter by remember { mutableIntStateOf(0) }
+                        OutlinedTextField(textQuery,{ textQuery = it.take(512); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
+                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
+                        OutlinedTextField(fileQuery,{ fileQuery = it.take(256); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
+                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
+                        FilterChip(selected = phraseOnly,enabled = !busy,onClick = { phraseOnly = !phraseOnly; hits = emptyList(); searched = false },
+                            label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
+                        PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
+                            { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
+                            if(!busy){speakerFilter=it;hits=emptyList();searched=false}
+                        }
+                        Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
+                            Text(stringResource(R.string.archive_find))
+                        }
+                        if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
+                        val byId = remember(rows) { rows.associateBy { it.id } }
+                        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(hits) { hit ->
+                                val record = byId[hit.recordingId]
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                                        SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
+                                        Text(hit.text)
+                                        TextButton(enabled = !busy && record != null,onClick = { record?.let { playAt(it,hit.startMs) } }) {
+                                            Text(formatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                    var query by remember { mutableStateOf("") }
+                    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
+                    val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
+                    if (pendingQueue == null && filtered.isNotEmpty()) {
+                        Button(enabled = !busy && filtered.size <= PendingAsrQueue.MAX_RECORDS,
+                            onClick = { confirmBatch = filtered.map { it.id } }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
+                    }
+                    confirmBatch?.let { ids ->
+                        AlertDialog(onDismissRequest = { confirmBatch = null },
+                            title = { Text(stringResource(R.string.archive_batch_transcribe,ids.size)) },
+                            text = { Text(stringResource(R.string.archive_batch_confirm)) },
+                            confirmButton = { TextButton(onClick = { confirmBatch = null; runBatch(ids) }) { Text(stringResource(R.string.archive_transcribe)) } },
+                            dismissButton = { TextButton(onClick = { confirmBatch = null }) { Text(stringResource(R.string.close)) } })
+                    }
+                    if (filtered.isEmpty()) Text(stringResource(R.string.archive_empty))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(filtered, key = { it.id.toString() }) { record ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = { openPlayback(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
+                                        TextButton(onClick = { loadTranscript(record) }, enabled = !busy) { Text(stringResource(R.string.archive_transcript)) }
+                                    }
+                                    Text(stringResource(R.string.archive_size,
+                                        android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, record.byteCount),
+                                        DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun kindLabel(kind: CallTaskKind): Int = when(kind) {
+        CallTaskKind.TASK -> R.string.archive_task_kind_task
+        CallTaskKind.PROMISE -> R.string.archive_task_kind_promise
+        CallTaskKind.AGREEMENT -> R.string.archive_task_kind_agreement
+    }
+
+    private fun formatTime(ms: Int): String {
+        val seconds = ms.coerceAtLeast(0) / 1000
+        return "%d:%02d".format(java.util.Locale.ROOT,seconds/60,seconds%60)
+    }
+
+    companion object { private val WRITER = Mutex() }
+}

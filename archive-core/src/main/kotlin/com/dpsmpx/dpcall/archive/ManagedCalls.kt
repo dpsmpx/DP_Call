@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.util.UUID
+
+/** Platform-neutral control for system-managed Telecom calls, not WebRTC.
+ * No assumed SIM identity or call-audio access. IDs are ephemeral per binding. */
+enum class ManagedCallPhase {
+    NEW, SELECT_ACCOUNT, CONNECTING, DIALING, RINGING, ACTIVE, HOLDING,
+    DISCONNECTING, DISCONNECTED, UNKNOWN
+}
+enum class ManagedCallAction { ANSWER, REJECT, HANG_UP, HOLD, RESUME, DTMF }
+data class ManagedCallSnapshot(
+    val id:UUID,
+    val phase:ManagedCallPhase,
+    val number:String?=null,
+    val canHold:Boolean=false,
+    val conference:Boolean=false,
+    val accounts:List<ManagedAccountChoice> = emptyList(),
+    val conferenceableIds:List<UUID> = emptyList()
+) {
+    fun permits(action:ManagedCallAction):Boolean=when(action) {
+        ManagedCallAction.ANSWER,ManagedCallAction.REJECT -> phase==ManagedCallPhase.RINGING
+        ManagedCallAction.HANG_UP -> phase in setOf(ManagedCallPhase.NEW,ManagedCallPhase.SELECT_ACCOUNT,
+            ManagedCallPhase.CONNECTING,ManagedCallPhase.DIALING,ManagedCallPhase.ACTIVE,ManagedCallPhase.HOLDING)
+        ManagedCallAction.HOLD -> phase==ManagedCallPhase.ACTIVE && canHold
+        ManagedCallAction.RESUME -> phase==ManagedCallPhase.HOLDING && canHold
+        ManagedCallAction.DTMF -> phase==ManagedCallPhase.ACTIVE
+    }
+}
+
+/** Input validation is intentionally independent of Android's caller-ID presentation. */
+object ManagedCallPrivacy {
+    fun visibleNumber(raw:String?,allowed:Boolean):String? {
+        if(!allowed || raw==null)return null
+        return DialInput.parse(raw)?.takeIf{it.kind==DialInput.Kind.NUMBER}?.value
+    }
+    fun validTone(digit:Char)=digit in "0123456789*#"
+}
+
+/** Implemented by a Telecom adapter on its single control thread.
+ * read() must read current system state at dispatch time, not cached UI state. */
+interface ManagedCallPort {
+    fun read(id:UUID):ManagedCallSnapshot
+    fun perform(action:ManagedCallAction,digit:Char?=null)
+    fun stopTone()
+}
+enum class ManagedDispatch { SENT, STALE, INVALID, UNAVAILABLE, FAILED }
+
+/** No static/global call ownership. The owner serializes all access on one thread.
+ * Registry removal never disconnects the user's actual call. */
+class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
+    private val calls=LinkedHashMap<UUID,ManagedCallPort>()
+    fun attach(port:ManagedCallPort):UUID {
+        require(calls.values.none{it===port})
+        val id=newId()
+        require(id !in calls)
+        calls[id]=port
+        return id
+    }
+    fun snapshots():List<ManagedCallSnapshot> = calls.mapNotNull{(id,port)->
+        runCatching{port.read(id)}.getOrNull()?.takeIf{it.id==id}
+    }
+    fun dispatch(id:UUID,action:ManagedCallAction,digit:Char?=null):ManagedDispatch {
+        val port=calls[id] ?: return ManagedDispatch.STALE
+        if(action==ManagedCallAction.DTMF) {
+            if(digit==null || !ManagedCallPrivacy.validTone(digit))return ManagedDispatch.INVALID
+        } else if(digit!=null)return ManagedDispatch.INVALID
+        return try {
+            val current=port.read(id)
+            if(current.id!=id || !current.permits(action))return ManagedDispatch.UNAVAILABLE
+            port.perform(action,digit)
+            // SENT means Telecom accepted the command invocation, not that state changed.
+            ManagedDispatch.SENT
+        } catch(_:Exception){ManagedDispatch.FAILED}
+    }
+    fun detach(id:UUID) {
+        calls.remove(id)?.let{runCatching{it.stopTone()}}
+    }
+    fun clear() {calls.keys.toList().forEach(::detach)}
+    fun refresh(id:UUID) {
+        val port=calls[id] ?: return
+        val current=runCatching{port.read(id)}.getOrNull()
+        if(current?.phase!=ManagedCallPhase.ACTIVE)runCatching{port.stopTone()}
+    }
+}

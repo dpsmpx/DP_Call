@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.telephony
+
+import android.os.Bundle
+import android.app.KeyguardManager
+import android.content.Intent
+import android.os.Build
+import java.util.UUID
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Non-exported screen. The capability report works now; managed call controls
+ * only appear for genuine live calls delivered by a bound service. */
+class ManagedCallsActivity:ComponentActivity(){
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        updateLockscreen(intent)
+        setContent{DPCallTheme{Content()}}
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent);setIntent(intent);updateLockscreen(intent)
+    }
+    private fun updateLockscreen(intent:Intent){
+        val token=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.OWNER))}.getOrNull()
+        val id=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.CALL))}.getOrNull()
+        val snapshot=ManagedCallUiBridge.state.value
+        val ringing=token!=null && token==snapshot.owner && snapshot.calls.any{it.id==id && it.phase==ManagedCallPhase.RINGING}
+        if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(ringing);setTurnScreenOn(ringing)}
+        else {
+            @Suppress("DEPRECATION")
+            val flags=WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if(ringing)window.addFlags(flags)else window.clearFlags(flags)
+        }
+    }
+    @Composable private fun Content(){
+        val state by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
+        LaunchedEffect(state.owner,state.calls){updateLockscreen(intent)}
+        var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
+        var refresh by remember{mutableIntStateOf(0)}
+        var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
+        var confirmRole by remember{mutableStateOf(false)}
+        var roleError by remember{mutableStateOf(false)}
+        val roleRequest=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){refresh++}
+        LaunchedEffect(refresh){
+            val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
+            report=result.first;readiness=result.second
+        }
+        if(confirmRole)AlertDialog(onDismissRequest={confirmRole=false},
+            title={Text(stringResource(R.string.experimental_dialer_request))},
+            text={Text(stringResource(R.string.experimental_dialer_notice))},
+            confirmButton={TextButton(onClick={
+                confirmRole=false;roleError=false
+                val request=ExperimentalDialer.roleIntent(this@ManagedCallsActivity)
+                if(request==null)roleError=true
+                else runCatching{roleRequest.launch(request)}.onFailure{roleError=true}
+            }){Text(stringResource(R.string.experimental_dialer_request))}},
+            dismissButton={TextButton(onClick={confirmRole=false}){Text(stringResource(R.string.close))}})
+        Scaffold{padding->
+            LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
+                item(key="header"){
+                    Text(stringResource(R.string.managed_calls_title),style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={finish()}){Text(stringResource(R.string.close))}
+                }
+                if(state.owner==null)item(key="inactive"){
+                    Text(stringResource(R.string.managed_calls_inactive))
+                }else if(state.calls.isEmpty())item(key="empty"){
+                    Text(stringResource(R.string.managed_calls_empty))
+                }
+                items(state.calls,key={it.id.toString()}){call->
+                    val token=state.owner
+                    if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true,
+                        selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)},
+                        conference={target->ManagedCallUiBridge.conference(token,call.id,target)},peers=state.calls){action,digit->
+                        ManagedCallUiBridge.dispatch(token,call.id,action,digit)
+                    }
+                }
+                val owner=state.owner
+                if(owner!=null && state.calls.isNotEmpty())item(key="audio"){
+                    ManagedAudioControls(state.audio,{id->ManagedCallUiBridge.changeRoute(owner,id)},
+                        {muted->ManagedCallUiBridge.changeMute(owner,muted)})
+                }
+                item(key="role-readiness"){
+                    Text(stringResource(R.string.dialer_readiness_title),style=MaterialTheme.typography.titleMedium)
+                    readiness?.let{
+                        CapabilityRow(R.string.dialer_role_available,it.roleAvailable)
+                        CapabilityRow(R.string.dialer_role_held,it.roleHeld)
+                        CapabilityRow(R.string.dialer_notifications,it.notifications)
+                        CapabilityRow(R.string.dialer_fullscreen,it.fullscreen)
+                        CapabilityRow(R.string.dialer_system_fallback,it.systemFallback)
+                    }
+                    if(ExperimentalDialer.enabled){
+                        Text(stringResource(R.string.experimental_dialer_notice))
+                        if(readiness?.roleHeld==true)TextButton(onClick={
+                            runCatching{roleRequest.launch(ExperimentalDialer.settingsIntent())}.onFailure{roleError=true}
+                        }){Text(stringResource(R.string.experimental_dialer_settings))}
+                        else OutlinedButton(enabled=readiness!=null,onClick={confirmRole=true}){
+                            Text(stringResource(R.string.experimental_dialer_request))
+                        }
+                        if(roleError)Text(stringResource(R.string.experimental_dialer_error),color=MaterialTheme.colorScheme.error)
+                    }else Text(stringResource(R.string.dialer_not_enabled))
+                }
+                item(key="capabilities"){
+                    Text(stringResource(R.string.sim_audio_capabilities),style=MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.sim_audio_limitation))
+                    report?.let{c->
+                        CapabilityRow(R.string.sim_audio_telephony,c.telephony)
+                        CapabilityRow(R.string.sim_audio_default_dialer,c.defaultDialer)
+                        CapabilityRow(R.string.sim_audio_capture_permission,c.captureAudioOutputPermission)
+                        CapabilityRow(R.string.sim_audio_live_backend,c.liveProcessingSupported)
+                        Text(stringResource(R.string.sim_audio_effect_notice),style=MaterialTheme.typography.bodySmall)
+                        CapabilityRow(R.string.sim_audio_aec,c.acousticEchoCanceler)
+                        CapabilityRow(R.string.sim_audio_ns,c.noiseSuppressor)
+                        CapabilityRow(R.string.sim_audio_agc,c.automaticGainControl)
+                    }
+                    TextButton(onClick={refresh++}){Text(stringResource(R.string.sim_audio_refresh))}
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun CapabilityRow(label:Int,value:Boolean?){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(stringResource(label),modifier=Modifier.weight(1f))
+        Text(stringResource(when(value){true->R.string.sim_audio_yes;false->R.string.sim_audio_no;null->R.string.sim_audio_unknown}))
+    }
+}
+
+@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+    var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
+    var keypad by remember(call.id){mutableStateOf(false)}
+    var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
+    mergeTarget?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
+        title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
+        confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
+        dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
+    Card(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(call.number?.takeUnless{locked}?:stringResource(R.string.managed_call_private),style=MaterialTheme.typography.titleMedium)
+            Text(stringResource(when(call.phase){
+                ManagedCallPhase.NEW->R.string.managed_phase_new
+                ManagedCallPhase.SELECT_ACCOUNT->R.string.managed_phase_account
+                ManagedCallPhase.CONNECTING->R.string.managed_phase_connecting
+                ManagedCallPhase.DIALING->R.string.managed_phase_dialing
+                ManagedCallPhase.RINGING->R.string.managed_phase_ringing
+                ManagedCallPhase.ACTIVE->R.string.managed_phase_active
+                ManagedCallPhase.HOLDING->R.string.managed_phase_holding
+                ManagedCallPhase.DISCONNECTING->R.string.managed_phase_disconnecting
+                ManagedCallPhase.DISCONNECTED->R.string.managed_phase_disconnected
+                ManagedCallPhase.UNKNOWN->R.string.sim_audio_unknown
+            }))
+            if(call.conference)Text(stringResource(R.string.managed_conference))
+            if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
+                if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
+                else for((index,choice) in call.accounts.withIndex()){
+                    val label=choice.label?.takeUnless{locked}
+                    val title=if(label==null)stringResource(R.string.managed_account_index,index+1)
+                        else stringResource(R.string.managed_account_label,index+1,label)
+                    OutlinedButton(enabled=!locked,onClick={result=selectAccount(choice.token)},modifier=Modifier.fillMaxWidth()){
+                        Text(title)
+                    }
+                }
+            }
+            for((action,label) in listOf(
+                ManagedCallAction.ANSWER to R.string.managed_answer,
+                ManagedCallAction.REJECT to R.string.managed_reject,
+                ManagedCallAction.HANG_UP to R.string.managed_hangup,
+                ManagedCallAction.HOLD to R.string.managed_hold,
+                ManagedCallAction.RESUME to R.string.managed_resume
+            )){
+                if(call.permits(action))OutlinedButton(onClick={result=dispatch(action,null)},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(label))
+                }
+            }
+            if(!locked)for(target in peers.filter{it.id in call.conferenceableIds}){
+                OutlinedButton(onClick={mergeTarget=target.id},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.managed_merge_with,target.number?:stringResource(R.string.managed_call_private)))
+                }
+            }
+            if(call.permits(ManagedCallAction.DTMF)){
+                TextButton(onClick={keypad=!keypad}){Text(stringResource(R.string.managed_dtmf))}
+                if(keypad)for(row in listOf("123","456","789","*0#"))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    for(digit in row)OutlinedButton(onClick={result=dispatch(ManagedCallAction.DTMF,digit)},
+                        modifier=Modifier.weight(1f)){Text(digit.toString())}
+                }
+            }
+            result?.let{r->
+                Text(stringResource(if(r==ManagedDispatch.SENT)R.string.managed_command_sent else R.string.managed_command_failed),
+                    style=MaterialTheme.typography.bodySmall,
+                    color=if(r==ManagedDispatch.SENT)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
+    var failed by remember{mutableStateOf(false)}
+    Text(stringResource(R.string.managed_audio_routes),style=MaterialTheme.typography.titleMedium)
+    audio.muted?.let{value->
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Text(stringResource(R.string.managed_audio_mute),modifier=Modifier.weight(1f))
+            Switch(checked=value,onCheckedChange={failed=mute(it)!=ManagedDispatch.SENT})
+        }
+    }
+    for((index,endpoint) in audio.available.withIndex()){
+        val label=stringResource(when(endpoint.kind){
+            ManagedAudioKind.EARPIECE->R.string.managed_audio_earpiece
+            ManagedAudioKind.SPEAKER->R.string.managed_audio_speaker
+            ManagedAudioKind.WIRED->R.string.managed_audio_wired
+            ManagedAudioKind.BLUETOOTH->R.string.managed_audio_bluetooth
+            ManagedAudioKind.STREAMING->R.string.managed_audio_streaming
+            ManagedAudioKind.UNKNOWN->R.string.sim_audio_unknown
+        })
+        val title=if(audio.available.count{it.kind==endpoint.kind}>1)"$label (${index+1})" else label
+        FilterChip(selected=audio.currentId==endpoint.id,enabled=audio.permitsRoute(endpoint.id),
+            onClick={failed=route(endpoint.id)!=ManagedDispatch.SENT},label={Text(title)})
+    }
+    if(failed||audio.routeFailed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
+}

@@ -27,3 +27,8 @@
 -keep class org.torproject.jni.** { *; }
 -keep class org.dpcall.** { *; }
 -keep class go.** { *; }
+
+# Vosk uses JNA direct mapping and reflection; preserve native symbols and Java mappings.
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.platform
+
+import com.dpsmpx.dpcall.archive.*
+import kotlinx.serialization.json.*
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.SpeakerModel
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import kotlin.math.roundToLong
+
+/** Native Vosk, one recognizer per recording, no speaker attribution invented. */
+internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null,private val speakerModelHash:String?=null) : LocalAsrEngine {
+    init { require((speakerModel==null)==(speakerModelHash==null)) }
+    override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
+        val segments = ArrayList<TranscriptSegment>()
+        SpeakerClustering().use { clustering ->
+        Recognizer(nativeModel,16_000f).use { recognizer ->
+            if(speakerModel!=null) recognizer.setSpeakerModel(speakerModel)
+            recognizer.setWords(true)
+            fun acceptResult(raw: String) {
+                if (cancelled()) throw CancellationException("ASR cancelled")
+                val result=VoskResultParser.segment(raw)
+                result?.let { segment ->
+                    val number=if(speakerModel!=null) VoskSpeakerResult.assign(raw,clustering) else null
+                    val it=segment.copy(speaker=number?.let(SpeakerLabels::code))
+                    if (segments.size >= 200_000) throw IOException("Too many segments")
+                    if (segments.lastOrNull()?.startMs?.let { previous -> previous > it.startMs } == true)
+                        throw IOException("Unordered ASR results")
+                    segments.add(it)
+                    onSegment(it)
+                }
+            }
+            AndroidPcmDecoder.decode(audio,cancelled) { pcm,count ->
+                if (recognizer.acceptWaveForm(pcm,count)) acceptResult(recognizer.result)
+            }
+            acceptResult(recognizer.finalResult)
+        }
+        }
+        return LocalTranscript(model,segments,speakerModelHash?.let{DiarizationRun.from(it,segments)})
+    }
+    override fun close() { /* repository owns native Model */ }
+}
+
+internal object VoskResultParser {
+    fun segment(raw: String): TranscriptSegment? {
+        if (raw.length > 2_000_000) throw IOException("ASR result exceeds limit")
+        val root = Json.parseToJsonElement(raw).jsonObject
+        val text = root["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val words = root["result"]?.jsonArray ?: throw IOException("ASR result has no timing")
+        if (words.isEmpty()) throw IOException("ASR result has no words")
+        fun time(word: JsonElement, key: String): Long {
+            val seconds = word.jsonObject[key]?.jsonPrimitive?.doubleOrNull ?: throw IOException("Missing ASR time")
+            if (!seconds.isFinite() || seconds < 0 || seconds > Long.MAX_VALUE/1000.0) throw IOException("Invalid ASR time")
+            return (seconds*1000).roundToLong()
+        }
+        var start = -1L
+        var end = -1L
+        var previous = -1L
+        for (word in words) {
+            val a = time(word,"start")
+            val b = time(word,"end")
+            if (a < previous || b < a) throw IOException("Invalid ASR word order")
+            if (start < 0) start = a
+            previous = a
+            end = maxOf(end,b)
+        }
+        return TranscriptSegment(start,end,text,null)
+    }
+}

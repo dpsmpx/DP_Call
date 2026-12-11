@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+
+/** Public model files only; no access to the private call archive. */
+class AsrModelsActivity : ComponentActivity() {
+    private lateinit var repository: VoskModelRepository
+    private var job: Job? = null
+    private var busy by mutableStateOf(false)
+    private var installed by mutableStateOf(false)
+    private var speakerSpec by mutableStateOf<com.dpsmpx.dpcall.archive.AsrModel?>(null)
+    private var speakerInstalled by mutableStateOf(false)
+    private var confirmSpeakerRemove by mutableStateOf(false)
+    private var confirmSpeakerDownload by mutableStateOf(false)
+    private var confirmSpeakerDiscard by mutableStateOf(false)
+    private var speakerPartial by mutableLongStateOf(0L)
+    private var activeBytes by mutableLongStateOf(VoskModelRepository.SMALL_RU.bytes)
+    private var progress by mutableLongStateOf(0L)
+    private var status by mutableStateOf<Int?>(null)
+    private var confirmRemove by mutableStateOf(false)
+    private var confirmDownload by mutableStateOf(false)
+    private var partial by mutableLongStateOf(0L)
+    private var confirmDiscard by mutableStateOf(false)
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) install(uri)
+    }
+    private val speakerPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null&&!busy)installSpeaker(uri)}
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        repository = VoskModelRepository(this)
+        setContent { DPCallTheme { Content() } }
+        verify()
+    }
+    override fun onStop() {
+        job?.cancel()
+        super.onStop()
+    }
+    private fun work(action: suspend CoroutineScope.() -> Unit) {
+        if (busy) return
+        busy = true
+        status = null
+        progress = 0L
+        activeBytes=VoskModelRepository.SMALL_RU.bytes
+        job = lifecycleScope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = R.string.archive_model_error }
+            finally {
+                withContext(NonCancellable) {
+                    runCatching { withContext(Dispatchers.IO) { repository.partialBytes() to repository.speakerPartialBytes() } }
+                        .getOrNull()?.let { partial = it.first; speakerPartial = it.second }
+                }
+                busy = false
+            }
+        }
+    }
+    private fun verify() = work {
+        val worker = currentCoroutineContext().job
+        val state=withContext(Dispatchers.IO){Triple(repository.verified{!worker.isActive},repository.speakerSpec(),repository.speakerVerified{!worker.isActive})}
+        installed=state.first;speakerSpec=state.second;speakerInstalled=state.third
+    }
+    private fun install(uri: Uri) = work {
+        val worker = currentCoroutineContext().job
+        withContext(Dispatchers.IO) {
+            repository.install({ contentResolver.openInputStream(uri) ?: error("Model unavailable") },
+                { !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
+        }
+        installed = true
+        status = R.string.archive_model_installed
+    }
+    private fun installSpeaker(uri:Uri)=work {
+        activeBytes=requireNotNull(speakerSpec).bytes
+        val worker=currentCoroutineContext().job
+        withContext(Dispatchers.IO){repository.installSpeaker({contentResolver.openInputStream(uri) ?: error("Model unavailable")},
+            {!worker.isActive},{bytes->runOnUiThread{if(worker.isActive)progress=bytes}})}
+        speakerInstalled=true;status=R.string.archive_model_installed
+    }
+    private fun removeSpeaker()=work {withContext(Dispatchers.IO){repository.removeSpeaker()};speakerInstalled=false}
+    private fun downloadSpeaker()=work {
+        activeBytes=requireNotNull(speakerSpec).bytes
+        val worker=currentCoroutineContext().job
+        withContext(Dispatchers.IO){repository.downloadSpeaker(
+            {!worker.isActive},{bytes->runOnUiThread{if(worker.isActive)progress=bytes}})}
+        speakerInstalled=true;status=R.string.archive_model_installed
+    }
+    private fun discardSpeaker()=work {withContext(Dispatchers.IO){repository.discardSpeakerPartial()};speakerPartial=0L}
+    private fun download() = work {
+        val worker = currentCoroutineContext().job
+        withContext(Dispatchers.IO) {
+            repository.download({ !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
+        }
+        installed = true
+        status = R.string.archive_model_installed
+    }
+    private fun discard() = work { withContext(Dispatchers.IO) { repository.discardPartial() }; partial = 0L }
+    private fun remove() = work {
+        withContext(Dispatchers.IO) { repository.remove() }
+        installed = false
+    }
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun Content() {
+        Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.archive_models)) },
+            navigationIcon = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) } }) }) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.archive_model_description))
+                Text(if (installed) stringResource(R.string.archive_model_installed) else stringResource(R.string.archive_model_missing))
+                if (busy) {
+                    LinearProgressIndicator(progress = { (progress.toFloat()/activeBytes).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
+                }
+                status?.let { Text(stringResource(it)) }
+                OutlinedButton(enabled = !busy,onClick = {
+                    try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
+                    catch (_: Exception) { status = R.string.archive_model_error }
+                }) { Text(stringResource(R.string.archive_model_download)) }
+                if (partial > 0 && !installed) {
+                    Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,partial)))
+                    TextButton(enabled = !busy,onClick = { confirmDiscard = true }) { Text(stringResource(R.string.archive_model_discard_partial)) }
+                }
+                if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false },
+                    title = { Text(stringResource(R.string.archive_model_discard_partial)) },
+                    text = { Text(stringResource(R.string.archive_model_discard_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmDiscard = false; discard() }) { Text(stringResource(R.string.archive_model_discard_partial)) } },
+                    dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.close)) } })
+                Button(enabled = !busy && !installed,onClick = { confirmDownload = true }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) }
+                if (confirmDownload) AlertDialog(onDismissRequest = { confirmDownload = false },
+                    title = { Text(stringResource(R.string.archive_model_direct_download)) },
+                    text = { Text(stringResource(R.string.archive_model_direct_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmDownload = false; download() }) { Text(stringResource(R.string.archive_model_direct_download)) } },
+                    dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text(stringResource(R.string.close)) } })
+                Button(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
+                TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
+                // Also allow removal of a damaged blob.
+                TextButton(enabled = !busy,onClick = { confirmRemove = true }) { Text(stringResource(R.string.archive_model_remove)) }
+                HorizontalDivider()
+                Text("Vosk · vosk-model-spk-0.4",style=MaterialTheme.typography.titleMedium)
+                if(speakerSpec==null) Text(stringResource(R.string.archive_speaker_manifest_pending))
+                else {
+                    Text(stringResource(R.string.archive_speaker_experimental_notice))
+                    Text(stringResource(if(speakerInstalled) R.string.archive_model_installed else R.string.archive_model_missing))
+                    OutlinedButton(enabled=!busy,onClick={try {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(com.dpsmpx.dpcall.archive.SpeakerModelManifest.SOURCE)))} catch(_:Exception){status=R.string.archive_model_error}}){Text(stringResource(R.string.archive_model_download))}
+                    if(speakerPartial>0 && !speakerInstalled) {
+                        Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,speakerPartial)))
+                        TextButton(enabled=!busy,onClick={confirmSpeakerDiscard=true}) { Text(stringResource(R.string.archive_model_discard_partial)) }
+                    }
+                    Button(enabled=!busy && !speakerInstalled,onClick={confirmSpeakerDownload=true}) {
+                        Text(stringResource(if(speakerPartial>0) R.string.archive_model_resume else R.string.archive_model_direct_download))
+                    }
+                    Button(enabled=!busy,onClick={speakerPicker.launch(arrayOf("*/*"))}){Text(stringResource(R.string.archive_model_import))}
+                    TextButton(enabled=!busy,onClick={confirmSpeakerRemove=true}){Text(stringResource(R.string.archive_model_remove))}
+                }
+                if(confirmSpeakerDownload) AlertDialog(onDismissRequest={confirmSpeakerDownload=false},
+                    title={Text("Vosk · vosk-model-spk-0.4")},
+                    text={Text(stringResource(R.string.archive_model_direct_confirm))},
+                    confirmButton={TextButton(onClick={confirmSpeakerDownload=false;downloadSpeaker()}){Text(stringResource(R.string.archive_model_direct_download))}},
+                    dismissButton={TextButton(onClick={confirmSpeakerDownload=false}){Text(stringResource(R.string.close))}})
+                if(confirmSpeakerDiscard) AlertDialog(onDismissRequest={confirmSpeakerDiscard=false},
+                    title={Text(stringResource(R.string.archive_model_discard_partial))},
+                    text={Text(stringResource(R.string.archive_model_discard_confirm))},
+                    confirmButton={TextButton(onClick={confirmSpeakerDiscard=false;discardSpeaker()}){Text(stringResource(R.string.archive_model_discard_partial))}},
+                    dismissButton={TextButton(onClick={confirmSpeakerDiscard=false}){Text(stringResource(R.string.close))}})
+                if(confirmSpeakerRemove) AlertDialog(onDismissRequest={confirmSpeakerRemove=false},title={Text(stringResource(R.string.archive_model_remove))},text={Text(stringResource(R.string.archive_model_remove_confirm))},
+                    confirmButton={TextButton(onClick={confirmSpeakerRemove=false;removeSpeaker()}){Text(stringResource(R.string.archive_model_remove))}},dismissButton={TextButton(onClick={confirmSpeakerRemove=false}){Text(stringResource(R.string.close))}})
+                HorizontalDivider()
+                Text(stringResource(R.string.archive_model_research),style = MaterialTheme.typography.titleMedium)
+                for (entry in com.dpsmpx.dpcall.archive.AsrResearchCatalog.entries) {
+                    Text(entry.id,style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.archive_model_server_only,entry.approximateSize,entry.license))
+                }
+                if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
+                    title = { Text(stringResource(R.string.archive_model_remove)) },
+                    text = { Text(stringResource(R.string.archive_model_remove_confirm)) },
+                    confirmButton = { TextButton(onClick = { confirmRemove = false; remove() }) { Text(stringResource(R.string.archive_model_remove)) } },
+                    dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.close)) } })
+            }
+        }
+    }
+}

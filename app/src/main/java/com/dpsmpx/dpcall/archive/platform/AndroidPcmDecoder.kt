@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.platform
+
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.SystemClock
+import com.dpsmpx.dpcall.archive.PcmResampler
+import com.dpsmpx.dpcall.archive.SeekableAudio
+import java.io.IOException
+import java.nio.ByteOrder
+import java.util.concurrent.CancellationException
+
+/** MediaExtractor + MediaCodec over authenticated random access. Bounded PCM buffers;
+ * no file containing unencrypted audio. Time is relative to decoded samples. */
+internal object AndroidPcmDecoder {
+    fun decode(audio: SeekableAudio, cancelled: () -> Boolean, consume: (ShortArray,Int) -> Unit) {
+        val source = ArchiveMediaSource(audio)
+        val extractor = MediaExtractor()
+        var decoder: MediaCodec? = null
+        val buffer = ShortArray(3200)
+        try {
+            extractor.setDataSource(source)
+            val index = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: throw IOException("No audio track")
+            extractor.selectTrack(index)
+            val format = extractor.getTrackFormat(index)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: throw IOException("Missing audio MIME")
+            val codec = MediaCodec.createDecoderByType(mime)
+            decoder = codec
+            format.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)
+            codec.configure(format,null,null,0)
+            codec.start()
+            val info = MediaCodec.BufferInfo()
+            var inputEnded = false
+            var outputEnded = false
+            var count = 0
+            var resampler: PcmResampler? = null
+            var previousRate = 0
+            var previousChannels = 0
+            var lastProgress = SystemClock.elapsedRealtime()
+            while (!outputEnded) {
+                if (cancelled()) throw CancellationException("Decoding cancelled")
+                if (!inputEnded) {
+                    val slot = codec.dequeueInputBuffer(10_000)
+                    if (slot >= 0) {
+                        val input = codec.getInputBuffer(slot) ?: throw IOException("Missing decoder buffer")
+                        input.clear()
+                        val size = extractor.readSampleData(input,0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputEnded = true
+                        } else {
+                            codec.queueInputBuffer(slot,0,size,extractor.sampleTime.coerceAtLeast(0),0)
+                            extractor.advance()
+                        }
+                        lastProgress = SystemClock.elapsedRealtime()
+                    }
+                }
+                val output = codec.dequeueOutputBuffer(info,10_000)
+                if (output >= 0) {
+                    try {
+                        if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                            val fmt = codec.getOutputFormat(output)
+                            val rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            val channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            val encoding = if (fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) fmt.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
+                            if (encoding != AudioFormat.ENCODING_PCM_16BIT || channels !in 1..8 || rate !in 4_000..192_000)
+                                throw IOException("Unsupported decoded PCM")
+                            if (resampler == null) {
+                                resampler = PcmResampler(rate)
+                                previousRate = rate
+                                previousChannels = channels
+                            } else if (rate != previousRate || channels != previousChannels) throw IOException("PCM format changed")
+                            val pcm = codec.getOutputBuffer(output) ?: throw IOException("Missing PCM output")
+                            pcm.limit(info.offset + info.size)
+                            pcm.position(info.offset)
+                            pcm.order(ByteOrder.LITTLE_ENDIAN)
+                            if (pcm.remaining() % (channels*2) != 0) throw IOException("Incomplete PCM frame")
+                            val converter = requireNotNull(resampler)
+                            while (pcm.remaining() >= channels*2) {
+                                var sum = 0
+                                repeat(channels) { sum += pcm.short.toInt() }
+                                converter.accept(sum/channels) { sample ->
+                                    buffer[count++] = sample
+                                    if (count == buffer.size) {
+                                        if (cancelled()) throw CancellationException("Decoding cancelled")
+                                        consume(buffer,count)
+                                        count = 0
+                                    }
+                                }
+                            }
+                        }
+                        outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    } finally { codec.releaseOutputBuffer(output,false) }
+                    lastProgress = SystemClock.elapsedRealtime()
+                } else if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) lastProgress = SystemClock.elapsedRealtime()
+                if (SystemClock.elapsedRealtime()-lastProgress > 30_000) throw IOException("Audio decoder stalled")
+            }
+            if (cancelled()) throw CancellationException("Decoding cancelled")
+            if (count > 0) consume(buffer,count)
+            if (resampler == null) throw IOException("Empty audio")
+        } finally {
+            buffer.fill(0)
+            runCatching { decoder?.stop() }
+            runCatching { decoder?.release() }
+            runCatching { extractor.release() }
+            source.close()
+        }
+    }
+}

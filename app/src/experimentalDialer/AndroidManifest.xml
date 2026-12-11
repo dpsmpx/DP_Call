@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="android.permission.READ_CALL_LOG"/>
+    <application>
+        <!-- Repeat the two foreground declarations in this overlay: lint analyses this
+             source-set manifest independently while checking startForeground call sites. -->
+        <service android:name=".call.CallService" android:exported="false"
+            android:foregroundServiceType="microphone|phoneCall" tools:replace="android:foregroundServiceType"/>
+        <service android:name=".call.ListenService" android:exported="false"
+            android:foregroundServiceType="remoteMessaging" tools:replace="android:foregroundServiceType"/>
+        <activity android:name=".telephony.DialEntryActivity" android:exported="true" tools:replace="android:exported">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="tel"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".telephony.ManagedInCallService" android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false"/>
+            <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
+        </service>
+    </application>
+</manifest>

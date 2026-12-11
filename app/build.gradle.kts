@@ -8,6 +8,29 @@ plugins {
 /** Версия Tor для сборки tor; при обновлении — и org/torproject/jni в src/tor/java. */
 val TOR_ANDROID_VERSION = "0.4.9.14"
 val torNative: Configuration by configurations.creating { isTransitive = false }
+// Repack audited Java classes; reuse original cached AAR/JNI.
+val webrtcOriginal: Configuration by configurations.creating { isTransitive = false }
+val webrtcPatchAnnotations: Configuration by configurations.creating { isTransitive = false }
+// Resolve SDK jars via Gradle once, rather than Robolectric runtime HTTP downloads.
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
+val robolectricTargetSdk: Configuration by configurations.creating { isTransitive = false }
+val robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
+    // CI may supply exact SDK jars recovered from Gradle's content-addressed cache.
+    val localSdk = providers.environmentVariable("DPCALL_ROBOLECTRIC_SDK_DIR").orNull
+    if(localSdk != null) {
+        val expected=listOf("android-all-instrumented-11-robolectric-6757853-i7.jar", "android-all-instrumented-15-robolectric-12650502-i7.jar")
+        val jars=expected.map { file(localSdk).resolve(it) }
+        require(jars.all { it.isFile && it.length()>0 }) { "Incomplete local Robolectric SDK" }
+        from(files(jars))
+    } else from(robolectricSdk, robolectricTargetSdk)
+    into(robolectricDir)
+}
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 
 android {
     namespace = "com.dpsmpx.dpcall"
@@ -17,8 +40,8 @@ android {
         applicationId = "com.dpsmpx.dpcall"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.4.0"
+        versionCode = 12
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,6 +87,7 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", "false")
             // -PnoMinify собирает ту же версию без R8 — для сравнения при поиске ошибок.
             val minify = !project.hasProperty("noMinify")
             isMinifyEnabled = minify
@@ -83,9 +107,15 @@ android {
             )
         }
         debug {
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", project.hasProperty("experimentalDialer").toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
         }
+    }
+
+    // Only the opted-in debug APK is eligible for the dialer role.
+    if (project.hasProperty("experimentalDialer")) {
+        sourceSets.getByName("debug").manifest.srcFile("src/experimentalDialer/AndroidManifest.xml")
     }
 
     compileOptions {
@@ -134,6 +164,9 @@ android {
 }
 
 dependencies {
+    implementation(project(":archive-core"))
+    // Local speech recognition; model weights are installed explicitly, never bundled.
+    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.core:core-telecom:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
@@ -152,7 +185,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("io.getstream:stream-webrtc-android:1.3.10")
+    webrtcOriginal("io.getstream:stream-webrtc-android:1.3.10@aar")
+    webrtcPatchAnnotations("androidx.annotation:annotation-jvm:1.9.1")
+    implementation("androidx.annotation:annotation:1.9.1")
     // Сигналинг через релеи Nostr: WebSocket и ключи secp256k1
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.16.0")
@@ -176,6 +211,9 @@ dependencies {
     testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.16.0")
     // Съёмка скриншотов для страницы приложения на JVM, без эмулятора
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricSdk("org.robolectric:android-all-instrumented:11-robolectric-6757853-i7")
+    // Robolectric may load the target platform resources in addition to the test SDK.
+    robolectricTargetSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
     testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
@@ -206,4 +244,50 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
+}
+
+val webrtcPatchDir = layout.buildDirectory.dir("webrtc-java-patch")
+val extractWebrtcClasses = tasks.register<Sync>("extractWebrtcClasses") {
+    from({ zipTree(webrtcOriginal.singleFile) }) { include("classes.jar") }
+    into(webrtcPatchDir.map { it.dir("original") })
+}
+val compileWebrtcPatch = tasks.register<JavaCompile>("compileWebrtcPatch") {
+    dependsOn(extractWebrtcClasses)
+    source(rootProject.file("third_party/webrtc-java-patch/src"))
+    classpath = files(webrtcPatchDir.map { it.file("original/classes.jar") },
+        providers.provider { android.bootClasspath }, webrtcPatchAnnotations)
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("classes") })
+    sourceCompatibility = "11"
+    targetCompatibility = "11"
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-proc:none")
+}
+val patchedWebrtcClasses = tasks.register<Jar>("patchedWebrtcClasses") {
+    dependsOn(compileWebrtcPatch)
+    archiveFileName.set("classes.jar")
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("patched") })
+    from({ zipTree(webrtcPatchDir.get().file("original/classes.jar").asFile) }) {
+        exclude("META-INF/MANIFEST.MF")
+        exclude("org/webrtc/audio/JavaAudioDeviceModule.class",
+            "org/webrtc/audio/JavaAudioDeviceModule\$*.class",
+            "org/webrtc/audio/WebRtcAudioRecord.class",
+            "org/webrtc/audio/WebRtcAudioRecord\$*.class")
+    }
+    from(compileWebrtcPatch.flatMap { it.destinationDirectory })
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+val patchedWebrtcAar = tasks.register<Zip>("patchedWebrtcAar") {
+    dependsOn(patchedWebrtcClasses)
+    archiveFileName.set("stream-webrtc-android-1.3.10-dpcall.aar")
+    destinationDirectory.set(webrtcPatchDir.map { it.dir("aar") })
+    from({ zipTree(webrtcOriginal.singleFile) }) { exclude("classes.jar") }
+    from(patchedWebrtcClasses.flatMap { it.archiveFile })
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+dependencies {
+    implementation(files(patchedWebrtcAar.flatMap { it.archiveFile }).builtBy(patchedWebrtcAar))
 }

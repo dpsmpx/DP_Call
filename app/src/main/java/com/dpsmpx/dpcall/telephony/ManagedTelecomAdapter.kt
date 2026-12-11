@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.telephony
+
+import android.os.Build
+import android.telecom.PhoneAccountHandle
+import android.telecom.PhoneAccountSuggestion
+import android.os.Handler
+import android.os.Looper
+import android.telecom.Call
+import android.telecom.TelecomManager
+import android.telecom.VideoProfile
+import com.dpsmpx.dpcall.archive.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.IdentityHashMap
+import java.util.UUID
+
+/** Adapter for a future InCallService. No role request or service registration here.
+ * Keeps only live managed call state; never logs numbers or persists call data.
+ * All callbacks, commands and teardown occur on the main looper. */
+internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),
+                                     private val onChanged:()->Unit={},
+                                     private val accountLabel:(PhoneAccountHandle)->String?={null}) {
+    private val registry=ManagedCallRegistry()
+    private data class Binding(val id:UUID,val callback:Call.Callback,val port:AndroidPort)
+    private val bindings=IdentityHashMap<Call,Binding>()
+    private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
+    val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
+    private fun assertThread(){check(Looper.myLooper()==handler.looper)}
+    private fun publish(){
+        val rows=registry.snapshots()
+        val byId=rows.associateBy{it.id}
+        mutable.value=rows.map{row->
+            val source=bindings.entries.singleOrNull{it.value.id==row.id}?.key
+            val offered=source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()
+            row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{ManagedConferencePolicy.permits(row,it,offered)}==true})
+        }
+        onChanged()
+    }
+
+    fun add(call:Call) {
+        assertThread()
+        if(bindings.containsKey(call))return
+        // Self-managed P2P calls have their own TelecomBridge and UI.
+        if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED))return
+        val port=AndroidPort(call,handler,accountLabel)
+        val id=registry.attach(port)
+        val callback=object:Call.Callback(){
+            override fun onStateChanged(call:Call,state:Int){changed(call)}
+            override fun onDetailsChanged(call:Call,details:Call.Details){changed(call)}
+            override fun onCallDestroyed(call:Call){remove(call)}
+            override fun onConferenceableCallsChanged(call:Call,conferenceableCalls:MutableList<Call>){changed(call)}
+        }
+        bindings[call]=Binding(id,callback,port)
+        try {
+            call.registerCallback(callback,handler)
+        } catch(e:Exception) {
+            bindings.remove(call);registry.detach(id);throw e
+        }
+        publish()
+    }
+    private fun changed(call:Call) {
+        assertThread()
+        val binding=bindings[call] ?: return
+        if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){remove(call);return}
+        registry.refresh(binding.id)
+        publish()
+    }
+    fun dispatch(id:UUID,action:ManagedCallAction,digit:Char?=null):ManagedDispatch {
+        assertThread()
+        val result=registry.dispatch(id,action,digit)
+        publish()
+        return result
+    }
+    fun conference(sourceId:UUID,targetId:UUID):ManagedDispatch{
+        assertThread()
+        val source=bindings.entries.singleOrNull{it.value.id==sourceId}?:return ManagedDispatch.STALE
+        val target=bindings.entries.singleOrNull{it.value.id==targetId}?:return ManagedDispatch.STALE
+        return try{
+            val offered=source.key.conferenceableCalls.mapNotNull{bindings[it]?.id}.toSet()
+            if(source.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
+                target.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
+                !ManagedConferencePolicy.permits(source.value.port.read(sourceId),target.value.port.read(targetId),offered))
+                return ManagedDispatch.UNAVAILABLE
+            source.value.port.stopTone();target.value.port.stopTone()
+            source.key.conference(target.key)
+            ManagedDispatch.SENT
+        }catch(_:Exception){ManagedDispatch.FAILED}
+    }
+    fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
+        assertThread()
+        val binding=bindings.values.singleOrNull{it.id==id}?:return ManagedDispatch.STALE
+        val result=try{binding.port.selectAccount(token)}catch(_:Exception){ManagedDispatch.FAILED}
+        publish()
+        return result
+    }
+    fun remove(call:Call) {
+        assertThread()
+        val binding=bindings.remove(call) ?: return
+        try {call.unregisterCallback(binding.callback)}
+        finally {registry.detach(binding.id);publish()}
+    }
+    fun clear() {
+        assertThread()
+        for(call in bindings.keys.toList())runCatching{remove(call)}
+        registry.clear()
+        mutable.value=emptyList()
+        onChanged()
+    }
+
+    private class AndroidPort(private val call:Call,private val handler:Handler,
+                              private val accountLabel:(PhoneAccountHandle)->String?):ManagedCallPort {
+        private val accounts=ManagedAccountChoices<PhoneAccountHandle>()
+        private var tonePlaying=false
+        private val stop=Runnable{stopTone()}
+        @Suppress("DEPRECATION")
+        override fun read(id:UUID):ManagedCallSnapshot {
+            val d=call.details
+            val state=if(Build.VERSION.SDK_INT>=31)d.state else call.state
+            val number=ManagedCallPrivacy.visibleNumber(
+                d.handle?.takeIf{it.scheme=="tel"}?.schemeSpecificPart,
+                d.handlePresentation==TelecomManager.PRESENTATION_ALLOWED)
+            val currentPhase=phase(state)
+            val choices=if(currentPhase==ManagedCallPhase.SELECT_ACCOUNT)
+                accounts.update(offeredAccounts(),accountLabel)
+            else {accounts.clear();emptyList()}
+            return ManagedCallSnapshot(id,currentPhase,number,
+                d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices)
+        }
+        @Suppress("DEPRECATION")
+        private fun offeredAccounts():List<PhoneAccountHandle>{
+            val extras=call.details.extras?:return emptyList()
+            if(Build.VERSION.SDK_INT>=29){
+                val suggested=extras.getParcelableArrayList<PhoneAccountSuggestion>(Call.EXTRA_SUGGESTED_PHONE_ACCOUNTS)
+                if(suggested!=null)return suggested.map{it.phoneAccountHandle}
+            }
+            return extras.getParcelableArrayList<PhoneAccountHandle>(Call.AVAILABLE_PHONE_ACCOUNTS).orEmpty()
+        }
+        @Suppress("DEPRECATION")
+        fun selectAccount(token:UUID):ManagedDispatch{
+            val details=call.details
+            val state=if(Build.VERSION.SDK_INT>=31)details.state else call.state
+            if(state!=Call.STATE_SELECT_PHONE_ACCOUNT || details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
+                accounts.clear();return ManagedDispatch.UNAVAILABLE
+            }
+            val selected=accounts.resolve(token,offeredAccounts())?:return ManagedDispatch.STALE
+            // Never change a default account, even if Telecom suggests one.
+            accounts.clear()
+            call.phoneAccountSelected(selected,false)
+            return ManagedDispatch.SENT
+        }
+        override fun perform(action:ManagedCallAction,digit:Char?) {
+            if(action!=ManagedCallAction.DTMF)stopTone()
+            when(action) {
+                ManagedCallAction.ANSWER -> call.answer(VideoProfile.STATE_AUDIO_ONLY)
+                ManagedCallAction.REJECT -> call.reject(false,null)
+                ManagedCallAction.HANG_UP -> call.disconnect()
+                ManagedCallAction.HOLD -> call.hold()
+                ManagedCallAction.RESUME -> call.unhold()
+                ManagedCallAction.DTMF -> {
+                    stopTone()
+                    call.playDtmfTone(requireNotNull(digit))
+                    tonePlaying=true
+                    if(!handler.postDelayed(stop,150L))stopTone()
+                }
+            }
+        }
+        override fun stopTone() {
+            handler.removeCallbacks(stop)
+            if(tonePlaying) {
+                tonePlaying=false
+                call.stopDtmfTone()
+            }
+        }
+        private fun phase(state:Int):ManagedCallPhase=when(state) {
+            Call.STATE_NEW -> ManagedCallPhase.NEW
+            Call.STATE_SELECT_PHONE_ACCOUNT -> ManagedCallPhase.SELECT_ACCOUNT
+            Call.STATE_CONNECTING -> ManagedCallPhase.CONNECTING
+            Call.STATE_DIALING -> ManagedCallPhase.DIALING
+            Call.STATE_RINGING -> ManagedCallPhase.RINGING
+            Call.STATE_ACTIVE -> ManagedCallPhase.ACTIVE
+            Call.STATE_HOLDING -> ManagedCallPhase.HOLDING
+            Call.STATE_DISCONNECTING -> ManagedCallPhase.DISCONNECTING
+            Call.STATE_DISCONNECTED -> ManagedCallPhase.DISCONNECTED
+            else -> ManagedCallPhase.UNKNOWN
+        }
+    }
+}

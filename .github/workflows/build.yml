@@ -35,6 +35,10 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          # Internal PRs must save reusable dependency metadata, not just SDK blobs.
+          # Untrusted fork PRs remain read-only; GitHub scopes PR caches to their merge ref.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -51,7 +55,7 @@ jobs:
             carrier/native-sources.tar.gz
             app/src/standard/assets/carrier-licenses.txt
             app/src/tor/assets/carrier-licenses.txt
-          key: rooms-tor-android29-go1261-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
+          key: rooms-tor-android29-go1261-integration2-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
 
       - name: Build room carrier and Tor bridges (pinned sources, Go race tests)
         if: steps.carrier-cache.outputs.cache-hit != 'true'
@@ -71,10 +75,44 @@ jobs:
             carrier/native-sources.tar.gz
             app/src/standard/assets/carrier-licenses.txt
             app/src/tor/assets/carrier-licenses.txt
-          key: rooms-tor-android29-go1261-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
+          key: rooms-tor-android29-go1261-integration2-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
+
+      # Explicit cache of the large instrumented SDK artifacts, saved before lint/tests.
+      # Gradle still resolves the same pinned coordinates; never skip SDK verification or tests.
+      - name: Restore Robolectric SDK artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
+          restore-keys: |
+            robolectric-sdk-v2-${{ runner.os }}-
+            robolectric-sdk-${{ runner.os }}-
+      - name: Prepare pinned Robolectric SDK
+        run: |
+          # Reuse cached bytes without Maven HEAD when both exact jars are present.
+          if ! python3 scripts/prepare-robolectric-sdk.py; then
+            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricSdk
+            python3 scripts/prepare-robolectric-sdk.py
+          fi
+      - name: Save Robolectric SDK before test execution
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
+
+      - name: Offline tooling tests
+        run: |
+          python3 scripts/test-score-diarization.py
+          python3 scripts/test-prepare-robolectric-sdk.py
 
       - name: Unit tests and lint
-        run: ./gradlew --no-daemon --continue testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
+
+      - name: Test summary
+        if: always()
+        run: python3 scripts/summarize-test-results.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test reports
         if: always()
@@ -82,7 +120,10 @@ jobs:
         with:
           name: tests
           path: |
+            archive-core/build/reports/tests/
+            archive-core/build/test-results/
             app/build/reports/tests/
+            app/build/test-results/
             app/build/reports/lint-results-*.html
 
       # Релизная сборка. С секретами репозитория подписывается вашим ключом,
@@ -115,7 +156,7 @@ jobs:
           else
             echo "::notice::No release keystore in secrets: signing with the shared test key"
           fi
-          ./gradlew --no-daemon assembleRelease
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 assembleRelease
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Collect APKs
@@ -130,6 +171,11 @@ jobs:
           else
             tag="v${version}"
             prerelease=false
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Integration builds are artifacts, never stable-release candidates.
+            tag="v${version}-pr.${{ github.event.pull_request.number }}-build.${{ github.run_number }}"
+            prerelease=true
           fi
           mkdir -p dist
           # Две сборки: обычная и с встроенным Tor. Имя обычной не меняется — на него
@@ -146,8 +192,7 @@ jobs:
           fi
           cp carrier/native-sources.tar.gz dist/DP_Call-native-sources.tar.gz
           (cd dist && sha256sum *.apk *.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-          for apk in dist/*.apk; do "$apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256)" || true; done
+          bash scripts/verify-integration-artifacts.sh dist "$tag" "$version" "$code"
           notes="fastlane/metadata/android/ru-RU/changelogs/${code}.txt"
           [ -f "$notes" ] || notes=/dev/null
           {
@@ -155,6 +200,35 @@ jobs:
             echo "prerelease=${prerelease}"
             echo "notes=${notes}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Verify ordinary APK dialer isolation
+        run: |
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          for variant in standard tor; do
+            "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
+            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml"
+          done
+
+      - name: Validate experimental dialer debug APK
+        if: github.event_name == 'pull_request'
+        run: |
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalDialer :app:lintStandardDebug :app:assembleStandardDebug
+          apk=app/build/outputs/apk/standard/debug/app-standard-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/experimental-manifest.xml"
+          python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/experimental-manifest.xml" --experimental
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk"
+          mkdir -p experimental-dialer
+          cp "$apk" experimental-dialer/DP_Call-EXPERIMENTAL-dialer-debug.apk
+          (cd experimental-dialer && sha256sum *.apk > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'pull_request'
+        with:
+          name: experimental-dialer-debug
+          path: experimental-dialer/*
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

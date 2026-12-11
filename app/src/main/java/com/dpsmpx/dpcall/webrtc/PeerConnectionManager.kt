@@ -8,6 +8,10 @@ import com.dpsmpx.dpcall.carrier.CarrierTransport
 import com.dpsmpx.dpcall.util.AppLog
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.AudioTrackSink
+import android.os.SystemClock
+import com.dpsmpx.dpcall.archive.PcmDirection
+import com.dpsmpx.dpcall.archive.RecordingPump
 import org.webrtc.DataChannel
 import org.webrtc.ExternalAudioProcessingFactory
 import org.webrtc.IceCandidate
@@ -36,6 +40,7 @@ internal object RtcEngine {
 
     private var factory: PeerConnectionFactory? = null
     private var processing: ExternalAudioProcessingFactory? = null
+    internal val rawMicRouter = RawMicCaptureRouter(SystemClock::elapsedRealtimeNanos)
 
     @Synchronized
     fun factory(context: Context): PeerConnectionFactory {
@@ -60,6 +65,7 @@ internal object RtcEngine {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            .setAudioRecordDataCallback(rawMicRouter::onData)
             .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
                 override fun onWebRtcAudioRecordInitError(msg: String?) = Log.e(TAG, "record init: $msg").let {}
                 override fun onWebRtcAudioRecordStartError(
@@ -127,6 +133,7 @@ class PeerConnectionManager(
         fun onLocalCandidate()
         fun onControlMessage(message: String)
         fun onControlChannelOpen()
+        fun onControlChannelClosed() {}
     }
 
     companion object {
@@ -142,6 +149,9 @@ class PeerConnectionManager(
     private var controlChannel: DataChannel? = null
     private var micEnabled = true
     private var trackGeneration = 0
+    private var remoteCapture: Pair<AudioTrack, AudioTrackSink>? = null
+    private var capturePump: RecordingPump? = null
+    private var rawMicConsumer: RawMicCaptureRouter.Consumer? = null
 
     private val collectedCandidates = CopyOnWriteArrayList<IceCandidate>()
 
@@ -230,11 +240,15 @@ class PeerConnectionManager(
                     override fun onBufferedAmountChange(previousAmount: Long) {}
                     override fun onStateChange() {
                         AppLog.add(TAG, "control channel=${controlChannel?.state()}")
-                        if (controlChannel?.state() == DataChannel.State.OPEN) listener.onControlChannelOpen()
+                        when (dc.state()) {
+                            DataChannel.State.OPEN -> listener.onControlChannelOpen()
+                            DataChannel.State.CLOSING, DataChannel.State.CLOSED -> listener.onControlChannelClosed()
+                            else -> Unit
+                        }
                     }
 
                     override fun onMessage(buffer: DataChannel.Buffer) {
-                        if (buffer.binary) return
+                        if (buffer.binary || buffer.data.remaining() > 1024) return
                         val bytes = ByteArray(buffer.data.remaining())
                         buffer.data.get(bytes)
                         listener.onControlMessage(String(bytes, Charsets.UTF_8))
@@ -376,18 +390,68 @@ class PeerConnectionManager(
     fun localCandidateSummary(): String = candidateSummary(collectedCandidates.map { it.sdp })
 
     fun setMicrophoneEnabled(enabled: Boolean) {
+        if (!enabled) detachRemoteCapture()
         micEnabled = enabled
         localAudioTrack?.setEnabled(enabled)
     }
 
+    /**
+     * Explicit experimental remote-track adapter. Call-control thread only.
+     * The caller must own a live authenticated grant and prepared recording pump;
+     * attaches both PCM adapters only for this explicitly supplied pump; does not
+     * start recording or send presence. Native delivery must pass device QA.
+     * Receiver wrappers are invalidated by getReceivers(), so detach before
+     * enumerating again or disposing the connection.
+     */
+    internal fun attachRemoteCapture(pump: RecordingPump): Boolean {
+        if (remoteCapture != null || !micEnabled || !isControlChannelOpen()) return false
+        val pc = peerConnection ?: return false
+        return try {
+            val track = pc.receivers.mapNotNull { it.track() as? AudioTrack }.singleOrNull() ?: return false
+            val sink = AudioTrackSink { pcm, bits, rate, channels, frames, _ ->
+                if (bits == 16) pump.offer(PcmDirection.REMOTE, SystemClock.elapsedRealtimeNanos(),
+                    rate, channels, frames, pcm)
+            }
+            track.addSink(sink)
+            remoteCapture = track to sink
+            capturePump = pump
+            val mic = RawMicCaptureRouter.Consumer { timestamp, rate, channels, frames, pcm ->
+                pump.offer(PcmDirection.LOCAL, timestamp, rate, channels, frames, pcm)
+            }
+            if (!RtcEngine.rawMicRouter.bind(mic)) {
+                detachRemoteCapture()
+                return false
+            }
+            rawMicConsumer = mic
+            true
+        } catch (_: Exception) {
+            pump.revoke()
+            detachRemoteCapture()
+            false
+        }
+    }
+
+    internal fun detachRemoteCapture() {
+        capturePump?.stopAccepting()
+        rawMicConsumer?.let(RtcEngine.rawMicRouter::unbind)
+        rawMicConsumer = null
+        capturePump = null
+        val capture = remoteCapture
+        remoteCapture = null
+        if (capture != null) runCatching { capture.first.removeSink(capture.second) }
+    }
+
     /** Включает/выключает воспроизведение собеседника (удержание). */
     fun setRemoteAudioEnabled(enabled: Boolean) {
+        detachRemoteCapture()
         try {
             peerConnection?.receivers?.forEach { it.track()?.setEnabled(enabled) }
         } catch (e: Exception) {
             Log.w(TAG, "setRemoteAudioEnabled failed", e)
         }
     }
+
+    fun isControlChannelOpen(): Boolean = runCatching { controlChannel?.state() == DataChannel.State.OPEN }.getOrDefault(false)
 
     fun sendControl(message: String): Boolean {
         val dc = controlChannel ?: return false
@@ -454,6 +518,7 @@ class PeerConnectionManager(
     }
 
     fun close() {
+        detachRemoteCapture()
         val pc = peerConnection
         peerConnection = null
         audioSender = null

@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.io.FilterInputStream
+import java.io.OutputStream
+import java.util.UUID
+import com.dpsmpx.dpcall.archive.tasks.*
+import java.time.LocalDate
+
+/** Explicit foreground access boundary. A separate restricted worker API is required
+ * for opted-in locked-screen processing; do not extend foreground sessions to workers. */
+class AuthorizedArchive(
+    private val store: EncryptedArchiveStore,
+    private val session: ArchiveSessionPolicy
+) {
+    private val searchLock = Any()
+    private val indexCache = java.util.concurrent.atomic.AtomicReference<TranscriptIndex?>()
+    fun revoke() {
+        session.revoke()
+        // Do not block the UI while an IO search unwinds; no cache remains reachable here.
+        indexCache.set(null)
+    }
+    fun isAuthorized(): Boolean = session.isAuthorized()
+    private fun guard() { if (!session.isAuthorized()) throw SecurityException("Archive locked") }
+
+    fun list(): List<ArchiveRecording> {
+        guard()
+        return store.list().also { guard() }
+    }
+
+    fun import(source: AudioSource): ImportResult = importGuarded(source,::guard)
+
+    private fun importGuarded(source:AudioSource,check:()->Unit):ImportResult {
+        check()
+        val guarded = source.copy(open = {
+            check()
+            object : FilterInputStream(source.open()) {
+                override fun read(): Int { check(); return super.read() }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    check()
+                    return super.read(b, off, len)
+                }
+            }
+        })
+        return store.importChecked(guarded, check).also { check() }
+    }
+
+    /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.
+     * Original is retained. Each direction is imported separately through the existing guarded
+     * atomic archive path. WAV is generated in memory in bounded chunks, never on disk in clear. */
+    fun importPcmJournal(journalRoot:java.nio.file.Path,id:UUID,journalKey:javax.crypto.SecretKey,
+                         direction:PcmDirection,cancelled:()->Boolean={false}):Pair<PcmJournalInfo,ImportResult> {
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
+        val (info,source)=PcmJournalWav.source(journalRoot,id,journalKey,direction,check)
+        check()
+        return info to importGuarded(source,check)
+    }
+
+    /** Issue only from an explicitly authenticated foreground action, with live consent.
+     * The worker gets no archive read authority. Capture consent callback must be thread-safe. */
+    fun prepareRecording(consent:()->Boolean,elapsedMs:()->Long,
+                         durationMs:Long=15*60*1000L):RecordingWriteSession {
+        guard()
+        return store.pendingRecordings().prepare(::guard,consent,elapsedMs,durationMs)
+    }
+
+    fun pendingRecordingIds():List<UUID> = store.pendingRecordings().ids(::guard)
+    fun interruptedRecordingCount():Int = store.pendingRecordings().interruptedCount(::guard)
+    fun pendingStorage():PendingStorage = store.pendingRecordings().storage(::guard)
+    fun storageUsage(cancelled:()->Boolean={false}):ArchiveStorageUsage = store.storageUsage {
+        guard();if(cancelled())throw java.util.concurrent.CancellationException("Storage scan cancelled")
+    }
+    fun recoverPendingRecordings(cancelled:()->Boolean={false}):PendingRecovery =
+        store.pendingRecordings().recover{guard();if(cancelled())throw java.util.concurrent.CancellationException("Recovery cancelled")}
+
+    /** Explicit foreground conversion; source is preserved, including on duplicate/failure. */
+    fun importPendingRecording(id:UUID,direction:PcmDirection,
+                               cancelled:()->Boolean={false}):Pair<PcmJournalInfo,ImportResult> {
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
+        val (info,source)=store.pendingRecordings().source(id,direction,check)
+        check()
+        return info to importGuarded(source,check)
+    }
+
+    /** Both directions, independently atomic; cancellation never rolls back a
+     * previously completed track. Retain the encrypted original for retry. */
+    fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
+        PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
+
+    fun systemHistory(cancelled:()->Boolean={false}):List<SystemCallEntry> =
+        store.readSystemHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
+    fun importSystemHistory(rows:List<SystemCallEntry>,cancelled:()->Boolean={false}):SystemCallHistoryMerge =
+        store.importSystemHistory(rows){guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
+    fun systemCallLinks(cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.systemCallLinks{guard();if(cancelled())throw java.util.concurrent.CancellationException("Call links cancelled")}
+    fun linkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,linkedAtMs:Long=System.currentTimeMillis(),
+                                 cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.linkSystemCallRecording(callKey,recordingId,linkedAtMs){guard();if(cancelled())throw java.util.concurrent.CancellationException("Call link cancelled")}
+    fun unlinkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,
+                                   cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
+        store.unlinkSystemCallRecording(callKey,recordingId){guard();if(cancelled())throw java.util.concurrent.CancellationException("Call unlink cancelled")}
+
+    fun openAudio(id: UUID): SeekableAudio {
+        guard()
+        return store.openAudio(id, ::guard)
+    }
+
+    fun saveTranscript(id: UUID, transcript: LocalTranscript) {
+        guard()
+        synchronized(searchLock) {
+            try { store.saveTranscript(id,transcript,::guard) }
+            finally { indexCache.getAndSet(null)?.close() }
+        }
+    }
+
+    fun labelSpeaker(id:UUID,index:Int,fingerprint:String,number:Int?):LocalTranscript = synchronized(searchLock) {
+        guard()
+        val current=store.readTranscript(id,::guard) ?: throw IllegalArgumentException("Missing transcript")
+        val edited=SpeakerLabels.relabel(current,index,fingerprint,number)
+        if(edited!==current) {
+            try {store.saveTranscript(id,edited,::guard)}
+            finally {indexCache.getAndSet(null)?.close()}
+        }
+        guard()
+        edited
+    }
+
+    fun transcript(id: UUID): LocalTranscript? {
+        guard()
+        return store.readTranscript(id,::guard)
+    }
+
+    fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
+    fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
+        guard()
+        return store.updateTasks(::guard) { ledger ->
+            val evidence=proposal.evidence
+            val transcript=store.readTranscript(evidence.recordingId,::guard)
+                ?: throw IllegalArgumentException("Missing evidence transcript")
+            require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs &&
+                (proposal.sourceFingerprint==null || TaskSourceFingerprint.of(it)==proposal.sourceFingerprint) })
+            ledger.add(CallTaskRules.confirm(proposal,edited,nowMs))
+        }
+    }
+    /** Read-only scan; no task or reminder created until explicit confirmation. */
+    fun suggestTasks(id: UUID,cancelled:()->Boolean={false},limit:Int=RussianTaskSuggestions.MAX_RESULTS):TaskSuggestionBatch {
+        guard()
+        val text=transcript(id) ?: return TaskSuggestionBatch(emptyList(),false)
+        val existing=tasks().tasks.mapNotNull{it.evidence}.filter{it.recordingId==id}.toSet()
+        return RussianTaskSuggestions.scan(id,text,existing,{guard();cancelled()},limit).also{guard()}
+    }
+    fun createTask(draft: TaskDraft, kind: CallTaskKind, nowMs: Long): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.add(newPrivateTask(draft,kind,nowMs)) }
+    fun editTask(id: String,draft: TaskDraft,kind: CallTaskKind): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.edit(id,draft,kind) }
+    fun completeTask(id: String,today: LocalDate,nowMs: Long): PrivateTaskLedger =
+        store.updateTasks(::guard) { it.complete(id,today,nowMs) }
+    fun reopenTask(id: String): PrivateTaskLedger = store.updateTasks(::guard) { it.reopen(id) }
+    fun removeTask(id: String): PrivateTaskLedger = store.updateTasks(::guard) { it.remove(id) }
+
+    fun saveAsrQueue(queue: PendingAsrQueue) { guard(); store.saveAsrQueue(queue,::guard) }
+    fun pendingAsrQueue(): PendingAsrQueue? { guard(); return store.pendingAsrQueue(::guard) }
+    fun clearAsrQueue() { guard(); store.clearAsrQueue(::guard) }
+
+    fun searchTranscripts(query: String, filter: TranscriptSearchFilter = TranscriptSearchFilter(),
+                          limit: Int = 50, cancelled: () -> Boolean = { false }): List<TranscriptHit> = synchronized(searchLock) {
+        guard()
+        val index = indexCache.get() ?: buildTranscriptIndex(cancelled).also {
+            guard()
+            indexCache.set(it)
+            if (!isAuthorized()) { indexCache.compareAndSet(it,null); it.close(); guard() }
+        }
+        try { index.search(query,limit,filter,cancelled).also { guard() } }
+        finally { if (!isAuthorized()) { indexCache.compareAndSet(index,null); index.close() } }
+    }
+
+    fun buildTranscriptIndex(cancelled: () -> Boolean = { false }): TranscriptIndex {
+        guard()
+        val index = TranscriptIndex(::guard)
+        try {
+            for (record in list()) {
+                if (cancelled()) throw java.util.concurrent.CancellationException("Index cancelled")
+                transcript(record.id)?.let { index.add(record.id,it,cancelled) }
+            }
+            guard()
+            return index
+        } catch (e: Throwable) { index.close(); throw e }
+    }
+
+    /** The caller must discard private output if any exception occurs. */
+    fun copyVerified(id: UUID, output: OutputStream): ArchiveRecording {
+        guard()
+        val guarded = object : OutputStream() {
+            override fun write(b: Int) { guard(); output.write(b) }
+            override fun write(b: ByteArray, off: Int, len: Int) { guard(); output.write(b, off, len) }
+        }
+        return store.copyVerified(id, guarded).also { guard() }
+    }
+}

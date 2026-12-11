@@ -1,0 +1,1 @@
+Local call archive, recording and contact import, Russian offline Vosk transcription, search and private tasks. Experimental SIM dialer is excluded from regular APKs. Physical-device validation is still pending.
