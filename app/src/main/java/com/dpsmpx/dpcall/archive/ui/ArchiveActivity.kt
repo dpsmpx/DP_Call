@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +39,7 @@ import java.util.UUID
 import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
+import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
@@ -85,6 +87,11 @@ class ArchiveActivity : ComponentActivity() {
     private var interruptedRecordings by mutableIntStateOf(0)
     private var pendingStorage by mutableStateOf<PendingStorage?>(null)
     private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
+    private var storageUsage by mutableStateOf<ArchiveStorageUsage?>(null)
+    private var storageThresholds by mutableStateOf(ArchiveStorageThresholds())
+    private var storageNotifications by mutableStateOf(false)
+    private var storageDialog by mutableStateOf(false)
+    private var storageAlertSent=false
     private var pendingImportInfo by mutableStateOf<PcmJournalInfo?>(null)
     private var pendingImportResult by mutableStateOf<Int?>(null)
     private var preview by mutableStateOf<List<AudioSource>?>(null)
@@ -166,6 +173,8 @@ class ArchiveActivity : ComponentActivity() {
         vault = ArchiveKeyVault(this)
         settings = ArchiveSettings(this)
         timeout = settings.timeoutMinutes
+        storageThresholds=settings.storageThresholds
+        storageNotifications=settings.storageNotifications
         hasFolder = settings.folder != null
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent { DPCallTheme { Content() } }
@@ -216,6 +225,9 @@ class ArchiveActivity : ComponentActivity() {
         pendingRecordingIds = emptyList()
         interruptedRecordings = 0
         pendingStorage = null
+        storageUsage = null
+        storageDialog = false
+        storageAlertSent = false
         recoveryResult = null
         pendingImportInfo = null
         pendingImportResult = null
@@ -322,7 +334,10 @@ class ArchiveActivity : ComponentActivity() {
             catch (_: Exception) { policy.revoke(); if (stamp == generation) status = R.string.archive_auth_error }
             finally {
                 password?.fill('\u0000')
-                if (stamp == generation) busy = false
+                if (stamp == generation) {
+                    busy = false
+                    if(unlocked && storageNotifications)refreshStorage(false)
+                }
             }
         }
     }
@@ -763,6 +778,84 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshStorage(openDialog:Boolean){
+        val active=archive ?: return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        if(openDialog)storageDialog=true
+        busy=true
+        storageUsage=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val usage=withContext(Dispatchers.IO){
+                    WRITER.withLock{active.storageUsage{!job.isActive || !active.isAuthorized()}}
+                }
+                if(stamp==generation && active.isAuthorized()){
+                    storageUsage=usage
+                    val warning=storageThresholds.evaluate(usage)
+                    if(!warning.any)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
+                    else if(storageNotifications&&!storageAlertSent)
+                        storageAlertSent=ArchiveStorageNotifications.publish(this@ArchiveActivity)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    @Composable private fun StorageThresholdMenu(label:Int,value:Int,choices:List<Int>,onChange:(Int)->Unit){
+        var expanded by remember{mutableStateOf(false)}
+        Text(stringResource(label))
+        Box{
+            OutlinedButton(enabled=!busy,onClick={expanded=true}){
+                Text(if(value==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,value))
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                for(choice in choices)DropdownMenuItem(
+                    text={Text(if(choice==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,choice))},
+                    onClick={expanded=false;onChange(choice)})
+            }
+        }
+    }
+
+    @Composable private fun StorageDialog(){
+        AlertDialog(onDismissRequest={if(!busy)storageDialog=false},
+            title={Text(stringResource(R.string.storage_warning_title))},
+            text={
+                Column(Modifier.heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(stringResource(R.string.storage_warning_scope))
+                    storageUsage?.let{
+                        val mib=ArchiveStorageThresholds.MIB.toDouble()
+                        Text(stringResource(R.string.storage_warning_usage,it.archiveBytes/mib,it.freeBytes/mib))
+                    }
+                    StorageThresholdMenu(R.string.storage_warning_archive_limit,storageThresholds.archiveMiB,
+                        ArchiveStorageThresholds.ARCHIVE_CHOICES){
+                        storageThresholds=storageThresholds.copy(archiveMiB=it);settings.storageThresholds=storageThresholds
+                    }
+                    StorageThresholdMenu(R.string.storage_warning_free_limit,storageThresholds.freeMiB,
+                        ArchiveStorageThresholds.FREE_CHOICES){
+                        storageThresholds=storageThresholds.copy(freeMiB=it);settings.storageThresholds=storageThresholds
+                    }
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        Switch(checked=storageNotifications,enabled=!busy,onCheckedChange={
+                            storageNotifications=it;settings.storageNotifications=it
+                            if(!it)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
+                            else storageAlertSent=false
+                        })
+                        Text(stringResource(R.string.storage_warning_notifications),modifier=Modifier.padding(start=8.dp))
+                    }
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    TextButton(enabled=!busy,onClick={refreshStorage(true)}){
+                        Text(stringResource(R.string.storage_warning_refresh))
+                    }
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={storageDialog=false}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
     private fun showPending() {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
@@ -963,6 +1056,7 @@ class ArchiveActivity : ComponentActivity() {
                     } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
                     if (showPendingRecordings) PendingRecordingsDialog()
+                    if (storageDialog) StorageDialog()
                     pendingQueue?.let { q ->
                         Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
                         LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
@@ -992,6 +1086,12 @@ class ArchiveActivity : ComponentActivity() {
                     }
                     if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     Text(stringResource(R.string.archive_hint))
+                    storageUsage?.let{usage->
+                        val warning=storageThresholds.evaluate(usage)
+                        if(warning.archiveHigh)Text(stringResource(R.string.storage_warning_archive_high),color=MaterialTheme.colorScheme.error)
+                        if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
+                    }
+                    OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
                     OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {

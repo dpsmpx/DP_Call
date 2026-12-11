@@ -561,4 +561,17 @@
     <string name="pending_storage_usage">Завершённые: %1$.1f МиБ · прерванные: %2$.1f МиБ · свободно: %3$.1f МиБ</string>
     <string name="pending_recover">Проверить и восстановить завершённые записи</string>
     <string name="pending_recovery_result">Восстановлено: %1$d · оставлено без изменений: %2$d</string>
+    <string name="storage_warning_title">Хранилище архива</string>
+    <string name="storage_warning_scope">Логический размер файлов защищённого архива, включая ожидающие записи. Не полный размер приложения. Проверка только в разблокированном архиве.</string>
+    <string name="storage_warning_usage">Архив: %1$.1f МиБ · свободно: %2$.1f МиБ</string>
+    <string name="storage_warning_off">Выкл.</string>
+    <string name="storage_warning_mib">%1$d МиБ</string>
+    <string name="storage_warning_archive_limit">Предупреждать при размере архива</string>
+    <string name="storage_warning_free_limit">Предупреждать при остатке свободного места</string>
+    <string name="storage_warning_notifications">Уведомлять при проверке после разблокировки</string>
+    <string name="storage_warning_notification">Достигнут порог хранилища. Разблокируйте архив для просмотра.</string>
+    <string name="storage_warning_refresh">Обновить данные хранилища</string>
+    <string name="storage_warning_archive_high">Достигнут порог размера архива.</string>
+    <string name="storage_warning_free_low">Достигнут порог свободного места.</string>
+    <string name="recording_diagnostics">Захват: %1$d с · свои %2$d · удалённые %3$d · потери %4$d пакетов</string>
 </resources>

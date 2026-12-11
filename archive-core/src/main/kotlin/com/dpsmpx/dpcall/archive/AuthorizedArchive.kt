@@ -67,6 +67,9 @@ class AuthorizedArchive(
     fun pendingRecordingIds():List<UUID> = store.pendingRecordings().ids(::guard)
     fun interruptedRecordingCount():Int = store.pendingRecordings().interruptedCount(::guard)
     fun pendingStorage():PendingStorage = store.pendingRecordings().storage(::guard)
+    fun storageUsage(cancelled:()->Boolean={false}):ArchiveStorageUsage = store.storageUsage {
+        guard();if(cancelled())throw java.util.concurrent.CancellationException("Storage scan cancelled")
+    }
     fun recoverPendingRecordings(cancelled:()->Boolean={false}):PendingRecovery =
         store.pendingRecordings().recover{guard();if(cancelled())throw java.util.concurrent.CancellationException("Recovery cancelled")}
 

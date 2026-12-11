@@ -57,6 +57,7 @@ import com.dpsmpx.dpcall.archive.IncomingCallConsent
 import com.dpsmpx.dpcall.archive.IncomingConsentState
 import com.dpsmpx.dpcall.archive.RecordingStartPermit
 import com.dpsmpx.dpcall.archive.RecordingLimits
+import com.dpsmpx.dpcall.archive.RecordingDiagnostics
 import com.dpsmpx.dpcall.archive.RecordingPump
 import com.dpsmpx.dpcall.archive.AuthorizedArchive
 import com.dpsmpx.dpcall.archive.ConsentPhase
@@ -104,7 +105,8 @@ data class CallUiState(
     val remoteRecording: RecordingPresence = RecordingPresence.UNKNOWN,
     val incomingConsent: IncomingConsentState = IncomingConsentState(),
     val localRecording: LocalRecordingPhase = LocalRecordingPhase.IDLE,
-    val recordingAvailable: Boolean = false
+    val recordingAvailable: Boolean = false,
+    val recordingDiagnostics: RecordingDiagnostics? = null
 )
 
 /** Результат обработки строки DPCALL1, пришедшей извне. */
@@ -1319,7 +1321,7 @@ object CallManager {
         }
         return RecordingStartPermit(generation,SystemClock::elapsedRealtime).also {
             recordingPermit = it
-            _uiState.update { s->s.copy(localRecording=LocalRecordingPhase.WAITING,recordingAvailable=false) }
+            _uiState.update { s->s.copy(localRecording=LocalRecordingPhase.WAITING,recordingAvailable=false,recordingDiagnostics=null) }
         }
     }
 
@@ -1385,6 +1387,10 @@ object CallManager {
                     },
                     onStopping = {
                         if(permit===recordingPermit)stopLocalRecording()
+                    },
+                    onDiagnostics = { diagnostics ->
+                        if(gen==generation || (gen+1==generation && state==CallState.ENDED))
+                            _uiState.update{it.copy(recordingDiagnostics=diagnostics)}
                     },
                     onFinished = { id, failed ->
                         if (permit === recordingPermit) stopLocalRecording()
@@ -1577,6 +1583,7 @@ object CallManager {
                 contactCode = prev.contactCode,
                 durationSec = duration,
                 localRecording = _uiState.value.localRecording,
+                recordingDiagnostics = _uiState.value.recordingDiagnostics,
                 statusMessage = message
             )
         }

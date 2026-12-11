@@ -2,6 +2,7 @@
 package com.dpsmpx.dpcall.call
 
 import com.dpsmpx.dpcall.archive.RecordingPump
+import com.dpsmpx.dpcall.archive.RecordingDiagnostics
 import kotlinx.coroutines.*
 import java.util.UUID
 
@@ -13,6 +14,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
     private val pump:RecordingPump,private val clock:()->Long,
     private val onActive:()->Unit,
     private val onStopping:()->Unit,
+    private val onDiagnostics:(RecordingDiagnostics)->Unit,
     private val onFinished:(UUID?,Boolean)->Unit) {
     private var job:Job?=null
     private var stopped=false
@@ -25,6 +27,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
             var failed=false
             var lastLocal=issued;var lastRemote=issued
             var localCount=0L;var remoteCount=0L
+            var lastReport=issued
             try {
                 while(!stopped){
                     val now=clock()
@@ -35,6 +38,10 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
                     }
                     if(counts.first!=localCount){localCount=counts.first;lastLocal=now}
                     if(counts.second!=remoteCount){remoteCount=counts.second;lastRemote=now}
+                    if(now-lastReport>=1000){
+                        onDiagnostics(RecordingDiagnostics((now-issued).coerceAtLeast(0),localCount,remoteCount,pump.droppedFrames()))
+                        lastReport=now
+                    }
                     if(!stopped && pump.isAccepting() && localCount>0 && remoteCount>0 && !active){
                         active=true;onActive()
                     }
@@ -53,6 +60,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
                 stop()
                 onStopping()
                 withContext(NonCancellable+Dispatchers.IO){runCatching{pump.close()}}
+                onDiagnostics(RecordingDiagnostics((clock()-issued).coerceAtLeast(0),localCount,remoteCount,pump.droppedFrames()))
                 onFinished(id,failed || pump.droppedFrames()>0)
             }
         }

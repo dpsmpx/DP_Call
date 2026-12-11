@@ -36,6 +36,7 @@ class EncryptedArchiveStore(
     }
 
     internal fun pendingRecordings()=PendingRecordings(root.resolve(".p2p-recordings"),key)
+    internal fun storageUsage(guard:()->Unit)=ArchiveStorageScanner.scan(root,guard)
 
     private fun context(id: UUID, purpose: String) = ("dp-call-archive-v1:" + id + ":" + purpose).toByteArray(Charsets.UTF_8)
     private fun path(id: UUID) = root.resolve(id.toString())

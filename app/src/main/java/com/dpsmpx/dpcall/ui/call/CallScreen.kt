@@ -827,6 +827,10 @@ private fun LocalRecordingControls(state:CallUiState){
     val context=LocalContext.current
     var confirm by remember{mutableStateOf(false)}
     val phase=state.localRecording
+    state.recordingDiagnostics?.let{d->
+        Text(stringResource(R.string.recording_diagnostics,d.elapsedMs/1000,d.localPackets,d.remotePackets,d.droppedPackets),
+            style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+    }
     phase.label()?.let{
         Text(stringResource(it),style=MaterialTheme.typography.bodyMedium,
             color=if(phase==LocalRecordingPhase.ACTIVE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

@@ -562,4 +562,17 @@
     <string name="pending_storage_usage">Completed: %1$.1f MiB · interrupted: %2$.1f MiB · free: %3$.1f MiB</string>
     <string name="pending_recover">Verify and recover finalized recordings</string>
     <string name="pending_recovery_result">Recovered: %1$d · retained without changes: %2$d</string>
+    <string name="storage_warning_title">Archive storage</string>
+    <string name="storage_warning_scope">Logical size of private archive files, including pending recordings. Not total app size. Checks run only while the archive is unlocked.</string>
+    <string name="storage_warning_usage">Archive: %1$.1f MiB · free: %2$.1f MiB</string>
+    <string name="storage_warning_off">Off</string>
+    <string name="storage_warning_mib">%1$d MiB</string>
+    <string name="storage_warning_archive_limit">Warn when archive reaches</string>
+    <string name="storage_warning_free_limit">Warn when free space falls to</string>
+    <string name="storage_warning_notifications">Notify on storage check after unlocking</string>
+    <string name="storage_warning_notification">Storage threshold reached. Unlock the archive to review.</string>
+    <string name="storage_warning_refresh">Refresh storage usage</string>
+    <string name="storage_warning_archive_high">Archive size warning threshold reached.</string>
+    <string name="storage_warning_free_low">Free storage warning threshold reached.</string>
+    <string name="recording_diagnostics">Capture: %1$d s · local %2$d · remote %3$d · dropped %4$d packets</string>
 </resources>
