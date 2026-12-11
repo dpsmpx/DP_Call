@@ -75,3 +75,9 @@
 ## Later
 - Optional relay-only ICE (hide the IP address from the other person, at the cost of TURN
   dependence)
+
+## Stage 5 — unified cellular call archive and dialer
+- M1–M17 implemented in the opt-in debug-only managed dialer and integrated into main; normal release remains ACTION_DIAL handoff. M17 CI 48867279816 passed.
+- M18 reproducible APK acceptance report (manifest, signature verification, SHA256, exact checkout commit), optional read-only device preflight, explicit untested manual matrix; automated fixture checks.
+- Next: actual device acceptance on API26–28/29–33/34+, including HyperOS, multi-SIM, role recovery, incoming lockscreen, call waiting, Bluetooth, archive and P2P isolation; record results before deciding on production eligibility.
+- Independently: improve imported recording/ASR workflow; live SIM audio processing requires a verified real platform audio path, not ROLE_DIALER alone.
