@@ -38,9 +38,9 @@ internal object ManagedCallNotifications {
     fun publish(context:Context,owner:UUID,calls:List<ManagedCallSnapshot>){
         val target=ManagedCallPresentation.target(calls)
         if(target==null){cancel(context);return}
-        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
+        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){cancel(context);return}
         val nm=context.getSystemService(NotificationManager::class.java)?:return
-        if(!nm.areNotificationsEnabled())return
+        if(!nm.areNotificationsEnabled()){cancel(context);return}
         nm.createNotificationChannels(listOf(
             NotificationChannel(INCOMING,context.getString(R.string.managed_notif_incoming),NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(ONGOING,context.getString(R.string.managed_notif_ongoing),NotificationManager.IMPORTANCE_LOW)
@@ -64,7 +64,7 @@ internal object ManagedCallNotifications {
         }else if(target.permits(ManagedCallAction.HANG_UP)){
             builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(person,action(context,owner,target.id,ManagedCallAction.HANG_UP)))
         }
-        try{nm.notify(ID,builder.build())}catch(_:SecurityException){/* permission changed; no claim of delivery */}
+        try{nm.notify(ID,builder.build())}catch(_:SecurityException){cancel(context) /* permission changed; no claim of delivery */}
     }
 }
 

@@ -28,11 +28,13 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
     private fun assertThread(){check(Looper.myLooper()==handler.looper)}
+    fun hasBindings():Boolean{assertThread();return bindings.isNotEmpty()}
     private fun publish(){
         val rows=registry.snapshots()
         val byId=rows.associateBy{it.id}
+        val callsById=bindings.entries.associate{it.value.id to it.key}
         mutable.value=rows.map{row->
-            val source=bindings.entries.singleOrNull{it.value.id==row.id}?.key
+            val source=callsById[row.id]
             val offered=source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()
             row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{ManagedConferencePolicy.permits(row,it,offered)}==true})
         }

@@ -36,6 +36,26 @@ class ManagedCallPresentationTest{
             ManagedAudioEndpoint("speaker",ManagedAudioKind.SPEAKER)))
         assertTrue(s.permitsRoute("speaker"));assertFalse(s.permitsRoute("ear"));assertFalse(s.permitsRoute("missing"))
     }
+    @Test fun notificationScreenRequiresMatchingServiceAndLiveCall(){
+        val owner=UUID(1,1);val active=call(1,ManagedCallPhase.ACTIVE)
+        assertTrue(ManagedCallPresentation.screenAllowed(owner,listOf(active),owner,active.id))
+        assertFalse(ManagedCallPresentation.screenAllowed(owner,listOf(active),UUID(1,2),active.id))
+        assertFalse(ManagedCallPresentation.screenAllowed(owner,listOf(active),owner,UUID(0,2)))
+        assertFalse(ManagedCallPresentation.screenAllowed(owner,listOf(active),owner,null))
+        assertFalse(ManagedCallPresentation.screenAllowed(null,listOf(active),null,active.id))
+    }
+    @Test fun screenClosesWhenCallEndsEvenIfAnotherCallRemains(){
+        val owner=UUID(1,1);val ended=call(1,ManagedCallPhase.DISCONNECTED)
+        assertFalse(ManagedCallPresentation.screenAllowed(owner,listOf(ended,call(2,ManagedCallPhase.ACTIVE)),owner,ended.id))
+        assertFalse(ManagedCallPresentation.screenAllowed(owner,emptyList(),owner,ended.id))
+    }
+    @Test fun onlyCurrentRingingTargetMayWakeScreen(){
+        val owner=UUID(1,1);val a=call(1,ManagedCallPhase.RINGING);val b=call(2,ManagedCallPhase.RINGING)
+        assertTrue(ManagedCallPresentation.mayWakeScreen(owner,listOf(b,a),owner,a.id))
+        assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(b,a),owner,b.id))
+        assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(a.copy(phase=ManagedCallPhase.ACTIVE)),owner,a.id))
+        assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(a),UUID(1,2),a.id))
+    }
     @Test fun ambiguousEndpointRejected(){
         val e=ManagedAudioEndpoint("bt",ManagedAudioKind.BLUETOOTH)
         assertFalse(ManagedAudioSnapshot(available=listOf(e,e)).permitsRoute("bt"))

@@ -20,7 +20,7 @@ import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.webrtc.CallState
 import java.util.UUID
 
-/** Not registered until role, account selection and real-device acceptance. */
+/** Registered only in the opt-in experimental dialer overlay; production remains isolated. */
 class ManagedInCallService:InCallService() {
     private var owner:UUID?=null
     private var watchingRole=false
@@ -47,6 +47,10 @@ class ManagedInCallService:InCallService() {
             release()
             return
         }
+        if(!adapter.hasBindings()){
+            release()
+            return
+        }
         ManagedCallUiBridge.publish(token)
         val calls=adapter.state.value
         val target=ManagedCallPresentation.target(calls)
@@ -60,7 +64,12 @@ class ManagedInCallService:InCallService() {
         super.onCallAdded(call)
         if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||!hasRole())return
         if(owner==null)owner=ManagedCallUiBridge.bind(adapter,::changeRoute,::changeMute,::hasRole)
-        adapter.add(call)
+        try{adapter.add(call)}catch(_:RuntimeException){
+            // A failed platform callback registration must not leave an empty owner or crash Telecom UI.
+            if(!adapter.hasBindings())release()
+            return
+        }
+        if(owner==null)return
         if(Build.VERSION.SDK_INT<34){
             @Suppress("DEPRECATION")
             callAudioState?.let{legacyAudio(it)}
@@ -69,7 +78,7 @@ class ManagedInCallService:InCallService() {
     override fun onCallRemoved(call:Call) {
         try {
             adapter.remove(call)
-            if(adapter.state.value.isEmpty())release()
+            if(!adapter.hasBindings())release()
         } finally {super.onCallRemoved(call)}
     }
     private fun publishAudio(){owner?.let{ManagedCallUiBridge.publishAudio(it,audio)}}

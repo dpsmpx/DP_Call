@@ -14,6 +14,14 @@ object ManagedCallPresentation {
     }
     fun target(calls:List<ManagedCallSnapshot>):ManagedCallSnapshot?=
         calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(compareBy({priority(it.phase)},{it.id}))
+    /** A notification-launched screen must never silently attach to a different service or call. */
+    fun screenAllowed(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean{
+        return owner!=null && owner==requestedOwner && requestedCall!=null &&
+            calls.any{it.id==requestedCall && priority(it.phase)!=Int.MAX_VALUE}
+    }
+    fun mayWakeScreen(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean=
+        screenAllowed(owner,calls,requestedOwner,requestedCall) &&
+            target(calls)?.let{it.id==requestedCall && it.phase==ManagedCallPhase.RINGING}==true
     fun notificationActionAllowed(calls:List<ManagedCallSnapshot>,id:UUID,action:ManagedCallAction):Boolean{
         val target=target(calls)?:return false
         if(target.id!=id || action !in setOf(ManagedCallAction.ANSWER,ManagedCallAction.REJECT,ManagedCallAction.HANG_UP))return false

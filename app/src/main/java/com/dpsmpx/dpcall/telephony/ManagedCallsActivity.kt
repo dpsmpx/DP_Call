@@ -4,6 +4,10 @@ package com.dpsmpx.dpcall.telephony
 import android.os.Bundle
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.os.Build
 import java.util.UUID
 import android.view.WindowManager
@@ -29,30 +33,63 @@ import kotlinx.coroutines.withContext
 /** Non-exported screen. The capability report works now; managed call controls
  * only appear for genuine live calls delivered by a bound service. */
 class ManagedCallsActivity:ComponentActivity(){
+    private var locked by mutableStateOf(true)
+    private var watchingLock=false
+    private var entryGeneration by mutableIntStateOf(0)
+    private val lockReceiver=object:BroadcastReceiver(){
+        override fun onReceive(context:Context?,intent:Intent?){refreshLock()}
+    }
+    private fun refreshLock(){
+        // isKeyguardLocked also hides details on non-secure swipe lock screens.
+        locked=runCatching{getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false}.getOrDefault(true)
+    }
+    override fun onStart(){
+        super.onStart()
+        ContextCompat.registerReceiver(this,lockReceiver,IntentFilter().apply{
+            addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT)
+        },ContextCompat.RECEIVER_NOT_EXPORTED)
+        watchingLock=true
+        refreshLock()
+    }
+    override fun onStop(){
+        if(watchingLock){unregisterReceiver(lockReceiver);watchingLock=false}
+        locked=true
+        super.onStop()
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean){
+        super.onWindowFocusChanged(hasFocus)
+        refreshLock()
+    }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        updateLockscreen(intent)
+        refreshLock()
+        if(!updateLockscreen(intent)){finish();return}
         setContent{DPCallTheme{Content()}}
     }
     override fun onNewIntent(intent:Intent){
-        super.onNewIntent(intent);setIntent(intent);updateLockscreen(intent)
+        super.onNewIntent(intent);setIntent(intent);entryGeneration++
+        refreshLock()
+        if(!updateLockscreen(intent))finish()
     }
-    private fun updateLockscreen(intent:Intent){
+    private fun updateLockscreen(intent:Intent):Boolean{
         val token=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.OWNER))}.getOrNull()
         val id=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.CALL))}.getOrNull()
         val snapshot=ManagedCallUiBridge.state.value
-        val ringing=token!=null && token==snapshot.owner && snapshot.calls.any{it.id==id && it.phase==ManagedCallPhase.RINGING}
+        val scoped=intent.hasExtra(ManagedCallNotifications.OWNER)||intent.hasExtra(ManagedCallNotifications.CALL)
+        val allowed=!scoped||ManagedCallPresentation.screenAllowed(snapshot.owner,snapshot.calls,token,id)
+        val ringing=allowed&&scoped&&ManagedCallPresentation.mayWakeScreen(snapshot.owner,snapshot.calls,token,id)
         if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(ringing);setTurnScreenOn(ringing)}
         else {
             @Suppress("DEPRECATION")
             val flags=WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             if(ringing)window.addFlags(flags)else window.clearFlags(flags)
         }
+        return allowed
     }
     @Composable private fun Content(){
         val state by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
-        LaunchedEffect(state.owner,state.calls){updateLockscreen(intent)}
+        LaunchedEffect(state.owner,state.calls,entryGeneration){if(!updateLockscreen(intent))finish()}
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
         var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
@@ -63,7 +100,8 @@ class ManagedCallsActivity:ComponentActivity(){
             val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
             report=result.first;readiness=result.second
         }
-        if(confirmRole)AlertDialog(onDismissRequest={confirmRole=false},
+        LaunchedEffect(locked){if(locked)confirmRole=false}
+        if(confirmRole&&!locked)AlertDialog(onDismissRequest={confirmRole=false},
             title={Text(stringResource(R.string.experimental_dialer_request))},
             text={Text(stringResource(R.string.experimental_dialer_notice))},
             confirmButton={TextButton(onClick={
@@ -87,7 +125,7 @@ class ManagedCallsActivity:ComponentActivity(){
                 }
                 items(state.calls,key={it.id.toString()}){call->
                     val token=state.owner
-                    if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true,
+                    if(token!=null)ManagedCallCard(call,locked,
                         selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)},
                         conference={target->ManagedCallUiBridge.conference(token,call.id,target)},peers=state.calls){action,digit->
                         ManagedCallUiBridge.dispatch(token,call.id,action,digit)
@@ -98,7 +136,7 @@ class ManagedCallsActivity:ComponentActivity(){
                     ManagedAudioControls(state.audio,{id->ManagedCallUiBridge.changeRoute(owner,id)},
                         {muted->ManagedCallUiBridge.changeMute(owner,muted)})
                 }
-                item(key="role-readiness"){
+                if(!locked)item(key="role-readiness"){
                     Text(stringResource(R.string.dialer_readiness_title),style=MaterialTheme.typography.titleMedium)
                     readiness?.let{
                         CapabilityRow(R.string.dialer_role_available,it.roleAvailable)
@@ -118,7 +156,7 @@ class ManagedCallsActivity:ComponentActivity(){
                         if(roleError)Text(stringResource(R.string.experimental_dialer_error),color=MaterialTheme.colorScheme.error)
                     }else Text(stringResource(R.string.dialer_not_enabled))
                 }
-                item(key="capabilities"){
+                if(!locked)item(key="capabilities"){
                     Text(stringResource(R.string.sim_audio_capabilities),style=MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.sim_audio_limitation))
                     report?.let{c->
@@ -149,7 +187,11 @@ class ManagedCallsActivity:ComponentActivity(){
     var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
     var keypad by remember(call.id){mutableStateOf(false)}
     var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
-    mergeTarget?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
+    LaunchedEffect(locked,call.phase,call.conferenceableIds){
+        if(locked||mergeTarget !in call.conferenceableIds)mergeTarget=null
+        if(locked||!call.permits(ManagedCallAction.DTMF))keypad=false
+    }
+    mergeTarget?.takeUnless{locked}?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
         title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
         confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
         dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
@@ -196,7 +238,7 @@ class ManagedCallsActivity:ComponentActivity(){
                     Text(stringResource(R.string.managed_merge_with,target.number?:stringResource(R.string.managed_call_private)))
                 }
             }
-            if(call.permits(ManagedCallAction.DTMF)){
+            if(!locked&&call.permits(ManagedCallAction.DTMF)){
                 TextButton(onClick={keypad=!keypad}){Text(stringResource(R.string.managed_dtmf))}
                 if(keypad)for(row in listOf("123","456","789","*0#"))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     for(digit in row)OutlinedButton(onClick={result=dispatch(ManagedCallAction.DTMF,digit)},
