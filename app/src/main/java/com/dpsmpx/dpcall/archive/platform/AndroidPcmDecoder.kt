@@ -6,7 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.SystemClock
-import com.dpsmpx.dpcall.archive.PcmResampler
+import com.dpsmpx.dpcall.archive.SpeechPcmResampler
 import com.dpsmpx.dpcall.archive.SeekableAudio
 import java.io.IOException
 import java.nio.ByteOrder
@@ -20,6 +20,7 @@ internal object AndroidPcmDecoder {
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
         val buffer = ShortArray(3200)
+        var resampler:SpeechPcmResampler?=null
         try {
             extractor.setDataSource(source)
             val index = (0 until extractor.trackCount).firstOrNull {
@@ -37,7 +38,15 @@ internal object AndroidPcmDecoder {
             var inputEnded = false
             var outputEnded = false
             var count = 0
-            var resampler: PcmResampler? = null
+            var decodedFrames=0L
+            val emit:(Short)->Unit={ sample->
+                buffer[count++]=sample
+                if(count==buffer.size){
+                    if(cancelled())throw CancellationException("Decoding cancelled")
+                    consume(buffer,count)
+                    count=0
+                }
+            }
             var previousRate = 0
             var previousChannels = 0
             var lastProgress = SystemClock.elapsedRealtime()
@@ -70,11 +79,13 @@ internal object AndroidPcmDecoder {
                             if (encoding != AudioFormat.ENCODING_PCM_16BIT || channels !in 1..8 || rate !in 4_000..192_000)
                                 throw IOException("Unsupported decoded PCM")
                             if (resampler == null) {
-                                resampler = PcmResampler(rate)
+                                resampler = SpeechPcmResampler(rate)
                                 previousRate = rate
                                 previousChannels = channels
                             } else if (rate != previousRate || channels != previousChannels) throw IOException("PCM format changed")
                             val pcm = codec.getOutputBuffer(output) ?: throw IOException("Missing PCM output")
+                            if(info.offset<0||info.size<0||info.offset>pcm.capacity()||
+                                info.size>pcm.capacity()-info.offset)throw IOException("Invalid PCM buffer bounds")
                             pcm.limit(info.offset + info.size)
                             pcm.position(info.offset)
                             pcm.order(ByteOrder.LITTLE_ENDIAN)
@@ -83,14 +94,9 @@ internal object AndroidPcmDecoder {
                             while (pcm.remaining() >= channels*2) {
                                 var sum = 0
                                 repeat(channels) { sum += pcm.short.toInt() }
-                                converter.accept(sum/channels) { sample ->
-                                    buffer[count++] = sample
-                                    if (count == buffer.size) {
-                                        if (cancelled()) throw CancellationException("Decoding cancelled")
-                                        consume(buffer,count)
-                                        count = 0
-                                    }
-                                }
+                                if(decodedFrames % 1024L==0L&&cancelled())throw CancellationException("Decoding cancelled")
+                                converter.accept(sum/channels,emit)
+                                decodedFrames++
                             }
                         }
                         outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
@@ -100,9 +106,12 @@ internal object AndroidPcmDecoder {
                 if (SystemClock.elapsedRealtime()-lastProgress > 30_000) throw IOException("Audio decoder stalled")
             }
             if (cancelled()) throw CancellationException("Decoding cancelled")
+            if(decodedFrames==0L)throw IOException("Empty audio")
+            requireNotNull(resampler).finish(emit)
+            if(cancelled())throw CancellationException("Decoding cancelled")
             if (count > 0) consume(buffer,count)
-            if (resampler == null) throw IOException("Empty audio")
         } finally {
+            resampler?.clear()
             buffer.fill(0)
             runCatching { decoder?.stop() }
             runCatching { decoder?.release() }

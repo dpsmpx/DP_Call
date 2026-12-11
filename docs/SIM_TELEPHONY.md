@@ -65,3 +65,6 @@ M16 CI 48865754555 FAILED: Android Lint MissingPermission on TelecomManager.plac
 
 ## M18 — evidence-based QA checkpoint
 M17 CI 48867279816 SUCCESS; M13–M17 integrated via fast-forward aa73160. Added read-only local/CI acceptance tooling: verify exact APK SHA256 entry, experimental manifest isolation and APK signature, record checkout SHA; optional one-device adb preflight with limited non-identifying fields, explicit unknown on errors. Report separates automated artifact checks from manual NOT_TESTED cases and does not change role, install APK or initiate calls. Fixture tests included in offline tooling CI. Updated roadmap and test procedure. No hardware acceptance, privileged audio backend or new release. CI pending.
+
+## M19 — imported recording ASR preprocessing
+M18 CI 48869710259 and main CI 48869418363 SUCCESS. Local Android PCM decoder applies a bounded speech FIR before downsampling, preserves original recordings and transcript time origin, checks buffer ranges and cancellation, clears scratch data. Synthetic signal tests only; no live SIM PCM or claim of improved recognition accuracy. See ASR_VOSK.md. CI pending.
