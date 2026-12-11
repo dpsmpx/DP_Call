@@ -663,4 +663,8 @@
     <string name="system_history_link">Link</string>
     <string name="system_history_unlink">Unlink</string>
     <string name="system_history_link_none">No unlinked recordings match.</string>
+    <string name="system_history_all_kinds">All call types</string>
+    <string name="system_history_private_only">Without a visible number only</string>
+    <string name="system_history_no_matches">No matching entries</string>
+    <string name="system_history_save_filtered">Import matching entries (%1$d)</string>
 </resources>

@@ -61,6 +61,37 @@ class SystemCallHistoryTest{
         assertThrows(java.util.concurrent.CancellationException::class.java){a.importSystemHistory(listOf(row(2,200))){true}}
         assertEquals(listOf(row()),a.systemHistory())
     }
+    @Test fun kindFilterAndNumberSearchCompose(){
+        val incoming=row()
+        val outgoing=row(2).copy(kind=SystemCallKind.OUTGOING)
+        val missed=row(3).copy(kind=SystemCallKind.MISSED)
+        val entries=listOf(incoming,outgoing,missed)
+        assertEquals(entries,SystemCallHistory.filter(entries,""))
+        assertEquals(listOf(outgoing),SystemCallHistory.filter(entries,"+7 (999)",SystemCallKind.OUTGOING))
+        assertTrue(SystemCallHistory.filter(entries,"12345678",SystemCallKind.OUTGOING).isEmpty())
+    }
+    @Test fun privateFilterDoesNotExposeHiddenNumber(){
+        val hidden=row(2,number=null)
+        val entries=listOf(row(),hidden)
+        assertEquals(listOf(hidden),SystemCallHistory.filter(entries,"",privateOnly=true))
+        assertTrue(SystemCallHistory.filter(entries,"999",privateOnly=true).isEmpty())
+        assertTrue(SystemCallHistory.filter(entries,"",SystemCallKind.MISSED,true).isEmpty())
+    }
+    @Test fun scanDuplicatesRetainFirstAndReusedIdOnOtherDate(){
+        val a=row()
+        val b=row(date=200)
+        assertEquals(listOf(a,b),SystemCallHistory.uniqueScan(listOf(a,a.copy(durationSec=99),b,b)))
+        assertTrue(SystemCallHistory.uniqueScan(emptyList()).isEmpty())
+        assertThrows(IllegalArgumentException::class.java){
+            SystemCallHistory.uniqueScan(List(SystemCallHistory.MAX_SCAN+1){row(it.toLong())})
+        }
+    }
+    @Test fun selectedPreviewImportKeepsUnselectedOutOfLedger(){
+        val selected=SystemCallHistory.filter(listOf(row(),row(2).copy(kind=SystemCallKind.MISSED)),"",SystemCallKind.MISSED)
+        val result=SystemCallHistory.merge(emptyList(),selected)
+        assertEquals(listOf(row(2).copy(kind=SystemCallKind.MISSED)),result.entries)
+        assertEquals(1,result.added)
+    }
     @Test fun scanBoundEnforced(){
         assertThrows(IllegalArgumentException::class.java){
             SystemCallHistory.merge(emptyList(),List(SystemCallHistory.MAX_SCAN+1){row(it.toLong())})

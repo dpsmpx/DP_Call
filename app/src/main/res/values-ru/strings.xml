@@ -662,4 +662,8 @@
     <string name="system_history_link">Связать</string>
     <string name="system_history_unlink">Отвязать</string>
     <string name="system_history_link_none">Нет подходящих несвязанных записей.</string>
+    <string name="system_history_all_kinds">Все типы звонков</string>
+    <string name="system_history_private_only">Только без видимого номера</string>
+    <string name="system_history_no_matches">Нет подходящих записей</string>
+    <string name="system_history_save_filtered">Импортировать подходящие записи (%1$d)</string>
 </resources>

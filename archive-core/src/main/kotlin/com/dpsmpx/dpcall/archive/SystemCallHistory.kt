@@ -35,6 +35,20 @@ object SystemCallHistory {
         guard()
         return SystemCallHistoryMerge((existing+added).sortedWith(compareByDescending<SystemCallEntry>{it.startedAtMs}.thenByDescending{it.providerId}),added.size)
     }
+    /** Filter both imported rows and the explicit import preview; never infer a hidden number. */
+    fun filter(rows:List<SystemCallEntry>,query:String,kind:SystemCallKind?=null,
+               privateOnly:Boolean=false):List<SystemCallEntry>{
+        return rows.filter{row->
+            (kind==null || row.kind==kind) && (!privateOnly || row.number==null) && matches(row,query)
+        }
+    }
+
+    /** Provider cursors can repeat a row; preserve the first/newest snapshot and stable UI keys. */
+    fun uniqueScan(rows:List<SystemCallEntry>):List<SystemCallEntry>{
+        require(rows.size<=MAX_SCAN)
+        return rows.distinctBy(::key)
+    }
+
     fun matches(row:SystemCallEntry,query:String):Boolean{
         val value=query.trim().take(80)
         if(value.isEmpty())return true

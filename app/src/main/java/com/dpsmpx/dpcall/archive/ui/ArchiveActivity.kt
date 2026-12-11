@@ -921,9 +921,13 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun importSystemHistory(){
+    private fun importSystemHistory(selected:List<SystemCallEntry>?=null){
         val active=archive?:return
         val preview=historyPreview?:return
+        val selectedKeys=selected?.mapTo(HashSet()){SystemCallHistory.key(it)}
+        // Use the current preview as the authority, never caller-supplied row data.
+        val entries=if(selectedKeys==null)preview.entries else preview.entries.filter{SystemCallHistory.key(it) in selectedKeys}
+        if(entries.isEmpty())return
         if(busy||!active.isAuthorized()||!SystemCallLogSource.allowed(this))return
         val stamp=generation
         busy=true
@@ -934,7 +938,7 @@ class ArchiveActivity : ComponentActivity() {
                     WRITER.withLock{
                         if(!SystemCallLogSource.allowed(applicationContext))throw SecurityException("Role lost")
                         // Role rechecked before the commit guard returns; no automatic role/permission request.
-                        active.importSystemHistory(preview.entries){!job.isActive||!active.isAuthorized()||!SystemCallLogSource.allowed(applicationContext)}
+                        active.importSystemHistory(entries){!job.isActive||!active.isAuthorized()||!SystemCallLogSource.allowed(applicationContext)}
                     }
                 }
                 if(stamp==generation&&active.isAuthorized()){
@@ -1005,7 +1009,8 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()){
                     historyLinks=next
-                    historyLinkCandidates=rows.filter{record->next.none{it.recordingId==record.id}}
+                    val used=next.mapTo(HashSet()){it.recordingId}
+                    historyLinkCandidates=rows.filter{it.id !in used}
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
@@ -1021,7 +1026,7 @@ class ArchiveActivity : ComponentActivity() {
         val candidates=remember(historyLinkCandidates,query){
             historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
         }
-        AlertDialog(onDismissRequest={if(!busy)historyLinkTarget=null},
+        AlertDialog(onDismissRequest={if(!busy)closeSystemCallLinks()},
             title={Text(stringResource(R.string.system_history_link_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -1055,17 +1060,44 @@ class ArchiveActivity : ComponentActivity() {
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
-            confirmButton={TextButton(enabled=!busy,onClick={historyLinkTarget=null}){Text(stringResource(R.string.close))}},
+            confirmButton={TextButton(enabled=!busy,onClick=::closeSystemCallLinks){Text(stringResource(R.string.close))}},
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
+    private fun closeSystemHistory(){
+        showSystemHistory=false
+        systemHistory=emptyList()
+        historyPreview=null
+        historyAdded=null
+        closeSystemCallLinks()
+    }
+
+    private fun closeSystemCallLinks(){
+        historyLinkTarget=null
+        historyLinks=emptyList()
+        historyLinkCandidates=emptyList()
+    }
+
+    private fun historyKindLabel(kind:SystemCallKind)=when(kind){
+        SystemCallKind.INCOMING->R.string.system_history_incoming
+        SystemCallKind.OUTGOING->R.string.system_history_outgoing
+        SystemCallKind.MISSED->R.string.system_history_missed
+        SystemCallKind.REJECTED->R.string.system_history_rejected
+        SystemCallKind.BLOCKED->R.string.system_history_blocked
+        SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
+        SystemCallKind.OTHER->R.string.sim_audio_unknown
     }
 
     @Composable private fun SystemHistoryDialog(){
         var query by remember{mutableStateOf("")}
+        var kind by remember{mutableStateOf<SystemCallKind?>(null)}
+        var privateOnly by remember{mutableStateOf(false)}
+        var showKinds by remember{mutableStateOf(false)}
         val preview=historyPreview
         val source=preview?.entries?:systemHistory
-        val visible=remember(source,query){source.filter{SystemCallHistory.matches(it,query)}}
+        val visible=remember(source,query,kind,privateOnly){SystemCallHistory.filter(source,query,kind,privateOnly)}
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
-        AlertDialog(onDismissRequest={if(!busy){showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}},
+        AlertDialog(onDismissRequest={if(!busy){closeSystemHistory()}},
             title={Text(stringResource(R.string.system_history_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -1074,8 +1106,13 @@ class ArchiveActivity : ComponentActivity() {
                     if(preview!=null){
                         Text(stringResource(R.string.system_history_preview,preview.entries.size,preview.skipped))
                         if(preview.truncated)Text(stringResource(R.string.system_history_truncated))
-                        TextButton(enabled=!busy&&preview.entries.isNotEmpty(),onClick=::importSystemHistory){
+                        TextButton(enabled=!busy&&preview.entries.isNotEmpty(),onClick={importSystemHistory()}){
                             Text(stringResource(R.string.system_history_save))
+                        }
+                        if(visible.isNotEmpty()&&visible.size<source.size){
+                            TextButton(enabled=!busy,onClick={importSystemHistory(visible)}){
+                                Text(stringResource(R.string.system_history_save_filtered,visible.size))
+                            }
                         }
                         TextButton(enabled=!busy,onClick={historyPreview=null}){Text(stringResource(R.string.archive_cancel))}
                     }else if(ExperimentalDialer.isHeld(this@ArchiveActivity)){
@@ -1083,21 +1120,31 @@ class ArchiveActivity : ComponentActivity() {
                     }
                     OutlinedTextField(query,{query=it.take(80)},singleLine=true,
                         label={Text(stringResource(R.string.sim_dial_number))},modifier=Modifier.fillMaxWidth())
+                    Box{
+                        OutlinedButton(enabled=!busy,onClick={showKinds=true}){
+                            Text(stringResource(kind?.let(::historyKindLabel)?:R.string.system_history_all_kinds))
+                        }
+                        DropdownMenu(expanded=showKinds,onDismissRequest={showKinds=false}){
+                            DropdownMenuItem(text={Text(stringResource(R.string.system_history_all_kinds))},
+                                onClick={kind=null;showKinds=false})
+                            SystemCallKind.values().forEach{item->
+                                DropdownMenuItem(text={Text(stringResource(historyKindLabel(item)))},
+                                    onClick={kind=item;showKinds=false})
+                            }
+                        }
+                    }
+                    Row{
+                        Checkbox(checked=privateOnly,onCheckedChange={privateOnly=it},enabled=!busy)
+                        Text(stringResource(R.string.system_history_private_only),modifier=Modifier.padding(top=12.dp))
+                    }
                     Text(stringResource(R.string.system_history_count,visible.size))
+                    if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
                     LazyColumn(Modifier.heightIn(max=260.dp)){
                         items(visible,key={"${it.providerId}:${it.startedAtMs}"}){entry->
                             Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
                                 Text(entry.number?:stringResource(R.string.managed_call_private))
                                 Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
-                                Text(stringResource(R.string.system_history_row,stringResource(when(entry.kind){
-                                    SystemCallKind.INCOMING->R.string.system_history_incoming
-                                    SystemCallKind.OUTGOING->R.string.system_history_outgoing
-                                    SystemCallKind.MISSED->R.string.system_history_missed
-                                    SystemCallKind.REJECTED->R.string.system_history_rejected
-                                    SystemCallKind.BLOCKED->R.string.system_history_blocked
-                                    SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
-                                    SystemCallKind.OTHER->R.string.sim_audio_unknown
-                                }),entry.durationSec),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.system_history_row,stringResource(historyKindLabel(entry.kind)),entry.durationSec),style=MaterialTheme.typography.bodySmall)
                                 if(preview==null)TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
                                     Text(stringResource(R.string.system_history_link_recording))
                                 }
@@ -1107,7 +1154,7 @@ class ArchiveActivity : ComponentActivity() {
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
-            confirmButton={TextButton(enabled=!busy,onClick={showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}){Text(stringResource(R.string.close))}},
+            confirmButton={TextButton(enabled=!busy,onClick={closeSystemHistory()}){Text(stringResource(R.string.close))}},
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
     }
 

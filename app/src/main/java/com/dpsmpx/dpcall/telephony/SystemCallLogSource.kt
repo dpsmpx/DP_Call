@@ -46,6 +46,7 @@ internal object SystemCallLogSource{
         }
         guard()
         if(!allowed(context))throw SecurityException("Call log access lost")
-        return SystemCallLogScan(rows,truncated,skipped)
+        val unique=SystemCallHistory.uniqueScan(rows)
+        return SystemCallLogScan(unique,truncated,skipped+rows.size-unique.size)
     }
 }
