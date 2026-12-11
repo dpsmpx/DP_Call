@@ -65,7 +65,7 @@ internal object SystemCallHistoryCodec{
         repeat(n){
             guard()
             val id=data.readLong();val started=data.readLong();val duration=data.readLong()
-            val kind=SystemCallKind.valueOf(data.readUTF())
+            val kind=try{SystemCallKind.valueOf(data.readUTF())}catch(_:IllegalArgumentException){throw IOException("Invalid call kind")}
             val number=if(data.readBoolean())data.readUTF() else null
             val row=SystemCallEntry(id,started,duration,kind,number)
             if(!seen.add(id to started))throw IOException("Duplicate history row")
