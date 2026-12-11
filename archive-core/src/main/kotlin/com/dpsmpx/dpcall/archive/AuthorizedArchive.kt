@@ -87,6 +87,11 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun systemHistory(cancelled:()->Boolean={false}):List<SystemCallEntry> =
+        store.readSystemHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
+    fun importSystemHistory(rows:List<SystemCallEntry>,cancelled:()->Boolean={false}):SystemCallHistoryMerge =
+        store.importSystemHistory(rows){guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
+
     fun openAudio(id: UUID): SeekableAudio {
         guard()
         return store.openAudio(id, ::guard)

@@ -639,4 +639,21 @@
     <string name="managed_merge">Merge calls</string>
     <string name="managed_merge_confirm">Merge these two calls into a conference? The carrier must support it.</string>
     <string name="managed_merge_with">Merge with %1$s</string>
+    <string name="system_history_title">System call history</string>
+    <string name="system_history_notice">Local encrypted copies of Android call log entries. This is not proof of SIM origin or a match to a recording. Import does not modify the system log.</string>
+    <string name="system_history_reauth">Permission granted. Unlock the archive again before scanning.</string>
+    <string name="system_history_denied">System call log access unavailable.</string>
+    <string name="system_history_scan">Preview system call log</string>
+    <string name="system_history_preview">Preview: %1$d entries; skipped: %2$d</string>
+    <string name="system_history_truncated">Scan limited to the newest 5000 rows.</string>
+    <string name="system_history_save">Save preview to encrypted archive</string>
+    <string name="system_history_added">Added: %1$d</string>
+    <string name="system_history_count">Matching entries: %1$d</string>
+    <string name="system_history_row">%1$s · %2$d s</string>
+    <string name="system_history_incoming">Incoming</string>
+    <string name="system_history_outgoing">Outgoing</string>
+    <string name="system_history_missed">Missed</string>
+    <string name="system_history_rejected">Rejected</string>
+    <string name="system_history_blocked">Blocked</string>
+    <string name="system_history_elsewhere">Answered elsewhere</string>
 </resources>

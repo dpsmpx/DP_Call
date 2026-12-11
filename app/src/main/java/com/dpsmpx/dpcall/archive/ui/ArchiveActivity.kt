@@ -2,6 +2,7 @@
 package com.dpsmpx.dpcall.archive.ui
 
 import android.app.Activity
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -44,6 +45,9 @@ import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.telephony.ExperimentalDialer
+import com.dpsmpx.dpcall.telephony.SystemCallLogSource
+import com.dpsmpx.dpcall.telephony.SystemCallLogScan
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -87,6 +91,10 @@ class ArchiveActivity : ComponentActivity() {
     private var interruptedRecordings by mutableIntStateOf(0)
     private var pendingStorage by mutableStateOf<PendingStorage?>(null)
     private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
+    private var showSystemHistory by mutableStateOf(false)
+    private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
+    private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
+    private var historyAdded by mutableStateOf<Int?>(null)
     private var storageUsage by mutableStateOf<ArchiveStorageUsage?>(null)
     private var storageThresholds by mutableStateOf(ArchiveStorageThresholds())
     private var storageNotifications by mutableStateOf(false)
@@ -145,6 +153,11 @@ class ArchiveActivity : ComponentActivity() {
         } else {
             open(mode, null)
         }
+    }
+
+    private val historyPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        lock()
+        status=if(granted)R.string.system_history_reauth else R.string.system_history_denied
     }
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -229,6 +242,10 @@ class ArchiveActivity : ComponentActivity() {
         storageDialog = false
         storageAlertSent = false
         recoveryResult = null
+        showSystemHistory = false
+        systemHistory = emptyList()
+        historyPreview = null
+        historyAdded = null
         pendingImportInfo = null
         pendingImportResult = null
         selectedTranscript = null
@@ -856,6 +873,121 @@ class ArchiveActivity : ComponentActivity() {
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
     }
 
+    private fun openSystemHistory(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        busy=true;historyPreview=null;historyAdded=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val entries=withContext(Dispatchers.IO){WRITER.withLock{active.systemHistory{!job.isActive}}}
+                if(stamp==generation&&active.isAuthorized()){systemHistory=entries;showSystemHistory=true}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun scanSystemHistory(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||!ExperimentalDialer.isHeld(this))return
+        if(!SystemCallLogSource.allowed(this)){
+            lock()
+            historyPermission.launch(Manifest.permission.READ_CALL_LOG)
+            return
+        }
+        val stamp=generation
+        busy=true;historyPreview=null;historyAdded=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){
+                    SystemCallLogSource.scan(applicationContext){
+                        job.ensureActive()
+                        if(!active.isAuthorized())throw SecurityException("Archive locked")
+                    }
+                }
+                if(stamp==generation&&active.isAuthorized())historyPreview=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.system_history_denied}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun importSystemHistory(){
+        val active=archive?:return
+        val preview=historyPreview?:return
+        if(busy||!active.isAuthorized()||!SystemCallLogSource.allowed(this))return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){
+                    WRITER.withLock{
+                        if(!SystemCallLogSource.allowed(applicationContext))throw SecurityException("Role lost")
+                        // Role rechecked before the commit guard returns; no automatic role/permission request.
+                        active.importSystemHistory(preview.entries){!job.isActive||!active.isAuthorized()||!SystemCallLogSource.allowed(applicationContext)}
+                    }
+                }
+                if(stamp==generation&&active.isAuthorized()){
+                    systemHistory=result.entries;historyAdded=result.added;historyPreview=null
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    @Composable private fun SystemHistoryDialog(){
+        var query by remember{mutableStateOf("")}
+        val preview=historyPreview
+        val source=preview?.entries?:systemHistory
+        val visible=remember(source,query){source.filter{SystemCallHistory.matches(it,query)}}
+        AlertDialog(onDismissRequest={if(!busy){showSystemHistory=false;historyPreview=null;systemHistory=emptyList()}},
+            title={Text(stringResource(R.string.system_history_title))},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
+                    historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
+                    if(preview!=null){
+                        Text(stringResource(R.string.system_history_preview,preview.entries.size,preview.skipped))
+                        if(preview.truncated)Text(stringResource(R.string.system_history_truncated))
+                        TextButton(enabled=!busy&&preview.entries.isNotEmpty(),onClick=::importSystemHistory){
+                            Text(stringResource(R.string.system_history_save))
+                        }
+                        TextButton(enabled=!busy,onClick={historyPreview=null}){Text(stringResource(R.string.archive_cancel))}
+                    }else if(ExperimentalDialer.isHeld(this@ArchiveActivity)){
+                        TextButton(enabled=!busy,onClick=::scanSystemHistory){Text(stringResource(R.string.system_history_scan))}
+                    }
+                    OutlinedTextField(query,{query=it.take(80)},singleLine=true,
+                        label={Text(stringResource(R.string.sim_dial_number))},modifier=Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.system_history_count,visible.size))
+                    LazyColumn(Modifier.heightIn(max=260.dp)){
+                        items(visible,key={"${it.providerId}:${it.startedAtMs}"}){entry->
+                            Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                                Text(entry.number?:stringResource(R.string.managed_call_private))
+                                Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.system_history_row,stringResource(when(entry.kind){
+                                    SystemCallKind.INCOMING->R.string.system_history_incoming
+                                    SystemCallKind.OUTGOING->R.string.system_history_outgoing
+                                    SystemCallKind.MISSED->R.string.system_history_missed
+                                    SystemCallKind.REJECTED->R.string.system_history_rejected
+                                    SystemCallKind.BLOCKED->R.string.system_history_blocked
+                                    SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
+                                    SystemCallKind.OTHER->R.string.sim_audio_unknown
+                                }),entry.durationSec),style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={showSystemHistory=false;historyPreview=null;systemHistory=emptyList()}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
     private fun showPending() {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
@@ -1056,6 +1188,7 @@ class ArchiveActivity : ComponentActivity() {
                     } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
                     if (showPendingRecordings) PendingRecordingsDialog()
+                    if (showSystemHistory) SystemHistoryDialog()
                     if (storageDialog) StorageDialog()
                     pendingQueue?.let { q ->
                         Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
@@ -1092,6 +1225,7 @@ class ArchiveActivity : ComponentActivity() {
                         if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
                     }
                     OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
+                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.system_history_title))}
                     OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {

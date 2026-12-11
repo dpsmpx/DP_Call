@@ -638,4 +638,21 @@
     <string name="managed_merge">Объединить звонки</string>
     <string name="managed_merge_confirm">Объединить два звонка в конференцию? Необходима поддержка оператора.</string>
     <string name="managed_merge_with">Объединить с %1$s</string>
+    <string name="system_history_title">История системных звонков</string>
+    <string name="system_history_notice">Локальные зашифрованные копии записей журнала Android. Не доказательство SIM-происхождения или связи с аудиозаписью. Импорт не меняет системный журнал.</string>
+    <string name="system_history_reauth">Разрешение получено. Повторно разблокируйте архив перед сканированием.</string>
+    <string name="system_history_denied">Доступ к системному журналу недоступен.</string>
+    <string name="system_history_scan">Просмотреть системный журнал</string>
+    <string name="system_history_preview">Предпросмотр: %1$d записей; пропущено: %2$d</string>
+    <string name="system_history_truncated">Проверено не более 5000 последних строк.</string>
+    <string name="system_history_save">Сохранить предпросмотр в защищённый архив</string>
+    <string name="system_history_added">Добавлено: %1$d</string>
+    <string name="system_history_count">Подходящих записей: %1$d</string>
+    <string name="system_history_row">%1$s · %2$d с</string>
+    <string name="system_history_incoming">Входящий</string>
+    <string name="system_history_outgoing">Исходящий</string>
+    <string name="system_history_missed">Пропущенный</string>
+    <string name="system_history_rejected">Отклонённый</string>
+    <string name="system_history_blocked">Заблокированный</string>
+    <string name="system_history_elsewhere">Принят на другом устройстве</string>
 </resources>

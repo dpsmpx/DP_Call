@@ -176,3 +176,6 @@ M2 green (48787456347,48787456353). Actual Telecom-offered account list with per
 
 ## M4 — guarded debug dialer and conference
 M3 audit green, build 48789595005 failed API29 NewApi lint; fixed both calls. Explicit property-only debug overlay and role request, permission-gated user call via Telecom (including emergency handling by OS), role-loss cleanup, conference offered-pair validation and confirmation. No normal APK role enablement; no claim of experimental APK validation, no live SIM DSP. Four core tests and device QA checklist. CI pending. No release.
+
+## M5 — protected system call history and experimental APK validation
+M4 green (48791136591,48791136609). Separate PR-only experimental StandardDebug build/lint/signature and decoded manifest gate; normal release isolation check. READ_CALL_LOG only opted-in debug, live role and permission, foreground unlocked preview/save; authenticated atomic history ledger, bounded scan/capacity, dedup and numeric search, no provider mutation or audio association. Eight core tests, RU/EN, no new dependencies. Next M6 explicit history-to-recording association and verification of device acceptance path; no live SIM DSP. CI pending. No release.

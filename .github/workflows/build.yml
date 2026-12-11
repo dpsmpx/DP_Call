@@ -201,6 +201,35 @@ jobs:
             echo "notes=${notes}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Verify ordinary APK dialer isolation
+        run: |
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          for variant in standard tor; do
+            "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
+            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml"
+          done
+
+      - name: Validate experimental dialer debug APK
+        if: github.event_name == 'pull_request'
+        run: |
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalDialer :app:lintStandardDebug :app:assembleStandardDebug
+          apk=app/build/outputs/apk/standard/debug/app-standard-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/experimental-manifest.xml"
+          python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/experimental-manifest.xml" --experimental
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk"
+          mkdir -p experimental-dialer
+          cp "$apk" experimental-dialer/DP_Call-EXPERIMENTAL-dialer-debug.apk
+          (cd experimental-dialer && sha256sum *.apk > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'pull_request'
+        with:
+          name: experimental-dialer-debug
+          path: experimental-dialer/*
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apk

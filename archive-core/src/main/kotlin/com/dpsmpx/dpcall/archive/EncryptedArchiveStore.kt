@@ -258,6 +258,41 @@ class EncryptedArchiveStore(
         } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
     }
 
+    private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
+    @Synchronized
+    internal fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
+        guard()
+        val file=root.resolve("system-call-history.enc")
+        if(Files.notExists(file))return emptyList()
+        val clear=BoundedBytes(SystemCallHistoryCodec.MAX_BYTES)
+        try{
+            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,historyContext,SystemCallHistoryCodec.MAX_BYTES.toLong())}
+            guard()
+            val bytes=clear.toByteArray()
+            return try{SystemCallHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
+        }finally{clear.wipe()}
+    }
+    @Synchronized
+    internal fun importSystemHistory(rows:List<SystemCallEntry>,guard:()->Unit):SystemCallHistoryMerge{
+        val next=SystemCallHistory.merge(readSystemHistory(guard),rows,guard)
+        if(next.added==0)return next
+        val clear=BoundedBytes(SystemCallHistoryCodec.MAX_BYTES)
+        var pending:Path?=null
+        try{
+            SystemCallHistoryCodec.write(next.entries,clear,guard)
+            val bytes=clear.toByteArray()
+            try{
+                val temp=Files.createTempFile(root,".history-",".part");pending=temp
+                FileOutputStream(temp.toFile()).use{out->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,historyContext);out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("system-call-history.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            }finally{bytes.fill(0)}
+            return next
+        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
+    }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized
@@ -275,6 +310,9 @@ class EncryptedArchiveStore(
     @Synchronized
     fun discardInterruptedImports(): Int {
         var count = 0
+        Files.newDirectoryStream(root,".history-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
         Files.newDirectoryStream(root,".tasks-*.part").use { files ->
             for (file in files) if (Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file)
         }
