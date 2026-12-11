@@ -695,7 +695,7 @@ class ArchiveActivity : ComponentActivity() {
         }
         val stamp=generation
         val policy=autoAsr
-        val app=applicationContext
+        val gate=BackgroundAsrService.gate(applicationContext,policy)
         busy=true
         closePlayer()
         operation=lifecycleScope.launch{
@@ -704,19 +704,19 @@ class ArchiveActivity : ComponentActivity() {
                 withContext(Dispatchers.IO){
                     WRITER.withLock{
                         grant=active.authorizeBackgroundAsrQueue(expected,SystemClock::elapsedRealtime,AsrQueueAccess.MAX_DURATION_MS){
-                            BackgroundAsrService.conditions(app,policy)
+                            gate.allowed()
                         }
                     }
                 }
                 if(stamp!=generation||!resumed||!active.isAuthorized()||!callsPermitArchive())return@launch
                 val access=requireNotNull(grant)
-                if(BackgroundAsrCoordinator.launch(this@ArchiveActivity,access,policy)){
+                if(BackgroundAsrCoordinator.launch(this@ArchiveActivity,access,gate)){
                     grant=null // ownership transferred; foreground UI is revoked.
                     lock()
                 }else status=R.string.archive_asr_error
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_asr_error}
-            finally{grant?.close();if(stamp==generation)busy=false}
+            finally{grant?.let{it.close();gate.revoke()};if(stamp==generation)busy=false}
         }
     }
     private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {

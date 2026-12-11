@@ -97,8 +97,8 @@ class ResumableAsrRunner(private val archive: AuthorizedArchive) {
     fun runAuthorized(access:AsrQueueAccess,modelHash:String,withEngine:((LocalAsrEngine)->Unit)->Unit,
                       cancelled:()->Boolean={false},progress:(PendingAsrQueue)->Unit={},
                       onSegment:(UUID,TranscriptSegment)->Unit={_,_->}){
-        access.begin(modelHash)
         try{
+        access.begin(modelHash)
         var queue=access.queue()
         fun check(){if(cancelled()||!access.isAuthorized())throw CancellationException("Queue cancelled")}
         fun commit(next:PendingAsrQueue){
