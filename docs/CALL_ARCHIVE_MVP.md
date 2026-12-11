@@ -167,3 +167,6 @@ K15 build 48780699850 and audit 48780699876 SUCCESS. Guarded bounded logical siz
 
 ## M1 — SIM managed call UI groundwork
 K16 green (48782471655, 48782471688). Separate non-exported managed-call UI, real Telecom snapshots/actions with owner token and stale-session guard, release on unbind/destroy, capability report from public APIs accessible on home screen. AEC/NS/AGC availability is not live SIM support; no verified live backend, no role request/service declaration or privileged audio capture. Six core tests, RU/EN, no new dependencies/permissions. Next M2 secure incoming/ongoing notification and routing. No release. CI pending.
+
+## M2 — managed call notification and routing
+M1 green (48784806825, 48784806854). Separate generic silent notification channels, incoming-first deterministic selector, immutable scoped action intents, non-exported receiver, matching ringing-call fullscreen gate, private content. API-aware Telecom route/mute controls, actual callback state, stale-owner/role/P2P guards, no direct audio capture. Seven core tests, RU/EN, no new dependencies or permissions. Service remains unregistered; next M3 account selection, dial entry and role readiness checks. Physical device acceptance required. CI pending. No release.

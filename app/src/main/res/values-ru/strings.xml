@@ -610,4 +610,13 @@
     <string name="managed_dtmf">Клавиатура DTMF</string>
     <string name="managed_command_sent">Команда отправлена Telecom. Ожидание состояния системы.</string>
     <string name="managed_command_failed">Команда недоступна или не выполнена.</string>
+    <string name="managed_notif_incoming">Входящий системный звонок</string>
+    <string name="managed_notif_ongoing">Системный звонок</string>
+    <string name="managed_audio_routes">Аудиомаршруты звонка</string>
+    <string name="managed_audio_mute">Выключить микрофон</string>
+    <string name="managed_audio_earpiece">Разговорный динамик</string>
+    <string name="managed_audio_speaker">Громкая связь</string>
+    <string name="managed_audio_wired">Проводная гарнитура</string>
+    <string name="managed_audio_bluetooth">Bluetooth</string>
+    <string name="managed_audio_streaming">Внешнее аудиоустройство</string>
 </resources>

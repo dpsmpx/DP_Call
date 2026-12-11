@@ -101,6 +101,7 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 
+        <receiver android:name=".telephony.ManagedCallActionReceiver" android:exported="false" />
         <receiver android:name=".archive.platform.PrivateReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -2,6 +2,10 @@
 package com.dpsmpx.dpcall.telephony
 
 import android.os.Bundle
+import android.app.KeyguardManager
+import android.content.Intent
+import android.os.Build
+import java.util.UUID
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,10 +30,27 @@ class ManagedCallsActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        updateLockscreen(intent)
         setContent{DPCallTheme{Content()}}
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent);setIntent(intent);updateLockscreen(intent)
+    }
+    private fun updateLockscreen(intent:Intent){
+        val token=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.OWNER))}.getOrNull()
+        val id=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.CALL))}.getOrNull()
+        val snapshot=ManagedCallUiBridge.state.value
+        val ringing=token!=null && token==snapshot.owner && snapshot.calls.any{it.id==id && it.phase==ManagedCallPhase.RINGING}
+        if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(ringing);setTurnScreenOn(ringing)}
+        else {
+            @Suppress("DEPRECATION")
+            val flags=WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if(ringing)window.addFlags(flags)else window.clearFlags(flags)
+        }
     }
     @Composable private fun Content(){
         val state by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
+        LaunchedEffect(state.owner,state.calls){updateLockscreen(intent)}
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
         LaunchedEffect(refresh){
@@ -49,9 +70,14 @@ class ManagedCallsActivity:ComponentActivity(){
                 }
                 items(state.calls,key={it.id.toString()}){call->
                     val token=state.owner
-                    if(token!=null)ManagedCallCard(call){action,digit->
+                    if(token!=null)ManagedCallCard(call,getSystemService(KeyguardManager::class.java)?.isDeviceLocked==true){action,digit->
                         ManagedCallUiBridge.dispatch(token,call.id,action,digit)
                     }
+                }
+                val owner=state.owner
+                if(owner!=null && state.calls.isNotEmpty())item(key="audio"){
+                    ManagedAudioControls(state.audio,{id->ManagedCallUiBridge.changeRoute(owner,id)},
+                        {muted->ManagedCallUiBridge.changeMute(owner,muted)})
                 }
                 item(key="capabilities"){
                     Text(stringResource(R.string.sim_audio_capabilities),style=MaterialTheme.typography.titleMedium)
@@ -80,12 +106,12 @@ class ManagedCallsActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
     var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
     var keypad by remember(call.id){mutableStateOf(false)}
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text(call.number?:stringResource(R.string.managed_call_private),style=MaterialTheme.typography.titleMedium)
+            Text(call.number?.takeUnless{locked}?:stringResource(R.string.managed_call_private),style=MaterialTheme.typography.titleMedium)
             Text(stringResource(when(call.phase){
                 ManagedCallPhase.NEW->R.string.managed_phase_new
                 ManagedCallPhase.SELECT_ACCOUNT->R.string.managed_phase_account
@@ -124,4 +150,29 @@ class ManagedCallsActivity:ComponentActivity(){
             }
         }
     }
+}
+
+@Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
+    var failed by remember{mutableStateOf(false)}
+    Text(stringResource(R.string.managed_audio_routes),style=MaterialTheme.typography.titleMedium)
+    audio.muted?.let{value->
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Text(stringResource(R.string.managed_audio_mute),modifier=Modifier.weight(1f))
+            Switch(checked=value,onCheckedChange={failed=mute(it)!=ManagedDispatch.SENT})
+        }
+    }
+    for((index,endpoint) in audio.available.withIndex()){
+        val label=stringResource(when(endpoint.kind){
+            ManagedAudioKind.EARPIECE->R.string.managed_audio_earpiece
+            ManagedAudioKind.SPEAKER->R.string.managed_audio_speaker
+            ManagedAudioKind.WIRED->R.string.managed_audio_wired
+            ManagedAudioKind.BLUETOOTH->R.string.managed_audio_bluetooth
+            ManagedAudioKind.STREAMING->R.string.managed_audio_streaming
+            ManagedAudioKind.UNKNOWN->R.string.sim_audio_unknown
+        })
+        val title=if(audio.available.count{it.kind==endpoint.kind}>1)"$label (${index+1})" else label
+        FilterChip(selected=audio.currentId==endpoint.id,enabled=audio.permitsRoute(endpoint.id),
+            onClick={failed=route(endpoint.id)!=ManagedDispatch.SENT},label={Text(title)})
+    }
+    if(failed||audio.routeFailed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
 }

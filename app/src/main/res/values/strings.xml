@@ -611,4 +611,13 @@
     <string name="managed_dtmf">DTMF keypad</string>
     <string name="managed_command_sent">Command sent to Telecom; waiting for system state.</string>
     <string name="managed_command_failed">Command unavailable or failed.</string>
+    <string name="managed_notif_incoming">Incoming system call</string>
+    <string name="managed_notif_ongoing">System call in progress</string>
+    <string name="managed_audio_routes">Call audio routes</string>
+    <string name="managed_audio_mute">Mute microphone</string>
+    <string name="managed_audio_earpiece">Earpiece</string>
+    <string name="managed_audio_speaker">Speaker</string>
+    <string name="managed_audio_wired">Wired headset</string>
+    <string name="managed_audio_bluetooth">Bluetooth</string>
+    <string name="managed_audio_streaming">External audio endpoint</string>
 </resources>
