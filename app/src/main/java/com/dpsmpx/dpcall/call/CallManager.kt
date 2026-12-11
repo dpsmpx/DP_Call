@@ -55,6 +55,11 @@ import com.dpsmpx.dpcall.archive.RecordingPresence
 import com.dpsmpx.dpcall.archive.RecordingPresenceTracker
 import com.dpsmpx.dpcall.archive.IncomingCallConsent
 import com.dpsmpx.dpcall.archive.IncomingConsentState
+import com.dpsmpx.dpcall.archive.RecordingStartPermit
+import com.dpsmpx.dpcall.archive.RecordingPump
+import com.dpsmpx.dpcall.archive.AuthorizedArchive
+import com.dpsmpx.dpcall.archive.ConsentPhase
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
@@ -169,8 +174,11 @@ object CallManager {
     private var pcm: PeerConnectionManager? = null
     private val remoteRecordingTracker = RecordingPresenceTracker(SystemClock::elapsedRealtime)
     private val incomingConsent = IncomingCallConsent(SystemClock::elapsedRealtime) { pcm?.sendControl(it) == true }
-    // No capture engine yet. Never advertise ACTIVE before the actual recorder starts.
+    // Only the worker may promote presence after real PCM has been written.
     private var localRecordingPresence = RecordingPresence.INACTIVE
+    private var recordingPermit: RecordingStartPermit? = null
+    private var recordingWorker: CallRecordingWorker? = null
+    private var preparingRecording = false
 
     private var myIdentity: String? = null
     /** Секретный ключ — для подписи приглашений и ответов. */
@@ -765,6 +773,7 @@ object CallManager {
                 if (am.isMicrophoneMute) am.isMicrophoneMute = false
             }
         }
+        if (muted) stopLocalRecording()
         _uiState.update { it.copy(isMuted = muted) }
         applyMicState()
         pcm?.sendControl(MSG_MUTE + if (muted) "1" else "0")
@@ -777,6 +786,7 @@ object CallManager {
 
     fun setAudioRoute(route: AudioRoute) {
         if (!state.isActive) return
+        stopLocalRecording()
         if (!telecom.requestRoute(route)) audio.setRoute(route)
     }
 
@@ -1247,12 +1257,14 @@ object CallManager {
                 if (state.isActive) finish(DisconnectCause.REMOTE, app.getString(R.string.peer_ended), graceful = false)
             }
             message.startsWith(MSG_MUTE) -> {
+                if (message.endsWith("1")) stopLocalRecording()
                 _uiState.update { it.copy(isRemoteMuted = message.endsWith("1")) }
             }
         }
     }
 
     private fun updateIncomingConsent() {
+        refreshLocalRecordingGrant()
         val snapshot = incomingConsent.snapshot()
         _uiState.update { it.copy(incomingConsent = snapshot) }
     }
@@ -1267,6 +1279,7 @@ object CallManager {
     }
 
     private fun interruptIncomingConsent() {
+        stopLocalRecording()
         incomingConsent.interrupt()
         updateIncomingConsent()
     }
@@ -1280,6 +1293,93 @@ object CallManager {
     fun revokeIncomingRecording() {
         incomingConsent.revoke()
         updateIncomingConsent()
+    }
+
+    private fun recordingEligible(): Boolean {
+        val s = _uiState.value
+        return s.state == CallState.CONNECTED && !s.isReconnecting &&
+            !s.isOnHold && !s.isMuted && !s.isRemoteMuted &&
+            CodeValidator.isValid(s.contactCode) && pcm?.isControlChannelOpen() == true
+    }
+
+    /** Internal entry for the future explicit foreground recording action.
+     * No production UI invokes this until the credential handoff is implemented.
+     */
+    internal fun requestLocalRecording(): RecordingStartPermit? {
+        if (!recordingEligible() || recordingPermit != null || recordingWorker != null || preparingRecording) return null
+        refreshIncomingConsent()
+        if (!incomingConsent.requestOutgoing()) return null
+        return RecordingStartPermit(generation,SystemClock::elapsedRealtime).also { recordingPermit = it }
+    }
+
+    private fun refreshLocalRecordingGrant() {
+        val permit = recordingPermit ?: return
+        if (!recordingEligible() || incomingConsent.outgoingPhase() == ConsentPhase.NONE) {
+            stopLocalRecording(); return
+        }
+        incomingConsent.outgoingGrantAtMs()?.let { permit.renew(it) }
+        if (recordingWorker != null && !permit.active()) stopLocalRecording()
+    }
+
+    /** Trusted foreground caller must hold live archive authorization until preparation
+     * completes. The worker receives only one journal/pump, never the archive key.
+     * Caller must revoke its own archive session on background/credential loss.
+     */
+    internal fun authorizeLocalRecording(permit: RecordingStartPermit,archive: AuthorizedArchive): Boolean {
+        if (permit !== recordingPermit || preparingRecording || recordingWorker != null ||
+            !recordingEligible() || !archive.isAuthorized() || !permit.claim(generation)) return false
+        val owner = pcm ?: return false
+        val gen = generation
+        preparingRecording = true
+        scope.launch {
+            var pump: RecordingPump? = null
+            try {
+                pump = withContext(Dispatchers.IO) {
+                    RecordingPump(archive.prepareRecording(permit::active,SystemClock::elapsedRealtime),permit.lease)
+                }
+                if (gen != generation || permit !== recordingPermit || !recordingEligible() ||
+                    !permit.active() || !archive.isAuthorized() || pcm !== owner ||
+                    !owner.attachRemoteCapture(pump)) {
+                    if (permit === recordingPermit) stopLocalRecording()
+                    return@launch
+                }
+                val attached = pump
+                val worker = CallRecordingWorker(scope,attached,SystemClock::elapsedRealtime,
+                    onActive = {
+                        if (gen == generation && permit === recordingPermit && permit.active() && recordingEligible()) {
+                            localRecordingPresence = RecordingPresence.ACTIVE
+                            publishRecordingPresence()
+                        }
+                    },
+                    onFinished = { _, _ ->
+                        if (permit === recordingPermit) stopLocalRecording()
+                        // Clear only the old worker. A new one cannot start until this callback.
+                        recordingWorker = null
+                    })
+                recordingWorker = worker
+                pump = null
+                worker.start()
+            } catch (_: Exception) {
+                if (permit === recordingPermit) stopLocalRecording()
+            } finally {
+                preparingRecording = false
+                val orphan = pump
+                if (orphan != null) withContext(Dispatchers.IO) { runCatching { orphan.close() } }
+            }
+        }
+        return true
+    }
+
+    internal fun stopLocalRecording() {
+        val permit = recordingPermit
+        if (permit == null && recordingWorker == null) return
+        recordingPermit = null
+        permit?.close()
+        recordingWorker?.stop()
+        pcm?.detachRemoteCapture()
+        incomingConsent.stopOutgoing()
+        localRecordingPresence = RecordingPresence.INACTIVE
+        publishRecordingPresence()
     }
 
     private fun publishRecordingPresence() {
@@ -1296,6 +1396,8 @@ object CallManager {
                 delay(2_000)
                 val manager = pcm ?: break
                 refreshIncomingConsent()
+                incomingConsent.tick()
+                refreshLocalRecordingGrant()
                 if (!_uiState.value.isReconnecting) publishRecordingPresence()
                 val presence = remoteRecordingTracker.current()
                 _uiState.update { it.copy(remoteRecording = presence) }

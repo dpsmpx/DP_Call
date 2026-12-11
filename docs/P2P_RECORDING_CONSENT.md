@@ -16,3 +16,6 @@ IncomingCallConsent arms only once for a connected authenticated peer and an ope
 
 ## K11 — renewal replay protection
 Heartbeat PING/RENEW messages append a canonical positive decimal per-request sequence, independent for each direction. Legacy sequence-less heartbeat messages parse but cannot renew; older clients expire safely. Incoming repeated or lower sequence is ignored, outgoing only accepts the current outstanding sequence. A delayed response authenticates the original PING send time, not the later receipt time. Stop/revoke/expiry/new request clear the applicable state. Six regression tests. No outgoing recording activation yet.
+
+## K12 — scoped authorization handoff
+Internal CallManager recording request remains inactive until a foreground UI calls it. A RecordingStartPermit is generation-bound, single-use, short claim window, peer lease renewed only from protocol anchor; preparation requires live AuthorizedArchive. Stop on interruption/mute/route change and revoke before detaching; ACTIVE only after both PCM lanes are actually written. Dedicated credential screen and device verification still outstanding; no weakening of archive lock-on-call behavior.

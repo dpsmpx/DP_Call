@@ -60,6 +60,8 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
     @Volatile private var remoteMuted=false
     private var closed=false
     private var written=0L
+    private var writtenLocal=0L
+    private var writtenRemote=0L
     fun setMuted(direction:PcmDirection,muted:Boolean){
         if(direction==PcmDirection.LOCAL)localMuted=muted else remoteMuted=muted
         // Discard both lanes when mute starts rather than race a pending pre-mute frame.
@@ -82,12 +84,17 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
         check(!closed)
         if(!accepting || !lease.allowed()){stopAccepting();return 0}
         try{
-            val n=writer.drain(buffer,session,PcmDirection.LOCAL,scratch,16)+
-                writer.drain(buffer,session,PcmDirection.REMOTE,scratch,16)
-            written+=n
-            return n
+            val local=writer.drain(buffer,session,PcmDirection.LOCAL,scratch,16)
+            val remote=writer.drain(buffer,session,PcmDirection.REMOTE,scratch,16)
+            writtenLocal+=local
+            writtenRemote+=remote
+            written+=local+remote
+            return local+remote
         }catch(e:Exception){close();throw e}
     }
+    /** IO worker only. Presence cannot be ACTIVE before both directions have been written. */
+    fun hasBothDirections():Boolean=writtenLocal>0 && writtenRemote>0
+    fun isAccepting():Boolean=accepting && lease.allowed()
     fun writtenFrames():Long=written
     fun droppedFrames():Long=session.droppedFrames()
     fun finish():UUID{
