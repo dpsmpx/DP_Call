@@ -17,14 +17,15 @@ import java.util.UUID
 /** Adapter for a future InCallService. No role request or service registration here.
  * Keeps only live managed call state; never logs numbers or persists call data.
  * All callbacks, commands and teardown occur on the main looper. */
-internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper())) {
+internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),
+                                     private val onChanged:()->Unit={}) {
     private val registry=ManagedCallRegistry()
     private data class Binding(val id:UUID,val callback:Call.Callback)
     private val bindings=IdentityHashMap<Call,Binding>()
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
     private fun assertThread(){check(Looper.myLooper()==handler.looper)}
-    private fun publish(){mutable.value=registry.snapshots()}
+    private fun publish(){mutable.value=registry.snapshots();onChanged()}
 
     fun add(call:Call) {
         assertThread()
@@ -69,6 +70,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         for(call in bindings.keys.toList())runCatching{remove(call)}
         registry.clear()
         mutable.value=emptyList()
+        onChanged()
     }
 
     private class AndroidPort(private val call:Call,private val handler:Handler):ManagedCallPort {

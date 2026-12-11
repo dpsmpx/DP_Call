@@ -255,6 +255,11 @@ fun HomeScreen(
                             Text(stringResource(R.string.sim_dial_title))
                         }
                     }
+                    item(key = "sim-capabilities") {
+                        OutlinedButton(onClick={
+                            context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.ManagedCallsActivity::class.java))
+                        },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.managed_calls_title))}
+                    }
                     item(key = "phone-contacts") {
                         OutlinedButton(onClick={
                             context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
