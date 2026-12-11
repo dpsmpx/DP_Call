@@ -681,4 +681,13 @@
     <string name="managed_direction_outgoing">Исходящий вызов</string>
     <string name="managed_audio_unavailable_now">Управление звуком недоступно в текущем состоянии вызова или во время соединения DP Call.</string>
     <string name="managed_call_peer_busy">Завершите системный вызов перед началом соединения DP Call.</string>
+    <string name="managed_observed_duration">Наблюдаемое время соединения: %1$s</string>
+    <string name="managed_end_local">Завершён на устройстве</string>
+    <string name="managed_end_remote">Завершён удалённой стороной</string>
+    <string name="managed_end_missed">Пропущенный вызов</string>
+    <string name="managed_end_rejected">Отклонённый вызов</string>
+    <string name="managed_end_busy">Линия занята</string>
+    <string name="managed_end_error">Ошибка или ограничение вызова</string>
+    <string name="managed_end_canceled">Вызов отменён</string>
+    <string name="managed_end_unknown">Причина завершения недоступна</string>
 </resources>

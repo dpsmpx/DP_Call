@@ -6,6 +6,8 @@ import android.telecom.PhoneAccountHandle
 import android.telecom.PhoneAccountSuggestion
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.telecom.DisconnectCause
 import android.telecom.Call
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
@@ -114,6 +116,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private class AndroidPort(private val call:Call,private val handler:Handler,
                               private val accountLabel:(PhoneAccountHandle)->String?):ManagedCallPort {
         private val accounts=ManagedAccountChoices<PhoneAccountHandle>()
+        private var timing=ManagedCallTiming()
         private var tonePlaying=false
         private val stop=Runnable{stopTone()}
         @Suppress("DEPRECATION")
@@ -124,6 +127,17 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 d.handle?.takeIf{it.scheme=="tel"}?.schemeSpecificPart,
                 d.handlePresentation==TelecomManager.PRESENTATION_ALLOWED)
             val currentPhase=phase(state)
+            timing=timing.observe(currentPhase,SystemClock.elapsedRealtime())
+            val endReason=if(currentPhase==ManagedCallPhase.DISCONNECTED)when(d.disconnectCause?.code){
+                DisconnectCause.LOCAL->ManagedCallEndReason.LOCAL
+                DisconnectCause.REMOTE->ManagedCallEndReason.REMOTE
+                DisconnectCause.MISSED->ManagedCallEndReason.MISSED
+                DisconnectCause.REJECTED->ManagedCallEndReason.REJECTED
+                DisconnectCause.BUSY->ManagedCallEndReason.BUSY
+                DisconnectCause.ERROR,DisconnectCause.RESTRICTED->ManagedCallEndReason.ERROR
+                DisconnectCause.CANCELED->ManagedCallEndReason.CANCELED
+                else->ManagedCallEndReason.UNKNOWN
+            }else null
             val choices=if(currentPhase==ManagedCallPhase.SELECT_ACCOUNT)
                 accounts.update(offeredAccounts(),accountLabel)
             else {accounts.clear();emptyList()}
@@ -137,7 +151,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 ManagedCallPrivacy.contactLabel(number,d.contactDisplayName) else null
             return ManagedCallSnapshot(id,currentPhase,number,
                 d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices,
-                direction=direction,contactName=contact)
+                direction=direction,contactName=contact,timing=timing,endReason=endReason)
         }
         @Suppress("DEPRECATION")
         private fun offeredAccounts():List<PhoneAccountHandle>{

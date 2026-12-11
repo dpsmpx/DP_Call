@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import android.os.Build
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import java.util.UUID
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -233,7 +235,15 @@ class ManagedCallsActivity:ComponentActivity(){
 }
 
 @Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
-    var result by remember(call.id){mutableStateOf<ManagedDispatch?>(null)}
+    var result by remember(call.id,call.phase){mutableStateOf<ManagedDispatch?>(null)}
+    var clock by remember(call.id){mutableLongStateOf(SystemClock.elapsedRealtime())}
+    LaunchedEffect(call.id,call.timing,call.phase){
+        clock=SystemClock.elapsedRealtime()
+        if(call.timing.startedAtMs!=null&&call.timing.endedAtMs==null&&
+            (call.phase==ManagedCallPhase.ACTIVE||call.phase==ManagedCallPhase.HOLDING)){
+            while(true){delay(1000L);clock=SystemClock.elapsedRealtime()}
+        }
+    }
     var keypad by remember(call.id){mutableStateOf(false)}
     var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
     LaunchedEffect(locked,call.phase,call.conferenceableIds){
@@ -264,6 +274,24 @@ class ManagedCallsActivity:ComponentActivity(){
                 ManagedCallPhase.DISCONNECTED->R.string.managed_phase_disconnected
                 ManagedCallPhase.UNKNOWN->R.string.sim_audio_unknown
             }))
+            if(call.phase in setOf(ManagedCallPhase.ACTIVE,ManagedCallPhase.HOLDING,ManagedCallPhase.DISCONNECTING,ManagedCallPhase.DISCONNECTED)){
+                call.timing.elapsedSeconds(clock)?.let{seconds->
+                    Text(stringResource(R.string.managed_observed_duration,ManagedCallTiming.format(seconds)),
+                        style=MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if(call.phase==ManagedCallPhase.DISCONNECTED)call.endReason?.let{reason->
+                Text(stringResource(when(reason){
+                    ManagedCallEndReason.LOCAL->R.string.managed_end_local
+                    ManagedCallEndReason.REMOTE->R.string.managed_end_remote
+                    ManagedCallEndReason.MISSED->R.string.managed_end_missed
+                    ManagedCallEndReason.REJECTED->R.string.managed_end_rejected
+                    ManagedCallEndReason.BUSY->R.string.managed_end_busy
+                    ManagedCallEndReason.ERROR->R.string.managed_end_error
+                    ManagedCallEndReason.CANCELED->R.string.managed_end_canceled
+                    ManagedCallEndReason.UNKNOWN->R.string.managed_end_unknown
+                }),style=MaterialTheme.typography.bodySmall)
+            }
             if(call.conference)Text(stringResource(R.string.managed_conference))
             if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
                 if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))

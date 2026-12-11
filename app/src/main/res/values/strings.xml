@@ -682,4 +682,13 @@
     <string name="managed_direction_outgoing">Outgoing call</string>
     <string name="managed_audio_unavailable_now">Audio controls are unavailable in the current call state or during a DP Call connection.</string>
     <string name="managed_call_peer_busy">Finish the system call before starting a DP Call connection.</string>
+    <string name="managed_observed_duration">Observed connection: %1$s</string>
+    <string name="managed_end_local">Ended locally</string>
+    <string name="managed_end_remote">Ended remotely</string>
+    <string name="managed_end_missed">Missed call</string>
+    <string name="managed_end_rejected">Rejected call</string>
+    <string name="managed_end_busy">Line busy</string>
+    <string name="managed_end_error">Call failed or restricted</string>
+    <string name="managed_end_canceled">Call canceled</string>
+    <string name="managed_end_unknown">End reason unavailable</string>
 </resources>
