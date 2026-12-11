@@ -700,4 +700,6 @@
     <string name="managed_route_pending">Waiting for Android to confirm the audio route…</string>
     <string name="managed_route_none">No audio routes reported by Telecom.</string>
     <string name="managed_route_failed">Audio route change was not confirmed. Check the device and retry.</string>
+    <string name="dial_permission_pending">Waiting for phone permission. Press Call again after granting it.</string>
+    <string name="managed_account_pending">Waiting for Telecom to confirm the selected phone account…</string>
 </resources>

@@ -47,13 +47,14 @@ internal object ExperimentalDialer{
 
     /** All placement (including emergencies) through Telecom, no forced account,
      * no hidden API or second attempt after a dispatch. User presses Call. */
-    fun place(context:Context,raw:String):Boolean{
+    fun place(context:Context,raw:String,confirmedCode:String?=null):Boolean{
         val dest=DialInput.parse(raw)?:return false
+        if(dest.kind==DialInput.Kind.SERVICE_CODE&&confirmedCode!=dest.value)return false
         if(!isHeld(context)||!canCall(context))return false
         val telecom=context.getSystemService(TelecomManager::class.java)?:return false
         return try{
             telecom.placeCall(Uri.fromParts("tel",dest.value,null),Bundle())
             true
-        }catch(_:SecurityException){false}catch(_:IllegalArgumentException){false}
+        }catch(_:RuntimeException){false}
     }
 }

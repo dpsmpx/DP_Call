@@ -99,6 +99,14 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         assertThread()
         val binding=bindings.values.singleOrNull{it.id==id}?:return ManagedDispatch.STALE
         val result=try{binding.port.selectAccount(token)}catch(_:Exception){ManagedDispatch.FAILED}
+        if(result==ManagedDispatch.SENT){
+            handler.postDelayed({
+                if(bindings.values.any{it===binding}){
+                    binding.port.retryAccountSelection()
+                    publish()
+                }
+            },5_000L)
+        }
         publish()
         return result
     }
@@ -161,7 +169,8 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 hasParent=call.parent!=null,participantCount=call.children.size,
                 canMergeConference=d.can(Call.Details.CAPABILITY_MERGE_CONFERENCE),
                 canSwapConference=d.can(Call.Details.CAPABILITY_SWAP_CONFERENCE),
-                canSeparateConference=d.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE))
+                canSeparateConference=d.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE),
+                accountSelectionPending=accounts.pending)
         }
         @Suppress("DEPRECATION")
         private fun offeredAccounts():List<PhoneAccountHandle>{
@@ -179,12 +188,14 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             if(state!=Call.STATE_SELECT_PHONE_ACCOUNT || details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
                 accounts.clear();return ManagedDispatch.UNAVAILABLE
             }
-            val selected=accounts.resolve(token,offeredAccounts())?:return ManagedDispatch.STALE
+            val selected=accounts.consume(token,offeredAccounts())?:return ManagedDispatch.STALE
             // Never change a default account, even if Telecom suggests one.
-            accounts.clear()
-            call.phoneAccountSelected(selected,false)
-            return ManagedDispatch.SENT
+            return try{
+                call.phoneAccountSelected(selected,false)
+                ManagedDispatch.SENT
+            }catch(_:RuntimeException){accounts.retry();ManagedDispatch.FAILED}
         }
+        fun retryAccountSelection(){accounts.retry()}
         override fun perform(action:ManagedCallAction,digit:Char?) {
             if(action!=ManagedCallAction.DTMF)stopTone()
             when(action) {

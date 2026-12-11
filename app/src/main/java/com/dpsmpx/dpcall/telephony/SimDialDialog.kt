@@ -17,6 +17,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.DialInput
+import com.dpsmpx.dpcall.archive.DialActionPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.webrtc.CallState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,54 +30,79 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val context=LocalContext.current
     val call by CallManager.uiState.collectAsStateWithLifecycle()
-    var input by remember(initial){mutableStateOf(initial)}
+    var input by remember(initial){mutableStateOf(initial.take(DialInput.MAX_LENGTH+1))}
     var failed by remember{mutableStateOf(false)}
-    var confirmed by remember{mutableStateOf(false)}
+    var confirmedCode by remember{mutableStateOf<String?>(null)}
+    var permissionPending by remember{mutableStateOf(false)}
+    var managed by remember{mutableStateOf(ExperimentalDialer.isHeld(context))}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle,context){
+        val observer=LifecycleEventObserver{_,event->
+            if(event==Lifecycle.Event.ON_RESUME)managed=ExperimentalDialer.isHeld(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer)}
+    }
     val destination=remember(input){DialInput.parse(input)}
-    val managed=ExperimentalDialer.isHeld(context)
+    val confirmed=destination?.value==confirmedCode&&confirmedCode!=null
     // Telecom arbitrates calls, including emergencies, in default-dialer mode.
     // The handoff-only mode keeps its existing P2P busy gate.
     val available=managed||call.state==CallState.IDLE
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->failed=!granted}
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        permissionPending=false;failed=!granted
+        managed=ExperimentalDialer.isHeld(context)
+    }
     fun open() {
-        // Check the live state again, not just the previously composed snapshot.
-        if(ExperimentalDialer.isHeld(context)){
-            if(!ExperimentalDialer.canCall(context)){permission.launch(Manifest.permission.CALL_PHONE);return}
-            if(ExperimentalDialer.place(context,input))onDismiss() else failed=true
-        }else{
-            if(CallManager.uiState.value.state!=CallState.IDLE){failed=true;return}
-            if(SystemDialer.handoff(context,input))onDismiss() else failed=true
+        val liveManaged=ExperimentalDialer.isHeld(context)
+        val action=DialActionPolicy.action(input,confirmedCode,managed,liveManaged,
+            CallManager.uiState.value.state==CallState.IDLE,ExperimentalDialer.canCall(context),permissionPending)
+        managed=liveManaged
+        when(action){
+            DialActionPolicy.Action.REQUEST_PERMISSION->{
+                permissionPending=true
+                runCatching{permission.launch(Manifest.permission.CALL_PHONE)}
+                    .onFailure{permissionPending=false;failed=true}
+            }
+            DialActionPolicy.Action.PLACE->{
+                if(ExperimentalDialer.place(context,input,confirmedCode))onDismiss() else failed=true
+            }
+            DialActionPolicy.Action.HANDOFF->{
+                // Never convert a stale handoff tap into a direct call, or vice versa.
+                if(!ExperimentalDialer.isHeld(context)&&SystemDialer.handoff(context,input))onDismiss() else failed=true
+            }
+            DialActionPolicy.Action.BLOCKED->failed=true
         }
     }
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.sim_dial_title))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(if(managed)R.string.experimental_dial_notice else R.string.sim_dial_notice),style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(input,{input=it.take(DialInput.MAX_LENGTH);failed=false;confirmed=false},
+                OutlinedTextField(input,{input=it.take(DialInput.MAX_LENGTH+1);failed=false;confirmedCode=null},
                     singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                     label={Text(stringResource(R.string.sim_dial_number))},isError=input.isNotBlank()&&destination==null)
                 for(row in listOf("123","456","789","*0#")) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     for(c in row) OutlinedButton(onClick={
                         if(input.length<DialInput.MAX_LENGTH)input+=c
-                        failed=false;confirmed=false
+                        failed=false;confirmedCode=null
                     },modifier=Modifier.weight(1f)){Text(c.toString())}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick={if(input.isEmpty())input="+";confirmed=false},modifier=Modifier.weight(1f),enabled=input.isEmpty()){Text("+")}
-                    TextButton(onClick={input=input.dropLast(1);failed=false;confirmed=false},modifier=Modifier.weight(1f),enabled=input.isNotEmpty()){Text("⌫")}
-                    TextButton(onClick={input="";failed=false;confirmed=false},modifier=Modifier.weight(1f)){Text(stringResource(R.string.sim_dial_clear))}
+                    OutlinedButton(onClick={if(input.isEmpty())input="+";confirmedCode=null},modifier=Modifier.weight(1f),enabled=input.isEmpty()){Text("+")}
+                    TextButton(onClick={input=input.dropLast(1);failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=input.isNotEmpty()){Text("⌫")}
+                    TextButton(onClick={input="";failed=false;confirmedCode=null},modifier=Modifier.weight(1f)){Text(stringResource(R.string.sim_dial_clear))}
                 }
                 if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
                     Row {
-                        Checkbox(checked=confirmed,onCheckedChange={confirmed=it})
+                        Checkbox(checked=confirmed,onCheckedChange={confirmedCode=if(it)destination.value else null})
                         Text(stringResource(R.string.sim_dial_service_confirm),modifier=Modifier.padding(top=10.dp))
                     }
                 }
+                if(permissionPending)Text(stringResource(R.string.dial_permission_pending),style=MaterialTheme.typography.bodySmall)
                 if(!available)Text(stringResource(R.string.finish_current_call),color=MaterialTheme.colorScheme.error)
                 if(failed)Text(stringResource(R.string.sim_dial_error),color=MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton={TextButton(enabled=available&&destination!=null&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
+        confirmButton={TextButton(enabled=!permissionPending&&available&&destination!=null&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
             Text(stringResource(if(managed)R.string.experimental_dial_call else R.string.sim_dial_open))}},
         dismissButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.close))}})
 }

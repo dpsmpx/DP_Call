@@ -27,7 +27,8 @@ data class ManagedCallSnapshot(
     val participantCount:Int=0,
     val canMergeConference:Boolean=false,
     val canSwapConference:Boolean=false,
-    val canSeparateConference:Boolean=false
+    val canSeparateConference:Boolean=false,
+    val accountSelectionPending:Boolean=false
 ) {
     fun permits(action:ManagedCallAction):Boolean=when(action) {
         ManagedCallAction.ANSWER,ManagedCallAction.REJECT -> phase==ManagedCallPhase.RINGING

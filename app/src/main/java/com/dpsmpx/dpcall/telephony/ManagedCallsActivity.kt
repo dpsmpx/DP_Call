@@ -307,7 +307,8 @@ class ManagedCallsActivity:ComponentActivity(){
             if(call.hasParent)Text(stringResource(R.string.managed_conference_participant))
             if(call.participantCount>0)Text(stringResource(R.string.managed_conference_count,call.participantCount))
             if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
-                if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
+                if(call.accountSelectionPending)Text(stringResource(R.string.managed_account_pending))
+                else if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
                 else for((index,choice) in call.accounts.withIndex()){
                     val label=choice.label?.takeUnless{locked}
                     val title=if(label==null)stringResource(R.string.managed_account_index,index+1)

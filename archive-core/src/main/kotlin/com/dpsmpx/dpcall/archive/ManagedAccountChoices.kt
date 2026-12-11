@@ -11,20 +11,36 @@ data class ManagedAccountChoice(val token:UUID,val label:String?=null)
 class ManagedAccountChoices<T:Any>{
     private var offered:List<T> = emptyList()
     private var tokens:Map<UUID,T> = emptyMap()
+    var pending:Boolean=false
+        private set
     fun update(values:List<T>,label:(T)->String?={null}):List<ManagedAccountChoice>{
         val unique=values.distinct()
         if(unique.size>32){clear();return emptyList()}
         if(unique!=offered){
             offered=unique
+            pending=false
             tokens=unique.associateBy{UUID.randomUUID()}
         }
-        return tokens.map{(id,value)->ManagedAccountChoice(id,label(value)?.filterNot{it.isISOControl()}?.trim()?.take(80)?.takeIf{it.isNotBlank()})}
+        if(pending)return emptyList()
+        return tokens.map{(id,value)->ManagedAccountChoice(id,runCatching{label(value)}.getOrNull()
+            ?.take(320)?.filterNot{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()}
+            ?.trim()?.take(80)?.takeIf{it.isNotBlank()})}
     }
     fun resolve(token:UUID,current:List<T>):T?{
         if(current.distinct()!=offered){clear();return null}
-        return tokens[token]
+        return if(pending)null else tokens[token]
     }
-    fun clear(){offered=emptyList();tokens=emptyMap()}
+    fun consume(token:UUID,current:List<T>):T?{
+        val choice=resolve(token,current)?:return null
+        pending=true
+        tokens=emptyMap()
+        return choice
+    }
+    /** Retry only after explicit failure/timeout; never reuse an old selection token. */
+    fun retry(){
+        if(pending){pending=false;tokens=offered.associateBy{UUID.randomUUID()}}
+    }
+    fun clear(){offered=emptyList();tokens=emptyMap();pending=false}
 }
 
 object DialEntryInput{

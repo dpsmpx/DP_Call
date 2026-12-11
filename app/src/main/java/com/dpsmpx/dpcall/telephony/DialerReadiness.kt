@@ -15,7 +15,9 @@ internal data class DialerReadiness(val roleAvailable:Boolean?,val roleHeld:Bool
     val incomingChannel:Boolean?,val ongoingChannel:Boolean?){
     val canRequest:Boolean get()=DialerRolePrerequisites.canRequest(
         ExperimentalDialer.enabled,roleHeld,roleAvailable,notifications,fullscreen,systemFallback,
-        incomingChannel,ongoingChannel)
+        incomingChannel,ongoingChannel) &&
+        (Build.VERSION.SDK_INT<29||(roleAvailable==true&&systemFallback==true)) &&
+        (Build.VERSION.SDK_INT<34||fullscreen==true)
 
     companion object{
         fun read(context:Context):DialerReadiness{

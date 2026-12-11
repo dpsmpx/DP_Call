@@ -699,4 +699,6 @@
     <string name="managed_route_pending">Ожидание подтверждения аудиомаршрута от Android…</string>
     <string name="managed_route_none">Telecom не сообщил о доступных аудиомаршрутах.</string>
     <string name="managed_route_failed">Переключение звука не подтверждено. Проверьте устройство и повторите попытку.</string>
+    <string name="dial_permission_pending">Ожидание разрешения на звонки. После выдачи разрешения нажмите «Позвонить» ещё раз.</string>
+    <string name="managed_account_pending">Ожидание подтверждения выбранной SIM-карты или телефонного аккаунта…</string>
 </resources>
