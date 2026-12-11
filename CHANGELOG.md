@@ -4,6 +4,12 @@
 
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [2.0.0] — 2026-12-11
+
+### Added
+- Локальный архив звонков, импорт записей и контактов, расшифровка русской речи с Vosk, поиск и приватные задачи. Экспериментальная SIM-звонилка не включена в обычные APK. Проверка на физических устройствах ещё не завершена.
+- Local call archive, recording and contact import, Russian offline Vosk transcription, search and private tasks. Experimental SIM dialer is excluded from regular APKs. Physical-device validation is still pending.
+
 ## [1.4.0] — 2026-11-13
 
 ### Changed
