@@ -537,4 +537,7 @@
     <string name="phone_contacts_export_confirm">Экспортировать все сохранённые номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
     <string name="phone_contacts_exported">Контакты экспортированы.</string>
     <string name="phone_contacts_export_error">Ошибка экспорта. В выбранном хранилище мог остаться неполный файл.</string>
+    <string name="directory_p2p">DP Call</string>
+    <string name="directory_phone">Телефон</string>
+    <string name="directory_no_matches">Подходящих контактов нет.</string>
 </resources>

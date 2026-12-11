@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.ui.home
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.PhoneContactImport
+import com.dpsmpx.dpcall.archive.PhoneContactCandidate
+
+/** Phone numbers never pass through the P2P identity or call action. */
+@Composable
+internal fun DirectoryPhoneCard(group:PhoneContactImport.Group,enabled:Boolean,onDial:(PhoneContactCandidate)->Unit){
+    Card(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
+            for(row in group.rows){
+                if(row.name!=group.rows.first().name)Text(row.name,style=MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Text(row.number,modifier=Modifier.weight(1f))
+                    TextButton(enabled=enabled,onClick={onDial(row)}){
+                        Text(stringResource(R.string.sim_dial_open))
+                    }
+                }
+            }
+        }
+    }
+}

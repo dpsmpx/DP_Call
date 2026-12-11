@@ -146,3 +146,6 @@ K11 build 48741547473 and audit 48741547405 SUCCESS. L1 PR #11 build 48742609209
 
 ## L3 — contact groups and export, cache-first CI
 L2 CI 48758306210: no compile error observed in logs; test/lint dependency resolution blocked by Maven HTTP 429. Native carrier/SDK caches reused, partial Gradle cache saved. Offline-first identical task graph on restored CI cache, normal retry only for missing cached dependencies; no arbitrary mirror or relaxed checks. Added explicit source-based group IDs, manual extra number, grouped UI, bounded UTF-8 vCard 3.0 export and plaintext confirmation, RU/EN, eight regression tests. Existing data preserved, no name-based association or automatic re-link. Continue PR #11 until green. K12 and SIM audio remain pending. No release.
+
+## L4 — integrate phonebook and unified contacts
+L3 build 48760732178 SUCCESS; integrated PR #11 by fast-forward to 3807104, no main merge. Shared local search and source filter on home, phone groups and separate explicit SIM dialer actions, live phonebook updates and error state, no automatic P2P association or startup provider access. Eight regression tests, RU/EN. No changes to permissions. CI pending. Next K12 foreground recorder authorization and lifecycle; SIM audio capability backend still pending. No release.

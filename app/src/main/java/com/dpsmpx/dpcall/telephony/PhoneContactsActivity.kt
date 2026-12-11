@@ -168,7 +168,7 @@ class PhoneContactsActivity:ComponentActivity(){
         val current=preview
         val rows=remember(current,saved,filter,query){
             (current?.contacts?:saved).filter{(filter==null||it.source==filter) &&
-                (it.name.contains(query,true)||it.number.contains(query))}.sortedBy{it.name.lowercase()}
+                ContactDirectorySearch.matchesPhone(it,query)}.sortedBy{it.name.lowercase()}
         }
         val groups=remember(rows){PhoneContactImport.groups(rows)}
         if(editing){

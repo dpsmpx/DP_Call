@@ -538,4 +538,7 @@
     <string name="phone_contacts_export_confirm">Export all %1$d saved numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
     <string name="phone_contacts_exported">Contacts exported.</string>
     <string name="phone_contacts_export_error">Export failed. The destination may contain an incomplete file.</string>
+    <string name="directory_p2p">DP Call</string>
+    <string name="directory_phone">Phone</string>
+    <string name="directory_no_matches">No matching contacts.</string>
 </resources>

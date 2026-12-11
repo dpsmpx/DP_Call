@@ -9,6 +9,9 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactSource
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -25,6 +28,9 @@ internal class PhoneContactsRepository(context:Context){
         }}?:emptyList()
     private fun encode(rows:List<PhoneContactCandidate>)=
         Json.encodeToString(rows.map{Row(it.name,it.number,it.source.name,it.simSlot,it.groupId)})
+    // Read errors are visible; do not convert damaged storage into an empty directory.
+    val directory = store.data.map { prefs -> Result.success(decode(prefs[key])) }
+        .catch { error -> if(error is CancellationException)throw error else emit(Result.failure(error)) }
     suspend fun list()=decode(store.data.first()[key])
     suspend fun edit(oldNumber:String?,name:String,number:String){
         store.edit{prefs->prefs[key]=encode(PhoneContactImport.edit(decode(prefs[key]),oldNumber,name,number))}

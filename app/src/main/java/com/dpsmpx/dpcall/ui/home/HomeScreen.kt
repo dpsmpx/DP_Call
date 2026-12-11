@@ -108,6 +108,11 @@ import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
+import com.dpsmpx.dpcall.archive.ContactDirectorySearch
+import com.dpsmpx.dpcall.archive.PhoneContactImport
+import com.dpsmpx.dpcall.archive.PhoneContactCandidate
+import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
+import com.dpsmpx.dpcall.telephony.SystemDialer
 import com.dpsmpx.dpcall.ui.components.Avatar
 import com.dpsmpx.dpcall.ui.components.shareText
 import com.dpsmpx.dpcall.update.UpdateChecker
@@ -136,6 +141,20 @@ fun HomeScreen(
     var showQr by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
     val tab = state.tab
+    var directoryQuery by remember { mutableStateOf("") }
+    var directoryFilter by remember { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
+    val phoneRepository = remember(context) { PhoneContactsRepository(context) }
+    val phoneDirectory by phoneRepository.directory.collectAsStateWithLifecycle(initialValue = null)
+    val phoneRows = phoneDirectory?.getOrNull().orEmpty()
+    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter) {
+        if(directoryFilter==ContactDirectorySearch.Filter.PHONE) emptyList()
+        else state.contacts.filter { ContactDirectorySearch.matchesPeer(it.name,it.code,directoryQuery) }
+    }
+    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter) {
+        if(directoryFilter==ContactDirectorySearch.Filter.P2P) emptyList()
+        else ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery)
+    }
+    val liveCall by CallManager.uiState.collectAsStateWithLifecycle()
     val callLog by viewModel.callLog.collectAsStateWithLifecycle()
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
     var showHelp by remember { mutableStateOf(false) }
@@ -201,7 +220,11 @@ fun HomeScreen(
         floatingActionButton = {
             if (!state.isLoading && state.error == null) {
                 ExtendedFloatingActionButton(
-                    onClick = { viewModel.openAddDialog() },
+                    onClick = {
+                        if(tab==0 && directoryFilter==ContactDirectorySearch.Filter.PHONE)
+                            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
+                        else viewModel.openAddDialog()
+                    },
                     icon = { Icon(Icons.Default.PersonAdd, null) },
                     text = { Text(stringResource(R.string.contact)) }
                 )
@@ -292,7 +315,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         ) {
                             Tab(selected = tab == 0, onClick = { viewModel.selectTab(0) }, text = {
-                                Text(if (state.contacts.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size))
+                                Text(if (state.contacts.isEmpty() && phoneRows.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size + PhoneContactImport.groups(phoneRows).size))
                             })
                             Tab(selected = tab == 1, onClick = { viewModel.selectTab(1) }, text = {
                                 if (unseenMissed > 0 && tab != 1) {
@@ -344,18 +367,59 @@ fun HomeScreen(
                                 }
                             }
                         }
-                    } else if (state.contacts.isEmpty()) {
-                        item(key = "empty") {
-                            EmptyContacts(onAdd = { viewModel.openAddDialog() }, onInvite = { showInvite = true })
-                        }
                     } else {
-                        items(state.contacts, key = { it.code }) { contact ->
+                        item(key = "directory-search") {
+                            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                OutlinedTextField(directoryQuery,{directoryQuery=it.take(256)},singleLine=true,
+                                    modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.phone_contacts_search))})
+                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    for(filter in ContactDirectorySearch.Filter.values()) {
+                                        val label=when(filter){
+                                            ContactDirectorySearch.Filter.ALL->R.string.phone_contacts_all
+                                            ContactDirectorySearch.Filter.P2P->R.string.directory_p2p
+                                            ContactDirectorySearch.Filter.PHONE->R.string.directory_phone
+                                        }
+                                        androidx.compose.material3.FilterChip(
+                                            selected=directoryFilter==filter,onClick={directoryFilter=filter},
+                                            label={Text(stringResource(label))})
+                                    }
+                                }
+                                if(directoryFilter!=ContactDirectorySearch.Filter.P2P && phoneDirectory?.isFailure==true)
+                                    Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
+                            Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.titleSmall)
+                        }
+                        items(shownPeers, key = { "p2p-${it.code}" }) { contact ->
                             ContactItem(
                                 contact = contact,
                                 onCall = { onCall(contact) },
                                 onRename = { contactToRename = contact },
                                 onDelete = { contactToDelete = contact }
                             )
+                        }
+                        if(shownPhones.isNotEmpty()) item(key="directory-phone-heading"){
+                            Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.titleSmall)
+                        }
+                        items(shownPhones,key={"phone-${it.key}"}) { group ->
+                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE) { row ->
+                                if(CallManager.uiState.value.state!=CallState.IDLE ||
+                                    !SystemDialer.open(context,row.number))
+                                    Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        if(shownPeers.isEmpty() && shownPhones.isEmpty()){
+                            item(key="empty"){
+                                if(directoryQuery.isNotBlank())
+                                    Text(stringResource(R.string.directory_no_matches),modifier=Modifier.padding(16.dp))
+                                else if(directoryFilter==ContactDirectorySearch.Filter.PHONE)
+                                    TextButton(onClick={
+                                        context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
+                                    }){Text(stringResource(R.string.phone_contacts_title))}
+                                else if(phoneDirectory!=null || directoryFilter==ContactDirectorySearch.Filter.P2P)
+                                    EmptyContacts(onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
+                            }
                         }
                     }
                 }
