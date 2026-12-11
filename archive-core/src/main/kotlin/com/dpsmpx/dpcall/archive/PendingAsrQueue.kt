@@ -78,12 +78,32 @@ class ResumableAsrRunner(private val archive: AuthorizedArchive) {
     fun runLazy(modelHash:String,withEngine:((LocalAsrEngine)->Unit)->Unit,
                 cancelled:()->Boolean={false},progress:(PendingAsrQueue)->Unit={},
                 onSegment:(UUID,TranscriptSegment)->Unit={_,_->}){
-        var queue=archive.pendingAsrQueue()?:return
-        require(queue.modelHash==modelHash)
-        fun check(){if(cancelled()||!archive.isAuthorized())throw CancellationException("Queue cancelled")}
+        val initial=archive.pendingAsrQueue()?:return
+        require(initial.modelHash==modelHash)
+        if(initial.remaining==0){
+            if(cancelled()||!archive.isAuthorized())throw CancellationException("Queue cancelled")
+            progress(initial)
+            if(cancelled()||!archive.isAuthorized())throw CancellationException("Queue cancelled")
+            archive.clearAsrQueue()
+            return
+        }
+        archive.authorizeAsrQueue(initial,{System.nanoTime()/1_000_000L},AsrQueueAccess.MAX_DURATION_MS).use{access->
+            runAuthorized(access,modelHash,withEngine,cancelled,progress,onSegment)
+        }
+    }
+
+    companion object{
+    /** No generic archive handle is passed to the runner. */
+    fun runAuthorized(access:AsrQueueAccess,modelHash:String,withEngine:((LocalAsrEngine)->Unit)->Unit,
+                      cancelled:()->Boolean={false},progress:(PendingAsrQueue)->Unit={},
+                      onSegment:(UUID,TranscriptSegment)->Unit={_,_->}){
+        access.begin(modelHash)
+        try{
+        var queue=access.queue()
+        fun check(){if(cancelled()||!access.isAuthorized())throw CancellationException("Queue cancelled")}
         fun commit(next:PendingAsrQueue){
             check()
-            archive.saveAsrQueue(next)
+            access.advance(next)
             queue=next
             progress(queue)
         }
@@ -95,7 +115,7 @@ class ResumableAsrRunner(private val archive: AuthorizedArchive) {
                 var count=0
                 while(count<minOf(32,queue.remaining)){
                     check()
-                    if(archive.transcript(queue.ids[queue.completed+count])==null)break
+                    if(!access.hasTranscript(queue.ids[queue.completed+count]))break
                     count++
                 }
                 if(count==0)return
@@ -113,9 +133,16 @@ class ResumableAsrRunner(private val archive: AuthorizedArchive) {
                 val id=requireNotNull(queue.currentId)
                 // Never overwrite an authenticated transcript, including a
                 // result committed before a previous checkpoint was saved.
-                if(archive.transcript(id)!=null)commit(queue.advanceExisting())
+                if(access.hasTranscript(id))commit(queue.advanceExisting())
                 else{
-                    TranscriptionRunner(archive).run(listOf(id),engine,cancelled,onSegment=onSegment)
+                    val result=access.openCurrentAudio().use{audio->
+                        engine.transcribe(audio,{cancelled()||!access.isAuthorized()}){segment->
+                            check();onSegment(id,segment)
+                        }
+                    }
+                    check()
+                    require(result.model==engine.model)
+                    access.saveCurrentTranscript(result)
                     commit(queue.advanceRecognized())
                 }
                 skipExisting()
@@ -123,6 +150,8 @@ class ResumableAsrRunner(private val archive: AuthorizedArchive) {
         }
         check()
         check(queue.remaining==0){"ASR provider did not finish queue"}
-        archive.clearAsrQueue()
+        access.finish()
+        }finally{access.close()}
+    }
     }
 }

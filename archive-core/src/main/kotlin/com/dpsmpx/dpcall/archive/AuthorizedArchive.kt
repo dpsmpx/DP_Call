@@ -100,6 +100,18 @@ class AuthorizedArchive(
                                    cancelled:()->Boolean={false}):List<CallRecordingAssociation> =
         store.unlinkSystemCallRecording(callKey,recordingId){guard();if(cancelled())throw java.util.concurrent.CancellationException("Call unlink cancelled")}
 
+    /** Issue a restricted one-use capability from an authenticated session.
+     * This stage deliberately retains foreground session revocation as a hard gate. */
+    fun authorizeAsrQueue(expected:PendingAsrQueue,elapsedMs:()->Long,durationMs:Long):AsrQueueAccess{
+        guard()
+        require(expected.remaining>0)
+        check(store.pendingAsrQueue(::guard)==expected){"Queue changed"}
+        return AsrQueueAccess(store,expected,elapsedMs,durationMs,::guard){
+            // Invalidate foreground search cache on a successful restricted write.
+            indexCache.getAndSet(null)?.close()
+        }
+    }
+
     fun openAudio(id: UUID): SeekableAudio {
         guard()
         return store.openAudio(id, ::guard)

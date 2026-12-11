@@ -97,3 +97,5 @@
 - M25: fix M24 compile errors; automatic ASR battery/thermal/power saver guards, cooperative pause and explicit resume. Background closed-archive processing remains gated on separate security design.
 
 - M26: optional generic daily scheduled ASR reminder without exposing or opening archive; inexact non-wakeup alarm and recovery on boot/time changes. Actual unattended ASR requires explicit key lifecycle/consent design; not implemented.
+
+- M27: narrow one-use, deadline-bound queue capability and restricted runner. Foreground revocation remains a hard gate. Separate platform lifecycle, notification, consent and key isolation needed before background execution.

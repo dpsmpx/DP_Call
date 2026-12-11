@@ -144,6 +144,91 @@ class PendingAsrQueueTest {
         assertThrows(IllegalStateException::class.java){ResumableAsrRunner(a).runLazy(model.sha256,{})}
         assertEquals(0,a.pendingAsrQueue()!!.completed)
     }
+    @Test fun scopedGrantRequiresExactCheckpoint(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        assertThrows(IllegalStateException::class.java){a.authorizeAsrQueue(q.advanceSkipped(),{0L},1000)}
+    }
+    @Test fun grantExpiresAndCannotBeRenewed(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        var now=100L
+        val access=a.authorizeAsrQueue(q,{now},1000)
+        access.begin(model.sha256)
+        now=1100
+        assertFalse(access.isAuthorized())
+        now=100
+        assertFalse(access.isAuthorized())
+        assertThrows(SecurityException::class.java){access.queue()}
+    }
+    @Test fun grantIsOneUseAndModelBound(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        a.authorizeAsrQueue(q,{0L},1000).use{access->
+            assertThrows(IllegalArgumentException::class.java){access.begin("b".repeat(64))}
+            access.begin(model.sha256)
+            assertThrows(IllegalStateException::class.java){access.begin(model.sha256)}
+        }
+    }
+    @Test fun parentRevokeStopsAlreadyOpenedAudio(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        a.authorizeAsrQueue(q,{0L},1000).use{access->
+            access.begin(model.sha256)
+            access.openCurrentAudio().use{audio->
+                a.revoke()
+                assertThrows(SecurityException::class.java){audio.readAt(0,ByteArray(1),0,1)}
+            }
+        }
+    }
+    @Test fun changedQueueRejectsWrite(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        a.authorizeAsrQueue(q,{0L},1000).use{access->
+            access.begin(model.sha256)
+            a.saveAsrQueue(q.advanceSkipped())
+            assertThrows(IllegalStateException::class.java){access.saveCurrentTranscript(LocalTranscript(model,emptyList()))}
+            assertNull(a.transcript(ids[0]))
+        }
+    }
+    @Test fun cannotAdvanceWithoutAuthenticatedResult(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        a.authorizeAsrQueue(q,{0L},1000).use{access->
+            access.begin(model.sha256)
+            assertThrows(IllegalStateException::class.java){access.advance(q.advanceRecognized())}
+            assertThrows(IllegalArgumentException::class.java){access.advance(q.advanceSkipped())}
+            assertThrows(IllegalArgumentException::class.java){access.hasTranscript(UUID.randomUUID())}
+            assertThrows(IllegalStateException::class.java){access.finish()}
+        }
+    }
+    @Test fun restrictedWriteDoesNotReplaceExisting(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        val old=LocalTranscript(model,listOf(TranscriptSegment(0,2,"старый")))
+        a.saveTranscript(ids.first(),old)
+        a.authorizeAsrQueue(q,{0L},1000).use{access->
+            access.begin(model.sha256)
+            assertThrows(IllegalStateException::class.java){access.saveCurrentTranscript(LocalTranscript(model,emptyList()))}
+        }
+        assertEquals(old,a.transcript(ids.first()))
+    }
+    @Test fun revokedGrantCannotBeBegun(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        val access=a.authorizeAsrQueue(q,{0L},1000)
+        access.close()
+        assertThrows(SecurityException::class.java){access.begin(model.sha256)}
+        assertThrows(IllegalArgumentException::class.java){a.authorizeAsrQueue(q,{0L},AsrQueueAccess.MAX_DURATION_MS+1)}
+    }
     @Test fun invalidQueueAndTamperRejected() {
         val (a,ids,storage) = fixture()
         assertThrows(IllegalArgumentException::class.java) { PendingAsrQueue(model.sha256,listOf(ids.first(),ids.first())) }
