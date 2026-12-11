@@ -507,4 +507,19 @@
     <string name="pending_recording_duplicate">Track already in archive</string>
     <string name="pending_recording_failed">Cannot import track: it may be empty, damaged or unavailable.</string>
     <string name="pending_recording_summary">Duration: %1$d s · local frames: %2$d · peer frames: %3$d · dropped: %4$d</string>
+    <string name="phone_contacts_title">Phone contacts</string>
+    <string name="phone_contacts_hint">Import selected phone numbers locally. Synced account contacts are read from Android, not directly from cloud services.</string>
+    <string name="phone_contacts_scan">Scan contacts</string>
+    <string name="phone_contacts_permission">Contact permission is needed for import.</string>
+    <string name="phone_contacts_error">Unable to read or save contacts.</string>
+    <string name="phone_contacts_added">Added: %1$d</string>
+    <string name="phone_contacts_sim_unavailable">Some SIM phonebooks are unavailable. On older Android, import SIM contacts into the system Contacts app first.</string>
+    <string name="phone_contacts_device">Device</string>
+    <string name="phone_contacts_google">Google</string>
+    <string name="phone_contacts_other">Other accounts</string>
+    <string name="phone_contacts_sim">SIM card</string>
+    <string name="phone_contacts_unknown">Unknown source</string>
+    <string name="phone_contacts_all">All sources</string>
+    <string name="phone_contacts_search">Search</string>
+    <string name="phone_contacts_import">Import shown (%1$d)</string>
 </resources>

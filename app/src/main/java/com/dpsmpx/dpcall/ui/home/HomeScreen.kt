@@ -231,6 +231,11 @@ fun HomeScreen(
                             Text(stringResource(R.string.sim_dial_title))
                         }
                     }
+                    item(key = "phone-contacts") {
+                        OutlinedButton(onClick={
+                            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
+                        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.phone_contacts_title)) }
+                    }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {

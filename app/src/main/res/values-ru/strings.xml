@@ -506,4 +506,19 @@
     <string name="pending_recording_duplicate">Дорожка уже в архиве</string>
     <string name="pending_recording_failed">Не удалось импортировать дорожку: она может быть пустой, повреждённой или недоступной.</string>
     <string name="pending_recording_summary">Длительность: %1$d с · мои кадры: %2$d · кадры собеседника: %3$d · потери: %4$d</string>
+    <string name="phone_contacts_title">Телефонные контакты</string>
+    <string name="phone_contacts_hint">Импорт номеров в локальное хранилище. Контакты синхронизированных аккаунтов читаются из Android, без прямого обращения к облачным сервисам.</string>
+    <string name="phone_contacts_scan">Найти контакты</string>
+    <string name="phone_contacts_permission">Для импорта требуется доступ к контактам.</string>
+    <string name="phone_contacts_error">Не удалось прочитать или сохранить контакты.</string>
+    <string name="phone_contacts_added">Добавлено: %1$d</string>
+    <string name="phone_contacts_sim_unavailable">Некоторые телефонные книги SIM недоступны. На старых версиях Android сначала импортируйте SIM-контакты в системное приложение контактов.</string>
+    <string name="phone_contacts_device">Телефон</string>
+    <string name="phone_contacts_google">Google</string>
+    <string name="phone_contacts_other">Другие аккаунты</string>
+    <string name="phone_contacts_sim">SIM-карта</string>
+    <string name="phone_contacts_unknown">Неизвестный источник</string>
+    <string name="phone_contacts_all">Все источники</string>
+    <string name="phone_contacts_search">Поиск</string>
+    <string name="phone_contacts_import">Импорт показанных (%1$d)</string>
 </resources>

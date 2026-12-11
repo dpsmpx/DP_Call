@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Requested only on explicit phonebook import. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -44,6 +46,7 @@
         android:usesCleartextTraffic="false">
 
         <activity android:name=".carrier.CarrierCaptchaActivity" android:exported="false" />
+        <activity android:name=".telephony.PhoneContactsActivity" android:exported="false" android:theme="@style/Theme.DPCall" />
         <activity android:name=".archive.ui.AsrModelsActivity" android:exported="false" android:theme="@style/Theme.DPCall" />
         <activity android:name=".archive.ui.ArchiveActivity" android:exported="false"
             android:theme="@style/Theme.DPCall" android:windowSoftInputMode="adjustResize" />
