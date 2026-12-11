@@ -707,4 +707,8 @@
     <string name="archive_asr_signal_quality">Input PCM: RMS %1$.1f dBFS, peak %2$.1f%%, quiet samples %3$.1f%%, near full scale %4$.1f%%.</string>
     <string name="archive_asr_signal_normalized">Last run: adaptive gain enabled. Metrics are measured before gain, not recognition accuracy.</string>
     <string name="archive_asr_signal_baseline">Last run: baseline gain. Metrics are not recognition accuracy.</string>
+    <string name="archive_asr_timing">Model setup: %1$.2f s · recognition pipeline: %2$.2f s · decoded audio: %3$.2f s</string>
+    <string name="archive_asr_rtf">Real-time factor (RTF): %1$.3f (lower is faster)</string>
+    <string name="archive_asr_timing_speaker">Last successful run with speaker clustering. Pipeline time excludes model setup and archive commit.</string>
+    <string name="archive_asr_timing_plain">Last successful run without speaker clustering. Pipeline time excludes model setup and archive commit.</string>
 </resources>

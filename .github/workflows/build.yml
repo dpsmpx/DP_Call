@@ -112,6 +112,7 @@ jobs:
           python3 scripts/test-score-diarization.py
           python3 scripts/test-prepare-robolectric-sdk.py
           python3 scripts/test-dialer-qa.py
+          python3 scripts/test-score-asr.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug

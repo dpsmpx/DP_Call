@@ -47,6 +47,13 @@ class SpeechSignalProcessorTest{
         assertTrue(loud.all{it.toInt() in -30000..30000})
         assertEquals(100.0,p.quality().peakPercent,0.001)
     }
+    @Test fun quietAfterAttenuationIsNotChanged(){
+        val p=SpeechSignalProcessor(true)
+        p.process(shortArrayOf(-32768,32767),2)
+        val quiet=ShortArray(100){100}
+        p.process(quiet,quiet.size)
+        assertTrue(quiet.all{it.toInt()==100})
+    }
     @Test fun trailingBufferNotTouched(){
         val p=SpeechSignalProcessor(true)
         val block=shortArrayOf(500,500,123)

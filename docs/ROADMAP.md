@@ -85,3 +85,5 @@
 - M19: bounded anti-alias preprocessing for local ASR from imported audio, synthetic signal regression tests; still requires real Russian call WER/RTF comparison and native decoder/device QA. Existing live SIM acceptance gate unchanged.
 
 - M20: optional single-record ASR adaptive gain and ephemeral input PCM measurements; default-off, batch unchanged. Physical WER/RTF and signal-quality evaluation pending.
+
+- M21: actual per-recording ASR setup/pipeline timing, RTF from decoded samples, offline WER/CER scoring with bounded exact edit distance. Real corpus measurements pending.

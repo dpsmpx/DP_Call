@@ -121,6 +121,8 @@ class ArchiveActivity : ComponentActivity() {
     private var transcribing by mutableStateOf(false)
     private var asrSegments by mutableIntStateOf(0)
     private var signalQuality by mutableStateOf<Pair<UUID,PcmSignalQuality>?>(null)
+    private var asrPerformance by mutableStateOf<AsrRunReport?>(null)
+    private data class AsrRunReport(val id:UUID,val performance:AsrPerformance,val setupNanos:Long,val diarized:Boolean)
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
@@ -274,6 +276,7 @@ class ArchiveActivity : ComponentActivity() {
         transcribing = false
         asrSegments = 0
         signalQuality = null
+        asrPerformance = null
         pendingQueue = null
         taskMode = false
         confirmReminders = false
@@ -490,6 +493,7 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun loadTranscript(record: ArchiveRecording) {
         signalQuality=null
+        asrPerformance=null
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
@@ -520,6 +524,7 @@ class ArchiveActivity : ComponentActivity() {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         signalQuality=null
+        asrPerformance=null
         closePlayer()
         val stamp = generation
         busy = true
@@ -535,14 +540,17 @@ class ArchiveActivity : ComponentActivity() {
                         val cancelled = { !worker.isActive || !active.isAuthorized() }
                         var segments = 0
                         var quality:PcmSignalQuality?=null
-                        repo.withEngine(cancelled,diarize,normalize,{quality=it}) { engine ->
+                        var performance:AsrPerformance?=null
+                        var setupNanos=0L
+                        repo.withEngine(cancelled,diarize,normalize,onQuality={quality=it},
+                            onPerformance={performance=it},onModelReady={setupNanos=it}) { engine ->
                             TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
                                 onSegment = { _,_ ->
                                     val count = ++segments
                                     runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
                                 })
                         }
-                        Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality)
+                        Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality to performance?.let{AsrRunReport(record.id,it,setupNanos,diarize)})
                     }
                 }
                 if (stamp == generation && active.isAuthorized()) {
@@ -551,7 +559,8 @@ class ArchiveActivity : ComponentActivity() {
                     searched = false
                     selectedTranscript = record to result.first
                     speakerAvailable=result.second
-                    signalQuality=result.third?.let{record.id to it}
+                    signalQuality=result.third.first?.let{record.id to it}
+                    asrPerformance=result.third.second
                 }
             } catch (e: CancellationException) {
                 if (stamp == generation) status = R.string.archive_asr_cancelled
@@ -1594,6 +1603,16 @@ class ArchiveActivity : ComponentActivity() {
                             Text(stringResource(R.string.archive_asr_signal_quality,q.rmsDbfs,q.peakPercent,q.quietPercent,q.fullScalePercent),
                                 style=MaterialTheme.typography.bodySmall)
                             Text(stringResource(if(q.normalized)R.string.archive_asr_signal_normalized else R.string.archive_asr_signal_baseline),
+                                style=MaterialTheme.typography.bodySmall)
+                        }
+                        asrPerformance?.takeIf{it.id==record.id}?.let{report->
+                            val p=report.performance
+                            Text(stringResource(R.string.archive_asr_timing,report.setupNanos/1e9,p.processingSeconds,p.audioSeconds),
+                                style=MaterialTheme.typography.bodySmall)
+                            p.realTimeFactor?.let{rtf->
+                                Text(stringResource(R.string.archive_asr_rtf,rtf),style=MaterialTheme.typography.bodySmall)
+                            }
+                            Text(stringResource(if(report.diarized)R.string.archive_asr_timing_speaker else R.string.archive_asr_timing_plain),
                                 style=MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = { transcribe(record,normalize=normalize) }, enabled = !busy) {

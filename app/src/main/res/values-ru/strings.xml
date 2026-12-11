@@ -706,4 +706,8 @@
     <string name="archive_asr_signal_quality">Входной PCM: RMS %1$.1f dBFS, пик %2$.1f%%, тихие отсчёты %3$.1f%%, около максимума %4$.1f%%.</string>
     <string name="archive_asr_signal_normalized">Последний запуск: адаптивное усиление включено. Метрики до усиления, не оценка точности распознавания.</string>
     <string name="archive_asr_signal_baseline">Последний запуск: без усиления. Метрики не отражают точность распознавания.</string>
+    <string name="archive_asr_timing">Подготовка модели: %1$.2f с · обработка: %2$.2f с · декодированное аудио: %3$.2f с</string>
+    <string name="archive_asr_rtf">Коэффициент реального времени (RTF): %1$.3f (меньше — быстрее)</string>
+    <string name="archive_asr_timing_speaker">Последний успешный запуск с разделением спикеров. Время обработки не включает подготовку модели и запись в архив.</string>
+    <string name="archive_asr_timing_plain">Последний успешный запуск без разделения спикеров. Время обработки не включает подготовку модели и запись в архив.</string>
 </resources>

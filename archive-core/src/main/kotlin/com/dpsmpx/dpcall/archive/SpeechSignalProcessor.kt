@@ -38,6 +38,7 @@ class SpeechSignalProcessor(private val normalize:Boolean=false){
         peak=maxOf(peak,blockPeak)
         if(!normalize)return
         val rms=sqrt(blockEnergy.toDouble()/count)
+        if(rms<256.0 && blockPeak<=30000){gain=1.0;return}
         val wanted=if(rms<256.0)1.0 else (4000.0/rms).coerceIn(1.0,4.0)
         val safe=if(blockPeak==0)1.0 else minOf(4.0,30000.0/blockPeak)
         val target=minOf(wanted,safe)
