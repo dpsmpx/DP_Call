@@ -35,6 +35,8 @@ class EncryptedArchiveStore(
         catalog = rows.associateBy { it.id }.toMutableMap()
     }
 
+    internal fun pendingRecordings()=PendingRecordings(root.resolve(".p2p-recordings"),key)
+
     private fun context(id: UUID, purpose: String) = ("dp-call-archive-v1:" + id + ":" + purpose).toByteArray(Charsets.UTF_8)
     private fun path(id: UUID) = root.resolve(id.toString())
 

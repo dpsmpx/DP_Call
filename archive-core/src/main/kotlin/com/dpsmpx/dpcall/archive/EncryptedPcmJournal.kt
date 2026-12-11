@@ -104,12 +104,12 @@ internal class EncryptedPcmJournal private constructor(
         private const val DEFAULT_MAX=1L*1024*1024*1024
         private fun context(id:UUID)="dp-call-pcm-journal-v1:$id".toByteArray(Charsets.UTF_8)
         fun open(root:Path,key:SecretKey,captureAllowed:()->Boolean,maxBytes:Long=DEFAULT_MAX,
-                 reserveAvailable:()->Boolean={Files.getFileStore(root).usableSpace>=32L*1024*1024}):EncryptedPcmJournal {
+                 reserveAvailable:()->Boolean={Files.getFileStore(root).usableSpace>=32L*1024*1024},
+                 id:UUID=UUID.randomUUID()):EncryptedPcmJournal {
             require(maxBytes in 128..DEFAULT_MAX)
             if(!captureAllowed())throw SecurityException("Capture permission required")
             Files.createDirectories(root)
             if(!reserveAvailable())throw IOException("Recording storage reserve")
-            val id=UUID.randomUUID()
             val stage=Files.createTempFile(root,".pcm-$id-",".part")
             var file:FileOutputStream?=null
             try{

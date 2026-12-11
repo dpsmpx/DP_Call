@@ -54,6 +54,26 @@ class AuthorizedArchive(
         return info to import(source)
     }
 
+    /** Issue only from an explicitly authenticated foreground action, with live consent.
+     * The worker gets no archive read authority. Capture consent callback must be thread-safe. */
+    fun prepareRecording(consent:()->Boolean,elapsedMs:()->Long,
+                         durationMs:Long=15*60*1000L):RecordingWriteSession {
+        guard()
+        return store.pendingRecordings().prepare(::guard,consent,elapsedMs,durationMs)
+    }
+
+    fun pendingRecordingIds():List<UUID> = store.pendingRecordings().ids(::guard)
+    fun interruptedRecordingCount():Int = store.pendingRecordings().interruptedCount(::guard)
+
+    /** Explicit foreground conversion; source is preserved, including on duplicate/failure. */
+    fun importPendingRecording(id:UUID,direction:PcmDirection,
+                               cancelled:()->Boolean={false}):Pair<PcmJournalInfo,ImportResult> {
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
+        val (info,source)=store.pendingRecordings().source(id,direction,check)
+        check()
+        return info to import(source)
+    }
+
     fun openAudio(id: UUID): SeekableAudio {
         guard()
         return store.openAudio(id, ::guard)
