@@ -5,19 +5,29 @@ import java.util.UUID
 
 /** Separate from presence: a report of ACTIVE is never permission to capture. */
 enum class ConsentAction { REQUEST, ALLOW, DENY, REVOKE, STOP, PING, RENEW }
-data class ConsentMessage(val action: ConsentAction, val id: String) {
-    init { require(validId(id)) }
-    fun encode(): String = PREFIX + action.name.lowercase(java.util.Locale.ROOT) + ":" + id
+data class ConsentMessage(val action: ConsentAction, val id: String, val renewal:Long?=null) {
+    init {
+        require(validId(id))
+        require(renewal==null || (action in setOf(ConsentAction.PING,ConsentAction.RENEW) && renewal>0))
+    }
+    fun encode(): String = PREFIX + action.name.lowercase(java.util.Locale.ROOT) + ":" + id +
+        (renewal?.let{":$it"} ?: "")
     companion object {
         const val PREFIX = "consent:v1:"
         private val idPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
         private fun validId(id:String) = idPattern.matches(id)
         fun decode(raw:String):ConsentMessage? {
-            if(raw.length > 80 || !raw.startsWith(PREFIX)) return null
+            if(raw.length > 96 || !raw.startsWith(PREFIX)) return null
             val parts=raw.removePrefix(PREFIX).split(':')
-            if(parts.size!=2 || !validId(parts[1])) return null
+            if(parts.size !in 2..3 || !validId(parts[1])) return null
             val action=ConsentAction.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==parts[0]} ?: return null
-            return ConsentMessage(action,parts[1])
+            val renewal=if(parts.size==3){
+                if(action!=ConsentAction.PING && action!=ConsentAction.RENEW)return null
+                val value=parts[2].toLongOrNull() ?: return null
+                if(value<=0 || value.toString()!=parts[2])return null
+                value
+            }else null
+            return ConsentMessage(action,parts[1],renewal)
         }
     }
 }
@@ -47,13 +57,15 @@ class RecordingConsent(
     private var connected=false
     private var lastPing:Long?=null
     private var awaitingRenewal=false
+    private var outgoingSequence=0L
+    private var incomingSequence=0L
     // IDs from a completed incoming request cannot be reused on this channel.
     // Bound the set; after exhaustion require a new channel rather than evicting.
     private val seenIncoming=HashSet<String>()
     private fun fresh(at:Long,ttl:Long,now:Long)=now>=at && now-at<ttl
-    private fun transmit(action:ConsentAction,id:String):Boolean {
+    private fun transmit(action:ConsentAction,id:String,renewal:Long?=null):Boolean {
         if(!connected) return false
-        val ok=try{send(ConsentMessage(action,id).encode())}catch(_:Exception){false}
+        val ok=try{send(ConsentMessage(action,id,renewal).encode())}catch(_:Exception){false}
         if(!ok) disconnect()
         return ok
     }
@@ -67,6 +79,7 @@ class RecordingConsent(
         incoming=null
         lastPing=null
         awaitingRenewal=false
+        outgoingSequence=0;incomingSequence=0
         seenIncoming.clear()
     }
     private fun expire(now:Long=elapsedMs()) {
@@ -85,13 +98,14 @@ class RecordingConsent(
     fun incomingPhase():ConsentPhase {expire();return incoming?.phase ?: ConsentPhase.NONE}
     fun incomingRequestId():String? {expire();return incoming?.takeIf{it.phase==ConsentPhase.PENDING}?.id}
     fun mayCapture():Boolean = connected && outgoingPhase()==ConsentPhase.GRANTED
-    /** Exact peer ALLOW/RENEW receipt time; control thread only. */
+    /** Verified grant anchor: ALLOW receipt or matching RENEW's PING send time. Control thread only. */
     fun outgoingGrantAtMs():Long? {expire();return outgoing?.takeIf{connected && it.phase==ConsentPhase.GRANTED}?.at}
     fun request():Boolean {
         expire()
         if(!connected || outgoing!=null)return false
         val id=newId()
         val message=ConsentMessage(ConsentAction.REQUEST,id)
+        outgoingSequence=0
         outgoing=Slot(id,ConsentPhase.PENDING,elapsedMs())
         if(!transmit(message.action,id))return false
         return true
@@ -101,6 +115,7 @@ class RecordingConsent(
         expire()
         val slot=incoming ?: return false
         if(!connected || slot.id!=id || slot.phase!=ConsentPhase.PENDING)return false
+        incomingSequence=0
         incoming=if(allow)Slot(id,ConsentPhase.GRANTED,elapsedMs()) else null
         return transmit(if(allow)ConsentAction.ALLOW else ConsentAction.DENY,id)
     }
@@ -127,9 +142,11 @@ class RecordingConsent(
         if(previous==null || !fresh(previous,heartbeatMs,now)) {
             // At most one outstanding renewal; an unsolicited RENEW cannot extend the lease.
             if(awaitingRenewal)return
+            if(outgoingSequence==Long.MAX_VALUE){stop();return}
+            outgoingSequence++
             lastPing=now
             awaitingRenewal=true
-            transmit(ConsentAction.PING,slot.id)
+            transmit(ConsentAction.PING,slot.id,outgoingSequence)
         }
     }
     /** True for recognized protocol messages, even when stale/ignored. */
@@ -158,13 +175,21 @@ class RecordingConsent(
                 outgoing=null;lastPing=null;awaitingRenewal=false
             }
             ConsentAction.STOP -> if(inc!=null)incoming=null
-            ConsentAction.PING -> if(inc?.phase==ConsentPhase.GRANTED) {
+            ConsentAction.PING -> if(inc?.phase==ConsentPhase.GRANTED &&
+                message.renewal!=null && message.renewal>incomingSequence) {
+                incomingSequence=message.renewal
                 incoming=Slot(id,ConsentPhase.GRANTED,now)
-                transmit(ConsentAction.RENEW,id)
+                transmit(ConsentAction.RENEW,id,message.renewal)
             }
-            ConsentAction.RENEW -> if(out?.phase==ConsentPhase.GRANTED && awaitingRenewal) {
-                outgoing=Slot(id,ConsentPhase.GRANTED,now)
-                awaitingRenewal=false
+            ConsentAction.RENEW -> if(out?.phase==ConsentPhase.GRANTED && awaitingRenewal &&
+                message.renewal==outgoingSequence) {
+                // Receipt authenticates the renewal; anchor the window to the
+                // original send time so delayed delivery cannot prolong it.
+                val sent=lastPing
+                if(sent!=null && fresh(sent,leaseMs,now)){
+                    outgoing=Slot(id,ConsentPhase.GRANTED,sent)
+                    awaitingRenewal=false
+                }
             }
         }
         return true

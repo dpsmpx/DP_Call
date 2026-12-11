@@ -497,4 +497,14 @@
     <string name="recording_consent_granted">Peer has permission to record</string>
     <string name="recording_consent_revoke">Withdraw permission</string>
     <string name="local_recording_unavailable">Recording on this device is not available yet.</string>
+    <string name="pending_recordings_title">Pending P2P recordings</string>
+    <string name="pending_recordings_hint">Import a local or remote audio track into the protected archive. The encrypted original is retained.</string>
+    <string name="pending_recordings_interrupted">Interrupted recordings: %1$d (not removed)</string>
+    <string name="pending_recordings_empty">No completed pending recordings.</string>
+    <string name="pending_recording_local">Local track</string>
+    <string name="pending_recording_remote">Peer track</string>
+    <string name="pending_recording_added">Track imported</string>
+    <string name="pending_recording_duplicate">Track already in archive</string>
+    <string name="pending_recording_failed">Cannot import track: it may be empty, damaged or unavailable.</string>
+    <string name="pending_recording_summary">Duration: %1$d s · local frames: %2$d · peer frames: %3$d · dropped: %4$d</string>
 </resources>

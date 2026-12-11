@@ -496,4 +496,14 @@
     <string name="recording_consent_granted">Собеседнику разрешена запись</string>
     <string name="recording_consent_revoke">Отозвать разрешение</string>
     <string name="local_recording_unavailable">Запись на этом устройстве пока недоступна.</string>
+    <string name="pending_recordings_title">Записи P2P для импорта</string>
+    <string name="pending_recordings_hint">Импортируйте локальную дорожку или дорожку собеседника в защищённый архив. Зашифрованный оригинал сохраняется.</string>
+    <string name="pending_recordings_interrupted">Незавершённые записи: %1$d (не удалены)</string>
+    <string name="pending_recordings_empty">Нет завершённых записей для импорта.</string>
+    <string name="pending_recording_local">Моя дорожка</string>
+    <string name="pending_recording_remote">Собеседник</string>
+    <string name="pending_recording_added">Дорожка импортирована</string>
+    <string name="pending_recording_duplicate">Дорожка уже в архиве</string>
+    <string name="pending_recording_failed">Не удалось импортировать дорожку: она может быть пустой, повреждённой или недоступной.</string>
+    <string name="pending_recording_summary">Длительность: %1$d с · мои кадры: %2$d · кадры собеседника: %3$d · потери: %4$d</string>
 </resources>

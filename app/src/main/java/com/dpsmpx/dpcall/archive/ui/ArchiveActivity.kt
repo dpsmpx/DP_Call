@@ -80,6 +80,11 @@ class ArchiveActivity : ComponentActivity() {
     private var createPassword by mutableStateOf(false)
     private var status by mutableStateOf<Int?>(null)
     private var rows by mutableStateOf(emptyList<ArchiveRecording>())
+    private var showPendingRecordings by mutableStateOf(false)
+    private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
+    private var interruptedRecordings by mutableIntStateOf(0)
+    private var pendingImportInfo by mutableStateOf<PcmJournalInfo?>(null)
+    private var pendingImportResult by mutableStateOf<Int?>(null)
     private var preview by mutableStateOf<List<AudioSource>?>(null)
     private var progress by mutableStateOf<BatchProgress?>(null)
     private var timeout by mutableIntStateOf(15)
@@ -205,6 +210,11 @@ class ArchiveActivity : ComponentActivity() {
         operation?.cancel()
         operation = null
         rows = emptyList()
+        showPendingRecordings = false
+        pendingRecordingIds = emptyList()
+        interruptedRecordings = 0
+        pendingImportInfo = null
+        pendingImportResult = null
         selectedTranscript = null
         searchMode = false
         hits = emptyList()
@@ -749,6 +759,109 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun showPending() {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized()) return
+        val stamp = generation
+        busy = true
+        pendingImportInfo = null
+        pendingImportResult = null
+        operation = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock { active.pendingRecordingIds() to active.interruptedRecordingCount() }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    pendingRecordingIds = result.first
+                    interruptedRecordings = result.second
+                    showPendingRecordings = true
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+            finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun importPending(id:UUID,direction:PcmDirection) {
+        val active = archive ?: return
+        if (busy || !active.isAuthorized() || id !in pendingRecordingIds) return
+        val stamp = generation
+        busy = true
+        pendingImportInfo = null
+        pendingImportResult = null
+        operation = lifecycleScope.launch {
+            val workerJob = currentCoroutineContext().job
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    WRITER.withLock {
+                        active.importPendingRecording(id,direction) { !workerJob.isActive || !active.isAuthorized() }
+                    }
+                }
+                if (stamp == generation && active.isAuthorized()) {
+                    pendingImportInfo = result.first
+                    pendingImportResult = when(result.second) {
+                        is ImportResult.Added -> R.string.pending_recording_added
+                        is ImportResult.Duplicate -> R.string.pending_recording_duplicate
+                        is ImportResult.Rejected -> R.string.pending_recording_failed
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (stamp == generation) pendingImportResult = R.string.archive_import_stopped
+                throw e
+            } catch (_: Exception) {
+                if (stamp == generation) pendingImportResult = R.string.pending_recording_failed
+            } finally {
+                if (stamp == generation) {
+                    withContext(NonCancellable) {
+                        try {
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
+                            if (stamp == generation && active.isAuthorized()) rows = latest
+                        } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
+                    }
+                    if (stamp == generation) busy = false
+                }
+            }
+        }
+    }
+
+    @Composable private fun PendingRecordingsDialog() {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showPendingRecordings = false },
+            title = { Text(stringResource(R.string.pending_recordings_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.pending_recordings_hint))
+                    if (interruptedRecordings > 0) Text(stringResource(R.string.pending_recordings_interrupted,interruptedRecordings))
+                    pendingImportResult?.let { Text(stringResource(it)) }
+                    pendingImportInfo?.let {
+                        Text(stringResource(R.string.pending_recording_summary,it.durationMs/1000,it.localFrames,it.remoteFrames,it.droppedFrames))
+                    }
+                    if (pendingRecordingIds.isEmpty()) Text(stringResource(R.string.pending_recordings_empty))
+                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(pendingRecordingIds,key={it.toString()}) { id ->
+                            Column {
+                                Text(id.toString(),style=MaterialTheme.typography.bodySmall)
+                                Row {
+                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.LOCAL)}) {
+                                        Text(stringResource(R.string.pending_recording_local))
+                                    }
+                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.REMOTE)}) {
+                                        Text(stringResource(R.string.pending_recording_remote))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        TextButton(onClick={operation?.cancel()}) { Text(stringResource(R.string.archive_cancel)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled=!busy,onClick={showPendingRecordings=false}) { Text(stringResource(R.string.close)) } }
+        )
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Content() {
         Scaffold(topBar = {
@@ -790,6 +903,7 @@ class ArchiveActivity : ComponentActivity() {
                         }
                     } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
+                    if (showPendingRecordings) PendingRecordingsDialog()
                     pendingQueue?.let { q ->
                         Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
                         LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
@@ -819,6 +933,7 @@ class ArchiveActivity : ComponentActivity() {
                     }
                     if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     Text(stringResource(R.string.archive_hint))
+                    OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.archive_choose_folder))
