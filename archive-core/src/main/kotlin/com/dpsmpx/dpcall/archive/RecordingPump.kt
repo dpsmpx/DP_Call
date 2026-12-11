@@ -94,6 +94,7 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
     }
     /** IO worker only. Presence cannot be ACTIVE before both directions have been written. */
     fun hasBothDirections():Boolean=writtenLocal>0 && writtenRemote>0
+    fun laneCounts():Pair<Long,Long> = writtenLocal to writtenRemote
     fun isAccepting():Boolean=accepting && lease.allowed()
     fun writtenFrames():Long=written
     fun droppedFrames():Long=session.droppedFrames()

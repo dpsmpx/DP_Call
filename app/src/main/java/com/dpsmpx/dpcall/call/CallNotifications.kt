@@ -135,7 +135,8 @@ object CallNotifications {
                     else -> null
                 }
                 text + " · " + context.getString(recordingText) +
-                    (consentText?.let { " · " + context.getString(it) } ?: "")
+                    (consentText?.let { " · " + context.getString(it) } ?: "") +
+                    (state.localRecording.label()?.let { " · " + context.getString(it) } ?: "")
             } else text)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class RecordingStartPermit(val generation:Int,private val elapsedMs:()->Long,
                            private val authWindowMs:Long=60_000L) {
+    val token:String=java.util.UUID.randomUUID().toString()
     private enum class State { WAITING, CLAIMED, CLOSED }
     private val state=AtomicReference(State.WAITING)
     val lease=CaptureLease(elapsedMs)
@@ -21,11 +22,12 @@ class RecordingStartPermit(val generation:Int,private val elapsedMs:()->Long,
         // Duplicate snapshots are expected; do not extend their grant.
         return lease.grant(anchor)
     }
-    fun canClaim(currentGeneration:Int):Boolean{
+    fun claimWindowOpen():Boolean{
         val now=elapsedMs()
-        return currentGeneration==generation && state.get()==State.WAITING &&
-            now>=issued && now-issued<authWindowMs && lease.allowed()
+        return state.get()==State.WAITING && now>=issued && now-issued<authWindowMs
     }
+    fun canClaim(currentGeneration:Int):Boolean=
+        currentGeneration==generation && claimWindowOpen() && lease.allowed()
     fun claim(currentGeneration:Int):Boolean{
         if(!canClaim(currentGeneration))return false
         return state.compareAndSet(State.WAITING,State.CLAIMED)

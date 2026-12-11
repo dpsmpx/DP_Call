@@ -30,6 +30,7 @@ class IncomingCallConsent(elapsedMs:()->Long,send:(String)->Boolean) {
         return IncomingConsentState(protocol.incomingRequestId(),protocol.incomingPhase()==ConsentPhase.GRANTED)
     }
     /** Caller-controlled; do not invoke until recorder/auth are ready. */
+    fun isReady():Boolean=armed && !blocked
     fun requestOutgoing():Boolean = armed && !blocked && protocol.request()
     fun outgoingPhase():ConsentPhase = if(armed && !blocked)protocol.outgoingPhase() else ConsentPhase.NONE
     fun outgoingGrantAtMs():Long? = if(armed && !blocked)protocol.outgoingGrantAtMs() else null

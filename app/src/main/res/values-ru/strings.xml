@@ -540,4 +540,19 @@
     <string name="directory_p2p">DP Call</string>
     <string name="directory_phone">Телефон</string>
     <string name="directory_no_matches">Подходящих контактов нет.</string>
+    <string name="recording_local_waiting">Ожидание согласия собеседника</string>
+    <string name="recording_local_auth">Авторизация записи</string>
+    <string name="recording_local_preparing">Подготовка захвата звука</string>
+    <string name="recording_local_active">Запись на этом устройстве</string>
+    <string name="recording_local_stopping">Сохранение записи</string>
+    <string name="recording_local_saved">Запись сохранена в разделе записей P2P для импорта</string>
+    <string name="recording_local_partial">Сохранена неполная запись</string>
+    <string name="recording_local_failed">Не удалось записать разговор</string>
+    <string name="recording_local_cancelled">Запись остановлена или согласие недоступно</string>
+    <string name="recording_local_stop">Остановить запись</string>
+    <string name="recording_local_request">Запросить запись</string>
+    <string name="recording_local_experimental">Экспериментальная запись P2P. Требуется согласие обоих участников и разблокировка существующего защищённого архива. Запись останавливается при отключении микрофона, удержании и смене аудиомаршрута. Дорожки зашифрованы. Поддержка на устройствах ещё не проверена.</string>
+    <string name="recording_auth_notice">Разблокируйте существующий архив только для этой записи. Рекордеру не передаются пароль и доступ к просмотру архива.</string>
+    <string name="recording_auth_initialize">Сначала настройте защищённый архив вне звонка.</string>
+    <string name="recording_auth_password">Пароль архива</string>
 </resources>

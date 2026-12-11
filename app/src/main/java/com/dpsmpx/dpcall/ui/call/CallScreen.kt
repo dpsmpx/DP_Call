@@ -96,6 +96,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.archive.RecordingPresence
 import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.call.LocalRecordingPhase
+import com.dpsmpx.dpcall.call.label
+import com.dpsmpx.dpcall.archive.ui.RecordingAuthorizationActivity
 import com.dpsmpx.dpcall.signaling.SignalCodec
 import android.telephony.SmsMessage
 import com.dpsmpx.dpcall.data.ContactsRepository
@@ -214,8 +217,7 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
                             Text(stringResource(R.string.recording_consent_revoke))
                         }
                     }
-                    Text(stringResource(R.string.local_recording_unavailable),
-                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    LocalRecordingControls(state)
                 }
                 if (!state.isKnownContact && CodeValidator.isValid(state.contactCode)) {
                     AddUnknownContact(state.contactCode)
@@ -815,4 +817,37 @@ private fun copyToClipboard(context: Context, text: String) {
     // В сигнале есть сетевые адреса: просим систему не показывать его в превью буфера.
     clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     cm.setPrimaryClip(clip)
+}
+
+@Composable
+private fun LocalRecordingControls(state:CallUiState){
+    val context=LocalContext.current
+    var confirm by remember{mutableStateOf(false)}
+    val phase=state.localRecording
+    phase.label()?.let{
+        Text(stringResource(it),style=MaterialTheme.typography.bodyMedium,
+            color=if(phase==LocalRecordingPhase.ACTIVE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    when(phase){
+        LocalRecordingPhase.WAITING,LocalRecordingPhase.PREPARING,LocalRecordingPhase.ACTIVE->
+            OutlinedButton(onClick=CallManager::stopLocalRecording){Text(stringResource(R.string.recording_local_stop))}
+        LocalRecordingPhase.AUTH_REQUIRED->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            Button(onClick={
+                val token=CallManager.recordingAuthorizationToken()
+                if(token!=null)context.startActivity(Intent(context,RecordingAuthorizationActivity::class.java)
+                    .putExtra(RecordingAuthorizationActivity.EXTRA_TOKEN,token))
+            }){Text(stringResource(R.string.archive_unlock))}
+            TextButton(onClick=CallManager::stopLocalRecording){Text(stringResource(R.string.archive_cancel))}
+        }
+        LocalRecordingPhase.STOPPING->CircularProgressIndicator(Modifier.size(24.dp))
+        else->OutlinedButton(enabled=state.recordingAvailable,onClick={confirm=true}){
+            Text(stringResource(R.string.recording_local_request))
+        }
+    }
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},
+        title={Text(stringResource(R.string.recording_local_request))},
+        text={Text(stringResource(R.string.recording_local_experimental))},
+        confirmButton={TextButton(onClick={confirm=false;CallManager.requestLocalRecording()}){
+            Text(stringResource(R.string.recording_local_request))}},
+        dismissButton={TextButton(onClick={confirm=false}){Text(stringResource(R.string.archive_cancel))}})
 }

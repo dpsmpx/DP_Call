@@ -13,6 +13,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
     private val pump:RecordingPump,private val clock:()->Long,
     private val durationMs:Long=15*60*1000L,
     private val onActive:()->Unit,
+    private val onStopping:()->Unit,
     private val onFinished:(UUID?,Boolean)->Unit) {
     private var job:Job?=null
     private var stopped=false
@@ -24,29 +25,35 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
         job=scope.launch {
             var id:UUID?=null
             var failed=false
+            var lastLocal=issued;var lastRemote=issued
+            var localCount=0L;var remoteCount=0L
             try {
                 while(!stopped){
                     val now=clock()
                     if(now<issued || now-issued>=durationMs || !pump.isAccepting())break
-                    val both=withContext(Dispatchers.IO){
+                    val counts=withContext(Dispatchers.IO){
                         pump.pump()
-                        pump.hasBothDirections()
+                        pump.laneCounts()
                     }
-                    if(!stopped && pump.isAccepting() && both && !active){
+                    if(counts.first!=localCount){localCount=counts.first;lastLocal=now}
+                    if(counts.second!=remoteCount){remoteCount=counts.second;lastRemote=now}
+                    if(!stopped && pump.isAccepting() && localCount>0 && remoteCount>0 && !active){
                         active=true;onActive()
                     }
                     // If one native direction never arrives, do not claim a working recorder.
-                    if(!active && now-issued>=5_000){failed=true;break}
+                    if(now-lastLocal>=5_000 || now-lastRemote>=5_000){failed=true;break}
                     delay(40)
                 }
                 stop()
+                onStopping()
                 id=withContext(Dispatchers.IO){
-                    if(!failed && pump.writtenFrames()>0) pump.finish() else {pump.close();null}
+                    if(active && pump.writtenFrames()>0) pump.finish() else {pump.close();null}
                 }
             }catch(e:CancellationException){failed=true;throw e}
             catch(_:Exception){failed=true}
             finally {
                 stop()
+                onStopping()
                 withContext(NonCancellable+Dispatchers.IO){runCatching{pump.close()}}
                 onFinished(id,failed)
             }

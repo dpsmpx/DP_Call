@@ -541,4 +541,19 @@
     <string name="directory_p2p">DP Call</string>
     <string name="directory_phone">Phone</string>
     <string name="directory_no_matches">No matching contacts.</string>
+    <string name="recording_local_waiting">Waiting for peer consent</string>
+    <string name="recording_local_auth">Authorize recording</string>
+    <string name="recording_local_preparing">Preparing audio capture</string>
+    <string name="recording_local_active">Recording on this device</string>
+    <string name="recording_local_stopping">Saving recording</string>
+    <string name="recording_local_saved">Recording saved in pending P2P recordings</string>
+    <string name="recording_local_partial">Partial recording saved</string>
+    <string name="recording_local_failed">Recording failed</string>
+    <string name="recording_local_cancelled">Recording stopped or consent unavailable</string>
+    <string name="recording_local_stop">Stop recording</string>
+    <string name="recording_local_request">Request recording</string>
+    <string name="recording_local_experimental">Experimental P2P recording. Both participants must agree. Unlock an existing protected archive to start; recording stops on mute, hold or route changes. Captured tracks stay encrypted. Device support is not yet verified.</string>
+    <string name="recording_auth_notice">Unlock the existing archive for this recording only. No archive browsing or password is passed to the recorder.</string>
+    <string name="recording_auth_initialize">Initialize the protected archive outside a call first.</string>
+    <string name="recording_auth_password">Archive password</string>
 </resources>
