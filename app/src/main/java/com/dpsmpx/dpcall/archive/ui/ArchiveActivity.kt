@@ -46,6 +46,7 @@ import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.telephony.ExperimentalDialer
+import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
 import com.dpsmpx.dpcall.telephony.SystemCallLogSource
 import com.dpsmpx.dpcall.telephony.SystemCallLogScan
 import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
@@ -145,6 +146,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if(!callsPermitArchive()){lock();finish();return@registerForActivityResult}
         val mode = pendingMode
         val expected = awaitingCredential
         pendingMode = null
@@ -207,6 +209,9 @@ class ArchiveActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
+        }
+        lifecycleScope.launch {
+            ManagedCallUiBridge.state.collect { if(it.owner!=null){lock();finish()} }
         }
     }
 
@@ -292,7 +297,10 @@ class ArchiveActivity : ComponentActivity() {
         deviceConfirmed = false
     }
 
+    private fun callsPermitArchive():Boolean=CallCoexistencePolicy.allowArchive(
+        CallManager.uiState.value.state.isActive,ManagedCallUiBridge.occupiesCallSession())
     private fun beginUnlock() {
+        if(!callsPermitArchive()){lock();finish();return}
         if (busy || awaitingCredential || !started) return
         status = null
         try {
@@ -317,6 +325,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun submitPassword(value: String) {
+        if(!callsPermitArchive()){lock();finish();return}
         if (busy || value.length !in 8..256) return
         if (vault.deviceIsSecure() && !deviceConfirmed) { lock(); return }
         if (!settings.passwordAllowed()) { status = R.string.archive_password_wait; return }
@@ -326,6 +335,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun open(mode: ArchiveKeyVault.Mode, password: CharArray?) {
+        if(!callsPermitArchive()){password?.fill('\u0000');lock();finish();return}
         if (busy) { password?.fill('\u0000'); return }
         val stamp = generation
         val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
@@ -389,6 +399,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun requestPlaybackFocus(): Boolean {
+        if(!callsPermitArchive())return false
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -401,6 +412,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun openPlayback(record: ArchiveRecording, startAtMs: Long = 0) {
+        if(!callsPermitArchive()){lock();finish();return}
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         closePlayer()

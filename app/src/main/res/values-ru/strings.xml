@@ -680,4 +680,5 @@
     <string name="managed_direction_incoming">Входящий вызов</string>
     <string name="managed_direction_outgoing">Исходящий вызов</string>
     <string name="managed_audio_unavailable_now">Управление звуком недоступно в текущем состоянии вызова или во время соединения DP Call.</string>
+    <string name="managed_call_peer_busy">Завершите системный вызов перед началом соединения DP Call.</string>
 </resources>

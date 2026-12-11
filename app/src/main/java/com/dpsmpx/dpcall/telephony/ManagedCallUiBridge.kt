@@ -19,6 +19,8 @@ internal object ManagedCallUiBridge {
     private var allowed:(()->Boolean)?=null
     private val mutable=MutableStateFlow(ManagedCallUiSnapshot())
     val state=mutable.asStateFlow()
+    // Fail closed during binding or temporarily unreadable Telecom snapshots.
+    fun occupiesCallSession():Boolean=state.value.owner!=null
     private fun main(){check(Looper.myLooper()==Looper.getMainLooper())}
     fun bind(value:ManagedTelecomAdapter,routeAction:(String)->ManagedDispatch,muteAction:(Boolean)->ManagedDispatch,
              hasRole:()->Boolean):UUID{

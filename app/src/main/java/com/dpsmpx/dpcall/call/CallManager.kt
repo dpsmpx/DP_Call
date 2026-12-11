@@ -1,6 +1,8 @@
 package com.dpsmpx.dpcall.call
 
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
+import com.dpsmpx.dpcall.archive.CallCoexistencePolicy
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -264,6 +266,18 @@ object CallManager {
         telecom = TelecomBridge(app, scope, telecomListener)
         settings = AppSettings.get(app)
         callLog = CallLogRepository(app)
+        scope.launch {
+            var wasOccupied=false
+            ManagedCallUiBridge.state.collect { managed ->
+                val occupied=managed.owner!=null
+                if(occupied&&!wasOccupied&&state.isActive){
+                    // Stop recording and revoke consent, never disconnect the existing call.
+                    if(state==CallState.RINGING)declineIncoming()
+                    else interruptIncomingConsent()
+                }
+                wasOccupied=occupied
+            }
+        }
         _uiState.update { it.copy(noiseSuppression = settings.noiseSuppression) }
         scope.launch {
             // Журнал переходов состояния — для отчёта об ошибке.
@@ -335,6 +349,10 @@ object CallManager {
 
     fun startOutgoing(contactName: String, contactCode: String) {
         if (state.isActive) return
+        if(ManagedCallUiBridge.occupiesCallSession()){
+            showFailure(contactName,contactCode,app.getString(R.string.managed_call_peer_busy))
+            return
+        }
         if (com.dpsmpx.dpcall.carrier.CarrierTransport.active &&
             (!com.dpsmpx.dpcall.carrier.CarrierTransport.ready ||
                 !contactCode.equals(com.dpsmpx.dpcall.carrier.CarrierTransport.status.value.peerCode, ignoreCase = true))) {
@@ -413,6 +431,8 @@ object CallManager {
                     val sameCall = decoded.payload.callId != null && decoded.payload.callId == callId
                     return if (sameCall || key in handledSignals) SignalResult.Ignored else SignalResult.Busy
                 }
+                if(ManagedCallUiBridge.occupiesCallSession())
+                    return if(auto)SignalResult.Ignored else SignalResult.Busy
                 handledSignals += key
                 val id = decoded.payload.callId ?: UUID.randomUUID().toString()
                 if (id in finishedCallIds) return SignalResult.Ignored
@@ -567,7 +587,7 @@ object CallManager {
         }
         val decoded = SignalCodec.decode(signal).getOrNull() ?: return
         if (decoded.type != SignalType.OFFER) return
-        if (state.isActive) {
+        if (!CallCoexistencePolicy.allowNewPeer(state.isActive,ManagedCallUiBridge.occupiesCallSession())) {
             RelaySignaling.send(fromCode, CallMessage(CallMessage.BUSY, message.id))
             return
         }
@@ -706,6 +726,7 @@ object CallManager {
     /** @return false, если принять нельзя (нет звонка или нет доступа к микрофону). */
     fun acceptIncoming(): Boolean {
         if (state != CallState.RINGING) return false
+        if(ManagedCallUiBridge.occupiesCallSession())return false
         val offer = pendingOffer ?: return false
         if (!hasMicPermission()) return false
         val gen = generation
@@ -1282,7 +1303,7 @@ object CallManager {
         val s = _uiState.value
         // Initial remote SDP is signed in manual mode or carried by the authenticated
         // relay envelope. Only the current connected peer's ordered channel is used.
-        incomingConsent.ready(s.state == CallState.CONNECTED && !s.isReconnecting &&
+        incomingConsent.ready(!ManagedCallUiBridge.occupiesCallSession() && s.state == CallState.CONNECTED && !s.isReconnecting &&
             !s.isOnHold && CodeValidator.isValid(s.contactCode), pcm?.isControlChannelOpen() == true)
         updateIncomingConsent()
     }
@@ -1306,7 +1327,7 @@ object CallManager {
 
     private fun recordingEligible(): Boolean {
         val s = _uiState.value
-        return s.state == CallState.CONNECTED && !s.isReconnecting &&
+        return !ManagedCallUiBridge.occupiesCallSession() && s.state == CallState.CONNECTED && !s.isReconnecting &&
             !s.isOnHold && !s.isMuted && !s.isRemoteMuted &&
             CodeValidator.isValid(s.contactCode) && pcm?.isControlChannelOpen() == true
     }
