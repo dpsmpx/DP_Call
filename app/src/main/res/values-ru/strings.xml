@@ -733,4 +733,9 @@
     <string name="archive_auto_asr_wait_thermal">Авто-ASR остановлена из-за высокой температуры.</string>
     <string name="archive_auto_asr_wait_unknown">Авто-ASR ожидает доступных данных питания.</string>
     <string name="archive_auto_asr_paused">Авто-ASR приостановлена. Очередь сохранена; можно продолжить вручную.</string>
+    <string name="archive_asr_schedule_reminder">Ежедневное приватное напоминание</string>
+    <string name="archive_asr_schedule_reminder_note">Необязательное напоминание примерно в выбранный час, даже если записей в очереди нет. Не разблокирует архив и не запускает распознавание. Может задержаться или быть пропущено.</string>
+    <string name="archive_asr_schedule_channel">Приватные напоминания о транскрибации</string>
+    <string name="archive_asr_schedule_title">Запланированное напоминание</string>
+    <string name="archive_asr_schedule_body">Откройте DP Call, чтобы проверить настройки.</string>
 </resources>

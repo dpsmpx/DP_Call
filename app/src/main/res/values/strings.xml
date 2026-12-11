@@ -734,4 +734,9 @@
     <string name="archive_auto_asr_wait_thermal">Automatic ASR blocked by high thermal status.</string>
     <string name="archive_auto_asr_wait_unknown">Automatic ASR waits for known power status.</string>
     <string name="archive_auto_asr_paused">Automatic ASR paused. Queue preserved; resume manually when ready.</string>
+    <string name="archive_asr_schedule_reminder">Daily private reminder</string>
+    <string name="archive_asr_schedule_reminder_note">Optional approximate reminder at the selected hour, even with no pending recordings. Does not unlock the archive or start transcription. May be delayed or skipped.</string>
+    <string name="archive_asr_schedule_channel">Private transcription reminders</string>
+    <string name="archive_asr_schedule_title">Scheduled reminder</string>
+    <string name="archive_asr_schedule_body">Open DP Call to review your settings.</string>
 </resources>

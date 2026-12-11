@@ -95,3 +95,5 @@
 - M24: opt-in automatic queue for successful folder import, immediate or local-hour start, charging condition, foreground authorized session only. Background scheduling requires separate privacy design. M18–M23 integrated at d823dd8.
 
 - M25: fix M24 compile errors; automatic ASR battery/thermal/power saver guards, cooperative pause and explicit resume. Background closed-archive processing remains gated on separate security design.
+
+- M26: optional generic daily scheduled ASR reminder without exposing or opening archive; inexact non-wakeup alarm and recovery on boot/time changes. Actual unattended ASR requires explicit key lifecycle/consent design; not implemented.

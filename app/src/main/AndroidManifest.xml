@@ -103,6 +103,14 @@
             android:foregroundServiceType="remoteMessaging" />
 
         <receiver android:name=".telephony.ManagedCallActionReceiver" android:exported="false" />
+        <receiver android:name=".archive.platform.AsrScheduleReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".archive.platform.PrivateReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

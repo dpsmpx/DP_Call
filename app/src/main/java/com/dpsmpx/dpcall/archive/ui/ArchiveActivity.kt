@@ -44,6 +44,7 @@ import java.util.UUID
 import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
+import com.dpsmpx.dpcall.archive.platform.AsrScheduleReminder
 import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
@@ -130,6 +131,8 @@ class ArchiveActivity : ComponentActivity() {
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var finishedQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var autoAsr by mutableStateOf(AutoAsrPolicy())
+    private val asrReminder by lazy{AsrScheduleReminder(this)}
+    private var asrReminderEnabled by mutableStateOf(false)
     private var autoAttempted=false
     private var autoRunning=false
     private var resumed=false
@@ -213,6 +216,7 @@ class ArchiveActivity : ComponentActivity() {
         settings = ArchiveSettings(this)
         timeout = settings.timeoutMinutes
         autoAsr=settings.autoAsr
+        asrReminderEnabled=asrReminder.enabled()
         storageThresholds=settings.storageThresholds
         storageNotifications=settings.storageNotifications
         hasFolder = settings.folder != null
@@ -237,7 +241,12 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); started = true }
-    override fun onResume(){super.onResume();resumed=true}
+    override fun onResume(){
+        super.onResume();resumed=true
+        asrReminderEnabled=asrReminder.enabled()
+        // Clear generic notification when opening the archive, never unlock it.
+        runCatching{asrReminder.dismissNotification()}
+    }
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
@@ -645,6 +654,24 @@ class ArchiveActivity : ComponentActivity() {
         if(busy)return
         autoAsr=value
         settings.autoAsr=value
+        if(asrReminderEnabled){
+            runCatching{asrReminder.configure(value.mode==AutoAsrPolicy.Mode.SCHEDULED,value.hour)}
+                .onFailure{status=R.string.archive_io_error}
+            asrReminderEnabled=asrReminder.enabled()
+        }
+    }
+    private fun toggleAsrReminder(enable:Boolean){
+        if(busy||archive?.isAuthorized()!=true)return
+        if(enable&&autoAsr.mode!=AutoAsrPolicy.Mode.SCHEDULED)return
+        if(enable&&!asrReminder.permitted()){
+            if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)
+                !=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7421)
+            status=R.string.archive_reminder_permission
+            return
+        }
+        runCatching{asrReminder.configure(enable,autoAsr.hour)}.onFailure{status=R.string.archive_io_error}
+        asrReminderEnabled=asrReminder.enabled()
     }
     private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {
         val active = archive ?: return
@@ -1571,6 +1598,13 @@ class ArchiveActivity : ComponentActivity() {
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                 Checkbox(checked=autoAsr.chargingOnly,enabled=!busy,onCheckedChange={updateAutoAsr(autoAsr.copy(chargingOnly=it))})
                                 Text(stringResource(R.string.archive_auto_asr_charging))
+                            }
+                            if(autoAsr.mode==AutoAsrPolicy.Mode.SCHEDULED){
+                                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                    Checkbox(checked=asrReminderEnabled,enabled=!busy,onCheckedChange=::toggleAsrReminder)
+                                    Text(stringResource(R.string.archive_asr_schedule_reminder))
+                                }
+                                Text(stringResource(R.string.archive_asr_schedule_reminder_note),style=MaterialTheme.typography.bodySmall)
                             }
                             Text(stringResource(R.string.archive_auto_asr_min_battery))
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
