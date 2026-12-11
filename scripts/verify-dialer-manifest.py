@@ -40,6 +40,17 @@ def check(root, experimental):
         # aapt2/apkanalyzer may normalize the symbolic flag order in the
         # merged binary manifest; compare the set, not its serialized order.
         value = service.get(A+"foregroundServiceType")
+        # Binary XML decoders can emit the raw integer bitmask instead.
+        # Reject unknown bits by preserving them as an unexpected marker.
+        if value and (value.startswith(("0x", "0X")) or value.isdecimal()):
+            mask = int(value, 16 if value.lower().startswith("0x") else 10)
+            flags = {0x20: "mediaProjection", 0x40: "camera",
+                     0x80: "microphone", 0x4: "phoneCall",
+                     0x200: "remoteMessaging"}
+            result = {name for bit, name in flags.items() if mask & bit}
+            if mask & ~sum(flags):
+                result.add("unknown")
+            return result
         return {part.strip() for part in (value or "").split("|") if part.strip()}
     require(foreground_types(call_service) == {"microphone", "phoneCall"},
             "call foreground service types missing or unexpected")
