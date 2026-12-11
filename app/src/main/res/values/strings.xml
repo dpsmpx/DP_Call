@@ -711,4 +711,7 @@
     <string name="archive_asr_rtf">Real-time factor (RTF): %1$.3f (lower is faster)</string>
     <string name="archive_asr_timing_speaker">Last successful run with speaker clustering. Pipeline time excludes model setup and archive commit.</string>
     <string name="archive_asr_timing_plain">Last successful run without speaker clustering. Pipeline time excludes model setup and archive commit.</string>
+    <string name="archive_model_cache_size">Unpacked model cache: %1$s</string>
+    <string name="archive_model_cache_note">Public model files only. Clearing the cache preserves downloaded models and recordings; the next transcription extracts them again.</string>
+    <string name="archive_model_cache_clear">Clear unpacked cache</string>
 </resources>

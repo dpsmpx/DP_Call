@@ -40,6 +40,8 @@ class AsrModelsActivity : ComponentActivity() {
     private var confirmRemove by mutableStateOf(false)
     private var confirmDownload by mutableStateOf(false)
     private var partial by mutableLongStateOf(0L)
+    private var cacheBytes by mutableLongStateOf(0L)
+    private var confirmCacheClear by mutableStateOf(false)
     private var confirmDiscard by mutableStateOf(false)
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy) install(uri)
@@ -68,8 +70,8 @@ class AsrModelsActivity : ComponentActivity() {
             catch (_: Exception) { status = R.string.archive_model_error }
             finally {
                 withContext(NonCancellable) {
-                    runCatching { withContext(Dispatchers.IO) { repository.partialBytes() to repository.speakerPartialBytes() } }
-                        .getOrNull()?.let { partial = it.first; speakerPartial = it.second }
+                    runCatching { withContext(Dispatchers.IO) { Triple(repository.partialBytes(),repository.speakerPartialBytes(),repository.unpackedBytes()) } }
+                        .getOrNull()?.let { partial = it.first; speakerPartial = it.second;cacheBytes=it.third }
                 }
                 busy = false
             }
@@ -113,6 +115,7 @@ class AsrModelsActivity : ComponentActivity() {
         installed = true
         status = R.string.archive_model_installed
     }
+    private fun clearCache()=work{withContext(Dispatchers.IO){repository.clearUnpackedCache()}}
     private fun discard() = work { withContext(Dispatchers.IO) { repository.discardPartial() }; partial = 0L }
     private fun remove() = work {
         withContext(Dispatchers.IO) { repository.remove() }
@@ -125,6 +128,14 @@ class AsrModelsActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.archive_model_description))
+                Text(stringResource(R.string.archive_model_cache_size,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,cacheBytes)))
+                Text(stringResource(R.string.archive_model_cache_note),style=MaterialTheme.typography.bodySmall)
+                TextButton(enabled=!busy&&cacheBytes>0,onClick={confirmCacheClear=true}){Text(stringResource(R.string.archive_model_cache_clear))}
+                if(confirmCacheClear)AlertDialog(onDismissRequest={confirmCacheClear=false},
+                    title={Text(stringResource(R.string.archive_model_cache_clear))},
+                    text={Text(stringResource(R.string.archive_model_cache_note))},
+                    confirmButton={TextButton(onClick={confirmCacheClear=false;clearCache()}){Text(stringResource(R.string.archive_model_cache_clear))}},
+                    dismissButton={TextButton(onClick={confirmCacheClear=false}){Text(stringResource(R.string.close))}})
                 Text(if (installed) stringResource(R.string.archive_model_installed) else stringResource(R.string.archive_model_missing))
                 if (busy) {
                     LinearProgressIndicator(progress = { (progress.toFloat()/activeBytes).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())

@@ -87,3 +87,5 @@
 - M20: optional single-record ASR adaptive gain and ephemeral input PCM measurements; default-off, batch unchanged. Physical WER/RTF and signal-quality evaluation pending.
 
 - M21: actual per-recording ASR setup/pipeline timing, RTF from decoded samples, offline WER/CER scoring with bounded exact edit distance. Real corpus measurements pending.
+
+- M22: bounded verified unpacked model cache, explicit cache size/clear, no native model retention; reverify ZIP and extracted tree. Warm/cold device benchmark pending.
