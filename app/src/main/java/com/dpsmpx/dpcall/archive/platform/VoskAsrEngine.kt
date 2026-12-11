@@ -11,10 +11,11 @@ import java.util.concurrent.CancellationException
 import kotlin.math.roundToLong
 
 /** Native Vosk, one recognizer per recording, no speaker attribution invented. */
-internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null,private val speakerModelHash:String?=null) : LocalAsrEngine {
+internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null,private val speakerModelHash:String?=null,private val normalize:Boolean=false,private val onQuality:((PcmSignalQuality)->Unit)?=null) : LocalAsrEngine {
     init { require((speakerModel==null)==(speakerModelHash==null)) }
     override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
         val segments = ArrayList<TranscriptSegment>()
+        val signal=if(normalize||onQuality!=null)SpeechSignalProcessor(normalize) else null
         SpeakerClustering().use { clustering ->
         Recognizer(nativeModel,16_000f).use { recognizer ->
             if(speakerModel!=null) recognizer.setSpeakerModel(speakerModel)
@@ -33,11 +34,14 @@ internal class VoskAsrEngine(override val model: AsrModel, private val nativeMod
                 }
             }
             AndroidPcmDecoder.decode(audio,cancelled) { pcm,count ->
+                signal?.process(pcm,count)
                 if (recognizer.acceptWaveForm(pcm,count)) acceptResult(recognizer.result)
             }
             acceptResult(recognizer.finalResult)
         }
         }
+        if(cancelled())throw CancellationException("ASR cancelled")
+        signal?.let{onQuality?.invoke(it.quality())}
         return LocalTranscript(model,segments,speakerModelHash?.let{DiarizationRun.from(it,segments)})
     }
     override fun close() { /* repository owns native Model */ }

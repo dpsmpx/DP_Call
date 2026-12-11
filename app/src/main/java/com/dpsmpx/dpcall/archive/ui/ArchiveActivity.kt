@@ -120,6 +120,7 @@ class ArchiveActivity : ComponentActivity() {
     private var searched by mutableStateOf(false)
     private var transcribing by mutableStateOf(false)
     private var asrSegments by mutableIntStateOf(0)
+    private var signalQuality by mutableStateOf<Pair<UUID,PcmSignalQuality>?>(null)
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
@@ -272,6 +273,7 @@ class ArchiveActivity : ComponentActivity() {
         searched = false
         transcribing = false
         asrSegments = 0
+        signalQuality = null
         pendingQueue = null
         taskMode = false
         confirmReminders = false
@@ -487,6 +489,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun loadTranscript(record: ArchiveRecording) {
+        signalQuality=null
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
@@ -511,11 +514,12 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun transcribe(record: ArchiveRecording,diarize:Boolean=false) {
+    private fun transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false) {
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
+        signalQuality=null
         closePlayer()
         val stamp = generation
         busy = true
@@ -530,14 +534,15 @@ class ArchiveActivity : ComponentActivity() {
                         val repo = VoskModelRepository(this@ArchiveActivity)
                         val cancelled = { !worker.isActive || !active.isAuthorized() }
                         var segments = 0
-                        repo.withEngine(cancelled,diarize) { engine ->
+                        var quality:PcmSignalQuality?=null
+                        repo.withEngine(cancelled,diarize,normalize,{quality=it}) { engine ->
                             TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
                                 onSegment = { _,_ ->
                                     val count = ++segments
                                     runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
                                 })
                         }
-                        active.transcript(record.id) to repo.speakerVerified(cancelled)
+                        Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality)
                     }
                 }
                 if (stamp == generation && active.isAuthorized()) {
@@ -546,6 +551,7 @@ class ArchiveActivity : ComponentActivity() {
                     searched = false
                     selectedTranscript = record to result.first
                     speakerAvailable=result.second
+                    signalQuality=result.third?.let{record.id to it}
                 }
             } catch (e: CancellationException) {
                 if (stamp == generation) status = R.string.archive_asr_cancelled
@@ -1578,13 +1584,25 @@ class ArchiveActivity : ComponentActivity() {
                     } else if (selected != null) {
                         val (record, transcript) = selected
                         Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        Button(onClick = { transcribe(record) }, enabled = !busy) {
+                        var normalize by remember(record.id){mutableStateOf(false)}
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=normalize,onCheckedChange={normalize=it},enabled=!busy)
+                            Text(stringResource(R.string.archive_asr_normalize))
+                        }
+                        Text(stringResource(R.string.archive_asr_normalize_note),style=MaterialTheme.typography.bodySmall)
+                        signalQuality?.takeIf{it.first==record.id}?.second?.let{q->
+                            Text(stringResource(R.string.archive_asr_signal_quality,q.rmsDbfs,q.peakPercent,q.quietPercent,q.fullScalePercent),
+                                style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(if(q.normalized)R.string.archive_asr_signal_normalized else R.string.archive_asr_signal_baseline),
+                                style=MaterialTheme.typography.bodySmall)
+                        }
+                        Button(onClick = { transcribe(record,normalize=normalize) }, enabled = !busy) {
                             Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                         }
                         if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
                         if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
                             title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
-                            confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true)}){Text(stringResource(R.string.archive_diarize))}},
+                            confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize)}){Text(stringResource(R.string.archive_diarize))}},
                             dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {

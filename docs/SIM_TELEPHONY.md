@@ -68,3 +68,6 @@ M17 CI 48867279816 SUCCESS; M13–M17 integrated via fast-forward aa73160. Added
 
 ## M19 — imported recording ASR preprocessing
 M18 CI 48869710259 and main CI 48869418363 SUCCESS. Local Android PCM decoder applies a bounded speech FIR before downsampling, preserves original recordings and transcript time origin, checks buffer ranges and cancellation, clears scratch data. Synthetic signal tests only; no live SIM PCM or claim of improved recognition accuracy. See ASR_VOSK.md. CI pending.
+
+## M20 — optional imported audio adaptive gain
+M19 CI 48872508843 SUCCESS. Add default-off adaptive gain for single-record local ASR and ephemeral pre-gain PCM metrics, bounded gain and peak, silence preservation; no changes to source, batch or live SIM audio. See ASR_VOSK.md. CI pending.

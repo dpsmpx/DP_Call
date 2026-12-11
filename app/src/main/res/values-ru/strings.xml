@@ -701,4 +701,9 @@
     <string name="managed_route_failed">Переключение звука не подтверждено. Проверьте устройство и повторите попытку.</string>
     <string name="dial_permission_pending">Ожидание разрешения на звонки. После выдачи разрешения нажмите «Позвонить» ещё раз.</string>
     <string name="managed_account_pending">Ожидание подтверждения выбранной SIM-карты или телефонного аккаунта…</string>
+    <string name="archive_asr_normalize">Адаптивное усиление (экспериментально)</string>
+    <string name="archive_asr_normalize_note">Только для этой транскрибации. Возможно усиление фонового шума. Исходная запись и пакетная обработка не изменяются.</string>
+    <string name="archive_asr_signal_quality">Входной PCM: RMS %1$.1f dBFS, пик %2$.1f%%, тихие отсчёты %3$.1f%%, около максимума %4$.1f%%.</string>
+    <string name="archive_asr_signal_normalized">Последний запуск: адаптивное усиление включено. Метрики до усиления, не оценка точности распознавания.</string>
+    <string name="archive_asr_signal_baseline">Последний запуск: без усиления. Метрики не отражают точность распознавания.</string>
 </resources>

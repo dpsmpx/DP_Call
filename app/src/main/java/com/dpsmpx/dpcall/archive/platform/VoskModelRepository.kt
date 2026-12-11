@@ -54,7 +54,7 @@ internal class VoskModelRepository(context: Context) {
 
     /** Serialize use/install/remove. Extract from freshly verified ZIP, not a mutable cached model tree.
      * Model files are public weights, not decrypted conversations. Delete temporary tree after use. */
-    fun <T> withEngine(cancelled: () -> Boolean, diarize:Boolean=false, action: (VoskAsrEngine) -> T): T = synchronized(LOCK) {
+    fun <T> withEngine(cancelled: () -> Boolean, diarize:Boolean=false,normalize:Boolean=false,onQuality:((PcmSignalQuality)->Unit)?=null, action: (VoskAsrEngine) -> T): T = synchronized(LOCK) {
         if (cancelled()) throw CancellationException("ASR cancelled")
         val scratch = root.resolve("unpacked")
         if (!scratch.isDirectory && !scratch.mkdirs()) error("Model directory unavailable")
@@ -65,13 +65,13 @@ internal class VoskModelRepository(context: Context) {
             if (cancelled()) throw CancellationException("ASR cancelled")
             LibVosk.vosk_set_log_level(-1)
             Model(path.toString()).use { model ->
-                if(!diarize) VoskAsrEngine(SMALL_RU,model).use(action)
+                if(!diarize) VoskAsrEngine(SMALL_RU,model,normalize=normalize,onQuality=onQuality).use(action)
                 else {
                     val spec=requireNotNull(speakerSpec()){ "Speaker model manifest unavailable" }
                     val speakerDir=temp.resolve("speaker").toPath()
                     val speakerPath=shelf.openVerified(spec,cancelled).use{ModelZip.unpackSpeaker(it,speakerDir,cancelled)}
                     if(cancelled())throw CancellationException("ASR cancelled")
-                    SpeakerModel(speakerPath.toString()).use{speaker -> VoskAsrEngine(SMALL_RU,model,speaker,spec.sha256).use(action)}
+                    SpeakerModel(speakerPath.toString()).use{speaker -> VoskAsrEngine(SMALL_RU,model,speaker,spec.sha256,normalize,onQuality).use(action)}
                 }
             }
         } finally { temp.deleteRecursively() }

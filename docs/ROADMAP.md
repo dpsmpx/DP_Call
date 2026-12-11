@@ -83,3 +83,5 @@
 - Independently: improve imported recording/ASR workflow; live SIM audio processing requires a verified real platform audio path, not ROLE_DIALER alone.
 
 - M19: bounded anti-alias preprocessing for local ASR from imported audio, synthetic signal regression tests; still requires real Russian call WER/RTF comparison and native decoder/device QA. Existing live SIM acceptance gate unchanged.
+
+- M20: optional single-record ASR adaptive gain and ephemeral input PCM measurements; default-off, batch unchanged. Physical WER/RTF and signal-quality evaluation pending.

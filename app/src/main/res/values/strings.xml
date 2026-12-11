@@ -702,4 +702,9 @@
     <string name="managed_route_failed">Audio route change was not confirmed. Check the device and retry.</string>
     <string name="dial_permission_pending">Waiting for phone permission. Press Call again after granting it.</string>
     <string name="managed_account_pending">Waiting for Telecom to confirm the selected phone account…</string>
+    <string name="archive_asr_normalize">Adaptive gain (experimental)</string>
+    <string name="archive_asr_normalize_note">Optional for this transcription only. May amplify background noise. Original audio and batch settings are unchanged.</string>
+    <string name="archive_asr_signal_quality">Input PCM: RMS %1$.1f dBFS, peak %2$.1f%%, quiet samples %3$.1f%%, near full scale %4$.1f%%.</string>
+    <string name="archive_asr_signal_normalized">Last run: adaptive gain enabled. Metrics are measured before gain, not recognition accuracy.</string>
+    <string name="archive_asr_signal_baseline">Last run: baseline gain. Metrics are not recognition accuracy.</string>
 </resources>
