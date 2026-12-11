@@ -690,4 +690,10 @@
     <string name="managed_end_error">Ошибка или ограничение вызова</string>
     <string name="managed_end_canceled">Вызов отменён</string>
     <string name="managed_end_unknown">Причина завершения недоступна</string>
+    <string name="managed_conference_participant">Участник конференции</string>
+    <string name="managed_conference_count">Участников: %1$d</string>
+    <string name="managed_conference_merge">Объединить вызовы конференции</string>
+    <string name="managed_conference_swap">Переключить вызовы конференции</string>
+    <string name="managed_conference_separate">Выделить этот вызов</string>
+    <string name="managed_conference_action_confirm">Подтвердите действие с конференцией</string>
 </resources>

@@ -51,10 +51,13 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val port=AndroidPort(call,handler,accountLabel)
         val id=registry.attach(port)
         val callback=object:Call.Callback(){
-            override fun onStateChanged(call:Call,state:Int){changed(call)}
-            override fun onDetailsChanged(call:Call,details:Call.Details){changed(call)}
-            override fun onCallDestroyed(call:Call){remove(call)}
-            override fun onConferenceableCallsChanged(call:Call,conferenceableCalls:MutableList<Call>){changed(call)}
+            private fun current(call:Call)=bindings[call]?.callback===this
+            override fun onStateChanged(call:Call,state:Int){if(current(call))changed(call)}
+            override fun onDetailsChanged(call:Call,details:Call.Details){if(current(call))changed(call)}
+            override fun onCallDestroyed(call:Call){if(current(call))remove(call)}
+            override fun onConferenceableCallsChanged(call:Call,conferenceableCalls:MutableList<Call>){if(current(call))changed(call)}
+            override fun onParentChanged(call:Call,parent:Call?){if(current(call))changed(call)}
+            override fun onChildrenChanged(call:Call,children:MutableList<Call>){if(current(call))changed(call)}
         }
         bindings[call]=Binding(id,callback,port)
         try {
@@ -107,7 +110,10 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     }
     fun clear() {
         assertThread()
-        for(call in bindings.keys.toList())runCatching{remove(call)}
+        // Detach all callbacks before publishing once; old queued callbacks become inert.
+        val old=bindings.entries.map{it.key to it.value}
+        bindings.clear()
+        for((call,binding) in old)runCatching{call.unregisterCallback(binding.callback)}
         registry.clear()
         mutable.value=emptyList()
         onChanged()
@@ -151,7 +157,11 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 ManagedCallPrivacy.contactLabel(number,d.contactDisplayName) else null
             return ManagedCallSnapshot(id,currentPhase,number,
                 d.can(Call.Details.CAPABILITY_HOLD),d.hasProperty(Call.Details.PROPERTY_CONFERENCE),choices,
-                direction=direction,contactName=contact,timing=timing,endReason=endReason)
+                direction=direction,contactName=contact,timing=timing,endReason=endReason,
+                hasParent=call.parent!=null,participantCount=call.children.size,
+                canMergeConference=d.can(Call.Details.CAPABILITY_MERGE_CONFERENCE),
+                canSwapConference=d.can(Call.Details.CAPABILITY_SWAP_CONFERENCE),
+                canSeparateConference=d.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE))
         }
         @Suppress("DEPRECATION")
         private fun offeredAccounts():List<PhoneAccountHandle>{
@@ -183,6 +193,9 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 ManagedCallAction.HANG_UP -> call.disconnect()
                 ManagedCallAction.HOLD -> call.hold()
                 ManagedCallAction.RESUME -> call.unhold()
+                ManagedCallAction.MERGE_CONFERENCE -> call.mergeConference()
+                ManagedCallAction.SWAP_CONFERENCE -> call.swapConference()
+                ManagedCallAction.SEPARATE_CONFERENCE -> call.splitFromConference()
                 ManagedCallAction.DTMF -> {
                     stopTone()
                     call.playDtmfTone(requireNotNull(digit))

@@ -10,7 +10,7 @@ enum class ManagedCallPhase {
     DISCONNECTING, DISCONNECTED, UNKNOWN
 }
 enum class ManagedCallDirection { INCOMING, OUTGOING, UNKNOWN }
-enum class ManagedCallAction { ANSWER, REJECT, HANG_UP, HOLD, RESUME, DTMF }
+enum class ManagedCallAction { ANSWER, REJECT, HANG_UP, HOLD, RESUME, DTMF, MERGE_CONFERENCE, SWAP_CONFERENCE, SEPARATE_CONFERENCE }
 data class ManagedCallSnapshot(
     val id:UUID,
     val phase:ManagedCallPhase,
@@ -22,7 +22,12 @@ data class ManagedCallSnapshot(
     val direction:ManagedCallDirection=ManagedCallDirection.UNKNOWN,
     val contactName:String?=null,
     val timing:ManagedCallTiming=ManagedCallTiming(),
-    val endReason:ManagedCallEndReason?=null
+    val endReason:ManagedCallEndReason?=null,
+    val hasParent:Boolean=false,
+    val participantCount:Int=0,
+    val canMergeConference:Boolean=false,
+    val canSwapConference:Boolean=false,
+    val canSeparateConference:Boolean=false
 ) {
     fun permits(action:ManagedCallAction):Boolean=when(action) {
         ManagedCallAction.ANSWER,ManagedCallAction.REJECT -> phase==ManagedCallPhase.RINGING
@@ -31,7 +36,11 @@ data class ManagedCallSnapshot(
         ManagedCallAction.HOLD -> phase==ManagedCallPhase.ACTIVE && canHold
         ManagedCallAction.RESUME -> phase==ManagedCallPhase.HOLDING && canHold
         ManagedCallAction.DTMF -> phase==ManagedCallPhase.ACTIVE
+        ManagedCallAction.MERGE_CONFERENCE -> conference&&!hasParent&&canMergeConference&&connectedPhase()
+        ManagedCallAction.SWAP_CONFERENCE -> conference&&!hasParent&&canSwapConference&&connectedPhase()
+        ManagedCallAction.SEPARATE_CONFERENCE -> hasParent&&canSeparateConference&&connectedPhase()
     }
+    private fun connectedPhase()=phase==ManagedCallPhase.ACTIVE||phase==ManagedCallPhase.HOLDING
 }
 
 /** Input validation is intentionally independent of Android's caller-ID presentation. */

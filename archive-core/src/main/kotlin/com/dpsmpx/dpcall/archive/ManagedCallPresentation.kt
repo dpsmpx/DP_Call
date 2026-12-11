@@ -12,7 +12,7 @@ object ManagedCallPresentation {
         ManagedCallPhase.HOLDING->3
         else->Int.MAX_VALUE
     }
-    private val order=compareBy<ManagedCallSnapshot>({priority(it.phase)},{it.id})
+    private val order=compareBy<ManagedCallSnapshot>({priority(it.phase)},{it.hasParent},{it.id})
     fun target(calls:List<ManagedCallSnapshot>):ManagedCallSnapshot?=
         calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(order)
     /** Deterministic UI order: incoming, active, outgoing/setup, held, then terminal/unknown. */

@@ -246,7 +246,9 @@ class ManagedCallsActivity:ComponentActivity(){
     }
     var keypad by remember(call.id){mutableStateOf(false)}
     var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
-    LaunchedEffect(locked,call.phase,call.conferenceableIds){
+    var conferenceCommand by remember(call.id){mutableStateOf<ManagedCallAction?>(null)}
+    LaunchedEffect(locked,call){ 
+        if(locked||conferenceCommand?.let{!call.permits(it)}==true)conferenceCommand=null
         if(locked||mergeTarget !in call.conferenceableIds)mergeTarget=null
         if(locked||!call.permits(ManagedCallAction.DTMF))keypad=false
     }
@@ -254,6 +256,15 @@ class ManagedCallsActivity:ComponentActivity(){
         title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
         confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
         dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
+    conferenceCommand?.takeUnless{locked||!call.permits(it)}?.let{action->
+        AlertDialog(onDismissRequest={conferenceCommand=null},
+            title={Text(stringResource(R.string.managed_conference_action_confirm))},
+            text={Text(stringResource(conferenceActionLabel(action)))},
+            confirmButton={TextButton(onClick={conferenceCommand=null;result=dispatch(action,null)}){
+                Text(stringResource(conferenceActionLabel(action)))
+            }},
+            dismissButton={TextButton(onClick={conferenceCommand=null}){Text(stringResource(R.string.close))}})
+    }
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             val name=call.contactName?.takeUnless{locked||call.number==null}
@@ -293,6 +304,8 @@ class ManagedCallsActivity:ComponentActivity(){
                 }),style=MaterialTheme.typography.bodySmall)
             }
             if(call.conference)Text(stringResource(R.string.managed_conference))
+            if(call.hasParent)Text(stringResource(R.string.managed_conference_participant))
+            if(call.participantCount>0)Text(stringResource(R.string.managed_conference_count,call.participantCount))
             if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
                 if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
                 else for((index,choice) in call.accounts.withIndex()){
@@ -315,6 +328,12 @@ class ManagedCallsActivity:ComponentActivity(){
                     Text(stringResource(label))
                 }
             }
+            if(!locked)for(action in listOf(ManagedCallAction.MERGE_CONFERENCE,
+                ManagedCallAction.SWAP_CONFERENCE,ManagedCallAction.SEPARATE_CONFERENCE)){
+                if(call.permits(action))OutlinedButton(onClick={conferenceCommand=action},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(conferenceActionLabel(action)))
+                }
+            }
             if(!locked)for(target in peers.filter{it.id in call.conferenceableIds}){
                 OutlinedButton(onClick={mergeTarget=target.id},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.managed_merge_with,target.number?:stringResource(R.string.managed_call_private)))
@@ -334,6 +353,13 @@ class ManagedCallsActivity:ComponentActivity(){
             }
         }
     }
+}
+
+private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
+    ManagedCallAction.MERGE_CONFERENCE->R.string.managed_conference_merge
+    ManagedCallAction.SWAP_CONFERENCE->R.string.managed_conference_swap
+    ManagedCallAction.SEPARATE_CONFERENCE->R.string.managed_conference_separate
+    else->error("Not a conference command")
 }
 
 @Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,enabled:Boolean,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){

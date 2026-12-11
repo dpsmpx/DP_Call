@@ -691,4 +691,10 @@
     <string name="managed_end_error">Call failed or restricted</string>
     <string name="managed_end_canceled">Call canceled</string>
     <string name="managed_end_unknown">End reason unavailable</string>
+    <string name="managed_conference_participant">Conference participant</string>
+    <string name="managed_conference_count">Participants: %1$d</string>
+    <string name="managed_conference_merge">Merge conference calls</string>
+    <string name="managed_conference_swap">Swap conference calls</string>
+    <string name="managed_conference_separate">Separate this call</string>
+    <string name="managed_conference_action_confirm">Confirm conference action</string>
 </resources>
