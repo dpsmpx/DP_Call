@@ -713,4 +713,9 @@
     <string name="archive_model_cache_size">Кеш распакованных моделей: %1$s</string>
     <string name="archive_model_cache_note">Только публичные файлы моделей. Очистка сохраняет скачанные модели и записи; при следующей транскрибации потребуется распаковка.</string>
     <string name="archive_model_cache_clear">Очистить кеш моделей</string>
+    <string name="archive_queue_counts">Распознано: %1$d · уже было: %2$d · пропущено: %3$d · ранее без категории: %4$d</string>
+    <string name="archive_queue_current">Текущая запись: %1$s</string>
+    <string name="archive_queue_missing">Запись недоступна</string>
+    <string name="archive_queue_finished">Очередь завершена</string>
+    <string name="archive_queue_skip_confirm">Пропустить текущую запись без транскрибации? Аудио и имеющиеся расшифровки сохранятся.</string>
 </resources>

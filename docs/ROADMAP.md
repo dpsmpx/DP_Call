@@ -89,3 +89,5 @@
 - M21: actual per-recording ASR setup/pipeline timing, RTF from decoded samples, offline WER/CER scoring with bounded exact edit distance. Real corpus measurements pending.
 
 - M22: bounded verified unpacked model cache, explicit cache size/clear, no native model retention; reverify ZIP and extracted tree. Warm/cold device benchmark pending.
+
+- M23: lazy batch model setup, authenticated existing transcript preflight, grouped checkpoints, encrypted outcome counts and explicit manual skip. Integration after CI.

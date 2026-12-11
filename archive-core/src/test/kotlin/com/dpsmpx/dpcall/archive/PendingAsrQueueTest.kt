@@ -72,6 +72,78 @@ class PendingAsrQueueTest {
         assertEquals(2,calls)
         assertEquals(old,a.transcript(ids.first()))
     }
+    @Test fun lazyExistingQueueNeverLoadsEngine(){
+        val (a,ids,_)=fixture()
+        val old=LocalTranscript(model,listOf(TranscriptSegment(0,5,"сохранить")))
+        ids.forEach{a.saveTranscript(it,old)}
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids))
+        var final:PendingAsrQueue?=null
+        ResumableAsrRunner(a).runLazy(model.sha256,{error("must not load")},progress={final=it})
+        assertEquals(3,final!!.existing)
+        assertEquals(0,final!!.recognized)
+        assertNull(a.pendingAsrQueue())
+    }
+    @Test fun mixedQueueLoadsEngineOnceAndCountsOutcomes(){
+        val (a,ids,_)=fixture()
+        a.saveTranscript(ids.first(),LocalTranscript(model,emptyList()))
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids))
+        var loads=0
+        var final:PendingAsrQueue?=null
+        ResumableAsrRunner(a).runLazy(model.sha256,{action->loads++;action(engine())},progress={final=it})
+        assertEquals(1,loads)
+        assertEquals(1,final!!.existing)
+        assertEquals(2,final!!.recognized)
+    }
+    @Test fun modelFailureKeepsAuthenticatedPrefix(){
+        val (a,ids,_)=fixture()
+        a.saveTranscript(ids.first(),LocalTranscript(model,emptyList()))
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids))
+        assertThrows(IllegalStateException::class.java){
+            ResumableAsrRunner(a).runLazy(model.sha256,{error("load failed")})
+        }
+        val q=a.pendingAsrQueue()!!
+        assertEquals(1,q.existing)
+        assertEquals(ids[1],q.currentId)
+    }
+    @Test fun finishedCheckpointClearsWithoutEngine(){
+        val (a,ids,_)=fixture()
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids,ids.size,skipped=ids.size))
+        ResumableAsrRunner(a).runLazy(model.sha256,{error("must not load")})
+        assertNull(a.pendingAsrQueue())
+    }
+    @Test fun staleModelDoesNotAdvance(){
+        val (a,ids,_)=fixture()
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids))
+        assertThrows(IllegalArgumentException::class.java){
+            ResumableAsrRunner(a).runLazy("a".repeat(64),{error("must not load")})
+        }
+        assertEquals(0,a.pendingAsrQueue()!!.completed)
+    }
+    @Test fun v1CheckpointReadsAsUnclassified(){
+        val id=UUID.randomUUID()
+        val buffer=java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(buffer).use{out->
+            out.writeInt(1);out.writeUTF(model.sha256);out.writeInt(1);out.writeInt(1)
+            out.writeLong(id.mostSignificantBits);out.writeLong(id.leastSignificantBits)
+        }
+        val q=PendingQueueCodec.read(ByteArrayInputStream(buffer.toByteArray()))
+        assertEquals(1,q.unclassified);assertEquals(0,q.recognized)
+        assertEquals(0,q.remaining)
+    }
+    @Test fun outcomeCountersPersistAndRejectInvalidSum(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids).advanceSkipped().advanceRecognized().advanceExisting()
+        a.saveAsrQueue(q)
+        assertEquals(q,a.pendingAsrQueue())
+        assertEquals(0,q.unclassified)
+        assertThrows(IllegalArgumentException::class.java){q.copy(recognized=3)}
+    }
+    @Test fun noOpEngineProviderCannotClearPendingQueue(){
+        val (a,ids,_)=fixture()
+        a.saveAsrQueue(PendingAsrQueue(model.sha256,ids))
+        assertThrows(IllegalStateException::class.java){ResumableAsrRunner(a).runLazy(model.sha256,{})}
+        assertEquals(0,a.pendingAsrQueue()!!.completed)
+    }
     @Test fun invalidQueueAndTamperRejected() {
         val (a,ids,storage) = fixture()
         assertThrows(IllegalArgumentException::class.java) { PendingAsrQueue(model.sha256,listOf(ids.first(),ids.first())) }

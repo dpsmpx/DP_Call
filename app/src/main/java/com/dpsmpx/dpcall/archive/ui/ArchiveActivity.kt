@@ -124,6 +124,8 @@ class ArchiveActivity : ComponentActivity() {
     private var asrPerformance by mutableStateOf<AsrRunReport?>(null)
     private data class AsrRunReport(val id:UUID,val performance:AsrPerformance,val setupNanos:Long,val diarized:Boolean)
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
+    private var finishedQueue by mutableStateOf<PendingAsrQueue?>(null)
+    private var confirmSkip by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
     private val reminders by lazy { PrivateReminderScheduler(this) }
@@ -278,6 +280,8 @@ class ArchiveActivity : ComponentActivity() {
         signalQuality = null
         asrPerformance = null
         pendingQueue = null
+        finishedQueue = null
+        confirmSkip = null
         taskMode = false
         confirmReminders = false
         taskLedger = PrivateTaskLedger()
@@ -574,6 +578,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun runBatch(ids: List<java.util.UUID>? = null) {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
+        finishedQueue=null
         closePlayer()
         val stamp = generation
         busy = true
@@ -594,14 +599,16 @@ class ArchiveActivity : ComponentActivity() {
                         val queue = active.pendingAsrQueue() ?: return@withLock
                         runOnUiThread { if (stamp == generation) pendingQueue = queue }
                         var segments = 0
-                        repo.withEngine(cancelled) { engine ->
-                            ResumableAsrRunner(active).run(engine,cancelled,
-                                progress = { update -> runOnUiThread { if (stamp == generation) pendingQueue = update } },
-                                onSegment = { _,_ ->
-                                    val count = ++segments
-                                    runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
-                                })
-                        }
+                        ResumableAsrRunner(active).runLazy(VoskModelRepository.SMALL_RU.sha256,
+                            withEngine={action->repo.withEngine(cancelled){engine->action(engine)}},cancelled=cancelled,
+                            progress={update->runOnUiThread{if(stamp==generation&&active.isAuthorized()){
+                                pendingQueue=update
+                                if(update.remaining==0)finishedQueue=update
+                            }}},
+                            onSegment={_,_->
+                                val count=++segments
+                                runOnUiThread{if(stamp==generation&&transcribing)asrSegments=count}
+                            })
                     }
                 }
             } catch (e: CancellationException) {
@@ -623,7 +630,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun changeQueue(skip: Boolean) {
+    private fun changeQueue(skip: Boolean,expected:PendingAsrQueue?=null) {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
         val stamp = generation
@@ -633,12 +640,22 @@ class ArchiveActivity : ComponentActivity() {
                 val q = withContext(Dispatchers.IO) {
                     WRITER.withLock {
                         val current = active.pendingAsrQueue()
-                        if (skip && current != null && current.remaining > 1) active.saveAsrQueue(current.advance())
-                        else active.clearAsrQueue()
-                        active.pendingAsrQueue()
+                        if(skip){
+                            if(current==null||current!=expected||current.remaining==0)return@withLock current to null
+                            val next=current.advanceSkipped()
+                            active.saveAsrQueue(next)
+                            if(next.remaining==0){
+                                active.clearAsrQueue()
+                                return@withLock null to next
+                            }
+                            next to null
+                        }else{
+                            active.clearAsrQueue()
+                            null to null
+                        }
                     }
                 }
-                if (stamp == generation) pendingQueue = q
+                if (stamp == generation && active.isAuthorized()) {pendingQueue=q.first;finishedQueue=q.second}
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
             finally { if (stamp == generation) busy = false }
@@ -1436,14 +1453,32 @@ class ArchiveActivity : ComponentActivity() {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
                     if (storageDialog) StorageDialog()
+                    val queueNames=remember(rows){rows.associateBy{it.id}}
                     pendingQueue?.let { q ->
                         Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
+                        Text(stringResource(R.string.archive_queue_counts,q.recognized,q.existing,q.skipped,q.unclassified))
+                        q.currentId?.let{id->
+                            Text(stringResource(R.string.archive_queue_current,queueNames[id]?.displayName
+                                ?:stringResource(R.string.archive_queue_missing)),maxLines=1)
+                        }
                         LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
                         if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { runBatch() }) { Text(stringResource(R.string.archive_queue_resume)) }
-                            TextButton(onClick = { changeQueue(true) }) { Text(stringResource(R.string.archive_queue_skip)) }
+                            TextButton(enabled=q.remaining>0,onClick = { confirmSkip=q }) { Text(stringResource(R.string.archive_queue_skip)) }
                             TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.archive_queue_clear)) }
                         }
+                    }
+                    finishedQueue?.takeIf{pendingQueue==null}?.let{q->
+                        Text(stringResource(R.string.archive_queue_finished))
+                        Text(stringResource(R.string.archive_queue_counts,q.recognized,q.existing,q.skipped,q.unclassified))
+                        TextButton(onClick={finishedQueue=null}){Text(stringResource(R.string.close))}
+                    }
+                    confirmSkip?.let{q->
+                        AlertDialog(onDismissRequest={confirmSkip=null},
+                            title={Text(stringResource(R.string.archive_queue_skip))},
+                            text={Text(stringResource(R.string.archive_queue_skip_confirm))},
+                            confirmButton={TextButton(enabled=!busy,onClick={confirmSkip=null;changeQueue(true,q)}){Text(stringResource(R.string.archive_queue_skip))}},
+                            dismissButton={TextButton(onClick={confirmSkip=null}){Text(stringResource(R.string.close))}})
                     }
                     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
                         title = { Text(stringResource(R.string.archive_queue_clear)) },

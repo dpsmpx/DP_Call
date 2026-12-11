@@ -714,4 +714,9 @@
     <string name="archive_model_cache_size">Unpacked model cache: %1$s</string>
     <string name="archive_model_cache_note">Public model files only. Clearing the cache preserves downloaded models and recordings; the next transcription extracts them again.</string>
     <string name="archive_model_cache_clear">Clear unpacked cache</string>
+    <string name="archive_queue_counts">Recognized: %1$d · existing: %2$d · skipped: %3$d · earlier unclassified: %4$d</string>
+    <string name="archive_queue_current">Current: %1$s</string>
+    <string name="archive_queue_missing">Recording unavailable</string>
+    <string name="archive_queue_finished">Queue finished</string>
+    <string name="archive_queue_skip_confirm">Skip the current recording without transcription? Existing audio and transcripts are preserved.</string>
 </resources>
