@@ -12,7 +12,7 @@ import java.util.concurrent.CancellationException
 /** Foreground, explicit, resumable queue. It stores UUIDs, never names or text.
  * Existing authenticated transcripts are preserved and skipped on resume. */
 data class PendingAsrQueue(val modelHash: String, val ids: List<UUID>, val completed: Int = 0,
-    val recognized:Int=0,val existing:Int=0,val skipped:Int=0) {
+    val recognized:Int=0,val existing:Int=0,val skipped:Int=0,val automatic:Boolean=false) {
     init {
         require(modelHash.matches(Regex("[0-9a-f]{64}")))
         require(ids.size in 1..MAX_RECORDS && ids.distinct().size == ids.size)
@@ -36,12 +36,13 @@ internal object PendingQueueCodec {
     const val MAX_BYTES = 400_000L
     fun write(queue: PendingAsrQueue, output: OutputStream) {
         val out = DataOutputStream(output)
-        out.writeInt(2)
+        out.writeInt(3)
         out.writeUTF(queue.modelHash)
         out.writeInt(queue.completed)
         out.writeInt(queue.recognized)
         out.writeInt(queue.existing)
         out.writeInt(queue.skipped)
+        out.writeBoolean(queue.automatic)
         out.writeInt(queue.ids.size)
         queue.ids.forEach { out.writeLong(it.mostSignificantBits); out.writeLong(it.leastSignificantBits) }
         out.flush()
@@ -49,17 +50,18 @@ internal object PendingQueueCodec {
     fun read(input: InputStream): PendingAsrQueue {
         val data = DataInputStream(input)
         val version=data.readInt()
-        if(version !in 1..2)throw IOException("Unsupported queue version")
+        if(version !in 1..3)throw IOException("Unsupported queue version")
         val hash = data.readUTF()
         val completed = data.readInt()
-        val recognized=if(version==2)data.readInt() else 0
-        val existing=if(version==2)data.readInt() else 0
-        val skipped=if(version==2)data.readInt() else 0
+        val recognized=if(version>=2)data.readInt() else 0
+        val existing=if(version>=2)data.readInt() else 0
+        val skipped=if(version>=2)data.readInt() else 0
+        val automatic=if(version>=3)data.readBoolean() else false
         val count = data.readInt()
         if (count !in 1..PendingAsrQueue.MAX_RECORDS) throw IOException("Invalid queue size")
         val ids = List(count) { UUID(data.readLong(),data.readLong()) }
         if (data.read() != -1) throw IOException("Unexpected queue data")
-        return PendingAsrQueue(hash,ids,completed,recognized,existing,skipped)
+        return PendingAsrQueue(hash,ids,completed,recognized,existing,skipped,automatic)
     }
 }
 class ResumableAsrRunner(private val archive: AuthorizedArchive) {

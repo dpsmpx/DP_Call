@@ -719,4 +719,12 @@
     <string name="archive_queue_missing">Recording unavailable</string>
     <string name="archive_queue_finished">Queue finished</string>
     <string name="archive_queue_skip_confirm">Skip the current recording without transcription? Existing audio and transcripts are preserved.</string>
+    <string name="archive_auto_asr_settings">Automatic transcription</string>
+    <string name="archive_auto_asr_notice">New folder imports only. Runs while the archive is unlocked and open, no active call or playback. One automatic attempt per unlock; manual resume is always available. Locking stops processing.</string>
+    <string name="archive_auto_asr_manual">Manual only</string>
+    <string name="archive_auto_asr_after">After import / on unlock</string>
+    <string name="archive_auto_asr_scheduled">At selected local hour</string>
+    <string name="archive_auto_asr_hour">Hour: %1$02d:00</string>
+    <string name="archive_auto_asr_charging">Only start while charging</string>
+    <string name="archive_auto_asr_deferred">New recordings were not added to the automatic queue: another queue or its size limit prevents it. You can queue them manually.</string>
 </resources>

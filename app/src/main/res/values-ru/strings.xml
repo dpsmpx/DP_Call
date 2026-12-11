@@ -718,4 +718,12 @@
     <string name="archive_queue_missing">Запись недоступна</string>
     <string name="archive_queue_finished">Очередь завершена</string>
     <string name="archive_queue_skip_confirm">Пропустить текущую запись без транскрибации? Аудио и имеющиеся расшифровки сохранятся.</string>
+    <string name="archive_auto_asr_settings">Автоматическая транскрибация</string>
+    <string name="archive_auto_asr_notice">Только новые записи из папки. Запуск в открытом разблокированном архиве, без вызова и воспроизведения. Одна автоматическая попытка за разблокировку; доступно ручное продолжение. При блокировке обработка остановится.</string>
+    <string name="archive_auto_asr_manual">Только вручную</string>
+    <string name="archive_auto_asr_after">После импорта / при разблокировке</string>
+    <string name="archive_auto_asr_scheduled">В выбранный местный час</string>
+    <string name="archive_auto_asr_hour">Час: %1$02d:00</string>
+    <string name="archive_auto_asr_charging">Запуск только при зарядке</string>
+    <string name="archive_auto_asr_deferred">Новые записи не добавлены в автоочередь: другая очередь или её лимит. Их можно поставить в очередь вручную.</string>
 </resources>

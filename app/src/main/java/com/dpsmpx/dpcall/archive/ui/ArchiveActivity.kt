@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.BatteryManager
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -125,6 +126,9 @@ class ArchiveActivity : ComponentActivity() {
     private data class AsrRunReport(val id:UUID,val performance:AsrPerformance,val setupNanos:Long,val diarized:Boolean)
     private var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     private var finishedQueue by mutableStateOf<PendingAsrQueue?>(null)
+    private var autoAsr by mutableStateOf(AutoAsrPolicy())
+    private var autoAttempted=false
+    private var autoQueueWarning by mutableStateOf(false)
     private var confirmSkip by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
@@ -200,6 +204,7 @@ class ArchiveActivity : ComponentActivity() {
         vault = ArchiveKeyVault(this)
         settings = ArchiveSettings(this)
         timeout = settings.timeoutMinutes
+        autoAsr=settings.autoAsr
         storageThresholds=settings.storageThresholds
         storageNotifications=settings.storageNotifications
         hasFolder = settings.folder != null
@@ -211,6 +216,9 @@ class ArchiveActivity : ComponentActivity() {
                 if (unlocked && archive?.isAuthorized() != true) lock()
                 if (ready) runCatching { player?.let { positionMs = it.currentPosition; playing = it.isPlaying } }
             }
+        }
+        lifecycleScope.launch{
+            while(isActive){delay(15_000);maybeAutoAsr()}
         }
         lifecycleScope.launch {
             CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
@@ -281,6 +289,8 @@ class ArchiveActivity : ComponentActivity() {
         asrPerformance = null
         pendingQueue = null
         finishedQueue = null
+        autoAttempted=false
+        autoQueueWarning=false
         confirmSkip = null
         taskMode = false
         confirmReminders = false
@@ -371,7 +381,7 @@ class ArchiveActivity : ComponentActivity() {
                         } finally { password?.fill('\u0000') }
                     }
                 }
-                if (stamp == generation && started && !isFinishing) {
+                if (stamp == generation && started && !isFinishing && callsPermitArchive()) {
                     session = policy
                     archive = pair.first
                     rows = pair.second
@@ -575,9 +585,24 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun maybeAutoAsr(){
+        val q=pendingQueue?:return
+        if(autoAttempted||!AutoAsrPolicy.canStart(autoAsr,q,started&&unlocked&&archive?.isAuthorized()==true,
+            busy||playingRecord!=null||showPendingRecordings||showSystemHistory||storageDialog||confirmSkip!=null||confirmClear||confirmBatch!=null,
+            callsPermitArchive(),java.time.LocalTime.now().hour,
+            runCatching{getSystemService(BatteryManager::class.java)?.isCharging==true}.getOrDefault(false)))return
+        autoAttempted=true
+        runBatch()
+    }
+    private fun updateAutoAsr(value:AutoAsrPolicy){
+        if(busy)return
+        autoAsr=value
+        settings.autoAsr=value
+    }
     private fun runBatch(ids: List<java.util.UUID>? = null) {
         val active = archive ?: return
         if (busy || !active.isAuthorized()) return
+        autoAttempted=true
         finishedQueue=null
         closePlayer()
         val stamp = generation
@@ -815,6 +840,7 @@ class ArchiveActivity : ComponentActivity() {
         val active = archive ?: return
         val sources = preview ?: return
         if (busy || !active.isAuthorized()) return
+        val policy=autoAsr
         val stamp = generation
         busy = true
         importing = true
@@ -824,15 +850,23 @@ class ArchiveActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     WRITER.withLock {
-                        BatchImport.run(sources, active::import,
+                        val added=ArrayList<UUID>()
+                        val result=BatchImport.run(sources,{source->active.import(source).also{if(it is ImportResult.Added)added.add(it.recording.id)}},
                             cancelled = { !workerJob.isActive || !active.isAuthorized() },
                             progress = { update ->
                                 // Use main queue, never publish sensitive data after revoke.
                                 runOnUiThread { if (stamp == generation && importing) progress = update }
                             })
+                        val current=active.pendingAsrQueue()
+                        val decision=AutoAsrPolicy.enqueue(policy,current,VoskModelRepository.SMALL_RU.sha256,added)
+                        workerJob.ensureActive()
+                        if(decision.queue!=current&&decision.queue!=null)active.saveAsrQueue(decision.queue)
+                        Triple(result,decision.queue,decision.deferred)
                     }
                 }
-                if (stamp == generation) progress = result
+                if(stamp==generation&&active.isAuthorized()){
+                    progress=result.first;pendingQueue=result.second;autoQueueWarning=result.third
+                }
             } catch (e: CancellationException) {
                 if (stamp == generation) status = R.string.archive_import_stopped
                 throw e
@@ -849,6 +883,7 @@ class ArchiveActivity : ComponentActivity() {
                     if (stamp == generation) { importing = false; busy = false }
                 }
             }
+            if(stamp==generation&&active.isAuthorized())maybeAutoAsr()
         }
     }
 
@@ -1453,6 +1488,32 @@ class ArchiveActivity : ComponentActivity() {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
                     if (storageDialog) StorageDialog()
+                    var showAutoSettings by remember{mutableStateOf(false)}
+                    TextButton(enabled=!busy,onClick={showAutoSettings=true}){Text(stringResource(R.string.archive_auto_asr_settings))}
+                    if(autoQueueWarning)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
+                    if(showAutoSettings)AlertDialog(onDismissRequest={showAutoSettings=false},
+                        title={Text(stringResource(R.string.archive_auto_asr_settings))},
+                        text={Column(Modifier.verticalScroll(rememberScrollState())){
+                            Text(stringResource(R.string.archive_auto_asr_notice))
+                            for(mode in AutoAsrPolicy.Mode.entries)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                RadioButton(selected=autoAsr.mode==mode,enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(mode=mode))})
+                                Text(stringResource(when(mode){
+                                    AutoAsrPolicy.Mode.MANUAL->R.string.archive_auto_asr_manual
+                                    AutoAsrPolicy.Mode.AFTER_IMPORT->R.string.archive_auto_asr_after
+                                    AutoAsrPolicy.Mode.SCHEDULED->R.string.archive_auto_asr_scheduled
+                                }))
+                            }
+                            if(autoAsr.mode==AutoAsrPolicy.Mode.SCHEDULED)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                TextButton(enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(hour=(autoAsr.hour+23)%24))}){Text("−")}
+                                Text(stringResource(R.string.archive_auto_asr_hour,autoAsr.hour))
+                                TextButton(enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(hour=(autoAsr.hour+1)%24))}){Text("+")}
+                            }
+                            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                Checkbox(checked=autoAsr.chargingOnly,enabled=!busy,onCheckedChange={updateAutoAsr(autoAsr.copy(chargingOnly=it))})
+                                Text(stringResource(R.string.archive_auto_asr_charging))
+                            }
+                        }},
+                        confirmButton={TextButton(onClick={showAutoSettings=false;maybeAutoAsr()}){Text(stringResource(R.string.close))}})
                     val queueNames=remember(rows){rows.associateBy{it.id}}
                     pendingQueue?.let { q ->
                         Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))

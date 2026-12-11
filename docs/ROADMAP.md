@@ -91,3 +91,5 @@
 - M22: bounded verified unpacked model cache, explicit cache size/clear, no native model retention; reverify ZIP and extracted tree. Warm/cold device benchmark pending.
 
 - M23: lazy batch model setup, authenticated existing transcript preflight, grouped checkpoints, encrypted outcome counts and explicit manual skip. Integration after CI.
+
+- M24: opt-in automatic queue for successful folder import, immediate or local-hour start, charging condition, foreground authorized session only. Background scheduling requires separate privacy design. M18–M23 integrated at d823dd8.

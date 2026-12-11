@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import com.dpsmpx.dpcall.archive.RecordingLimits
 import com.dpsmpx.dpcall.archive.ArchiveStorageThresholds
+import com.dpsmpx.dpcall.archive.AutoAsrPolicy
 
 /** No recordings, passwords or archive metadata in preferences. */
 internal class ArchiveSettings(context: Context) {
@@ -21,6 +22,11 @@ internal class ArchiveSettings(context: Context) {
     var storageThresholds:ArchiveStorageThresholds
         get()=ArchiveStorageThresholds.fromStored(prefs.getInt("archive_warning_mib",1024),prefs.getInt("free_warning_mib",512))
         set(value){prefs.edit().putInt("archive_warning_mib",value.archiveMiB).putInt("free_warning_mib",value.freeMiB).apply()}
+    var autoAsr:AutoAsrPolicy
+        get()=AutoAsrPolicy(AutoAsrPolicy.Mode.entries.firstOrNull{it.name==prefs.getString("auto_asr_mode",null)}
+            ?:AutoAsrPolicy.Mode.MANUAL,prefs.getInt("auto_asr_hour",2).coerceIn(0,23),prefs.getBoolean("auto_asr_charging",true))
+        set(value){prefs.edit().putString("auto_asr_mode",value.mode.name).putInt("auto_asr_hour",value.hour)
+            .putBoolean("auto_asr_charging",value.chargingOnly).apply()}
     var folder: Uri?
         get() = prefs.getString("folder", null)?.let(Uri::parse)
         set(value) { prefs.edit().putString("folder", value?.toString()).apply() }
