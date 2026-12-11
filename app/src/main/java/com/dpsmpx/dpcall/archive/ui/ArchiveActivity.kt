@@ -95,6 +95,9 @@ class ArchiveActivity : ComponentActivity() {
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
     private var historyAdded by mutableStateOf<Int?>(null)
+    private var historyLinkTarget by mutableStateOf<SystemCallEntry?>(null)
+    private var historyLinks by mutableStateOf(emptyList<CallRecordingAssociation>())
+    private var historyLinkCandidates by mutableStateOf(emptyList<ArchiveRecording>())
     private var storageUsage by mutableStateOf<ArchiveStorageUsage?>(null)
     private var storageThresholds by mutableStateOf(ArchiveStorageThresholds())
     private var storageNotifications by mutableStateOf(false)
@@ -246,6 +249,9 @@ class ArchiveActivity : ComponentActivity() {
         systemHistory = emptyList()
         historyPreview = null
         historyAdded = null
+        historyLinkTarget = null
+        historyLinks = emptyList()
+        historyLinkCandidates = emptyList()
         pendingImportInfo = null
         pendingImportResult = null
         selectedTranscript = null
@@ -940,12 +946,126 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun openSystemCallLinks(entry:SystemCallEntry){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||historyPreview!=null)return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    val links=active.systemCallLinks{!job.isActive}
+                    val records=active.list()
+                    links to records
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=result.first
+                    rows=result.second
+                    val used=result.first.mapTo(HashSet()){it.recordingId}
+                    historyLinkCandidates=result.second.filter{it.id !in used}
+                    historyLinkTarget=entry
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun linkSystemCallRecording(entry:SystemCallEntry,recordingId:UUID){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||historyPreview!=null)return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val next=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.linkSystemCallRecording(SystemCallHistory.key(entry),recordingId){!job.isActive}
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=next
+                    val used=next.mapTo(HashSet()){it.recordingId}
+                    historyLinkCandidates=rows.filter{it.id !in used}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun unlinkSystemCallRecording(entry:SystemCallEntry,recordingId:UUID){
+        val active=archive?:return
+        if(busy||!active.isAuthorized())return
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val next=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.unlinkSystemCallRecording(SystemCallHistory.key(entry),recordingId){!job.isActive}
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    historyLinks=next
+                    historyLinkCandidates=rows.filter{record->next.none{it.recordingId==record.id}}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    @Composable private fun SystemCallRecordingLinkDialog(){
+        val entry=historyLinkTarget?:return
+        val key=SystemCallHistory.key(entry)
+        val linked=CallRecordingAssociations.forCall(historyLinks,key)
+        var query by remember(key){mutableStateOf("")}
+        val candidates=remember(historyLinkCandidates,query){
+            historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
+        }
+        AlertDialog(onDismissRequest={if(!busy)historyLinkTarget=null},
+            title={Text(stringResource(R.string.system_history_link_title))},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(entry.number?:stringResource(R.string.managed_call_private))
+                    Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.system_history_linked,linked.size))
+                    LazyColumn(Modifier.heightIn(max=140.dp)){
+                        items(linked,key={it.recordingId.toString()}){link->
+                            val record=rows.firstOrNull{it.id==link.recordingId}
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(record?.displayName?:link.recordingId.toString(),modifier=Modifier.weight(1f),maxLines=2)
+                                TextButton(enabled=!busy,onClick={unlinkSystemCallRecording(entry,link.recordingId)}){
+                                    Text(stringResource(R.string.system_history_unlink))
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(query,{query=it.take(128)},singleLine=true,
+                        label={Text(stringResource(R.string.system_history_link_search))},modifier=Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.heightIn(max=180.dp)){
+                        items(candidates,key={it.id.toString()}){record->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(record.displayName,modifier=Modifier.weight(1f),maxLines=2)
+                                TextButton(enabled=!busy,onClick={linkSystemCallRecording(entry,record.id)}){
+                                    Text(stringResource(R.string.system_history_link))
+                                }
+                            }
+                        }
+                    }
+                    if(candidates.isEmpty())Text(stringResource(R.string.system_history_link_none))
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton={TextButton(enabled=!busy,onClick={historyLinkTarget=null}){Text(stringResource(R.string.close))}},
+            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+    }
+
     @Composable private fun SystemHistoryDialog(){
         var query by remember{mutableStateOf("")}
         val preview=historyPreview
         val source=preview?.entries?:systemHistory
         val visible=remember(source,query){source.filter{SystemCallHistory.matches(it,query)}}
-        AlertDialog(onDismissRequest={if(!busy){showSystemHistory=false;historyPreview=null;systemHistory=emptyList()}},
+        if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
+        AlertDialog(onDismissRequest={if(!busy){showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}},
             title={Text(stringResource(R.string.system_history_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -978,13 +1098,16 @@ class ArchiveActivity : ComponentActivity() {
                                     SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
                                     SystemCallKind.OTHER->R.string.sim_audio_unknown
                                 }),entry.durationSec),style=MaterialTheme.typography.bodySmall)
+                                if(preview==null)TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
+                                    Text(stringResource(R.string.system_history_link_recording))
+                                }
                             }
                         }
                     }
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
-            confirmButton={TextButton(enabled=!busy,onClick={showSystemHistory=false;historyPreview=null;systemHistory=emptyList()}){Text(stringResource(R.string.close))}},
+            confirmButton={TextButton(enabled=!busy,onClick={showSystemHistory=false;historyPreview=null;systemHistory=emptyList();historyLinkTarget=null}){Text(stringResource(R.string.close))}},
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
     }
 

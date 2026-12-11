@@ -655,4 +655,11 @@
     <string name="system_history_rejected">Отклонённый</string>
     <string name="system_history_blocked">Заблокированный</string>
     <string name="system_history_elsewhere">Принят на другом устройстве</string>
+    <string name="system_history_link_recording">Связать с записью</string>
+    <string name="system_history_link_title">Записи этого звонка</string>
+    <string name="system_history_linked">Связанные записи: %1$d</string>
+    <string name="system_history_link_search">Поиск записей архива</string>
+    <string name="system_history_link">Связать</string>
+    <string name="system_history_unlink">Отвязать</string>
+    <string name="system_history_link_none">Нет подходящих несвязанных записей.</string>
 </resources>
