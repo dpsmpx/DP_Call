@@ -11,14 +11,15 @@ data class ManagedAccountChoice(val token:UUID,val label:String?=null)
 class ManagedAccountChoices<T:Any>{
     private var offered:List<T> = emptyList()
     private var tokens:Map<UUID,T> = emptyMap()
-    var pending:Boolean=false
+    var pendingToken:UUID?=null
         private set
+    val pending:Boolean get()=pendingToken!=null
     fun update(values:List<T>,label:(T)->String?={null}):List<ManagedAccountChoice>{
         val unique=values.distinct()
         if(unique.size>32){clear();return emptyList()}
         if(unique!=offered){
             offered=unique
-            pending=false
+            pendingToken=null
             tokens=unique.associateBy{UUID.randomUUID()}
         }
         if(pending)return emptyList()
@@ -32,15 +33,18 @@ class ManagedAccountChoices<T:Any>{
     }
     fun consume(token:UUID,current:List<T>):T?{
         val choice=resolve(token,current)?:return null
-        pending=true
+        pendingToken=token
         tokens=emptyMap()
         return choice
     }
     /** Retry only after explicit failure/timeout; never reuse an old selection token. */
-    fun retry(){
-        if(pending){pending=false;tokens=offered.associateBy{UUID.randomUUID()}}
+    fun retry(token:UUID):Boolean{
+        if(pendingToken!=token)return false
+        pendingToken=null
+        tokens=offered.associateBy{UUID.randomUUID()}
+        return true
     }
-    fun clear(){offered=emptyList();tokens=emptyMap();pending=false}
+    fun clear(){offered=emptyList();tokens=emptyMap();pendingToken=null}
 }
 
 object DialEntryInput{

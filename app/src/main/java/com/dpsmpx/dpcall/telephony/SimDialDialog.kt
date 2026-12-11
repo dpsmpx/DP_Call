@@ -38,7 +38,11 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle,context){
         val observer=LifecycleEventObserver{_,event->
-            if(event==Lifecycle.Event.ON_RESUME)managed=ExperimentalDialer.isHeld(context)
+            if(event==Lifecycle.Event.ON_RESUME){
+                val current=ExperimentalDialer.isHeld(context)
+                if(current!=managed)confirmedCode=null
+                managed=current
+            }
         }
         lifecycle.addObserver(observer)
         onDispose{lifecycle.removeObserver(observer)}
@@ -50,12 +54,15 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val available=managed||call.state==CallState.IDLE
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         permissionPending=false;failed=!granted
-        managed=ExperimentalDialer.isHeld(context)
+        val current=ExperimentalDialer.isHeld(context)
+        if(current!=managed)confirmedCode=null
+        managed=current
     }
     fun open() {
         val liveManaged=ExperimentalDialer.isHeld(context)
         val action=DialActionPolicy.action(input,confirmedCode,managed,liveManaged,
             CallManager.uiState.value.state==CallState.IDLE,ExperimentalDialer.canCall(context),permissionPending)
+        if(managed!=liveManaged)confirmedCode=null
         managed=liveManaged
         when(action){
             DialActionPolicy.Action.REQUEST_PERMISSION->{

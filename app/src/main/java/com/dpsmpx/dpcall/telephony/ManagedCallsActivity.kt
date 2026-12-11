@@ -235,7 +235,7 @@ class ManagedCallsActivity:ComponentActivity(){
 }
 
 @Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
-    var result by remember(call.id,call.phase){mutableStateOf<ManagedDispatch?>(null)}
+    var result by remember(call.id,call.phase,call.accountSelectionPending){mutableStateOf<ManagedDispatch?>(null)}
     var clock by remember(call.id){mutableLongStateOf(SystemClock.elapsedRealtime())}
     LaunchedEffect(call.id,call.timing,call.phase){
         clock=SystemClock.elapsedRealtime()

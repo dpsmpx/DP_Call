@@ -98,15 +98,9 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
         assertThread()
         val binding=bindings.values.singleOrNull{it.id==id}?:return ManagedDispatch.STALE
-        val result=try{binding.port.selectAccount(token)}catch(_:Exception){ManagedDispatch.FAILED}
-        if(result==ManagedDispatch.SENT){
-            handler.postDelayed({
-                if(bindings.values.any{it===binding}){
-                    binding.port.retryAccountSelection()
-                    publish()
-                }
-            },5_000L)
-        }
+        val result=try{binding.port.selectAccount(id,token){
+            if(bindings.values.any{it===binding})publish()
+        }}catch(_:Exception){ManagedDispatch.FAILED}
         publish()
         return result
     }
@@ -114,14 +108,17 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         assertThread()
         val binding=bindings.remove(call) ?: return
         try {call.unregisterCallback(binding.callback)}
-        finally {registry.detach(binding.id);publish()}
+        finally {binding.port.clearAccountSelection();registry.detach(binding.id);publish()}
     }
     fun clear() {
         assertThread()
         // Detach all callbacks before publishing once; old queued callbacks become inert.
         val old=bindings.entries.map{it.key to it.value}
         bindings.clear()
-        for((call,binding) in old)runCatching{call.unregisterCallback(binding.callback)}
+        for((call,binding) in old){
+            binding.port.clearAccountSelection()
+            runCatching{call.unregisterCallback(binding.callback)}
+        }
         registry.clear()
         mutable.value=emptyList()
         onChanged()
@@ -130,12 +127,22 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private class AndroidPort(private val call:Call,private val handler:Handler,
                               private val accountLabel:(PhoneAccountHandle)->String?):ManagedCallPort {
         private val accounts=ManagedAccountChoices<PhoneAccountHandle>()
+        private var selectionTimeout:Runnable?=null
+        private fun cancelSelectionTimeout(){
+            selectionTimeout?.let{handler.removeCallbacks(it)}
+            selectionTimeout=null
+        }
+        fun clearAccountSelection(){cancelSelectionTimeout();accounts.clear()}
         private var timing=ManagedCallTiming()
         private var tonePlaying=false
         private val stop=Runnable{stopTone()}
         @Suppress("DEPRECATION")
         override fun read(id:UUID):ManagedCallSnapshot {
             val d=call.details
+            if(d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
+                clearAccountSelection()
+                return ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN)
+            }
             val state=if(Build.VERSION.SDK_INT>=31)d.state else call.state
             val number=ManagedCallPrivacy.visibleNumber(
                 d.handle?.takeIf{it.scheme=="tel"}?.schemeSpecificPart,
@@ -152,9 +159,11 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 DisconnectCause.CANCELED->ManagedCallEndReason.CANCELED
                 else->ManagedCallEndReason.UNKNOWN
             }else null
+            val previousToken=accounts.pendingToken
             val choices=if(currentPhase==ManagedCallPhase.SELECT_ACCOUNT)
                 accounts.update(offeredAccounts(),accountLabel)
-            else {accounts.clear();emptyList()}
+            else {clearAccountSelection();emptyList()}
+            if(previousToken!=accounts.pendingToken)cancelSelectionTimeout()
             val direction=if(Build.VERSION.SDK_INT>=29)when(d.callDirection){
                 Call.Details.DIRECTION_INCOMING->ManagedCallDirection.INCOMING
                 Call.Details.DIRECTION_OUTGOING->ManagedCallDirection.OUTGOING
@@ -182,20 +191,39 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             return extras.getParcelableArrayList<PhoneAccountHandle>(Call.AVAILABLE_PHONE_ACCOUNTS).orEmpty()
         }
         @Suppress("DEPRECATION")
-        fun selectAccount(token:UUID):ManagedDispatch{
+        fun selectAccount(id:UUID,token:UUID,onTimeout:()->Unit):ManagedDispatch{
             val details=call.details
             val state=if(Build.VERSION.SDK_INT>=31)details.state else call.state
             if(state!=Call.STATE_SELECT_PHONE_ACCOUNT || details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
-                accounts.clear();return ManagedDispatch.UNAVAILABLE
+                clearAccountSelection();return ManagedDispatch.UNAVAILABLE
             }
-            val selected=accounts.consume(token,offeredAccounts())?:return ManagedDispatch.STALE
+            val previousToken=accounts.pendingToken
+            val selected=accounts.consume(token,offeredAccounts())
+            if(previousToken!=accounts.pendingToken)cancelSelectionTimeout()
+            if(selected==null)return ManagedDispatch.STALE
             // Never change a default account, even if Telecom suggests one.
+            val timeout=Runnable{
+                if(accounts.pendingToken==token){
+                    selectionTimeout=null
+                    // Re-read the phase and offered accounts before allowing another selection.
+                    val snapshot=runCatching{read(id)}.getOrNull()
+                    if(snapshot?.phase==ManagedCallPhase.SELECT_ACCOUNT)accounts.retry(token)
+                    else clearAccountSelection()
+                    onTimeout()
+                }
+            }
+            selectionTimeout=timeout
+            if(!handler.postDelayed(timeout,5_000L)){
+                cancelSelectionTimeout();accounts.retry(token)
+                return ManagedDispatch.FAILED
+            }
             return try{
                 call.phoneAccountSelected(selected,false)
                 ManagedDispatch.SENT
-            }catch(_:RuntimeException){accounts.retry();ManagedDispatch.FAILED}
+            }catch(_:RuntimeException){
+                cancelSelectionTimeout();accounts.retry(token);ManagedDispatch.FAILED
+            }
         }
-        fun retryAccountSelection(){accounts.retry()}
         override fun perform(action:ManagedCallAction,digit:Char?) {
             if(action!=ManagedCallAction.DTMF)stopTone()
             when(action) {

@@ -50,11 +50,12 @@ internal object ExperimentalDialer{
     fun place(context:Context,raw:String,confirmedCode:String?=null):Boolean{
         val dest=DialInput.parse(raw)?:return false
         if(dest.kind==DialInput.Kind.SERVICE_CODE&&confirmedCode!=dest.value)return false
-        if(!isHeld(context)||!canCall(context))return false
+        if(!isHeld(context))return false
+        if(ContextCompat.checkSelfPermission(context,Manifest.permission.CALL_PHONE)!=PackageManager.PERMISSION_GRANTED)return false
         val telecom=context.getSystemService(TelecomManager::class.java)?:return false
         return try{
             telecom.placeCall(Uri.fromParts("tel",dest.value,null),Bundle())
             true
-        }catch(_:RuntimeException){false}
+        }catch(_:SecurityException){false}catch(_:RuntimeException){false}
     }
 }
