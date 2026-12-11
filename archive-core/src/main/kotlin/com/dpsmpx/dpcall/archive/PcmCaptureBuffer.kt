@@ -56,6 +56,7 @@ class PcmCaptureBuffer(private val capacityPerDirection:Int=32,private val maxFr
     fun close(session:Session)=lock.withLock {
         if(active===session){
             active=null
+            session.drops.addAndGet((local.size+remote.size).toLong())
             local.clear();remote.clear()
         }
     }
