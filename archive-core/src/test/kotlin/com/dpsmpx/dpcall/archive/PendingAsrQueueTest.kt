@@ -229,6 +229,45 @@ class PendingAsrQueueTest {
         assertThrows(SecurityException::class.java){access.begin(model.sha256)}
         assertThrows(IllegalArgumentException::class.java){a.authorizeAsrQueue(q,{0L},AsrQueueAccess.MAX_DURATION_MS+1)}
     }
+    @Test fun backgroundGrantSurvivesOnlyForegroundRevocation(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        var allowed=true
+        a.authorizeBackgroundAsrQueue(q,{0L},1000){allowed}.use{access->
+            a.revoke()
+            assertFalse(a.isAuthorized())
+            access.begin(model.sha256)
+            access.openCurrentAudio().use{audio->
+                assertEquals(1,audio.readAt(0,ByteArray(1),0,1))
+                allowed=false
+                assertThrows(SecurityException::class.java){audio.readAt(0,ByteArray(1),0,1)}
+                allowed=true
+                assertFalse(access.isAuthorized())
+            }
+        }
+    }
+    @Test fun backgroundGrantRequiresAuthAndConsent(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        assertThrows(IllegalStateException::class.java){a.authorizeBackgroundAsrQueue(q,{0L},1000){false}}
+        a.revoke()
+        assertThrows(SecurityException::class.java){a.authorizeBackgroundAsrQueue(q,{0L},1000){true}}
+    }
+    @Test fun backgroundGrantExpiresBeforeCommit(){
+        val (a,ids,_)=fixture()
+        val q=PendingAsrQueue(model.sha256,ids)
+        a.saveAsrQueue(q)
+        var now=0L
+        a.authorizeBackgroundAsrQueue(q,{now},1000){true}.use{access->
+            access.begin(model.sha256)
+            now=1000
+            assertThrows(SecurityException::class.java){access.saveCurrentTranscript(LocalTranscript(model,emptyList()))}
+        }
+        assertNull(a.transcript(ids.first()))
+        assertEquals(q,a.pendingAsrQueue())
+    }
     @Test fun invalidQueueAndTamperRejected() {
         val (a,ids,storage) = fixture()
         assertThrows(IllegalArgumentException::class.java) { PendingAsrQueue(model.sha256,listOf(ids.first(),ids.first())) }

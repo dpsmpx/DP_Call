@@ -738,4 +738,10 @@
     <string name="archive_asr_schedule_channel">Приватные напоминания о транскрибации</string>
     <string name="archive_asr_schedule_title">Запланированное напоминание</string>
     <string name="archive_asr_schedule_body">Откройте DP Call, чтобы проверить настройки.</string>
+    <string name="archive_asr_background_start">Обработать очередь в фоне</string>
+    <string name="archive_asr_background_consent">Разрешить обработку этой очереди до 30 минут при разблокированном устройстве и включённом экране. Интерфейс архива заблокируется. Звонок, выключение экрана, нарушение условий питания, остановка из уведомления или истечение срока отзывают доступ. Ключ не сохраняется; автоматического перезапуска нет.</string>
+    <string name="archive_asr_background_running">Выполняется фоновая транскрибация. Остановите её или дождитесь завершения перед разблокировкой архива.</string>
+    <string name="archive_asr_background_channel">Фоновая транскрибация</string>
+    <string name="archive_asr_background_title">Локальная транскрибация</string>
+    <string name="archive_asr_background_body">Обработка разрешённой очереди. Нажмите «Остановить», чтобы отозвать доступ.</string>
 </resources>

@@ -739,4 +739,10 @@
     <string name="archive_asr_schedule_channel">Private transcription reminders</string>
     <string name="archive_asr_schedule_title">Scheduled reminder</string>
     <string name="archive_asr_schedule_body">Open DP Call to review your settings.</string>
+    <string name="archive_asr_background_start">Process queue in background</string>
+    <string name="archive_asr_background_consent">Allow this queue to run for up to 30 minutes while the device is unlocked and the screen stays on. The archive interface will lock. A call, screen off, power condition, notification stop or timeout revokes access. No key is saved; no automatic restart.</string>
+    <string name="archive_asr_background_running">Background transcription is active. Stop it or wait for completion before unlocking the archive.</string>
+    <string name="archive_asr_background_channel">Background transcription</string>
+    <string name="archive_asr_background_title">Local transcription</string>
+    <string name="archive_asr_background_body">Processing authorized queue. Tap Stop to revoke access.</string>
 </resources>

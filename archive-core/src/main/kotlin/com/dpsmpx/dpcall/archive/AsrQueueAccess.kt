@@ -6,8 +6,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Internal process capability: no general archive access, no persistence, no raw key.
- * Caller must serialize queue execution with archive writers. Foreground revocation
- * remains mandatory in this version. */
+ * Caller must serialize queue execution with archive writers. Parent guard is
+ * either foreground authorization or explicit platform background conditions. */
 class AsrQueueAccess internal constructor(
     private val store:EncryptedArchiveStore,
     expected:PendingAsrQueue,

@@ -112,6 +112,22 @@ class AuthorizedArchive(
         }
     }
 
+    /** Separate explicitly consented, process-only worker grant. The platform must
+     * enforce device lock, screen, calls, power and notification conditions. No
+     * password, key or generic archive API is exposed to the worker. */
+    fun authorizeBackgroundAsrQueue(expected:PendingAsrQueue,elapsedMs:()->Long,durationMs:Long,
+                                    consentAndConditions:()->Boolean):AsrQueueAccess{
+        guard()
+        require(expected.remaining>0)
+        check(consentAndConditions()){"Background ASR not allowed"}
+        check(store.pendingAsrQueue(::guard)==expected){"Queue changed"}
+        guard()
+        val invalidate={indexCache.getAndSet(null)?.close();Unit}
+        return AsrQueueAccess(store,expected,elapsedMs,durationMs,{
+            if(!consentAndConditions())throw SecurityException("Background ASR revoked")
+        },invalidate)
+    }
+
     fun openAudio(id: UUID): SeekableAudio {
         guard()
         return store.openAudio(id, ::guard)

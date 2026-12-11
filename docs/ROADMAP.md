@@ -99,3 +99,5 @@
 - M26: optional generic daily scheduled ASR reminder without exposing or opening archive; inexact non-wakeup alarm and recovery on boot/time changes. Actual unattended ASR requires explicit key lifecycle/consent design; not implemented.
 
 - M27: narrow one-use, deadline-bound queue capability and restricted runner. Foreground revocation remains a hard gate. Separate platform lifecycle, notification, consent and key isolation needed before background execution.
+
+- M28: explicit one-shot background queue service, private ongoing notification, bounded in-memory authorization, stop/call/screen/power revocation, writer exclusivity. Device validation remains required.

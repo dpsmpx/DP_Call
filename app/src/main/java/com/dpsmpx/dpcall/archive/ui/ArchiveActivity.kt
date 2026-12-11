@@ -45,6 +45,8 @@ import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
 import com.dpsmpx.dpcall.archive.platform.AsrScheduleReminder
+import com.dpsmpx.dpcall.archive.platform.BackgroundAsrService
+import com.dpsmpx.dpcall.archive.platform.BackgroundAsrCoordinator
 import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
 import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
@@ -133,6 +135,7 @@ class ArchiveActivity : ComponentActivity() {
     private var autoAsr by mutableStateOf(AutoAsrPolicy())
     private val asrReminder by lazy{AsrScheduleReminder(this)}
     private var asrReminderEnabled by mutableStateOf(false)
+    private var confirmBackgroundAsr by mutableStateOf<PendingAsrQueue?>(null)
     private var autoAttempted=false
     private var autoRunning=false
     private var resumed=false
@@ -232,6 +235,11 @@ class ArchiveActivity : ComponentActivity() {
         lifecycleScope.launch{
             while(isActive){delay(15_000);checkAutoAsr()}
         }
+        lifecycleScope.launch{
+            BackgroundAsrCoordinator.active.collect{running->
+                if(running&&unlocked)lock()
+            }
+        }
         lifecycleScope.launch {
             CallManager.uiState.collect { if (it.state.isActive) { lock(); finish() } }
         }
@@ -315,6 +323,7 @@ class ArchiveActivity : ComponentActivity() {
         autoAttempted=false
         autoRunning=false
         showAutoSettings=false
+        confirmBackgroundAsr=null
         autoPowerBlock=null
         autoPaused=false
         autoQueueWarning=false
@@ -347,7 +356,7 @@ class ArchiveActivity : ComponentActivity() {
         CallManager.uiState.value.state.isActive,ManagedCallUiBridge.occupiesCallSession())
     private fun beginUnlock() {
         if(!callsPermitArchive()){lock();finish();return}
-        if (busy || awaitingCredential || !started) return
+        if (busy || awaitingCredential || !started || BackgroundAsrCoordinator.active.value) return
         status = null
         try {
             val mode = vault.mode()
@@ -382,7 +391,7 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun open(mode: ArchiveKeyVault.Mode, password: CharArray?) {
         if(!callsPermitArchive()){password?.fill('\u0000');lock();finish();return}
-        if (busy) { password?.fill('\u0000'); return }
+        if (busy || BackgroundAsrCoordinator.active.value) { password?.fill('\u0000'); return }
         val stamp = generation
         val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
         val credentialConfirmed = deviceConfirmed
@@ -408,7 +417,7 @@ class ArchiveActivity : ComponentActivity() {
                         } finally { password?.fill('\u0000') }
                     }
                 }
-                if (stamp == generation && started && !isFinishing && callsPermitArchive()) {
+                if (stamp == generation && started && !isFinishing && callsPermitArchive() && !BackgroundAsrCoordinator.active.value) {
                     session = policy
                     archive = pair.first
                     rows = pair.second
@@ -645,7 +654,7 @@ class ArchiveActivity : ComponentActivity() {
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||playingRecord!=null||showAutoSettings||showPendingRecordings||showSystemHistory||storageDialog||
-                confirmSkip!=null||confirmClear||confirmBatch!=null||confirmDiarization||privateEditor!=null||
+                confirmSkip!=null||confirmClear||confirmBatch!=null||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
@@ -673,9 +682,46 @@ class ArchiveActivity : ComponentActivity() {
         runCatching{asrReminder.configure(enable,autoAsr.hour)}.onFailure{status=R.string.archive_io_error}
         asrReminderEnabled=asrReminder.enabled()
     }
+    private fun startBackgroundAsr(expected:PendingAsrQueue){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||
+            pendingQueue!=expected||BackgroundAsrCoordinator.active.value)return
+        if(!BackgroundAsrService.permitted(this)){
+            if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)
+                !=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7424)
+            status=R.string.archive_reminder_permission
+            return
+        }
+        val stamp=generation
+        val policy=autoAsr
+        val app=applicationContext
+        busy=true
+        closePlayer()
+        operation=lifecycleScope.launch{
+            var grant:AsrQueueAccess?=null
+            try{
+                withContext(Dispatchers.IO){
+                    WRITER.withLock{
+                        grant=active.authorizeBackgroundAsrQueue(expected,SystemClock::elapsedRealtime,AsrQueueAccess.MAX_DURATION_MS){
+                            BackgroundAsrService.conditions(app,policy)
+                        }
+                    }
+                }
+                if(stamp!=generation||!resumed||!active.isAuthorized()||!callsPermitArchive())return@launch
+                val access=requireNotNull(grant)
+                if(BackgroundAsrCoordinator.launch(this@ArchiveActivity,access,policy)){
+                    grant=null // ownership transferred; foreground UI is revoked.
+                    lock()
+                }else status=R.string.archive_asr_error
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_asr_error}
+            finally{grant?.close();if(stamp==generation)busy=false}
+        }
+    }
     private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {
         val active = archive ?: return
-        if (busy || !active.isAuthorized() || !callsPermitArchive()) return
+        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         autoAttempted=true
         autoRunning=automatic
         autoPaused=false
@@ -1525,11 +1571,12 @@ class ArchiveActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Content() {
+        val backgroundRunning by BackgroundAsrCoordinator.active.collectAsState()
         Scaffold(topBar = {
             TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
                 TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
             }, actions = {
-                TextButton(onClick = ::models, enabled = !busy) { Text(stringResource(R.string.archive_models)) }
+                TextButton(onClick = ::models, enabled = !busy&&!backgroundRunning) { Text(stringResource(R.string.archive_models)) }
                 if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
             })
         }) { padding ->
@@ -1538,6 +1585,10 @@ class ArchiveActivity : ComponentActivity() {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!unlocked) {
                     Text(stringResource(R.string.archive_locked))
+                    if(backgroundRunning){
+                        Text(stringResource(R.string.archive_asr_background_running))
+                        TextButton(onClick={BackgroundAsrCoordinator.revoke()}){Text(stringResource(R.string.archive_cancel_asr))}
+                    }
                     Text(stringResource(R.string.archive_timeout))
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (choice in ArchiveSettings.OPTIONS) {
@@ -1562,7 +1613,7 @@ class ArchiveActivity : ComponentActivity() {
                             onClick = { val value = password; password = ""; repeated = ""; submitPassword(value) }) {
                             Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
                         }
-                    } else Button(onClick = ::beginUnlock, enabled = !busy) { Text(stringResource(R.string.archive_unlock)) }
+                    } else Button(onClick = ::beginUnlock, enabled = !busy&&!backgroundRunning) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
@@ -1629,6 +1680,18 @@ class ArchiveActivity : ComponentActivity() {
                             TextButton(enabled=q.remaining>0,onClick = { confirmSkip=q }) { Text(stringResource(R.string.archive_queue_skip)) }
                             TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.archive_queue_clear)) }
                         }
+                        if(!busy&&q.remaining>0)OutlinedButton(onClick={confirmBackgroundAsr=q}){
+                            Text(stringResource(R.string.archive_asr_background_start))
+                        }
+                    }
+                    confirmBackgroundAsr?.let{q->
+                        AlertDialog(onDismissRequest={confirmBackgroundAsr=null},
+                            title={Text(stringResource(R.string.archive_asr_background_start))},
+                            text={Text(stringResource(R.string.archive_asr_background_consent))},
+                            confirmButton={TextButton(enabled=!busy,onClick={confirmBackgroundAsr=null;startBackgroundAsr(q)}){
+                                Text(stringResource(R.string.archive_asr_background_start))
+                            }},
+                            dismissButton={TextButton(onClick={confirmBackgroundAsr=null}){Text(stringResource(R.string.close))}})
                     }
                     finishedQueue?.takeIf{pendingQueue==null}?.let{q->
                         Text(stringResource(R.string.archive_queue_finished))
@@ -1990,5 +2053,5 @@ class ArchiveActivity : ComponentActivity() {
         return "%d:%02d".format(java.util.Locale.ROOT,seconds/60,seconds%60)
     }
 
-    companion object { private val WRITER = Mutex() }
+    companion object { internal val WRITER = Mutex() }
 }
