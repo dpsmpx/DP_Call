@@ -37,6 +37,23 @@ object ManagedCallPresentation {
 enum class ManagedAudioKind{EARPIECE,SPEAKER,WIRED,BLUETOOTH,STREAMING,UNKNOWN}
 data class ManagedAudioEndpoint(val id:String,val kind:ManagedAudioKind)
 data class ManagedAudioSnapshot(val currentId:String?=null,val available:List<ManagedAudioEndpoint> = emptyList(),
-                                val muted:Boolean?=null,val routeFailed:Boolean=false){
-    fun permitsRoute(id:String):Boolean=id!=currentId && available.count{it.id==id}==1
+                                val muted:Boolean?=null,val routeFailed:Boolean=false,
+                                val pendingRouteId:String?=null){
+    fun permitsRoute(id:String):Boolean=pendingRouteId==null && id.isNotBlank() &&
+        id!=currentId && available.count{it.id==id}==1
+    fun beginRoute(id:String):ManagedAudioSnapshot?=
+        if(permitsRoute(id))copy(pendingRouteId=id,routeFailed=false) else null
+    fun observedRoute(id:String?):ManagedAudioSnapshot=
+        if(pendingRouteId!=null&&pendingRouteId==id)
+            copy(currentId=id,pendingRouteId=null,routeFailed=false)
+        else copy(currentId=id)
+    fun observedAvailable(routes:List<ManagedAudioEndpoint>):ManagedAudioSnapshot{
+        val unique=routes.filter{it.id.isNotBlank()}.groupBy{it.id}
+            .values.filter{it.size==1}.map{it.single()}
+        val missing=pendingRouteId!=null&&unique.none{it.id==pendingRouteId}
+        return copy(available=unique,pendingRouteId=if(missing)null else pendingRouteId,
+            routeFailed=routeFailed||missing)
+    }
+    fun failPending():ManagedAudioSnapshot=
+        if(pendingRouteId==null)this else copy(pendingRouteId=null,routeFailed=true)
 }

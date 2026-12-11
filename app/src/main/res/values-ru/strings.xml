@@ -696,4 +696,7 @@
     <string name="managed_conference_swap">Переключить вызовы конференции</string>
     <string name="managed_conference_separate">Выделить этот вызов</string>
     <string name="managed_conference_action_confirm">Подтвердите действие с конференцией</string>
+    <string name="managed_route_pending">Ожидание подтверждения аудиомаршрута от Android…</string>
+    <string name="managed_route_none">Telecom не сообщил о доступных аудиомаршрутах.</string>
+    <string name="managed_route_failed">Переключение звука не подтверждено. Проверьте устройство и повторите попытку.</string>
 </resources>

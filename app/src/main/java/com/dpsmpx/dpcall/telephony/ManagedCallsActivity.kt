@@ -363,7 +363,7 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
 }
 
 @Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,enabled:Boolean,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
-    var failed by remember{mutableStateOf(false)}
+    var failed by remember(audio.currentId,audio.pendingRouteId,audio.muted,enabled){mutableStateOf(false)}
     Text(stringResource(R.string.managed_audio_routes),style=MaterialTheme.typography.titleMedium)
     if(!enabled)Text(stringResource(R.string.managed_audio_unavailable_now),style=MaterialTheme.typography.bodySmall)
     audio.muted?.let{value->
@@ -372,7 +372,14 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
             Switch(checked=value,enabled=enabled,onCheckedChange={failed=mute(it)!=ManagedDispatch.SENT})
         }
     }
-    for((index,endpoint) in audio.available.withIndex()){
+    if(audio.pendingRouteId!=null){
+        Text(stringResource(R.string.managed_route_pending),style=MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if(audio.available.isEmpty())Text(stringResource(R.string.managed_route_none),style=MaterialTheme.typography.bodySmall)
+    val kindCounts=remember(audio.available){audio.available.groupingBy{it.kind}.eachCount()}
+    val kindIndices=mutableMapOf<ManagedAudioKind,Int>()
+    for(endpoint in audio.available){
         val label=stringResource(when(endpoint.kind){
             ManagedAudioKind.EARPIECE->R.string.managed_audio_earpiece
             ManagedAudioKind.SPEAKER->R.string.managed_audio_speaker
@@ -381,9 +388,12 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
             ManagedAudioKind.STREAMING->R.string.managed_audio_streaming
             ManagedAudioKind.UNKNOWN->R.string.sim_audio_unknown
         })
-        val title=if(audio.available.count{it.kind==endpoint.kind}>1)"$label (${index+1})" else label
+        val index=(kindIndices[endpoint.kind]?:0)+1
+        kindIndices[endpoint.kind]=index
+        val title=if((kindCounts[endpoint.kind]?:0)>1)"$label ($index)" else label
         FilterChip(selected=audio.currentId==endpoint.id,enabled=enabled&&audio.permitsRoute(endpoint.id),
             onClick={failed=route(endpoint.id)!=ManagedDispatch.SENT},label={Text(title)})
     }
-    if(failed||audio.routeFailed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
+    if(audio.routeFailed)Text(stringResource(R.string.managed_route_failed),color=MaterialTheme.colorScheme.error)
+    else if(failed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
 }

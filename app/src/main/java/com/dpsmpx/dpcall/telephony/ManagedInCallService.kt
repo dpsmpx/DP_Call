@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.OutcomeReceiver
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.CallEndpoint
@@ -35,6 +37,37 @@ class ManagedInCallService:InCallService() {
     private var audio=ManagedAudioSnapshot()
     private var endpoints:List<CallEndpoint> = emptyList()
     private var routeRequest=0L
+    private val routeHandler=Handler(Looper.getMainLooper())
+    private var routeTimeout:Runnable?=null
+    private fun cancelRouteTimeout(){
+        routeTimeout?.let{routeHandler.removeCallbacks(it)}
+        routeTimeout=null
+    }
+    private fun settleAudio(next:ManagedAudioSnapshot){
+        if(audio.pendingRouteId!=null&&next.pendingRouteId==null){
+            cancelRouteTimeout()
+            routeRequest++
+        }
+        audio=next
+        publishAudio()
+    }
+    private fun beginRoute(id:String):Long?{
+        val token=owner?:return null
+        val next=audio.beginRoute(id)?:return null
+        val sequence=++routeRequest
+        audio=next
+        val timeout=Runnable{
+            if(owner==token&&ManagedCallUiBridge.owns(token)&&sequence==routeRequest)
+                settleAudio(audio.failPending())
+        }
+        routeTimeout=timeout
+        if(!routeHandler.postDelayed(timeout,5_000L)){
+            settleAudio(audio.failPending())
+            return null
+        }
+        publishAudio()
+        return sequence
+    }
     private var lastNotification:Pair<UUID,Pair<UUID,ManagedCallPhase>>?=null
     internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
         runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
@@ -52,6 +85,7 @@ class ManagedInCallService:InCallService() {
             return
         }
         ManagedCallUiBridge.publish(token)
+        if(audio.pendingRouteId!=null&&!audioAllowed())settleAudio(audio.failPending())
         val calls=adapter.state.value
         val target=ManagedCallPresentation.target(calls)
         val key=target?.let{token to (it.id to it.phase)}
@@ -91,10 +125,9 @@ class ManagedInCallService:InCallService() {
             CallAudioState.ROUTE_SPEAKER to ManagedAudioKind.SPEAKER,
             CallAudioState.ROUTE_WIRED_HEADSET to ManagedAudioKind.WIRED,
             CallAudioState.ROUTE_BLUETOOTH to ManagedAudioKind.BLUETOOTH)
-        audio=ManagedAudioSnapshot(state.route.toString(),
-            routes.filter{state.supportedRouteMask and it.first !=0}.map{ManagedAudioEndpoint(it.first.toString(),it.second)},
-            state.isMuted)
-        publishAudio()
+        settleAudio(audio.observedRoute(state.route.toString()).observedAvailable(
+            routes.filter{state.supportedRouteMask and it.first !=0}.map{ManagedAudioEndpoint(it.first.toString(),it.second)}
+        ).copy(muted=state.isMuted))
     }
     @Suppress("DEPRECATION")
     override fun onCallAudioStateChanged(audioState:CallAudioState){
@@ -114,14 +147,12 @@ class ManagedInCallService:InCallService() {
     override fun onAvailableCallEndpointsChanged(availableEndpoints:MutableList<CallEndpoint>){
         super.onAvailableCallEndpointsChanged(availableEndpoints)
         endpoints=availableEndpoints.toList()
-        audio=audio.copy(available=endpoints.map(::endpoint),routeFailed=false)
-        publishAudio()
+        settleAudio(audio.observedAvailable(endpoints.map(::endpoint)))
     }
     @RequiresApi(34)
     override fun onCallEndpointChanged(callEndpoint:CallEndpoint){
         super.onCallEndpointChanged(callEndpoint)
-        audio=audio.copy(currentId=callEndpoint.identifier.toString(),routeFailed=false)
-        publishAudio()
+        settleAudio(audio.observedRoute(callEndpoint.identifier.toString()))
     }
     @RequiresApi(34)
     override fun onMuteStateChanged(isMuted:Boolean){
@@ -129,7 +160,7 @@ class ManagedInCallService:InCallService() {
         audio=audio.copy(muted=isMuted);publishAudio()
     }
     private fun changeMute(value:Boolean):ManagedDispatch{
-        if(!audioAllowed() || audio.muted==null)return ManagedDispatch.UNAVAILABLE
+        if(!audioAllowed() || audio.muted==null || audio.muted==value)return ManagedDispatch.UNAVAILABLE
         return try{setMuted(value);ManagedDispatch.SENT}catch(_:Exception){ManagedDispatch.FAILED}
     }
     @Suppress("DEPRECATION")
@@ -140,23 +171,25 @@ class ManagedInCallService:InCallService() {
             else{
                 val route=id.toIntOrNull()?:return ManagedDispatch.INVALID
                 val current=callAudioState?:return ManagedDispatch.UNAVAILABLE
-                if(current.supportedRouteMask and route==0)return ManagedDispatch.UNAVAILABLE
+                if(route !in listOf(CallAudioState.ROUTE_EARPIECE,CallAudioState.ROUTE_SPEAKER,
+                        CallAudioState.ROUTE_WIRED_HEADSET,CallAudioState.ROUTE_BLUETOOTH)||
+                    current.supportedRouteMask and route==0||current.route==route)return ManagedDispatch.UNAVAILABLE
+                if(beginRoute(id)==null)return ManagedDispatch.FAILED
                 setAudioRoute(route)
                 ManagedDispatch.SENT
             }
-        }catch(_:Exception){ManagedDispatch.FAILED}
+        }catch(_:Exception){settleAudio(audio.failPending());ManagedDispatch.FAILED}
     }
     @RequiresApi(34)
     private fun requestEndpoint(id:String):ManagedDispatch{
         val token=owner?:return ManagedDispatch.STALE
         val target=endpoints.singleOrNull{it.identifier.toString()==id}?:return ManagedDispatch.UNAVAILABLE
-        val sequence=++routeRequest
-        audio=audio.copy(routeFailed=false);publishAudio()
+        val sequence=beginRoute(id)?:return ManagedDispatch.FAILED
         requestCallEndpointChange(target,mainExecutor,object:OutcomeReceiver<Void,CallEndpointException>{
             override fun onResult(result:Void?){/* actual state is delivered by onCallEndpointChanged */}
             override fun onError(error:CallEndpointException){
                 if(owner==token && ManagedCallUiBridge.owns(token) && sequence==routeRequest){
-                    audio=audio.copy(routeFailed=true);publishAudio()
+                    settleAudio(audio.failPending())
                 }
             }
         })
@@ -169,6 +202,7 @@ class ManagedInCallService:InCallService() {
             ManagedCallUiBridge.release(token)
             ManagedCallNotifications.cancel(this)
         }
+        cancelRouteTimeout()
         audio=ManagedAudioSnapshot()
         endpoints=emptyList()
         routeRequest++

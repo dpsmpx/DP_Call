@@ -697,4 +697,7 @@
     <string name="managed_conference_swap">Swap conference calls</string>
     <string name="managed_conference_separate">Separate this call</string>
     <string name="managed_conference_action_confirm">Confirm conference action</string>
+    <string name="managed_route_pending">Waiting for Android to confirm the audio route…</string>
+    <string name="managed_route_none">No audio routes reported by Telecom.</string>
+    <string name="managed_route_failed">Audio route change was not confirmed. Check the device and retry.</string>
 </resources>
