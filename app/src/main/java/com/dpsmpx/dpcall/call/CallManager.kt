@@ -56,6 +56,7 @@ import com.dpsmpx.dpcall.archive.RecordingPresenceTracker
 import com.dpsmpx.dpcall.archive.IncomingCallConsent
 import com.dpsmpx.dpcall.archive.IncomingConsentState
 import com.dpsmpx.dpcall.archive.RecordingStartPermit
+import com.dpsmpx.dpcall.archive.RecordingLimits
 import com.dpsmpx.dpcall.archive.RecordingPump
 import com.dpsmpx.dpcall.archive.AuthorizedArchive
 import com.dpsmpx.dpcall.archive.ConsentPhase
@@ -1351,7 +1352,9 @@ object CallManager {
     }
 
     internal fun authorizeLocalRecording(permit: RecordingStartPermit,archive: AuthorizedArchive,
+                                         durationMinutes:Int=RecordingLimits.DEFAULT_MINUTES,
                                          onPrepared:(Boolean)->Unit): Boolean {
+        val duration=RecordingLimits.durationMs(durationMinutes)
         if (permit !== recordingPermit || preparingRecording || recordingWorker != null ||
             !recordingEligible() || !archive.isAuthorized() || !permit.claim(generation)) return false
         val owner = pcm ?: return false
@@ -1363,7 +1366,7 @@ object CallManager {
             var attachedOk=false
             try {
                 pump = withContext(Dispatchers.IO) {
-                    RecordingPump(archive.prepareRecording(permit::active,SystemClock::elapsedRealtime),permit.lease)
+                    RecordingPump(archive.prepareRecording(permit::active,SystemClock::elapsedRealtime,duration),permit.lease)
                 }
                 if (gen != generation || permit !== recordingPermit || !recordingEligible() ||
                     !permit.active() || !archive.isAuthorized() || pcm !== owner ||
@@ -1386,14 +1389,14 @@ object CallManager {
                     onFinished = { id, failed ->
                         if (permit === recordingPermit) stopLocalRecording()
                         recordingWorker = null
-                        if(gen==generation){
+                        if(gen==generation || (gen+1==generation && state==CallState.ENDED)){
                             _uiState.update { it.copy(localRecording=when{
                                 id!=null && failed->LocalRecordingPhase.PARTIAL
                                 id!=null->LocalRecordingPhase.SAVED
                                 failed->LocalRecordingPhase.FAILED
                                 else->LocalRecordingPhase.CANCELLED
                             }) }
-                            updateIncomingConsent()
+                            if(gen==generation)updateIncomingConsent()
                         }
                     })
                 recordingWorker = worker
@@ -1573,6 +1576,7 @@ object CallManager {
                 contactName = prev.contactName,
                 contactCode = prev.contactCode,
                 durationSec = duration,
+                localRecording = _uiState.value.localRecording,
                 statusMessage = message
             )
         }

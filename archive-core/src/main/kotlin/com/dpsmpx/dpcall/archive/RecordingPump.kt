@@ -69,7 +69,7 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
         if(muted)stopAccepting()
     }
     fun offer(direction:PcmDirection,timestampNanos:Long,rate:Int,channels:Int,frames:Int,pcm:ByteBuffer):PcmOffer{
-        if(!accepting || !lease.allowed() ||
+        if(!isAccepting() ||
             (if(direction==PcmDirection.LOCAL)localMuted else remoteMuted))return PcmOffer.INACTIVE
         return buffer.offer(session,direction,timestampNanos,rate,channels,frames,pcm)
     }
@@ -82,7 +82,7 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
     /** Returns frame count written in this batch; caller schedules bounded work. */
     fun pump():Int{
         check(!closed)
-        if(!accepting || !lease.allowed()){stopAccepting();return 0}
+        if(!isAccepting()){stopAccepting();return 0}
         try{
             val local=writer.drain(buffer,session,PcmDirection.LOCAL,scratch,16)
             val remote=writer.drain(buffer,session,PcmDirection.REMOTE,scratch,16)
@@ -95,7 +95,7 @@ class RecordingPump(private val writer:RecordingWriteSession,private val lease:C
     /** IO worker only. Presence cannot be ACTIVE before both directions have been written. */
     fun hasBothDirections():Boolean=writtenLocal>0 && writtenRemote>0
     fun laneCounts():Pair<Long,Long> = writtenLocal to writtenRemote
-    fun isAccepting():Boolean=accepting && lease.allowed()
+    fun isAccepting():Boolean=accepting && lease.allowed() && writer.canAccept()
     fun writtenFrames():Long=written
     fun droppedFrames():Long=session.droppedFrames()
     fun finish():UUID{

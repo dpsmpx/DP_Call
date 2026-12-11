@@ -3,6 +3,7 @@ package com.dpsmpx.dpcall.archive.platform
 
 import android.content.Context
 import android.net.Uri
+import com.dpsmpx.dpcall.archive.RecordingLimits
 
 /** No recordings, passwords or archive metadata in preferences. */
 internal class ArchiveSettings(context: Context) {
@@ -10,6 +11,9 @@ internal class ArchiveSettings(context: Context) {
     var timeoutMinutes: Int
         get() = prefs.getInt("timeout", 15).takeIf { it in OPTIONS } ?: 15
         set(value) { require(value in OPTIONS); prefs.edit().putInt("timeout", value).apply() }
+    var recordingMinutes:Int
+        get()=RecordingLimits.normalize(prefs.getInt("recording_minutes",RecordingLimits.DEFAULT_MINUTES))
+        set(value){RecordingLimits.durationMs(value);prefs.edit().putInt("recording_minutes",value).apply()}
     var folder: Uri?
         get() = prefs.getString("folder", null)?.let(Uri::parse)
         set(value) { prefs.edit().putString("folder", value?.toString()).apply() }

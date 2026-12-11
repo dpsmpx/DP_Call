@@ -31,9 +31,21 @@ internal class EncryptedPcmJournal private constructor(
     init {out.writeInt(FORMAT);out.writeInt(1)}
 
     fun append(frame:PcmFrame,bytes:ByteArray){
+        // Direct append retains strict fail-closed behavior.
+        appendFrame(frame,bytes,false)
+    }
+
+    /** A worker drain may end normally when permission is withdrawn between poll
+     * and append. Only a permission rejection BEFORE any frame bytes are written
+     * is recoverable; I/O, format, encryption and storage errors still abort.
+     */
+    private fun appendFrame(frame:PcmFrame,bytes:ByteArray,gracefulStop:Boolean):Boolean{
         check(!closed)
         try {
-            if(!captureAllowed())throw SecurityException("Capture permission expired")
+            if(!captureAllowed()){
+                if(gracefulStop)return false
+                throw SecurityException("Capture permission expired")
+            }
             val channel=frame.direction.ordinal
             require(frame.sampleRate in 8_000..48_000 && frame.channels in 1..2 &&
                 frame.frames in 1..frame.sampleRate/50)
@@ -43,11 +55,17 @@ internal class EncryptedPcmJournal private constructor(
             val next=Math.addExact(payload,FRAME_HEADER.toLong()+frame.bytes)
             if(next>maxBytes-HEADER-FOOTER)throw IOException("Recording size limit")
             if(!reserveAvailable())throw IOException("Recording storage reserve")
+            // Recheck after potentially slow filesystem queries.
+            if(!captureAllowed()){
+                if(gracefulStop)return false
+                throw SecurityException("Capture permission expired")
+            }
             out.writeByte(channel);out.writeLong(frame.timestampNanos)
             out.writeInt(frame.sampleRate);out.writeInt(frame.channels)
             out.writeInt(frame.frames);out.writeInt(frame.bytes)
             out.write(bytes,0,frame.bytes)
             payload=next;last[channel]=frame.timestampNanos;counts[channel]++
+            return true
         }catch(e:Exception){abort();throw e}
     }
 
@@ -59,7 +77,14 @@ internal class EncryptedPcmJournal private constructor(
         try{
             repeat(limit){
                 val frame=buffer.poll(session,direction,scratch) ?: return count
-                try{append(frame,scratch);count++}finally{scratch.fill(0)}
+                try{
+                    if(!appendFrame(frame,scratch,true)){
+                        // This frame was already removed from the queue.
+                        session.drops.incrementAndGet()
+                        return count
+                    }
+                    count++
+                }finally{scratch.fill(0)}
             }
             return count
         }catch(e:Exception){abort();throw e}finally{scratch.fill(0)}

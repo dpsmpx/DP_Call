@@ -11,7 +11,6 @@ import java.util.UUID
  */
 internal class CallRecordingWorker(private val scope:CoroutineScope,
     private val pump:RecordingPump,private val clock:()->Long,
-    private val durationMs:Long=15*60*1000L,
     private val onActive:()->Unit,
     private val onStopping:()->Unit,
     private val onFinished:(UUID?,Boolean)->Unit) {
@@ -19,7 +18,6 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
     private var stopped=false
     private var active=false
     private val issued=clock()
-    init {require(durationMs in 1..4*60*60*1000L)}
     fun start(){
         check(job==null)
         job=scope.launch {
@@ -30,7 +28,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
             try {
                 while(!stopped){
                     val now=clock()
-                    if(now<issued || now-issued>=durationMs || !pump.isAccepting())break
+                    if(now<issued || !pump.isAccepting())break
                     val counts=withContext(Dispatchers.IO){
                         pump.pump()
                         pump.laneCounts()
@@ -41,7 +39,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
                         active=true;onActive()
                     }
                     // If one native direction never arrives, do not claim a working recorder.
-                    if(now-lastLocal>=5_000 || now-lastRemote>=5_000){failed=true;break}
+                    if(!stopped && pump.isAccepting() && (now-lastLocal>=5_000 || now-lastRemote>=5_000)){failed=true;break}
                     delay(40)
                 }
                 stop()
@@ -55,7 +53,7 @@ internal class CallRecordingWorker(private val scope:CoroutineScope,
                 stop()
                 onStopping()
                 withContext(NonCancellable+Dispatchers.IO){runCatching{pump.close()}}
-                onFinished(id,failed)
+                onFinished(id,failed || pump.droppedFrames()>0)
             }
         }
     }

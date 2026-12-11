@@ -27,11 +27,14 @@ class RecordingWriteSession internal constructor(
     private val target:Path,
     private val journal:EncryptedPcmJournal,
     private val accepting:AtomicBoolean,
-    private val withinWindow:()->Boolean
+    private val withinWindow:()->Boolean,
+    private val captureAllowed:()->Boolean
 ):AutoCloseable {
     private var finished=false
     private var closed=false
     fun stopAccepting(){accepting.set(false)}
+    /** Thread-safe gate; same absolute monotonic window as the journal. */
+    fun canAccept():Boolean=captureAllowed()
     fun append(frame:PcmFrame,bytes:ByteArray){
         check(!closed)
         journal.append(frame,bytes)
@@ -99,7 +102,7 @@ internal class PendingRecordings(private val root:Path,private val archiveKey:Se
             guard()
             journal=EncryptedPcmJournal.open(stage,dataKey,captureAllowed,id=id)
             guard()
-            return RecordingWriteSession(id,stage,target(id),journal,accepting,commitWindow)
+            return RecordingWriteSession(id,stage,target(id),journal,accepting,commitWindow,captureAllowed)
         }catch(e:Exception){
             try{journal?.close()}finally{
                 Files.deleteIfExists(stage.resolve("key.enc"));Files.deleteIfExists(stage)

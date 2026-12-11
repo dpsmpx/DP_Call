@@ -28,19 +28,21 @@ class AuthorizedArchive(
         return store.list().also { guard() }
     }
 
-    fun import(source: AudioSource): ImportResult {
-        guard()
+    fun import(source: AudioSource): ImportResult = importGuarded(source,::guard)
+
+    private fun importGuarded(source:AudioSource,check:()->Unit):ImportResult {
+        check()
         val guarded = source.copy(open = {
-            guard()
+            check()
             object : FilterInputStream(source.open()) {
-                override fun read(): Int { guard(); return super.read() }
+                override fun read(): Int { check(); return super.read() }
                 override fun read(b: ByteArray, off: Int, len: Int): Int {
-                    guard()
+                    check()
                     return super.read(b, off, len)
                 }
             }
         })
-        return store.importChecked(guarded, ::guard).also { guard() }
+        return store.importChecked(guarded, check).also { check() }
     }
 
     /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.
@@ -51,7 +53,7 @@ class AuthorizedArchive(
         val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
         val (info,source)=PcmJournalWav.source(journalRoot,id,journalKey,direction,check)
         check()
-        return info to import(source)
+        return info to importGuarded(source,check)
     }
 
     /** Issue only from an explicitly authenticated foreground action, with live consent.
@@ -71,8 +73,13 @@ class AuthorizedArchive(
         val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
         val (info,source)=store.pendingRecordings().source(id,direction,check)
         check()
-        return info to import(source)
+        return info to importGuarded(source,check)
     }
+
+    /** Both directions, independently atomic; cancellation never rolls back a
+     * previously completed track. Retain the encrypted original for retry. */
+    fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
+        PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
     fun openAudio(id: UUID): SeekableAudio {
         guard()

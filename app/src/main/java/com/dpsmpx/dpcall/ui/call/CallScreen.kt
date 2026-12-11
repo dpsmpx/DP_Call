@@ -219,6 +219,9 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
                     }
                     LocalRecordingControls(state)
                 }
+                if(finished)state.localRecording.label()?.let{
+                    Text(stringResource(it),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
+                }
                 if (!state.isKnownContact && CodeValidator.isValid(state.contactCode)) {
                     AddUnknownContact(state.contactCode)
                 }

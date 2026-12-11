@@ -47,6 +47,7 @@ class RecordingAuthorizationActivity:ComponentActivity(){
     private var busy by mutableStateOf(false)
     private var mode by mutableStateOf<ArchiveKeyVault.Mode?>(null)
     private var passwordReady by mutableStateOf(false)
+    private var minutes by mutableIntStateOf(RecordingLimits.DEFAULT_MINUTES)
     private var error by mutableStateOf<Int?>(null)
     private val screenOff=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){abort()}
@@ -65,6 +66,7 @@ class RecordingAuthorizationActivity:ComponentActivity(){
         if(savedInstanceState!=null || CallManager.recordingAuthorizationPermit(token)==null){abort();return}
         vault=ArchiveKeyVault(this)
         settings=ArchiveSettings(this)
+        minutes=settings.recordingMinutes
         ContextCompat.registerReceiver(this,screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),ContextCompat.RECEIVER_NOT_EXPORTED)
         registered=true
         setContent{DPCallTheme{Content()}}
@@ -125,6 +127,7 @@ class RecordingAuthorizationActivity:ComponentActivity(){
             password.fill('\u0000');error=R.string.archive_password_wait;return
         }
         val selected=mode
+        val durationMinutes=minutes
         busy=true;error=null
         val session=ArchiveSessionPolicy(SystemClock::elapsedRealtime,30_000)
         policy=session
@@ -144,7 +147,7 @@ class RecordingAuthorizationActivity:ComponentActivity(){
                 if(!resumed||isFinishing||CallManager.recordingAuthorizationPermit(token)!==permit){abort();return@launch}
                 session.authenticated()
                 val archive=AuthorizedArchive(store,session)
-                if(!CallManager.authorizeLocalRecording(permit,archive){ok->
+                if(!CallManager.authorizeLocalRecording(permit,archive,durationMinutes){ok->
                     archive.revoke()
                     if(ok){handedOff=true;finish()}
                     else abort()
@@ -162,6 +165,11 @@ class RecordingAuthorizationActivity:ComponentActivity(){
             Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text(stringResource(R.string.recording_local_auth),style=MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.recording_auth_notice))
+                Text(stringResource(R.string.recording_duration_limit))
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    for(choice in RecordingLimits.choices)FilterChip(selected=minutes==choice,enabled=!busy&&!awaiting,
+                        onClick={minutes=choice;settings.recordingMinutes=choice},label={Text(stringResource(R.string.archive_minutes,choice))})
+                }
                 error?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
                 when{
                     mode==ArchiveKeyVault.Mode.NOT_INITIALIZED->Text(stringResource(R.string.recording_auth_initialize))

@@ -556,4 +556,7 @@
     <string name="recording_auth_notice">Unlock the existing archive for this recording only. No archive browsing or password is passed to the recorder.</string>
     <string name="recording_auth_initialize">Initialize the protected archive outside a call first.</string>
     <string name="recording_auth_password">Archive password</string>
+    <string name="recording_duration_limit">Maximum recording duration</string>
+    <string name="pending_recording_both">Import both tracks</string>
+    <string name="pending_recording_both_done">Both tracks imported or already present.</string>
 </resources>

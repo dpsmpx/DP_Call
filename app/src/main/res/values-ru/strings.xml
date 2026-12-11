@@ -555,4 +555,7 @@
     <string name="recording_auth_notice">Разблокируйте существующий архив только для этой записи. Рекордеру не передаются пароль и доступ к просмотру архива.</string>
     <string name="recording_auth_initialize">Сначала настройте защищённый архив вне звонка.</string>
     <string name="recording_auth_password">Пароль архива</string>
+    <string name="recording_duration_limit">Максимальная длительность записи</string>
+    <string name="pending_recording_both">Импорт обеих дорожек</string>
+    <string name="pending_recording_both_done">Обе дорожки импортированы или уже имеются в архиве.</string>
 </resources>

@@ -782,7 +782,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun importPending(id:UUID,direction:PcmDirection) {
+    private fun importPending(id:UUID,direction:PcmDirection?) {
         val active = archive ?: return
         if (busy || !active.isAuthorized() || id !in pendingRecordingIds) return
         val stamp = generation
@@ -794,15 +794,18 @@ class ArchiveActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     WRITER.withLock {
-                        active.importPendingRecording(id,direction) { !workerJob.isActive || !active.isAuthorized() }
+                        val cancelled={ !workerJob.isActive || !active.isAuthorized() }
+                        if(direction==null) null to active.importPendingBoth(id,cancelled)
+                        else active.importPendingRecording(id,direction,cancelled).let{it.first to listOf(it.second)}
                     }
                 }
                 if (stamp == generation && active.isAuthorized()) {
                     pendingImportInfo = result.first
-                    pendingImportResult = when(result.second) {
-                        is ImportResult.Added -> R.string.pending_recording_added
-                        is ImportResult.Duplicate -> R.string.pending_recording_duplicate
-                        is ImportResult.Rejected -> R.string.pending_recording_failed
+                    pendingImportResult = when {
+                        result.second.any{it is ImportResult.Rejected}->R.string.pending_recording_failed
+                        result.second.all{it is ImportResult.Duplicate}->R.string.pending_recording_duplicate
+                        direction==null->R.string.pending_recording_both_done
+                        else->R.string.pending_recording_added
                     }
                 }
             } catch (e: CancellationException) {
@@ -848,6 +851,9 @@ class ArchiveActivity : ComponentActivity() {
                                     TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.REMOTE)}) {
                                         Text(stringResource(R.string.pending_recording_remote))
                                     }
+                                }
+                                TextButton(enabled=!busy,onClick={importPending(id,null)}){
+                                    Text(stringResource(R.string.pending_recording_both))
                                 }
                             }
                         }
