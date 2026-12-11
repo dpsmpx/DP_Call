@@ -7,11 +7,16 @@ import android.content.Context
 import android.os.Build
 import android.telecom.TelecomManager
 import androidx.core.app.NotificationManagerCompat
+import com.dpsmpx.dpcall.archive.DialerRolePrerequisites
 
-/** Read-only prerequisite report. This build deliberately does not request the
- * role or declare the in-call service/dial intent filter. */
+/** Read-only prerequisite report; legacy Android does not expose every capability. */
 internal data class DialerReadiness(val roleAvailable:Boolean?,val roleHeld:Boolean,
-    val notifications:Boolean,val fullscreen:Boolean?,val systemFallback:Boolean?){
+    val notifications:Boolean,val fullscreen:Boolean?,val systemFallback:Boolean?,
+    val incomingChannel:Boolean?,val ongoingChannel:Boolean?){
+    val canRequest:Boolean get()=DialerRolePrerequisites.canRequest(
+        ExperimentalDialer.enabled,roleHeld,roleAvailable,notifications,fullscreen,systemFallback,
+        incomingChannel,ongoingChannel)
+
     companion object{
         fun read(context:Context):DialerReadiness{
             val telecom=context.getSystemService(TelecomManager::class.java)
@@ -23,7 +28,13 @@ internal data class DialerReadiness(val roleAvailable:Boolean?,val roleHeld:Bool
                 context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent()
             }.getOrNull() else null
             val fallback=if(Build.VERSION.SDK_INT>=29)runCatching{telecom?.systemDialerPackage?.let{it.isNotBlank()&&it!=context.packageName}==true}.getOrNull() else null
-            return DialerReadiness(available,held,NotificationManagerCompat.from(context).areNotificationsEnabled(),fullscreen,fallback)
+            val nm=context.getSystemService(NotificationManager::class.java)
+            val incoming=runCatching{nm?.getNotificationChannel(ManagedCallNotifications.INCOMING)?.importance
+                ?.let{it>=NotificationManager.IMPORTANCE_HIGH}}.getOrNull()
+            val ongoing=runCatching{nm?.getNotificationChannel(ManagedCallNotifications.ONGOING)?.importance
+                ?.let{it>NotificationManager.IMPORTANCE_NONE}}.getOrNull()
+            val notifications=runCatching{NotificationManagerCompat.from(context).areNotificationsEnabled()}.getOrDefault(false)
+            return DialerReadiness(available,held,notifications,fullscreen,fallback,incoming,ongoing)
         }
     }
 }

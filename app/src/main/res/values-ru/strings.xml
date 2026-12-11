@@ -666,4 +666,10 @@
     <string name="system_history_private_only">Только без видимого номера</string>
     <string name="system_history_no_matches">Нет подходящих записей</string>
     <string name="system_history_save_filtered">Импортировать подходящие записи (%1$d)</string>
+    <string name="dialer_incoming_channel">Входящие вызовы (высокая важность)</string>
+    <string name="dialer_ongoing_channel">Уведомления о текущих вызовах</string>
+    <string name="dialer_enable_notifications">Разрешить уведомления</string>
+    <string name="dialer_notification_settings">Открыть настройки уведомлений</string>
+    <string name="dialer_enable_fullscreen">Настроить полноэкранные уведомления</string>
+    <string name="dialer_prerequisites_incomplete">Выполните недостающие условия перед запросом роли тестовой звонилки.</string>
 </resources>

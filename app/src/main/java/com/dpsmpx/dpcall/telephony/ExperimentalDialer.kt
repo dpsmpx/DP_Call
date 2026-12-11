@@ -2,7 +2,6 @@
 package com.dpsmpx.dpcall.telephony
 
 import android.Manifest
-import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -25,8 +24,10 @@ internal object ExperimentalDialer{
     @Suppress("DEPRECATION")
     fun roleIntent(context:Context):Intent?{
         if(!enabled || isHeld(context))return null
-        val nm=context.getSystemService(NotificationManager::class.java)?:return null
-        if(!nm.areNotificationsEnabled() || (Build.VERSION.SDK_INT>=34&&!nm.canUseFullScreenIntent()))return null
+        // Re-read prerequisites at the actual user action, not just from the UI snapshot.
+        ManagedCallNotifications.ensureChannels(context)
+        val readiness=DialerReadiness.read(context)
+        if(!readiness.canRequest || (Build.VERSION.SDK_INT>=34&&readiness.fullscreen!=true))return null
         return if(Build.VERSION.SDK_INT>=29){
             val roles=context.getSystemService(RoleManager::class.java)?:return null
             if(!roles.isRoleAvailable(RoleManager.ROLE_DIALER))null
@@ -35,6 +36,13 @@ internal object ExperimentalDialer{
             .putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME,context.packageName)
     }
     fun settingsIntent()=Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    fun notificationSettings(context:Context)=Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName)
+    fun channelSettings(context:Context,channel:String)=Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,channel)
+    fun fullscreenSettings(context:Context):Intent?=if(Build.VERSION.SDK_INT>=34)
+        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.fromParts("package",context.packageName,null))
+        else null
     fun canCall(context:Context)=ContextCompat.checkSelfPermission(context,Manifest.permission.CALL_PHONE)==PackageManager.PERMISSION_GRANTED
 
     /** All placement (including emergencies) through Telecom, no forced account,

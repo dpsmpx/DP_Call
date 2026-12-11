@@ -23,11 +23,22 @@ import java.util.UUID
  * No contact name or phone number in notification payload or intent identity. */
 internal object ManagedCallNotifications {
     private const val ID=1030
-    private const val INCOMING="managed_calls_incoming"
-    private const val ONGOING="managed_calls_ongoing"
+    const val INCOMING="managed_calls_incoming"
+    const val ONGOING="managed_calls_ongoing"
     const val OWNER="managed_owner"
     const val CALL="managed_call"
     const val ACTION="managed_action"
+    /** Existing user channel settings are preserved by Android; do not delete/recreate blocked channels. */
+    fun ensureChannels(context:Context):Boolean{
+        val nm=context.getSystemService(NotificationManager::class.java)?:return false
+        return runCatching{
+            nm.createNotificationChannels(listOf(
+                NotificationChannel(INCOMING,context.getString(R.string.managed_notif_incoming),NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(ONGOING,context.getString(R.string.managed_notif_ongoing),NotificationManager.IMPORTANCE_LOW)
+            ).onEach{it.setSound(null,null);it.enableVibration(false);it.lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
+            true
+        }.getOrDefault(false)
+    }
     fun cancel(context:Context){context.getSystemService(NotificationManager::class.java)?.cancel(ID)}
     private fun action(context:Context,owner:UUID,id:UUID,action:ManagedCallAction):PendingIntent{
         val intent=Intent(context,ManagedCallActionReceiver::class.java)
@@ -41,11 +52,10 @@ internal object ManagedCallNotifications {
         if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){cancel(context);return}
         val nm=context.getSystemService(NotificationManager::class.java)?:return
         if(!nm.areNotificationsEnabled()){cancel(context);return}
-        nm.createNotificationChannels(listOf(
-            NotificationChannel(INCOMING,context.getString(R.string.managed_notif_incoming),NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel(ONGOING,context.getString(R.string.managed_notif_ongoing),NotificationManager.IMPORTANCE_LOW)
-        ).onEach{it.setSound(null,null);it.enableVibration(false);it.lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
+        if(!ensureChannels(context)){cancel(context);return}
         val incoming=target.phase==ManagedCallPhase.RINGING
+        val channel=nm.getNotificationChannel(if(incoming)INCOMING else ONGOING)
+        if(channel==null||channel.importance==NotificationManager.IMPORTANCE_NONE){cancel(context);return}
         val intent=Intent(context,ManagedCallsActivity::class.java)
             .setData(Uri.parse("dpcall-managed://screen/$owner/${target.id}"))
             .putExtra(OWNER,owner.toString()).putExtra(CALL,target.id.toString())
@@ -60,7 +70,8 @@ internal object ManagedCallNotifications {
         if(incoming){
             builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
                 action(context,owner,target.id,ManagedCallAction.REJECT),action(context,owner,target.id,ManagedCallAction.ANSWER)))
-            if(Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent())builder.setFullScreenIntent(open,true)
+            if(channel.importance>=NotificationManager.IMPORTANCE_HIGH &&
+                (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent()))builder.setFullScreenIntent(open,true)
         }else if(target.permits(ManagedCallAction.HANG_UP)){
             builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(person,action(context,owner,target.id,ManagedCallAction.HANG_UP)))
         }

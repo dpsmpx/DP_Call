@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.telephony
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.BroadcastReceiver
@@ -36,6 +38,7 @@ class ManagedCallsActivity:ComponentActivity(){
     private var locked by mutableStateOf(true)
     private var watchingLock=false
     private var entryGeneration by mutableIntStateOf(0)
+    private var resumeGeneration by mutableIntStateOf(0)
     private val lockReceiver=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){refreshLock()}
     }
@@ -50,6 +53,12 @@ class ManagedCallsActivity:ComponentActivity(){
         },ContextCompat.RECEIVER_NOT_EXPORTED)
         watchingLock=true
         refreshLock()
+    }
+    override fun onResume(){
+        super.onResume()
+        refreshLock()
+        if(ExperimentalDialer.enabled)ManagedCallNotifications.ensureChannels(this)
+        resumeGeneration++
     }
     override fun onStop(){
         if(watchingLock){unregisterReceiver(lockReceiver);watchingLock=false}
@@ -96,7 +105,12 @@ class ManagedCallsActivity:ComponentActivity(){
         var confirmRole by remember{mutableStateOf(false)}
         var roleError by remember{mutableStateOf(false)}
         val roleRequest=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){refresh++}
-        LaunchedEffect(refresh){
+        val notificationRequest=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){refresh++}
+        fun openSettings(target:Intent){
+            roleError=false
+            runCatching{roleRequest.launch(target)}.onFailure{roleError=true}
+        }
+        LaunchedEffect(refresh,resumeGeneration){
             val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
             report=result.first;readiness=result.second
         }
@@ -144,14 +158,43 @@ class ManagedCallsActivity:ComponentActivity(){
                         CapabilityRow(R.string.dialer_notifications,it.notifications)
                         CapabilityRow(R.string.dialer_fullscreen,it.fullscreen)
                         CapabilityRow(R.string.dialer_system_fallback,it.systemFallback)
+                        if(ExperimentalDialer.enabled){
+                            CapabilityRow(R.string.dialer_incoming_channel,it.incomingChannel)
+                            CapabilityRow(R.string.dialer_ongoing_channel,it.ongoingChannel)
+                        }
                     }
                     if(ExperimentalDialer.enabled){
                         Text(stringResource(R.string.experimental_dialer_notice))
-                        if(readiness?.roleHeld==true)TextButton(onClick={
-                            runCatching{roleRequest.launch(ExperimentalDialer.settingsIntent())}.onFailure{roleError=true}
-                        }){Text(stringResource(R.string.experimental_dialer_settings))}
-                        else OutlinedButton(enabled=readiness!=null,onClick={confirmRole=true}){
-                            Text(stringResource(R.string.experimental_dialer_request))
+                        val current=readiness
+                        if(current!=null){
+                            if(!current.notifications)TextButton(onClick={
+                                if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(
+                                        this@ManagedCallsActivity,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                                    notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }else openSettings(ExperimentalDialer.notificationSettings(this@ManagedCallsActivity))
+                            }){Text(stringResource(R.string.dialer_enable_notifications))}
+                            if(!current.notifications)TextButton(onClick={
+                                openSettings(ExperimentalDialer.notificationSettings(this@ManagedCallsActivity))
+                            }){Text(stringResource(R.string.dialer_notification_settings))}
+                            if(current.incomingChannel!=true)TextButton(onClick={
+                                openSettings(ExperimentalDialer.channelSettings(this@ManagedCallsActivity,ManagedCallNotifications.INCOMING))
+                            }){Text(stringResource(R.string.dialer_incoming_channel))}
+                            if(current.ongoingChannel!=true)TextButton(onClick={
+                                openSettings(ExperimentalDialer.channelSettings(this@ManagedCallsActivity,ManagedCallNotifications.ONGOING))
+                            }){Text(stringResource(R.string.dialer_ongoing_channel))}
+                            if(Build.VERSION.SDK_INT>=34&&current.fullscreen!=true)TextButton(onClick={
+                                ExperimentalDialer.fullscreenSettings(this@ManagedCallsActivity)?.let(::openSettings)
+                            }){Text(stringResource(R.string.dialer_enable_fullscreen))}
+                            if(current.roleHeld)TextButton(onClick={openSettings(ExperimentalDialer.settingsIntent())}){
+                                Text(stringResource(R.string.experimental_dialer_settings))
+                            }else{
+                                OutlinedButton(enabled=current.canRequest&&(Build.VERSION.SDK_INT<34||current.fullscreen==true),
+                                    onClick={confirmRole=true}){
+                                    Text(stringResource(R.string.experimental_dialer_request))
+                                }
+                                if(!current.canRequest||(Build.VERSION.SDK_INT>=34&&current.fullscreen!=true))
+                                    Text(stringResource(R.string.dialer_prerequisites_incomplete),style=MaterialTheme.typography.bodySmall)
+                            }
                         }
                         if(roleError)Text(stringResource(R.string.experimental_dialer_error),color=MaterialTheme.colorScheme.error)
                     }else Text(stringResource(R.string.dialer_not_enabled))
