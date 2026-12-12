@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Bundle
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -43,6 +44,7 @@ import java.time.LocalDate
 import java.util.UUID
 import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
+import com.dpsmpx.dpcall.archive.platform.ArchiveBackupFiles
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
 import com.dpsmpx.dpcall.archive.platform.AsrScheduleReminder
 import com.dpsmpx.dpcall.archive.platform.BackgroundAsrService
@@ -94,6 +96,14 @@ class ArchiveActivity : ComponentActivity() {
     private var passwordMode by mutableStateOf(false)
     private var createPassword by mutableStateOf(false)
     private var status by mutableStateOf<Int?>(null)
+    private enum class BackupAction{EXPORT,VERIFY}
+    private data class BackupSelection(val uri:Uri,val action:BackupAction)
+    private var backupSelection by mutableStateOf<BackupSelection?>(null)
+    private var backupPicker:BackupAction?=null
+    private var backupRunning by mutableStateOf(false)
+    private var backupProgress by mutableStateOf(0L)
+    private var backupVerifying by mutableStateOf(false)
+    private var backupReport by mutableStateOf<ArchiveBackupReport?>(null)
     private var rows by mutableStateOf(emptyList<ArchiveRecording>())
     private var showPendingRecordings by mutableStateOf(false)
     private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
@@ -175,6 +185,7 @@ class ArchiveActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             awaitingCredential = false
             pendingMode = null
+            backupPicker=null
             lock()
         }
     }
@@ -196,6 +207,33 @@ class ArchiveActivity : ComponentActivity() {
         } else {
             open(mode, null)
         }
+    }
+
+    private val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        acceptBackupSelection(BackupAction.EXPORT,uri)
+    }
+    private val backupVerifyPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        acceptBackupSelection(BackupAction.VERIFY,uri)
+    }
+    private fun acceptBackupSelection(action:BackupAction,uri:Uri?){
+        val expected=backupPicker==action
+        backupPicker=null
+        lock()
+        if(expected&&uri!=null&&uri.scheme=="content"&&callsPermitArchive()){
+            backupSelection=BackupSelection(uri,action)
+            if(action==BackupAction.EXPORT)status=R.string.archive_backup_reauth
+        }
+    }
+    private fun chooseBackup(action:BackupAction){
+        if(busy||awaitingCredential||backupPicker!=null||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        lock()
+        backupPicker=action
+        try{
+            when(action){
+                BackupAction.EXPORT->backupExportPicker.launch("DP_Call_archive.dpb")
+                BackupAction.VERIFY->backupVerifyPicker.launch(arrayOf("application/octet-stream","*/*"))
+            }
+        }catch(_:Exception){backupPicker=null;status=R.string.archive_io_error}
     }
 
     private val historyPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
@@ -271,19 +309,21 @@ class ArchiveActivity : ComponentActivity() {
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
+        if(backupRunning)operation?.cancel()
         super.onPause()
     }
     override fun onStop() {
         started = false
         // Do not preserve decrypted data when leaving for system credential/picker.
         // Keep only a pending credential result, never a successful token.
-        lock()
+        lock(keepBackupSelection=awaitingCredential)
         super.onStop()
     }
 
     override fun onDestroy() {
         awaitingCredential = false
         pendingMode = null
+        backupPicker=null
         lock()
         unregisterReceiver(screenOff)
         super.onDestroy()
@@ -294,8 +334,13 @@ class ArchiveActivity : ComponentActivity() {
         session?.touch()
     }
 
-    private fun lock() {
+    private fun lock(keepBackupSelection:Boolean=false) {
         generation++
+        if(!keepBackupSelection)backupSelection=null
+        backupRunning=false
+        backupProgress=0L
+        backupVerifying=false
+        backupReport=null
         archive?.revoke()
         closePlayer()
         archive = null
@@ -459,10 +504,134 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
-                    else if(unlocked && storageNotifications)refreshStorage(false)
+                    if(unlocked&&backupSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    else if(unlocked&&backupSelection==null&&storageNotifications)refreshStorage(false)
                 }
             }
+        }
+    }
+
+    private fun runArchiveBackup(selection:BackupSelection,password:CharArray){
+        val active=archive
+        val exporting=selection.action==BackupAction.EXPORT
+        if(backupSelection!=selection||busy||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value||
+            (exporting&&active?.isAuthorized()!=true)||password.size !in (if(exporting)12 else 8)..256){
+            password.fill('\u0000');return
+        }
+        backupSelection=null
+        backupReport=null
+        backupRunning=true
+        backupVerifying=!exporting
+        backupProgress=0L
+        busy=true
+        status=null
+        closePlayer()
+        val stamp=generation
+        val app=applicationContext
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){
+                    WRITER.withLock{
+                        val cancelled={ !job.isActive||!callsPermitArchive()||(exporting&&active?.isAuthorized()!=true) }
+                        var last=0L
+                        var phase=!exporting
+                        val publish:(Long)->Unit={bytes->
+                            if(bytes-last>=1024*1024L){
+                                last=bytes
+                                val verifying=phase
+                                runOnUiThread{
+                                    if(stamp==generation&&backupRunning){
+                                        backupProgress=bytes
+                                        backupVerifying=verifying
+                                    }
+                                }
+                            }
+                        }
+                        if(exporting){
+                            val written=ArchiveBackupFiles.export(app,selection.uri,requireNotNull(active),password,cancelled,publish)
+                            if(cancelled())throw CancellationException("Backup cancelled")
+                            last=0L;phase=true
+                            runOnUiThread{if(stamp==generation&&backupRunning){backupVerifying=true;backupProgress=0L}}
+                            val verified=ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
+                            check(written==verified){"Backup readback mismatch"}
+                            verified
+                        }else ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
+                    }
+                }
+                if(stamp==generation&&(!exporting||active?.isAuthorized()==true)){
+                    backupReport=report
+                    backupProgress=report.ciphertextBytes
+                }
+            }catch(e:CancellationException){
+                if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else R.string.archive_import_stopped
+                throw e
+            }catch(_:Exception){
+                if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else R.string.archive_backup_verify_failed
+            }finally{
+                password.fill('\u0000')
+                if(stamp==generation){backupRunning=false;busy=false}
+            }
+        }
+        operation?.invokeOnCompletion{password.fill('\u0000')}
+    }
+
+    @Composable private fun BackupControls(){
+        val selection=backupSelection
+        if(selection==null&&!backupRunning){
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.EXPORT)}){
+                    Text(stringResource(R.string.archive_backup_export))
+                }
+                TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.VERIFY)}){
+                    Text(stringResource(R.string.archive_backup_verify))
+                }
+            }
+        }
+        if(selection?.action==BackupAction.EXPORT&&!unlocked){
+            Text(stringResource(R.string.archive_backup_reauth))
+            TextButton(enabled=!busy&&!awaitingCredential,onClick={backupSelection=null;status=null}){
+                Text(stringResource(R.string.archive_cancel))
+            }
+        }
+        if(selection!=null&&(selection.action==BackupAction.VERIFY||unlocked)&&!busy){
+            key(selection){
+                var password by remember{mutableStateOf("")}
+                var repeat by remember{mutableStateOf("")}
+                val exporting=selection.action==BackupAction.EXPORT
+                AlertDialog(onDismissRequest={backupSelection=null},
+                    title={Text(stringResource(if(exporting)R.string.archive_backup_export else R.string.archive_backup_verify))},
+                    text={Column(Modifier.verticalScroll(rememberScrollState())){
+                        Text(stringResource(if(exporting)R.string.archive_backup_notice else R.string.archive_backup_verify_notice))
+                        OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
+                            label={Text(stringResource(R.string.archive_password))},
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
+                            visualTransformation=PasswordVisualTransformation())
+                        if(exporting)OutlinedTextField(repeat,{repeat=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
+                            label={Text(stringResource(R.string.archive_password_repeat))},
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
+                            visualTransformation=PasswordVisualTransformation())
+                    }},
+                    confirmButton={TextButton(enabled=if(exporting)password.length>=12&&password==repeat else password.length>=8,
+                        onClick={
+                            val chars=password.toCharArray();password="";repeat=""
+                            runArchiveBackup(selection,chars)
+                        }){Text(stringResource(if(exporting)R.string.archive_backup_export else R.string.archive_backup_verify))}},
+                    dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
+                        Text(stringResource(R.string.archive_cancel))
+                    }})
+            }
+        }
+        if(backupRunning){
+            Text(stringResource(if(backupVerifying)R.string.archive_backup_verifying else R.string.archive_backup_writing,
+                backupProgress/(1024.0*1024.0)))
+            TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
+        }
+        backupReport?.let{report->
+            AlertDialog(onDismissRequest={backupReport=null},
+                title={Text(stringResource(R.string.archive_backup_verified))},
+                text={Text(stringResource(R.string.archive_backup_report,report.files,report.ciphertextBytes/(1024.0*1024.0)))},
+                confirmButton={TextButton(onClick={backupReport=null}){Text(stringResource(R.string.close))}})
         }
     }
 
@@ -756,7 +925,7 @@ class ArchiveActivity : ComponentActivity() {
         val power=autoPower()
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
-            busy||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
+            busy||backupSelection!=null||backupReport!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
@@ -1707,6 +1876,7 @@ class ArchiveActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                BackupControls()
                 if (!unlocked) {
                     Text(stringResource(R.string.archive_locked))
                     if(backgroundRunning){

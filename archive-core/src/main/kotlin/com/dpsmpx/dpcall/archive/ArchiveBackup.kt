@@ -63,7 +63,7 @@ object ArchiveBackup{
         }
         fun report()=ArchiveBackupReport(files,bytes)
     }
-    private fun transfer(input:InputStream,output:OutputStream?,size:Long,guard:()->Unit,buffer:ByteArray){
+    private fun transfer(input:InputStream,output:OutputStream?,size:Long,guard:()->Unit,buffer:ByteArray,progress:(Long)->Unit={}){
         var left=size
         while(left>0){
             guard()
@@ -71,6 +71,7 @@ object ArchiveBackup{
             if(n<=0)throw EOFException("Incomplete backup entry")
             output?.write(buffer,0,n)
             left-=n
+            progress(size-left)
         }
         guard()
     }
@@ -101,10 +102,9 @@ object ArchiveBackup{
             limits.add(size)
             out.writeBoolean(true);out.writeUTF(name);out.writeLong(size)
             Files.newInputStream(file,NOFOLLOW_LINKS).use{input->
-                transfer(input,out,size,guard,buffer)
+                transfer(input,out,size,guard,buffer){done->progress(limits.bytes-size+done)}
                 if(input.read()!=-1)throw IOException("Backup source changed")
             }
-            progress(limits.bytes)
         }
         fun record(dir:Path,id:String){
             if(!Files.isDirectory(dir,NOFOLLOW_LINKS))throw IOException("Invalid record directory")
@@ -144,8 +144,8 @@ object ArchiveBackup{
             return limits.report()
         }finally{buffer.fill(0)}
     }
-    fun verify(input:InputStream,password:CharArray,cancelled:()->Boolean={false}):ArchiveBackupReport=
-        read(input,password,null,{if(cancelled())throw java.util.concurrent.CancellationException("Backup cancelled")}).second
+    fun verify(input:InputStream,password:CharArray,cancelled:()->Boolean={false},progress:(Long)->Unit={}):ArchiveBackupReport=
+        read(input,password,null,{if(cancelled())throw java.util.concurrent.CancellationException("Backup cancelled")},progress).second
     /** Create only a fresh private staging directory beneath caller's trusted parent.
      * Caller must never point parent at the live archive. No installation/merge here. */
     fun stage(input:InputStream,password:CharArray,privateParent:Path,cancelled:()->Boolean={false}):StagedArchiveBackup{
@@ -174,7 +174,7 @@ object ArchiveBackup{
             }
         }
     }
-    private fun read(input:InputStream,password:CharArray,directory:Path?,guard:()->Unit):Pair<ByteArray,ArchiveBackupReport>{
+    private fun read(input:InputStream,password:CharArray,directory:Path?,guard:()->Unit,progress:(Long)->Unit={}):Pair<ByteArray,ArchiveBackupReport>{
         guard()
         val rawIn=DataInputStream(input)
         if(rawIn.readInt()!=MAGIC)throw IOException("Unknown backup format")
@@ -197,12 +197,13 @@ object ArchiveBackup{
                 if(!allowed(name)||!seen.add(name))throw IOException("Invalid backup path")
                 val size=data.readLong()
                 limits.add(size)
-                if(directory==null)transfer(data,null,size,guard,buffer)
+                val reportProgress:(Long)->Unit={done->progress(limits.bytes-size+done)}
+                if(directory==null)transfer(data,null,size,guard,buffer,reportProgress)
                 else{
                     val file=directory.resolve(name)
                     Files.createDirectories(file.parent)
                     // No overwrite, even inside private staging.
-                    Files.newOutputStream(file,CREATE_NEW,WRITE).use{transfer(data,it,size,guard,buffer)}
+                    Files.newOutputStream(file,CREATE_NEW,WRITE).use{transfer(data,it,size,guard,buffer,reportProgress)}
                 }
             }
             val tag=ByteArray(32).also(rawIn::readFully)

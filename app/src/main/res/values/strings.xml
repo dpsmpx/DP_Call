@@ -763,4 +763,15 @@
     <string name="archive_asr_quarantined">Unreadable encrypted queue preserved separately.</string>
     <string name="archive_catalog_partial">Partial catalog: %1$d unreadable metadata entries. Import and queue changes are disabled until the archive is reopened with a complete catalog. Existing files are preserved.</string>
     <string name="archive_search_partial">Partial search: %1$d unreadable metadata entries; %2$d unreadable transcripts. Results are incomplete.</string>
+    <string name="archive_backup_export">Export archive</string>
+    <string name="archive_backup_verify">Verify backup</string>
+    <string name="archive_backup_reauth">Destination selected. Unlock the archive again to export.</string>
+    <string name="archive_backup_notice">Choose an independent backup password (at least 12 characters). The selected file will contain encrypted archive data; record IDs and file sizes remain visible. App settings, contacts and interrupted recordings are excluded. Keep the password safe. The file is verified by reading it back.</string>
+    <string name="archive_backup_verify_notice">Enter the backup password. This checks container authentication without restoring or changing the archive. It does not repair or verify all inner audio files.</string>
+    <string name="archive_backup_writing">Writing encrypted data: %1$.1f MiB</string>
+    <string name="archive_backup_verifying">Verifying encrypted data: %1$.1f MiB</string>
+    <string name="archive_backup_verified">Backup authentication successful</string>
+    <string name="archive_backup_report">Verified files: %1$d; encrypted payload: %2$.1f MiB. No archive restoration performed.</string>
+    <string name="archive_backup_unverified">Export incomplete or not verified. Do not rely on the selected file. Check the destination or try again.</string>
+    <string name="archive_backup_verify_failed">Backup verification failed. Check the password and file.</string>
 </resources>

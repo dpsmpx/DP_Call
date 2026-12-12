@@ -78,6 +78,38 @@ class ArchiveBackupTest{
         a.revoke()
         assertThrows(SecurityException::class.java){a.exportBackup(ByteArrayOutputStream(),password)}
     }
+    @Test fun progressWithinLargeFileIsMonotonicAndMatchesReport(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(AudioSource("large.mp3"){ByteArrayInputStream(ByteArray(300_000){7})})
+        val out=ByteArrayOutputStream()
+        val written=ArrayList<Long>()
+        val report=a.exportBackup(out,password,progress={written.add(it)})
+        assertTrue(written.size>4)
+        assertEquals(written.sorted(),written)
+        assertEquals(report.ciphertextBytes,written.last())
+        val verified=ArrayList<Long>()
+        assertEquals(report,ArchiveBackup.verify(ByteArrayInputStream(out.toByteArray()),password,progress={verified.add(it)}))
+        assertEquals(written,verified)
+    }
+    @Test fun cancellationDuringVerificationStopsBeforeAuthentication(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(AudioSource("large.mp3"){ByteArrayInputStream(ByteArray(300_000){7})})
+        val bytes=export(a)
+        var cancelled=false
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            ArchiveBackup.verify(ByteArrayInputStream(bytes),password,{cancelled}){cancelled=true}
+        }
+    }
+    @Test fun cancellationDuringExportDoesNotProduceVerifiedContainer(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(AudioSource("large.mp3"){ByteArrayInputStream(ByteArray(300_000){7})})
+        val out=ByteArrayOutputStream()
+        var cancelled=false
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            a.exportBackup(out,password,{cancelled}){cancelled=true}
+        }
+        assertThrows(Exception::class.java){ArchiveBackup.verify(ByteArrayInputStream(out.toByteArray()),password)}
+    }
     @Test fun emptyArchiveRoundTrip(){
         val a=archive(folder.newFolder().toPath())
         assertEquals(ArchiveBackupReport(0,0),ArchiveBackup.verify(ByteArrayInputStream(export(a)),password))

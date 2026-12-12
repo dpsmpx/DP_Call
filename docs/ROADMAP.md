@@ -115,3 +115,5 @@
 - M34: isolate unreadable metadata in read-only partial catalog; preserve strict import/dedup safety; partial transcript search with explicit coverage and diagnostics, no silent cache of partial index.
 
 - M35: password-protected streaming portable backup container for committed encrypted archive files and finalized pending recordings; authenticated inventory and content, bounded verify/staging restore, no live archive replacement. M30–M34 integrated at b781c6f. Android SAF UI and vault activation deferred to next stage.
+
+- M36: Android SAF archive export and readback verification, independent password, reauthentication after picker, cancellation and streaming progress, RU/EN. Existing vault unchanged; live restore installation pending.

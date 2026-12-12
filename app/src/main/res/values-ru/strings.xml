@@ -762,4 +762,15 @@
     <string name="archive_asr_quarantined">Нечитаемая зашифрованная очередь сохранена отдельно.</string>
     <string name="archive_catalog_partial">Неполный каталог: %1$d нечитаемых метаданных. Импорт и операции с очередью отключены до повторного открытия полного каталога. Файлы сохранены.</string>
     <string name="archive_search_partial">Неполный поиск: нечитаемых метаданных — %1$d, транскрипций — %2$d. Результаты неполные.</string>
+    <string name="archive_backup_export">Экспорт архива</string>
+    <string name="archive_backup_verify">Проверить копию</string>
+    <string name="archive_backup_reauth">Файл выбран. Повторно разблокируйте архив для экспорта.</string>
+    <string name="archive_backup_notice">Задайте отдельный пароль копии (не менее 12 символов). В файл попадут зашифрованные данные архива; идентификаторы записей и размеры файлов остаются видимыми. Настройки, контакты и незавершённые записи не включены. Сохраните пароль. После записи файл будет прочитан для проверки.</string>
+    <string name="archive_backup_verify_notice">Введите пароль копии. Проверяется подлинность контейнера без восстановления или изменения архива. Проверка не исправляет и не проверяет целостность всех внутренних аудиофайлов.</string>
+    <string name="archive_backup_writing">Запись зашифрованных данных: %1$.1f МиБ</string>
+    <string name="archive_backup_verifying">Проверка зашифрованных данных: %1$.1f МиБ</string>
+    <string name="archive_backup_verified">Подлинность резервной копии подтверждена</string>
+    <string name="archive_backup_report">Проверено файлов: %1$d; зашифрованные данные: %2$.1f МиБ. Архив не восстанавливался.</string>
+    <string name="archive_backup_unverified">Экспорт не завершён или не проверен. Не полагайтесь на выбранный файл. Проверьте назначение или повторите операцию.</string>
+    <string name="archive_backup_verify_failed">Не удалось проверить копию. Проверьте пароль и файл.</string>
 </resources>
