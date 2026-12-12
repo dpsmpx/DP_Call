@@ -774,4 +774,8 @@
     <string name="archive_backup_report">Verified files: %1$d; encrypted payload: %2$.1f MiB. No archive restoration performed.</string>
     <string name="archive_backup_unverified">Export incomplete or not verified. Do not rely on the selected file. Check the destination or try again.</string>
     <string name="archive_backup_verify_failed">Backup verification failed. Check the password and file.</string>
+    <string name="archive_backup_restore">Restore backup</string>
+    <string name="archive_backup_restore_notice">Validate and activate the backup as a new archive. The current archive is retained in private storage, not merged or deleted. Reopen the archive after completion. Device-secured phones use Android Keystore; otherwise the backup password becomes the archive password. Automatic import and ASR settings are disabled before activation.</string>
+    <string name="archive_backup_restore_consent">I confirm switching to the verified backup</string>
+    <string name="archive_backup_restore_failed">Restore did not complete normally. Reopen the archive to check which generation is active. Previous files are retained.</string>
 </resources>

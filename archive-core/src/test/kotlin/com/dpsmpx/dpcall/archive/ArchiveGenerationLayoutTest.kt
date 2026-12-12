@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.io.ByteArrayInputStream
+import javax.crypto.KeyGenerator
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ArchiveGenerationLayoutTest{
+    @get:Rule val folder=TemporaryFolder()
+    private fun stage(base:Path)=Files.createTempDirectory(base,".backup-restore-")
+    private fun envelope()=ByteArray(61).apply{this[0]=1}
+    @Test fun preservesLegacyAndSwitchesPair(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),byteArrayOf(7))
+        val s=stage(base);Files.write(s.resolve("fixture"),byteArrayOf(9))
+        val next=layout.activate(s,base,envelope())
+        assertEquals(next,layout.activeDirectory())
+        assertArrayEquals(byteArrayOf(7),Files.readAllBytes(base.resolve("key-envelope")))
+        assertArrayEquals(byteArrayOf(9),Files.readAllBytes(next.resolve("records/fixture")))
+        assertArrayEquals(envelope(),Files.readAllBytes(next.resolve("key-envelope")))
+    }
+    @Test fun failureBeforePointerPreservesOld(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        val s=stage(base);var checks=0
+        assertThrows(IllegalStateException::class.java){layout.activate(s,base,envelope()){if(++checks==3)error("interrupt")}}
+        assertEquals(base,layout.activeDirectory())
+    }
+    @Test fun staleExpectedCannotSwitch(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        val next=layout.activate(stage(base),base,envelope())
+        val second=stage(base)
+        assertThrows(IllegalStateException::class.java){layout.activate(second,base,envelope())}
+        assertEquals(next,layout.activeDirectory());assertTrue(Files.exists(second))
+    }
+    @Test fun invalidPointerFailsClosed(){
+        val base=folder.newFolder().toPath()
+        Files.write(base.resolve("active-generation"),"../records".toByteArray())
+        assertThrows(Exception::class.java){ArchiveGenerationLayout(base).activeDirectory()}
+    }
+    @Test fun stagingCleanupCannotRemoveLive(){
+        val base=folder.newFolder().toPath();val s=stage(base)
+        ArchiveGenerationLayout.discardStaging(base,s)
+        assertFalse(Files.exists(s))
+        assertThrows(IllegalArgumentException::class.java){ArchiveGenerationLayout.discardStaging(base,base)}
+    }
+    @Test fun validationRejectsDamagedAudio(){
+        val root=folder.newFolder().toPath()
+        val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
+        val store=EncryptedArchiveStore(root,key)
+        val id=(store.import(AudioSource("a.mp3"){ByteArrayInputStream(byteArrayOf(1,2,3))}) as ImportResult.Added).recording.id
+        ArchiveRestoreValidation.validate(root,key)
+        val p=root.resolve(id.toString()).resolve("audio.enc")
+        val bytes=Files.readAllBytes(p);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(p,bytes)
+        assertThrows(Exception::class.java){ArchiveRestoreValidation.validate(root,key)}
+    }
+}

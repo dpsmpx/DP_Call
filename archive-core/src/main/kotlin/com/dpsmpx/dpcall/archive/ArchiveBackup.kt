@@ -5,8 +5,6 @@ import java.io.*
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardOpenOption.CREATE_NEW
-import java.nio.file.StandardOpenOption.WRITE
 import java.security.MessageDigest
 import java.util.UUID
 import javax.crypto.Mac
@@ -148,14 +146,14 @@ object ArchiveBackup{
         read(input,password,null,{if(cancelled())throw java.util.concurrent.CancellationException("Backup cancelled")},progress).second
     /** Create only a fresh private staging directory beneath caller's trusted parent.
      * Caller must never point parent at the live archive. No installation/merge here. */
-    fun stage(input:InputStream,password:CharArray,privateParent:Path,cancelled:()->Boolean={false}):StagedArchiveBackup{
+    fun stage(input:InputStream,password:CharArray,privateParent:Path,cancelled:()->Boolean={false},progress:(Long)->Unit={}):StagedArchiveBackup{
         require(Files.isDirectory(privateParent,NOFOLLOW_LINKS))
         val guard={if(cancelled())throw java.util.concurrent.CancellationException("Backup cancelled")}
         guard()
         val directory=Files.createTempDirectory(privateParent,".backup-restore-")
         var success=false
         try{
-            val (envelope,report)=read(input,password,directory,guard)
+            val (envelope,report)=read(input,password,directory,guard,progress)
             guard()
             success=true
             return StagedArchiveBackup(directory,envelope,report)
@@ -202,8 +200,14 @@ object ArchiveBackup{
                 else{
                     val file=directory.resolve(name)
                     Files.createDirectories(file.parent)
-                    // No overwrite, even inside private staging.
-                    Files.newOutputStream(file,CREATE_NEW,WRITE).use{transfer(data,it,size,guard,buffer,reportProgress)}
+                    if(size>Files.getFileStore(directory).usableSpace-16L*1024*1024)
+                        throw IOException("Insufficient restore storage")
+                    // Private staging, no overwrite. Sync before publication.
+                    Files.createFile(file)
+                    FileOutputStream(file.toFile()).use{
+                        transfer(data,it,size,guard,buffer,reportProgress)
+                        it.fd.sync()
+                    }
                 }
             }
             val tag=ByteArray(32).also(rawIn::readFully)

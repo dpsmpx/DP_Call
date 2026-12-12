@@ -96,7 +96,7 @@ class ArchiveActivity : ComponentActivity() {
     private var passwordMode by mutableStateOf(false)
     private var createPassword by mutableStateOf(false)
     private var status by mutableStateOf<Int?>(null)
-    private enum class BackupAction{EXPORT,VERIFY}
+    private enum class BackupAction{EXPORT,VERIFY,RESTORE}
     private data class BackupSelection(val uri:Uri,val action:BackupAction)
     private var backupSelection by mutableStateOf<BackupSelection?>(null)
     private var backupPicker:BackupAction?=null
@@ -215,13 +215,16 @@ class ArchiveActivity : ComponentActivity() {
     private val backupVerifyPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         acceptBackupSelection(BackupAction.VERIFY,uri)
     }
+    private val backupRestorePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        acceptBackupSelection(BackupAction.RESTORE,uri)
+    }
     private fun acceptBackupSelection(action:BackupAction,uri:Uri?){
         val expected=backupPicker==action
         backupPicker=null
         lock()
         if(expected&&uri!=null&&uri.scheme=="content"&&callsPermitArchive()){
             backupSelection=BackupSelection(uri,action)
-            if(action==BackupAction.EXPORT)status=R.string.archive_backup_reauth
+            if(action!=BackupAction.VERIFY)status=R.string.archive_backup_reauth
         }
     }
     private fun chooseBackup(action:BackupAction){
@@ -232,6 +235,7 @@ class ArchiveActivity : ComponentActivity() {
             when(action){
                 BackupAction.EXPORT->backupExportPicker.launch("DP_Call_archive.dpb")
                 BackupAction.VERIFY->backupVerifyPicker.launch(arrayOf("application/octet-stream","*/*"))
+                BackupAction.RESTORE->backupRestorePicker.launch(arrayOf("application/octet-stream","*/*"))
             }
         }catch(_:Exception){backupPicker=null;status=R.string.archive_io_error}
     }
@@ -514,8 +518,9 @@ class ArchiveActivity : ComponentActivity() {
     private fun runArchiveBackup(selection:BackupSelection,password:CharArray){
         val active=archive
         val exporting=selection.action==BackupAction.EXPORT
+        val restoring=selection.action==BackupAction.RESTORE
         if(backupSelection!=selection||busy||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value||
-            (exporting&&active?.isAuthorized()!=true)||password.size !in (if(exporting)12 else 8)..256){
+            ((exporting||restoring)&&active?.isAuthorized()!=true)||password.size !in (if(exporting)12 else 8)..256){
             password.fill('\u0000');return
         }
         backupSelection=null
@@ -533,7 +538,7 @@ class ArchiveActivity : ComponentActivity() {
             try{
                 val report=withContext(Dispatchers.IO){
                     WRITER.withLock{
-                        val cancelled={ !job.isActive||!callsPermitArchive()||(exporting&&active?.isAuthorized()!=true) }
+                        val cancelled={ !job.isActive||!callsPermitArchive()||((exporting||restoring)&&active?.isAuthorized()!=true) }
                         var last=0L
                         var phase=!exporting
                         val publish:(Long)->Unit={bytes->
@@ -556,8 +561,28 @@ class ArchiveActivity : ComponentActivity() {
                             val verified=ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
                             check(written==verified){"Backup readback mismatch"}
                             verified
+                        }else if(restoring){
+                            val staged=ArchiveBackupFiles.stage(app,selection.uri,password,vault.restoreParent(),cancelled,publish)
+                            val guard={if(cancelled())throw CancellationException("Restore cancelled")}
+                            try{
+                                guard()
+                                // Disable stale task projection and automatic imports before switching.
+                                reminders.invalidate()
+                                settings.autoImportOnUnlock=false
+                                settings.autoAsr=AutoAsrPolicy()
+                                asrReminder.configure(false,autoAsr.hour)
+                                vault.activateRestored(staged,password,guard)
+                                staged.report
+                            }finally{
+                                ArchiveGenerationLayout.discardStaging(vault.restoreParent(),staged.directory)
+                            }
                         }else ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
                     }
+                }
+                if(restoring){
+                    lock()
+                    finish() // next activity opens the newly selected generation
+                    return@launch
                 }
                 if(stamp==generation&&(!exporting||active?.isAuthorized()==true)){
                     backupReport=report
@@ -567,7 +592,7 @@ class ArchiveActivity : ComponentActivity() {
                 if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else R.string.archive_import_stopped
                 throw e
             }catch(_:Exception){
-                if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else R.string.archive_backup_verify_failed
+                if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else if(restoring)R.string.archive_backup_restore_failed else R.string.archive_backup_verify_failed
             }finally{
                 password.fill('\u0000')
                 if(stamp==generation){backupRunning=false;busy=false}
@@ -587,8 +612,11 @@ class ArchiveActivity : ComponentActivity() {
                     Text(stringResource(R.string.archive_backup_verify))
                 }
             }
+            TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.RESTORE)}){
+                Text(stringResource(R.string.archive_backup_restore))
+            }
         }
-        if(selection?.action==BackupAction.EXPORT&&!unlocked){
+        if(selection!=null&&selection.action!=BackupAction.VERIFY&&!unlocked){
             Text(stringResource(R.string.archive_backup_reauth))
             TextButton(enabled=!busy&&!awaitingCredential,onClick={backupSelection=null;status=null}){
                 Text(stringResource(R.string.archive_cancel))
@@ -599,10 +627,17 @@ class ArchiveActivity : ComponentActivity() {
                 var password by remember{mutableStateOf("")}
                 var repeat by remember{mutableStateOf("")}
                 val exporting=selection.action==BackupAction.EXPORT
+                val restoring=selection.action==BackupAction.RESTORE
+                var consent by remember{mutableStateOf(false)}
+                val actionLabel=when(selection.action){
+                    BackupAction.EXPORT->R.string.archive_backup_export
+                    BackupAction.VERIFY->R.string.archive_backup_verify
+                    BackupAction.RESTORE->R.string.archive_backup_restore
+                }
                 AlertDialog(onDismissRequest={backupSelection=null},
-                    title={Text(stringResource(if(exporting)R.string.archive_backup_export else R.string.archive_backup_verify))},
+                    title={Text(stringResource(actionLabel))},
                     text={Column(Modifier.verticalScroll(rememberScrollState())){
-                        Text(stringResource(if(exporting)R.string.archive_backup_notice else R.string.archive_backup_verify_notice))
+                        Text(stringResource(if(exporting)R.string.archive_backup_notice else if(restoring)R.string.archive_backup_restore_notice else R.string.archive_backup_verify_notice))
                         OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
                             label={Text(stringResource(R.string.archive_password))},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
@@ -611,12 +646,16 @@ class ArchiveActivity : ComponentActivity() {
                             label={Text(stringResource(R.string.archive_password_repeat))},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
                             visualTransformation=PasswordVisualTransformation())
+                        if(restoring)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=consent,onCheckedChange={consent=it})
+                            Text(stringResource(R.string.archive_backup_restore_consent))
+                        }
                     }},
-                    confirmButton={TextButton(enabled=if(exporting)password.length>=12&&password==repeat else password.length>=8,
+                    confirmButton={TextButton(enabled=(if(exporting)password.length>=12&&password==repeat else password.length>=8)&&(!restoring||consent),
                         onClick={
                             val chars=password.toCharArray();password="";repeat=""
                             runArchiveBackup(selection,chars)
-                        }){Text(stringResource(if(exporting)R.string.archive_backup_export else R.string.archive_backup_verify))}},
+                        }){Text(stringResource(actionLabel))}},
                     dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
                         Text(stringResource(R.string.archive_cancel))
                     }})

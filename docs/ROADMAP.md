@@ -117,3 +117,5 @@
 - M35: password-protected streaming portable backup container for committed encrypted archive files and finalized pending recordings; authenticated inventory and content, bounded verify/staging restore, no live archive replacement. M30–M34 integrated at b781c6f. Android SAF UI and vault activation deferred to next stage.
 
 - M36: Android SAF archive export and readback verification, independent password, reauthentication after picker, cancellation and streaming progress, RU/EN. Existing vault unchanged; live restore installation pending.
+
+- M37: restore into a fresh private generation, authenticated committed audio/transcript/intent/queue and ledger checks, key rewrap via device Keystore or backup password, atomic active-generation pointer, old generation retained. Explicit confirmation and reauthentication; no merge/delete or rollback UI.

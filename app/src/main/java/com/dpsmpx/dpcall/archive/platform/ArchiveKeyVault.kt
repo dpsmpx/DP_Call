@@ -9,6 +9,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.dpsmpx.dpcall.archive.PasswordKeyEnvelope
+import com.dpsmpx.dpcall.archive.ArchiveGenerationLayout
+import com.dpsmpx.dpcall.archive.StagedArchiveBackup
+import com.dpsmpx.dpcall.archive.ArchiveRestoreValidation
 import java.io.File
 import java.io.IOException
 import java.security.KeyStore
@@ -25,9 +28,38 @@ import javax.crypto.spec.SecretKeySpec
 class ArchiveKeyVault(context: Context) {
     private val app = context.applicationContext
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
-    private val directory = File(app.noBackupFilesDir, "call-archive")
-    private val envelope = AtomicFile(File(directory, "key-envelope"))
+    private val base = File(app.noBackupFilesDir, "call-archive")
+    private val layout=ArchiveGenerationLayout(base.toPath())
+    // Pin key and records to the same generation for this vault instance.
+    private val directory:File by lazy{layout.activeDirectory().toFile()}
+    private val envelope:AtomicFile by lazy{AtomicFile(File(directory,"key-envelope"))}
     val archiveRoot: File get() = File(directory, "records")
+    internal fun restoreParent():java.nio.file.Path{
+        if(!base.exists()&&!base.mkdirs())throw IOException("Archive directory unavailable")
+        return base.toPath()
+    }
+
+    /** Caller holds the archive writer mutex, has authenticated current archive,
+     * and explicitly confirmed replacement. Old generation is never removed. */
+    @Synchronized
+    internal fun activateRestored(staged:StagedArchiveBackup,password:CharArray,guard:()->Unit){
+        guard()
+        val raw=PasswordKeyEnvelope.unwrap(password,staged.passwordEnvelope)
+        try{
+            ArchiveRestoreValidation.validate(staged.directory,SecretKeySpec(raw,"AES"),guard)
+            guard()
+            val wrapped=if(deviceIsSecure()){
+                val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE,wrappingKey(create=true))
+                cipher.updateAAD(DEVICE_AAD)
+                val iv=cipher.iv
+                check(iv.size==12)
+                byteArrayOf(1)+iv+cipher.doFinal(raw)
+            }else byteArrayOf(2)+PasswordKeyEnvelope.wrap(password,raw)
+            guard()
+            layout.activate(staged.directory,directory.toPath(),wrapped,guard)
+        }finally{raw.fill(0)}
+    }
 
     enum class Mode { NOT_INITIALIZED, DEVICE, PASSWORD }
     private val store: KeyStore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
