@@ -27,14 +27,25 @@ class EncryptedArchiveStore(
     private var catalog: MutableMap<UUID, ArchiveRecording>? = null
     private var byDigest: MutableMap<String, ArchiveRecording>? = null
     private val knownSizes=HashSet<Long>()
+    private var sortedCatalog:List<ArchiveRecording>?=null
     init { Files.createDirectories(root) }
 
-    private fun ensureIndex() {
+    private fun ensureIndex(guard:()->Unit={}) {
         if (catalog != null) return
-        val rows = loadCatalog()
-        byDigest = rows.associateBy { it.sha256 }.toMutableMap()
-        catalog = rows.associateBy { it.id }.toMutableMap()
-        knownSizes.addAll(rows.map{it.byteCount})
+        val rows = loadCatalog(guard)
+        val digests=HashMap<String,ArchiveRecording>()
+        val records=LinkedHashMap<UUID,ArchiveRecording>()
+        val sizes=HashSet<Long>()
+        for(row in rows){
+            guard()
+            digests[row.sha256]=row
+            records[row.id]=row
+            sizes.add(row.byteCount)
+        }
+        guard()
+        byDigest=digests
+        catalog=records
+        knownSizes.addAll(sizes)
     }
 
     internal fun pendingRecordings()=PendingRecordings(root.resolve(".p2p-recordings"),key)
@@ -55,7 +66,7 @@ class EncryptedArchiveStore(
         guard()
         ImportPolicy.rejection(source.displayName)?.let { return ImportResult.Rejected(it) }
         require(modelHash==null||modelHash.matches(Regex("[0-9a-f]{64}")))
-        ensureIndex()
+        ensureIndex(guard)
         // Size is an optimization hint ONLY. A duplicate requires full content SHA-256 and length.
         if(source.sizeHint in knownSizes){
             val digest=source.open().use{AuthenticatedChunks.hash(it,guard)}
@@ -73,7 +84,7 @@ class EncryptedArchiveStore(
             }
             if (digest.size == 0L) return ImportResult.Rejected(ImportResult.Reason.EMPTY)
             guard()
-            ensureIndex()
+            ensureIndex(guard)
             byDigest!![digest.sha256]?.takeIf { it.byteCount == digest.size }?.let {
                 return ImportResult.Duplicate(it)
             }
@@ -109,6 +120,7 @@ class EncryptedArchiveStore(
             guard()
             Files.move(staging, path(id), StandardCopyOption.ATOMIC_MOVE)
             catalog!![id] = record
+            sortedCatalog=null
             byDigest!![record.sha256] = record
             knownSizes.add(record.byteCount)
             return ImportResult.Added(record)
@@ -123,18 +135,27 @@ class EncryptedArchiveStore(
     }
 
     @Synchronized
-    override fun list(): List<ArchiveRecording> {
-        ensureIndex()
-        return catalog!!.values.sortedWith(compareByDescending<ArchiveRecording> { it.importedAtMs }.thenBy { it.id })
+    override fun list(): List<ArchiveRecording> = listGuarded{}
+
+    @Synchronized
+    internal fun listGuarded(guard:()->Unit):List<ArchiveRecording>{
+        guard()
+        ensureIndex(guard)
+        val snapshot=sortedCatalog?:java.util.Collections.unmodifiableList(
+            catalog!!.values.sortedWith(compareByDescending<ArchiveRecording>{it.importedAtMs}.thenBy{it.id})
+        ).also{sortedCatalog=it}
+        guard()
+        return snapshot
     }
 
-    private fun loadCatalog(): List<ArchiveRecording> = Files.newDirectoryStream(root).use { dirs ->
+    private fun loadCatalog(guard:()->Unit): List<ArchiveRecording> = Files.newDirectoryStream(root).use { dirs ->
         dirs.mapNotNull { dir ->
+            guard()
             val id = runCatching { UUID.fromString(dir.fileName.toString()) }.getOrNull()
                 ?: return@mapNotNull null
             if (id.toString() != dir.fileName.toString()) return@mapNotNull null
             readMetadata(id)
-        }.sortedByDescending { it.importedAtMs }
+        }
     }
 
     private fun readMetadata(id: UUID): ArchiveRecording {
@@ -213,18 +234,22 @@ class EncryptedArchiveStore(
     @Synchronized
     internal fun saveAsrQueue(queue: PendingAsrQueue, guard: () -> Unit) {
         guard()
-        val clear = ByteArrayOutputStream()
-        PendingQueueCodec.write(queue,clear)
-        val bytes = clear.toByteArray()
-        val pending = Files.createTempFile(root,".queue-",".part")
-        try {
-            FileOutputStream(pending.toFile()).use { out ->
-                AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,queueContext)
-                out.fd.sync()
-            }
-            guard()
-            Files.move(pending,root.resolve("asr-queue.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-        } finally { bytes.fill(0); Files.deleteIfExists(pending) }
+        val clear = BoundedBytes(PendingQueueCodec.MAX_BYTES.toInt())
+        var pending:Path?=null
+        try{
+            PendingQueueCodec.write(queue,clear)
+            val bytes=clear.toByteArray()
+            try{
+                val temp=Files.createTempFile(root,".queue-",".part")
+                pending=temp
+                FileOutputStream(temp.toFile()).use{out->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,queueContext)
+                    out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("asr-queue.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            }finally{bytes.fill(0)}
+        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
     }
     @Synchronized
     internal fun pendingAsrQueue(guard: () -> Unit): PendingAsrQueue? {
@@ -259,14 +284,14 @@ class EncryptedArchiveStore(
         val current=pendingAsrQueue(guard)
         if(policy.mode==AutoAsrPolicy.Mode.MANUAL)return AutoAsrPolicy.Decision(current)
         require(hash.matches(Regex("[0-9a-f]{64}")))
-        ensureIndex()
+        ensureIndex(guard)
         val enrolled=current?.takeIf{it.modelHash==hash}?.ids.orEmpty().toHashSet()
         val accepted=ArrayList<UUID>()
         val already=ArrayList<UUID>()
         val capacity=if(current==null)PendingAsrQueue.MAX_RECORDS
             else if(current.automatic&&current.modelHash==hash)PendingAsrQueue.MAX_RECORDS-current.ids.size else 0
         var deferred=false
-        for(record in catalog!!.values){
+        for(record in listGuarded(guard)){
             guard()
             val marker=path(record.id).resolve("asr-intent.enc")
             if(Files.notExists(marker))continue

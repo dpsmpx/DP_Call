@@ -146,6 +146,7 @@ class ArchiveActivity : ComponentActivity() {
     private var autoPowerBlock by mutableStateOf<AutoAsrPolicy.PowerBlock?>(null)
     private var autoPaused by mutableStateOf(false)
     private var autoQueueWarning by mutableStateOf(false)
+    private var asrQueueUnavailable by mutableStateOf(false)
     private var confirmSkip by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
@@ -332,6 +333,7 @@ class ArchiveActivity : ComponentActivity() {
         autoPowerBlock=null
         autoPaused=false
         autoQueueWarning=false
+        asrQueueUnavailable=false
         confirmSkip = null
         taskMode = false
         confirmReminders = false
@@ -421,8 +423,9 @@ class ArchiveActivity : ComponentActivity() {
                             store.discardInterruptedImports()
                             policy.authenticated()
                             val opened = AuthorizedArchive(store, policy)
-                            val recovered=opened.recoverImportAsr(asrPolicy,VoskModelRepository.SMALL_RU.sha256)
-                            Triple(opened,opened.list(),recovered)
+                            val records=opened.list()
+                            val recovered=opened.inspectImportAsr(asrPolicy,VoskModelRepository.SMALL_RU.sha256)
+                            Triple(opened,records,recovered)
                         } finally { password?.fill('\u0000') }
                     }
                 }
@@ -430,8 +433,7 @@ class ArchiveActivity : ComponentActivity() {
                     session = policy
                     archive = pair.first
                     rows = pair.second
-                    pendingQueue = pair.third.queue
-                    autoQueueWarning=pair.third.deferred
+                    applyAsrRecovery(pair.third)
                     unlocked = true
                     passwordMode = false
                 } else pair.first.revoke()
@@ -656,7 +658,39 @@ class ArchiveActivity : ComponentActivity() {
             }
         }else maybeAutoAsr()
     }
+    private fun applyAsrRecovery(result:AsrRecoveryState){
+        when(result){
+            is AsrRecoveryState.Ready->{
+                pendingQueue=result.queue
+                autoQueueWarning=result.deferred
+                asrQueueUnavailable=false
+            }
+            AsrRecoveryState.Unavailable->{
+                pendingQueue=null
+                asrQueueUnavailable=true
+                autoPowerBlock=null
+            }
+        }
+    }
+    private fun retryAsrRecovery(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        val stamp=generation
+        val policy=autoAsr
+        busy=true
+        operation=lifecycleScope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.inspectImportAsr(policy,VoskModelRepository.SMALL_RU.sha256)
+                }}
+                if(stamp==generation&&active.isAuthorized())applyAsrRecovery(result)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
     private fun maybeAutoAsr(){
+        if(asrQueueUnavailable)return
         val q=pendingQueue?:return
         if(autoAttempted||autoAsr.mode==AutoAsrPolicy.Mode.MANUAL||!q.automatic||
             q.modelHash!=VoskModelRepository.SMALL_RU.sha256||q.remaining==0||
@@ -695,7 +729,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun startBackgroundAsr(expected:PendingAsrQueue){
         val active=archive?:return
-        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||
+        if(busy||asrQueueUnavailable||!resumed||!active.isAuthorized()||!callsPermitArchive()||
             pendingQueue!=expected||BackgroundAsrCoordinator.active.value)return
         if(!BackgroundAsrService.permitted(this)){
             if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)
@@ -732,7 +766,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {
         val active = archive ?: return
-        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
+        if (busy || asrQueueUnavailable || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         autoAttempted=true
         autoRunning=automatic
         autoPaused=false
@@ -792,7 +826,7 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun changeQueue(skip: Boolean,expected:PendingAsrQueue?=null) {
         val active = archive ?: return
-        if (busy || !active.isAuthorized()) return
+        if (busy || asrQueueUnavailable || !active.isAuthorized()) return
         val stamp = generation
         busy = true
         operation = lifecycleScope.launch {
@@ -998,7 +1032,7 @@ class ArchiveActivity : ComponentActivity() {
                         val intent=hash.takeIf{policy.mode!=AutoAsrPolicy.Mode.MANUAL}
                         val cancelled={ !workerJob.isActive || !active.isAuthorized() || !callsPermitArchive() }
                         var failed:Throwable?=null
-                        var decision=AutoAsrPolicy.Decision(active.pendingAsrQueue())
+                        var decision:AsrRecoveryState=AsrRecoveryState.Unavailable
                         val result=try{
                             BatchImport.run(sources,{source->active.importWithAsrIntent(source,intent,cancelled)},
                                 cancelled=cancelled,
@@ -1009,20 +1043,20 @@ class ArchiveActivity : ComponentActivity() {
                         finally{
                             if(active.isAuthorized()&&callsPermitArchive()){
                                 try{
-                                    decision=active.recoverImportAsr(policy,hash)
-                                    val deferred=decision.deferred
-                                    runOnUiThread{if(stamp==generation&&active.isAuthorized())autoQueueWarning=deferred}
+                                    decision=active.inspectImportAsr(policy,hash)
+                                    val recovered=decision
+                                    runOnUiThread{if(stamp==generation&&active.isAuthorized())applyAsrRecovery(recovered)}
                                 }catch(e:Exception){
                                     val original=failed
                                     if(original!=null)original.addSuppressed(e) else throw e
                                 }
                             }
                         }
-                        Triple(result,decision.queue,decision.deferred)
+                        result to decision
                     }
                 }
                 if(stamp==generation&&active.isAuthorized()){
-                    progress=result.first;pendingQueue=result.second;autoQueueWarning=result.third
+                    progress=result.first;applyAsrRecovery(result.second)
                 }
             } catch (e: CancellationException) {
                 if (stamp == generation) {autoAttempted=true;status = R.string.archive_import_stopped}
@@ -1033,8 +1067,8 @@ class ArchiveActivity : ComponentActivity() {
                     // After cancellation wait for the worker and refresh committed items.
                     withContext(NonCancellable) {
                         try {
-                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() to active.pendingAsrQueue() } }
-                            if (stamp == generation && active.isAuthorized()) {rows = latest.first;pendingQueue=latest.second}
+                            val latest = withContext(Dispatchers.IO) { WRITER.withLock { active.list() } }
+                            if (stamp == generation && active.isAuthorized()) rows=latest
                         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
                     }
                     if (stamp == generation) { importing = false; busy = false; if(progress?.processed==sources.size)preview=null }
@@ -1660,7 +1694,11 @@ class ArchiveActivity : ComponentActivity() {
                             AutoAsrPolicy.PowerBlock.UNKNOWN->R.string.archive_auto_asr_wait_unknown
                         }),style=MaterialTheme.typography.bodySmall)
                     }
-                    if(autoQueueWarning)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
+                    if(asrQueueUnavailable){
+                        Text(stringResource(R.string.archive_asr_queue_unavailable),color=MaterialTheme.colorScheme.error)
+                        TextButton(enabled=!busy,onClick=::retryAsrRecovery){Text(stringResource(R.string.archive_asr_queue_retry))}
+                    }
+                    if(autoQueueWarning&&!asrQueueUnavailable)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
                     if(showAutoSettings)AlertDialog(onDismissRequest={showAutoSettings=false},
                         title={Text(stringResource(R.string.archive_auto_asr_settings))},
                         text={Column(Modifier.verticalScroll(rememberScrollState())){
@@ -2056,7 +2094,7 @@ class ArchiveActivity : ComponentActivity() {
                     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
                     val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
-                    if (pendingQueue == null && filtered.isNotEmpty()) {
+                    if (!asrQueueUnavailable && pendingQueue == null && filtered.isNotEmpty()) {
                         Button(enabled = !busy && filtered.size <= PendingAsrQueue.MAX_RECORDS,
                             onClick = { confirmBatch = filtered.map { it.id } }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
                     }

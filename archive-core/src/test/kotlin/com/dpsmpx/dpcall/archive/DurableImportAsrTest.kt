@@ -75,6 +75,71 @@ class DurableImportAsrTest{
         assertEquals(first,(a.importWithAsrIntent(duplicate,hash) as ImportResult.Duplicate).existing.id)
         assertEquals(1,opens);assertNull(a.recoverImportAsr(auto,hash).queue)
     }
+    @Test fun damagedQueueDoesNotBlockCatalogOrOrdinaryImport(){
+        val root=folder.newFolder().toPath();val a=archive(root)
+        val first=id(a.import(source(1)))
+        a.saveAsrQueue(PendingAsrQueue(hash,listOf(first)))
+        val file=root.resolve("asr-queue.enc")
+        val bytes=Files.readAllBytes(file);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(file,bytes)
+        assertEquals(AsrRecoveryState.Unavailable,a.inspectImportAsr(auto,hash))
+        assertEquals(AsrRecoveryState.Unavailable,a.inspectPendingAsr())
+        assertEquals(1,a.list().size)
+        a.import(source(2))
+        assertEquals(2,a.list().size)
+        assertArrayEquals(bytes,Files.readAllBytes(file))
+    }
+    @Test fun damagedMarkerPreservesQueueAndAudio(){
+        val root=folder.newFolder().toPath();val a=archive(root)
+        val first=id(a.importWithAsrIntent(source(1),hash))
+        val marker=root.resolve(first.toString()).resolve("asr-intent.enc")
+        val bytes=Files.readAllBytes(marker);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(marker,bytes)
+        assertEquals(AsrRecoveryState.Unavailable,a.inspectImportAsr(auto,hash))
+        assertNull(a.pendingAsrQueue())
+        assertEquals(first,a.list().single().id)
+        assertArrayEquals(bytes,Files.readAllBytes(marker))
+    }
+    @Test fun retryAfterRestoringAuthenticatedQueue(){
+        val root=folder.newFolder().toPath();val a=archive(root)
+        val first=id(a.import(source(1)))
+        val q=PendingAsrQueue(hash,listOf(first))
+        a.saveAsrQueue(q)
+        val file=root.resolve("asr-queue.enc")
+        val good=Files.readAllBytes(file)
+        Files.write(file,byteArrayOf(1))
+        assertEquals(AsrRecoveryState.Unavailable,a.inspectImportAsr(auto,hash))
+        Files.write(file,good)
+        assertEquals(AsrRecoveryState.Ready(q,false),a.inspectImportAsr(auto,hash))
+    }
+    @Test fun recoveryNeverConvertsRevocationToUnavailable(){
+        val a=archive(folder.newFolder().toPath());a.revoke()
+        assertThrows(SecurityException::class.java){a.inspectImportAsr(auto,hash)}
+        assertThrows(SecurityException::class.java){a.inspectPendingAsr()}
+    }
+    @Test fun validEmptyAndUnknownAreDistinct(){
+        val a=archive(folder.newFolder().toPath())
+        assertEquals(AsrRecoveryState.Ready(null,false),a.inspectImportAsr(auto,hash))
+        assertEquals(AsrRecoveryState.Ready(null,false),a.inspectPendingAsr())
+    }
+    @Test fun sortedSnapshotReusedAndInvalidatedOnImport(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(source(1))
+        val first=a.list()
+        assertSame(first,a.list())
+        a.import(source(2))
+        assertNotSame(first,a.list())
+        assertEquals(1,first.size)
+        assertEquals(2,a.list().size)
+    }
+    @Test fun cancelledCatalogLoadDoesNotPublishPartialIndex(){
+        val root=folder.newFolder().toPath()
+        val a=archive(root);a.import(source(1));a.import(source(2))
+        val store=EncryptedArchiveStore(root,key)
+        var calls=0
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            store.listGuarded{if(++calls==3)throw java.util.concurrent.CancellationException()}
+        }
+        assertEquals(2,store.list().size)
+    }
     @Test fun equalSizeDifferentContentStillImports(){
         val a=archive(folder.newFolder().toPath())
         a.import(source(1))

@@ -25,7 +25,7 @@ class AuthorizedArchive(
 
     fun list(): List<ArchiveRecording> {
         guard()
-        return store.list().also { guard() }
+        return store.listGuarded(::guard).also { guard() }
     }
 
     fun import(source: AudioSource): ImportResult = importGuarded(source,::guard)
@@ -36,6 +36,26 @@ class AuthorizedArchive(
     }
     fun recoverImportAsr(policy:AutoAsrPolicy,modelHash:String):AutoAsrPolicy.Decision=
         store.recoverImportAsr(policy,modelHash,::guard)
+
+    /** ASR failure is not an authentication failure. Never overwrite unknown queue state. */
+    fun inspectImportAsr(policy:AutoAsrPolicy,modelHash:String):AsrRecoveryState{
+        guard()
+        return try{
+            val decision=recoverImportAsr(policy,modelHash)
+            guard()
+            AsrRecoveryState.Ready(decision.queue,decision.deferred)
+        }catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){guard();AsrRecoveryState.Unavailable}
+    }
+
+    fun inspectPendingAsr():AsrRecoveryState{
+        guard()
+        return try{AsrRecoveryState.Ready(pendingAsrQueue(),false)}
+        catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){guard();AsrRecoveryState.Unavailable}
+    }
 
     private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null):ImportResult {
         check()

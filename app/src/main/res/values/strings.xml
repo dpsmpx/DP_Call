@@ -747,4 +747,6 @@
     <string name="archive_asr_background_body">Processing authorized queue. Tap Stop to revoke access.</string>
     <string name="archive_auto_import">Import selected folder on archive unlock</string>
     <string name="archive_auto_import_consent">After authentication, scan the current folder and import supported recordings without a separate confirmation. Original files are not changed. Content is checked for duplicates; a large folder may take time. Cancel at any time. Changing the folder disables this option.</string>
+    <string name="archive_asr_queue_unavailable">ASR queue recovery failed. Recordings remain accessible. Queue operations are disabled; encrypted recovery data is preserved.</string>
+    <string name="archive_asr_queue_retry">Retry queue recovery</string>
 </resources>

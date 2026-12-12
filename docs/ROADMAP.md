@@ -107,3 +107,5 @@
 - M30: optional SAF import on authenticated foreground unlock; cancellation and bounded scanning, incremental encrypted ASR queue checkpoints, no change to originals. M24–M29 integrated at f5a981f.
 
 - M31: durable per-record encrypted ASR import intent with replay recovery and safe marker cleanup; exact-content duplicate preflight avoids redundant encrypted writes for known-size duplicates. Device performance and power-loss QA pending.
+
+- M32: isolate encrypted ASR recovery failures from catalog access, explicit retry, block queue operations until valid, optimize guarded catalog snapshot and wipe temporary buffers. Preserve corrupt files for diagnosis.

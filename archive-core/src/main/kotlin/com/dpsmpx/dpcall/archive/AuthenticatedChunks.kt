@@ -64,6 +64,7 @@ internal object AuthenticatedChunks {
         val buffer = ByteArray(BLOCK)
         var size = 0L
         var ordinal = 0L
+        try {
         out.writeInt(MAGIC)
         while (true) {
             var n = input.read(buffer)
@@ -83,8 +84,8 @@ internal object AuthenticatedChunks {
             ordinal++
         }
         out.flush()
-        buffer.fill(0)
         return digest(size, md)
+        } finally { buffer.fill(0) }
     }
 
     /** Output must be a private discardable sink until this method returns successfully. */
@@ -102,13 +103,14 @@ internal object AuthenticatedChunks {
             val nonce = ByteArray(NONCE).also(data::readFully)
             val encrypted = ByteArray(length + TAG).also(data::readFully)
             val clear = crypt(Cipher.DECRYPT_MODE, key, nonce, aad(context, ordinal, length), encrypted, encrypted.size)
-            if (length == 0) {
-                if (data.read() != -1) throw IOException("Unexpected trailing archive bytes")
-                break
-            }
-            output.write(clear)
-            md.update(clear)
-            clear.fill(0)
+            try {
+                if (length == 0) {
+                    if (data.read() != -1) throw IOException("Unexpected trailing archive bytes")
+                    break
+                }
+                output.write(clear)
+                md.update(clear)
+            } finally { clear.fill(0) }
             size = Math.addExact(size, length.toLong())
             ordinal++
         }
