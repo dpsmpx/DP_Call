@@ -93,3 +93,6 @@ Confirm auto-save defaults off; opt in, reopen authenticated history, verify rep
 
 ## M56 — recent journal management (NOT_TESTED)
 Upgrade with existing recent rows; verify 500 limit and 2500 combined projection. Test protected/recent tabs, age selection and confirmation, duplicate legacy events, new call during confirmation, clearing from home, authenticated removal, cancellation and retention of independently saved protected events/audio. M55 CI 48980277568 SUCCESS.
+
+## M57 — recent journal integrity (NOT_TESTED)
+Verify load/empty/unavailable states, stale clear after new call, exact selection, lock during archive removal, and source-specific error. Screenshot fixture uses production exact removal API. CI 48982541645 failed on test compile; no APK built in that run. Physical acceptance remains pending.

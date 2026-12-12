@@ -854,4 +854,6 @@
     <string name="peer_history_recent_notice">The recent journal retains up to 500 events. Removing events here does not delete the protected history, audio or backups.</string>
     <string name="peer_history_recent_remove_confirm">Remove %1$d events from the recent journal? Saved protected events, recordings, transcripts and existing backups remain unchanged.</string>
     <string name="peer_history_recent_changed">Recent journal changed or is unavailable. Reopen and confirm again.</string>
+    <string name="peer_history_recent_loading">Loading recent calls…</string>
+    <string name="peer_history_recent_unavailable">Recent call history is unavailable. Existing data has not been replaced.</string>
 </resources>

@@ -1799,8 +1799,10 @@ class ArchiveActivity : ComponentActivity() {
                     job.ensureActive()
                     if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
                     val saved=active.peerHistory{!job.isActive||!callsPermitArchive()}
-                    CallLogRepository(applicationContext).removeSelected(expected,indices)
-                    val recent=recentPeerSnapshot()
+                    val recent=CallLogRepository(applicationContext).removeSelected(expected,indices){
+                        job.ensureActive()
+                        if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
+                    }.map{it.toPeerHistory()}
                     val view=try{ArchivedPeerHistory.view(saved,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
                         catch(e:CancellationException){throw e}
                         catch(_:Exception){null}

@@ -36,7 +36,7 @@ internal fun ProtectedPeerHistoryDialog(protectedRows:List<PeerHistoryEntry>,rec
                 Text(stringResource(R.string.peer_history_auto_archive),modifier=Modifier.padding(top=10.dp))
             }
             Text(stringResource(if(recentMode)R.string.peer_history_recent_count else R.string.peer_history_archived_count,rows.size,if(recentMode)ArchivedPeerHistory.MAX_RECENT else ArchivedPeerHistory.MAX_ENTRIES))
-            if(failed)Text(stringResource(R.string.peer_history_save_failed),color=MaterialTheme.colorScheme.error)
+            if(failed)Text(stringResource(if(recentMode)R.string.peer_history_recent_changed else R.string.peer_history_save_failed),color=MaterialTheme.colorScheme.error)
             Box{
                 OutlinedButton(enabled=!busy&&rows.isNotEmpty(),onClick={ageMenu=true}){
                     Text(stringResource(R.string.peer_history_select_older))

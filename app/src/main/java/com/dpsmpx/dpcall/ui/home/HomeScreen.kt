@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
 import com.dpsmpx.dpcall.data.CallLogEntry
+import com.dpsmpx.dpcall.data.CallLogState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -190,7 +191,8 @@ fun HomeScreen(
         if(!linkBusy){linkError=false;linkRow=row}
     }
     val liveCall by CallManager.uiState.collectAsStateWithLifecycle()
-    val callLog by viewModel.callLog.collectAsStateWithLifecycle()
+    val callLogState by viewModel.callLogState.collectAsStateWithLifecycle()
+    val callLog=(callLogState as? CallLogState.Ready)?.rows.orEmpty()
     val callLogKeys=remember(callLog){RecentPeerHistory.keys(callLog){it.eventId}}
     var clearLogSnapshot by remember{mutableStateOf<List<CallLogEntry>?>(null)}
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
@@ -377,7 +379,13 @@ fun HomeScreen(
                                 context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
                             },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
                         }
-                        if (callLog.isEmpty()) {
+                        if(callLogState !is CallLogState.Ready){
+                            item(key="log-state"){
+                                Text(stringResource(if(callLogState==CallLogState.Loading)R.string.peer_history_recent_loading else R.string.peer_history_recent_unavailable),
+                                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier=Modifier.fillMaxWidth().padding(vertical=24.dp))
+                            }
+                        }else if (callLog.isEmpty()) {
                             item(key = "log-empty") {
                                 Text(
                                     stringResource(R.string.call_log_empty),

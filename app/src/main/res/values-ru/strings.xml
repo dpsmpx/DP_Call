@@ -853,4 +853,6 @@
     <string name="peer_history_recent_notice">Недавний журнал хранит до 500 событий. Удаление здесь не затрагивает защищённую историю, аудио и резервные копии.</string>
     <string name="peer_history_recent_remove_confirm">Удалить %1$d событий из недавнего журнала? Защищённые события, записи, расшифровки и существующие копии сохранятся.</string>
     <string name="peer_history_recent_changed">Недавний журнал изменился или недоступен. Откройте его и подтвердите снова.</string>
+    <string name="peer_history_recent_loading">Загрузка недавних звонков…</string>
+    <string name="peer_history_recent_unavailable">Недавняя история звонков недоступна. Существующие данные не перезаписаны.</string>
 </resources>
