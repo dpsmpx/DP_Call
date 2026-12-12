@@ -108,6 +108,8 @@ class ArchiveActivity : ComponentActivity() {
     private var textExportSelection by mutableStateOf<TextExportSelection?>(null)
     private var textExportRunning=false
     private var evidenceReview by mutableStateOf<TaskEvidenceReview?>(null)
+    private var conversationNotes by mutableStateOf<ConversationNotes?>(null)
+    private var analysisRunning by mutableStateOf(false)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -423,7 +425,8 @@ class ArchiveActivity : ComponentActivity() {
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
-        if(backupRunning||textExportRunning)operation?.cancel()
+        if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
+        conversationNotes=null
         if(recoveryPermit!=null)lock()
         super.onPause()
     }
@@ -458,6 +461,7 @@ class ArchiveActivity : ComponentActivity() {
         if(!keepBackupSelection){backupSelection=null;textExportSelection=null}
         textExportRunning=false
         evidenceReview=null
+        conversationNotes=null;analysisRunning=false
         backupRunning=false
         backupProgress=0L
         backupVerifying=false
@@ -1157,6 +1161,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun loadTranscript(record: ArchiveRecording) {
+        conversationNotes=null
         signalQuality=null
         asrPerformance=null
         suggestionBatch=null
@@ -1184,6 +1189,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false) {
+        conversationNotes=null
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
@@ -1344,7 +1350,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1512,6 +1518,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id){
                     selectedTranscript=record to updated
+                    conversationNotes=null
                     suggestionBatch=null;suggestionRecord=null;taskProposal=null
                     hits=emptyList();searched=false
                 }
@@ -1534,12 +1541,31 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
                     selectedTranscript=record to updated
+                    conversationNotes=null
                     suggestionBatch=null
                     suggestionRecord=null
                 }
             } catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
             finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun analyzeConversation(record:ArchiveRecording){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;analysisRunning=true;status=null;conversationNotes=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.analyzeConversation(record.id){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)conversationNotes=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
         }
     }
 
@@ -1622,6 +1648,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
     private fun showTasks() {
+        conversationNotes=null
         searchMode=false
         selectedTranscript=null
         hits=emptyList()
@@ -2906,6 +2933,11 @@ class ArchiveActivity : ComponentActivity() {
                                         { if(it==0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) { number ->
                                         speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
                                     } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
+                            }
+                            TextButton(enabled=!busy,onClick={analyzeConversation(record)}){Text(stringResource(R.string.archive_notes_title))}
+                            if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
+                            conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
+                                ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})
                             }
                             Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                             val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}

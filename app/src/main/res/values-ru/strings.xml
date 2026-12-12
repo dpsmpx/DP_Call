@@ -875,4 +875,19 @@
     <string name="archive_evidence_legacy">У старой задачи нет сохранённого отпечатка; проверить цитату невозможно.</string>
     <string name="archive_evidence_ambiguous">Найдено несколько одинаковых реплик; цитата неоднозначна.</string>
     <string name="archive_evidence_unavailable">Не удалось прочитать исходную расшифровку.</string>
+    <string name="archive_notes_title">Локальный конспект разговора</string>
+    <string name="archive_notes_notice">Извлечённые цитаты и возможные упоминания, а не подтверждённые факты или сводка языковой модели. Сверяйте с исходным аудио. Задачи автоматически не создаются.</string>
+    <string name="archive_notes_coverage">Проверено реплик: %1$d из %2$d; пропущено длинных: %3$d</string>
+    <string name="archive_notes_limited">Выдача или охват ограничены. Могут быть другие упоминания.</string>
+    <string name="archive_notes_empty">В этой категории кандидаты не найдены.</string>
+    <string name="archive_notes_summary">Ключевые цитаты</string>
+    <string name="archive_notes_decisions">Возможные решения</string>
+    <string name="archive_notes_promises">Возможные обещания</string>
+    <string name="archive_notes_requests">Возможные поручения</string>
+    <string name="archive_notes_questions">Вопросы со знаком вопроса</string>
+    <string name="archive_notes_dates">Упоминания дат и времени</string>
+    <string name="archive_notes_amounts">Упоминания сумм</string>
+    <string name="archive_notes_addresses">Упоминания адресов</string>
+    <string name="archive_notes_keywords">Повторяющиеся слова</string>
+    <string name="archive_notes_play_at">Воспроизвести с %1$d с</string>
 </resources>

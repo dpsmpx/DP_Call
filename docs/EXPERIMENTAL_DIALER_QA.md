@@ -102,3 +102,6 @@ Edit a recognized utterance, repeat edits, restore original, verify playback tim
 
 ## M59 — transcript export and task evidence (NOT_TESTED)
 Export current text to TXT/Markdown/JSON after picker and reauthentication; cancel, lock, expired request, provider failure, archive generation switch, verify generic filename/no original recognition/audio, inspect JSON and Markdown escaping. Check task citation before and after text/speaker change, missing and legacy sources; confirmed tasks and reminders unchanged. M58 CI 48984839343 SUCCESS.
+
+## M60 — extractive conversation notes (NOT_TESTED)
+Open a Russian transcript and generate local notes. Review all categories and exact quotations against audio, including uncertain or negated statements, date/time/money/address mentions, duplicate quotes and long input limits. Verify correction refresh, cancellation, pause/lock and no automatic task creation. This is a lexical/extractive baseline, not LLM acceptance.

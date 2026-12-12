@@ -876,4 +876,19 @@
     <string name="archive_evidence_legacy">This older task has no stored source fingerprint; its quotation cannot be verified.</string>
     <string name="archive_evidence_ambiguous">Multiple identical source utterances found; the quotation is ambiguous.</string>
     <string name="archive_evidence_unavailable">Source transcript could not be read.</string>
+    <string name="archive_notes_title">Local conversation notes</string>
+    <string name="archive_notes_notice">Extracted quotations and possible mentions, not verified facts or a language-model summary. Check the original audio. No tasks are created automatically.</string>
+    <string name="archive_notes_coverage">Scanned: %1$d of %2$d utterances; oversized skipped: %3$d</string>
+    <string name="archive_notes_limited">Results or scan coverage limited. Other mentions may exist.</string>
+    <string name="archive_notes_empty">No candidates found in this category.</string>
+    <string name="archive_notes_summary">Key quotations</string>
+    <string name="archive_notes_decisions">Possible decisions</string>
+    <string name="archive_notes_promises">Possible promises</string>
+    <string name="archive_notes_requests">Possible requests</string>
+    <string name="archive_notes_questions">Questions with punctuation</string>
+    <string name="archive_notes_dates">Date and time mentions</string>
+    <string name="archive_notes_amounts">Money mentions</string>
+    <string name="archive_notes_addresses">Address mentions</string>
+    <string name="archive_notes_keywords">Repeated words</string>
+    <string name="archive_notes_play_at">Play from %1$d s</string>
 </resources>

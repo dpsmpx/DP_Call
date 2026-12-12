@@ -231,6 +231,13 @@ class AuthorizedArchive(
         return TaskEvidenceChecks.review(task,current,check)
     }
 
+    fun analyzeConversation(id:UUID,cancelled:()->Boolean={false}):ConversationNotes{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Analysis cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        return RussianConversationNotes.analyze(id,current,check)
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()
