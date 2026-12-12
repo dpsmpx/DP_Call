@@ -104,6 +104,8 @@ class ArchiveActivity : ComponentActivity() {
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
     private var backupReport by mutableStateOf<ArchiveBackupReport?>(null)
+    private var generationInventory by mutableStateOf<ArchiveGenerationInventory?>(null)
+    private var generationTarget by mutableStateOf<ArchiveGeneration?>(null)
     private var rows by mutableStateOf(emptyList<ArchiveRecording>())
     private var showPendingRecordings by mutableStateOf(false)
     private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
@@ -345,6 +347,8 @@ class ArchiveActivity : ComponentActivity() {
         backupProgress=0L
         backupVerifying=false
         backupReport=null
+        generationInventory=null
+        generationTarget=null
         archive?.revoke()
         closePlayer()
         archive = null
@@ -431,6 +435,7 @@ class ArchiveActivity : ComponentActivity() {
         if (busy || awaitingCredential || !started || BackgroundAsrCoordinator.active.value) return
         status = null
         try {
+            vault=ArchiveKeyVault(this)
             val mode = vault.mode()
             if (vault.deviceIsSecure()) {
                 pendingMode = mode
@@ -467,6 +472,7 @@ class ArchiveActivity : ComponentActivity() {
         val stamp = generation
         val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
         val credentialConfirmed = deviceConfirmed
+        val selectedVault=vault
         val asrPolicy=autoAsr
         busy = true
         status = null
@@ -475,14 +481,15 @@ class ArchiveActivity : ComponentActivity() {
                 val pair = withContext(Dispatchers.IO) {
                     WRITER.withLock {
                         try {
-                            if (vault.deviceIsSecure() && !credentialConfirmed) throw SecurityException("Device locked")
+                            check(selectedVault.isCurrent())
+                            if (selectedVault.deviceIsSecure() && !credentialConfirmed) throw SecurityException("Device locked")
                             val key = when (mode) {
-                                ArchiveKeyVault.Mode.NOT_INITIALIZED -> if (password == null) vault.initializeDevice() else vault.initializePassword(password)
-                                ArchiveKeyVault.Mode.DEVICE -> vault.openDevice()
-                                ArchiveKeyVault.Mode.PASSWORD -> vault.openPassword(requireNotNull(password))
+                                ArchiveKeyVault.Mode.NOT_INITIALIZED -> if (password == null) selectedVault.initializeDevice() else selectedVault.initializePassword(password)
+                                ArchiveKeyVault.Mode.DEVICE -> selectedVault.openDevice()
+                                ArchiveKeyVault.Mode.PASSWORD -> selectedVault.openPassword(requireNotNull(password))
                             }
                             if (password != null) settings.passwordSuccess()
-                            val store = EncryptedArchiveStore(vault.archiveRoot.toPath(), key)
+                            val store = EncryptedArchiveStore(selectedVault.archiveRoot.toPath(), key)
                             store.discardInterruptedImports()
                             policy.authenticated()
                             val opened = AuthorizedArchive(store, policy)
@@ -519,6 +526,7 @@ class ArchiveActivity : ComponentActivity() {
         val active=archive
         val exporting=selection.action==BackupAction.EXPORT
         val restoring=selection.action==BackupAction.RESTORE
+        val selectedVault=vault
         if(backupSelection!=selection||busy||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value||
             ((exporting||restoring)&&active?.isAuthorized()!=true)||password.size !in (if(exporting)12 else 8)..256){
             password.fill('\u0000');return
@@ -533,6 +541,7 @@ class ArchiveActivity : ComponentActivity() {
         closePlayer()
         val stamp=generation
         val app=applicationContext
+        val switched=java.util.concurrent.atomic.AtomicBoolean(false)
         operation=lifecycleScope.launch{
             val job=currentCoroutineContext().job
             try{
@@ -562,28 +571,21 @@ class ArchiveActivity : ComponentActivity() {
                             check(written==verified){"Backup readback mismatch"}
                             verified
                         }else if(restoring){
-                            val staged=ArchiveBackupFiles.stage(app,selection.uri,password,vault.restoreParent(),cancelled,publish)
+                            val staged=ArchiveBackupFiles.stage(app,selection.uri,password,selectedVault.restoreParent(),cancelled,publish)
                             val guard={if(cancelled())throw CancellationException("Restore cancelled")}
                             try{
                                 guard()
-                                // Disable stale task projection and automatic imports before switching.
-                                reminders.invalidate()
-                                settings.autoImportOnUnlock=false
-                                settings.autoAsr=AutoAsrPolicy()
-                                asrReminder.configure(false,autoAsr.hour)
-                                vault.activateRestored(staged,password,guard)
+                                resetArchiveAutomation()
+                                selectedVault.activateRestored(staged,password,guard)
+                                switched.set(true)
                                 staged.report
                             }finally{
-                                ArchiveGenerationLayout.discardStaging(vault.restoreParent(),staged.directory)
+                                ArchiveGenerationLayout.discardStaging(selectedVault.restoreParent(),staged.directory)
                             }
                         }else ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
                     }
                 }
-                if(restoring){
-                    lock()
-                    finish() // next activity opens the newly selected generation
-                    return@launch
-                }
+                if(restoring)return@launch
                 if(stamp==generation&&(!exporting||active?.isAuthorized()==true)){
                     backupReport=report
                     backupProgress=report.ciphertextBytes
@@ -595,10 +597,123 @@ class ArchiveActivity : ComponentActivity() {
                 if(stamp==generation)status=if(exporting)R.string.archive_backup_unverified else if(restoring)R.string.archive_backup_restore_failed else R.string.archive_backup_verify_failed
             }finally{
                 password.fill('\u0000')
-                if(stamp==generation){backupRunning=false;busy=false}
+                if(restoring&&(switched.get()||runCatching{!selectedVault.isCurrent()}.getOrDefault(true))){
+                    lock();finish()
+                }else if(stamp==generation){
+                    backupRunning=false;busy=false
+                    if(restoring){autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()}
+                }
             }
         }
         operation?.invokeOnCompletion{password.fill('\u0000')}
+    }
+
+    private fun resetArchiveAutomation(){
+        reminders.invalidate()
+        settings.autoImportOnUnlock=false
+        settings.autoAsr=AutoAsrPolicy()
+        asrReminder.configure(false,settings.autoAsr.hour)
+    }
+    private fun listGenerations(){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        val stamp=generation
+        val selectedVault=vault
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    selectedVault.generations{
+                        if(!job.isActive||!active.isAuthorized()||!callsPermitArchive())throw CancellationException("Archive locked")
+                    }
+                }}
+                if(stamp==generation&&active.isAuthorized())generationInventory=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun switchGeneration(target:ArchiveGeneration,password:CharArray?){
+        val active=archive
+        if(busy||!resumed||active?.isAuthorized()!=true||!callsPermitArchive()||BackgroundAsrCoordinator.active.value||
+            target.active||generationInventory?.generations?.contains(target)!=true||
+            (target.passwordProtected&&(password==null||password.size !in 8..256))){
+            password?.fill('\u0000');return
+        }
+        if(target.passwordProtected&&!settings.passwordAllowed()){
+            password?.fill('\u0000');status=R.string.archive_password_wait;return
+        }
+        if(target.passwordProtected)settings.passwordAttempt()
+        val selectedVault=vault
+        val stamp=generation
+        val switched=java.util.concurrent.atomic.AtomicBoolean(false)
+        generationTarget=null;generationInventory=null
+        busy=true;backupRunning=true;backupVerifying=true;backupProgress=0L
+        closePlayer()
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                withContext(Dispatchers.IO){WRITER.withLock{
+                    val guard={if(!job.isActive||!active.isAuthorized()||!callsPermitArchive())throw CancellationException("Switch cancelled")}
+                    selectedVault.switchGeneration(target.id,password,guard,::resetArchiveAutomation)
+                    switched.set(true)
+                    if(target.passwordProtected)settings.passwordSuccess()
+                }}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_backup_restore_failed}
+            finally{
+                password?.fill('\u0000')
+                if(switched.get()||runCatching{!selectedVault.isCurrent()}.getOrDefault(true)){lock();finish()}
+                else if(stamp==generation){
+                    busy=false;backupRunning=false
+                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                }
+            }
+        }
+        operation?.invokeOnCompletion{password?.fill('\u0000')}
+    }
+    @Composable private fun GenerationControls(){
+        if(unlocked)TextButton(enabled=!busy,onClick=::listGenerations){Text(stringResource(R.string.archive_generations))}
+        generationInventory?.let{inventory->
+            if(generationTarget==null)AlertDialog(onDismissRequest={generationInventory=null},
+                title={Text(stringResource(R.string.archive_generations))},
+                text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+                    Text(stringResource(R.string.archive_generations_notice))
+                    if(inventory.incomplete>0)Text(stringResource(R.string.archive_generations_incomplete,inventory.incomplete))
+                    for(row in inventory.generations){
+                        val name=if(row.id==ArchiveGenerationLayout.LEGACY)stringResource(R.string.archive_generation_original) else row.id
+                        Text(name,style=MaterialTheme.typography.bodySmall)
+                        Text(stringResource(if(row.passwordProtected)R.string.archive_generation_password else R.string.archive_generation_device))
+                        if(row.active)Text(stringResource(R.string.archive_generation_active))
+                        else TextButton(enabled=!busy,onClick={generationTarget=row}){Text(stringResource(R.string.archive_generation_switch))}
+                    }
+                }},
+                confirmButton={TextButton(onClick={generationInventory=null}){Text(stringResource(R.string.close))}})
+        }
+        generationTarget?.let{target->
+            key(target.id){
+                var password by remember{mutableStateOf("")}
+                var consent by remember{mutableStateOf(false)}
+                AlertDialog(onDismissRequest={generationTarget=null},
+                    title={Text(stringResource(R.string.archive_generation_switch))},
+                    text={Column(Modifier.verticalScroll(rememberScrollState())){
+                        Text(stringResource(R.string.archive_generation_switch_notice))
+                        if(target.passwordProtected)OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),
+                            singleLine=true,label={Text(stringResource(R.string.archive_password))},
+                            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=consent,onCheckedChange={consent=it})
+                            Text(stringResource(R.string.archive_backup_restore_consent))
+                        }
+                    }},
+                    confirmButton={TextButton(enabled=consent&&(!target.passwordProtected||password.length>=8),onClick={
+                        val chars=if(target.passwordProtected)password.toCharArray()else null
+                        password="";switchGeneration(target,chars)
+                    }){Text(stringResource(R.string.archive_generation_switch))}},
+                    dismissButton={TextButton(onClick={generationTarget=null}){Text(stringResource(R.string.archive_cancel))}})
+            }
+        }
     }
 
     @Composable private fun BackupControls(){
@@ -964,7 +1079,7 @@ class ArchiveActivity : ComponentActivity() {
         val power=autoPower()
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
-            busy||backupSelection!=null||backupReport!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
+            busy||backupSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
@@ -1916,6 +2031,7 @@ class ArchiveActivity : ComponentActivity() {
                 status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 BackupControls()
+                GenerationControls()
                 if (!unlocked) {
                     Text(stringResource(R.string.archive_locked))
                     if(backgroundRunning){

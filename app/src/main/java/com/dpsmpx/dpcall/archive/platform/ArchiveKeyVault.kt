@@ -10,6 +10,7 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.dpsmpx.dpcall.archive.PasswordKeyEnvelope
 import com.dpsmpx.dpcall.archive.ArchiveGenerationLayout
+import com.dpsmpx.dpcall.archive.ArchiveGenerationInventory
 import com.dpsmpx.dpcall.archive.StagedArchiveBackup
 import com.dpsmpx.dpcall.archive.ArchiveRestoreValidation
 import java.io.File
@@ -61,6 +62,34 @@ class ArchiveKeyVault(context: Context) {
         }finally{raw.fill(0)}
     }
 
+    internal fun isCurrent():Boolean=layout.activeDirectory()==directory.toPath()
+    internal fun generations(guard:()->Unit):ArchiveGenerationInventory=layout.inventory(guard)
+
+    /** Current foreground authentication and explicit target confirmation are required.
+     * Target password is independent of the current archive password. */
+    @Synchronized
+    internal fun switchGeneration(id:String,password:CharArray?,guard:()->Unit,beforeSwitch:()->Unit){
+        guard()
+        layout.switchTo(id,directory.toPath(),guard){target->
+            val bytes=readEnvelope(AtomicFile(File(target.toFile(),"key-envelope")))
+            val key=when(bytes[0].toInt()){
+                1->{
+                    check(deviceIsSecure())
+                    decryptDevice(bytes)
+                }
+                2->{
+                    check(bytes.size==1+PasswordKeyEnvelope.ENVELOPE_SIZE)
+                    asDataKey(PasswordKeyEnvelope.unwrap(requireNotNull(password),bytes.copyOfRange(1,bytes.size)))
+                }
+                else->throw IOException("Unknown archive key format")
+            }
+            ArchiveRestoreValidation.validate(target.resolve("records"),key,guard)
+            guard()
+            beforeSwitch()
+            guard()
+        }
+    }
+
     enum class Mode { NOT_INITIALIZED, DEVICE, PASSWORD }
     private val store: KeyStore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -102,7 +131,9 @@ class ArchiveKeyVault(context: Context) {
     @Synchronized
     fun openDevice(): SecretKey {
         check(deviceIsSecure())
-        val bytes = readEnvelope()
+        return decryptDevice(readEnvelope())
+    }
+    private fun decryptDevice(bytes:ByteArray):SecretKey{
         check(bytes.size == 61 && bytes[0] == 1.toByte())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, wrappingKey(create = false), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
@@ -157,7 +188,7 @@ class ArchiveKeyVault(context: Context) {
             .apply { init(builder.build()) }.generateKey()
     }
 
-    private fun readEnvelope(): ByteArray = envelope.openRead().use {
+    private fun readEnvelope(source:AtomicFile=envelope): ByteArray = source.openRead().use {
         val data = ByteArray(128)
         var used = 0
         while (used < data.size) {

@@ -778,4 +778,13 @@
     <string name="archive_backup_restore_notice">Validate and activate the backup as a new archive. The current archive is retained in private storage, not merged or deleted. Reopen the archive after completion. Device-secured phones use Android Keystore; otherwise the backup password becomes the archive password. Automatic import and ASR settings are disabled before activation.</string>
     <string name="archive_backup_restore_consent">I confirm switching to the verified backup</string>
     <string name="archive_backup_restore_failed">Restore did not complete normally. Reopen the archive to check which generation is active. Previous files are retained.</string>
+    <string name="archive_generations">Saved archives</string>
+    <string name="archive_generations_notice">Complete-looking generations are listed. Their contents and keys are verified before switching. No archive is deleted.</string>
+    <string name="archive_generations_incomplete">Incomplete or unrecognized generations retained: %1$d</string>
+    <string name="archive_generation_original">Original archive</string>
+    <string name="archive_generation_password">Password protected</string>
+    <string name="archive_generation_device">Device credential protected</string>
+    <string name="archive_generation_active">Active archive</string>
+    <string name="archive_generation_switch">Switch archive</string>
+    <string name="archive_generation_switch_notice">Validate this archive and switch to it. The current archive remains saved. Use the selected archive's password if required. Automatic import and ASR will be disabled before activation.</string>
 </resources>

@@ -132,6 +132,31 @@ internal class PendingRecordings(private val root:Path,private val archiveKey:Se
             }.sorted()
         }.also{guard()}
     }
+    /** Unlike the normal listing, malformed finalized entries must fail validation.
+     * Interrupted stages are retained but are not part of the finalized journal set. */
+    fun validateCompleted(guard:()->Unit):Int=synchronized(pendingPublicationLock){
+        guard()
+        if(Files.notExists(root,NOFOLLOW_LINKS))return@synchronized 0
+        if(!Files.isDirectory(root,NOFOLLOW_LINKS))throw IOException("Invalid pending root")
+        var count=0
+        Files.newDirectoryStream(root).use{dirs->
+            for(dir in dirs){
+                guard()
+                val name=dir.fileName.toString()
+                if(name.startsWith(".recording-"))continue
+                val id=runCatching{UUID.fromString(name)}.getOrNull()
+                    ?:throw IOException("Invalid pending entry")
+                if(id.toString()!=name||!Files.isDirectory(dir,NOFOLLOW_LINKS))throw IOException("Invalid pending directory")
+                val expected=setOf("key.enc","$id.pcm.enc")
+                if(Files.newDirectoryStream(dir).use{it.map{p->p.fileName.toString()}.toSet()}!=expected)
+                    throw IOException("Incomplete pending journal")
+                withKey(dir,id,guard){key->PcmJournalWav.inspect(dir,id,key,guard)}
+                count++
+            }
+        }
+        guard()
+        count
+    }
     fun interruptedCount(guard:()->Unit):Int{
         guard()
         if(Files.notExists(root))return 0

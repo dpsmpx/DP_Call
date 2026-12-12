@@ -119,3 +119,5 @@
 - M36: Android SAF archive export and readback verification, independent password, reauthentication after picker, cancellation and streaming progress, RU/EN. Existing vault unchanged; live restore installation pending.
 
 - M37: restore into a fresh private generation, authenticated committed audio/transcript/intent/queue and ledger checks, key rewrap via device Keystore or backup password, atomic active-generation pointer, old generation retained. Explicit confirmation and reauthentication; no merge/delete or rollback UI.
+
+- M38: authenticated generation inventory and confirmed non-destructive switching, target-specific key validation, strict finalized P2P journal validation, explicit legacy pointer, stale-vault/cancellation handling. Incomplete generations retained; no deletion.

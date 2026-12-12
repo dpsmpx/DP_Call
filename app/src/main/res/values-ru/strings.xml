@@ -777,4 +777,13 @@
     <string name="archive_backup_restore_notice">Проверить и активировать копию как новый архив. Текущий архив сохраняется в приватном хранилище, без объединения и удаления. После завершения откройте архив заново. При защищённом устройстве используется Android Keystore, иначе пароль копии станет паролем архива. Перед активацией отключается автоматический импорт и ASR.</string>
     <string name="archive_backup_restore_consent">Подтверждаю переключение на проверенную копию</string>
     <string name="archive_backup_restore_failed">Восстановление не завершилось штатно. Откройте архив заново, чтобы проверить активное поколение. Прежние файлы сохранены.</string>
+    <string name="archive_generations">Сохранённые архивы</string>
+    <string name="archive_generations_notice">Показаны структурно полные поколения. Содержимое и ключ проверяются перед переключением. Ни один архив не удаляется.</string>
+    <string name="archive_generations_incomplete">Сохранено неполных или неизвестных поколений: %1$d</string>
+    <string name="archive_generation_original">Исходный архив</string>
+    <string name="archive_generation_password">Защита паролем</string>
+    <string name="archive_generation_device">Защита учётными данными устройства</string>
+    <string name="archive_generation_active">Активный архив</string>
+    <string name="archive_generation_switch">Переключить архив</string>
+    <string name="archive_generation_switch_notice">Проверить выбранный архив и переключиться на него. Текущий архив останется сохранённым. При необходимости введите пароль выбранного архива. Перед активацией отключатся автоматический импорт и ASR.</string>
 </resources>

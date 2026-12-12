@@ -48,6 +48,61 @@ class ArchiveGenerationLayoutTest{
         assertFalse(Files.exists(s))
         assertThrows(IllegalArgumentException::class.java){ArchiveGenerationLayout.discardStaging(base,base)}
     }
+    @Test fun switchToOriginalAndBackKeepsBothGenerations(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val next=layout.activate(stage(base),base,envelope())
+        val saved=layout.inventory()
+        assertEquals(2,saved.generations.size)
+        val id=saved.generations.single{it.active}.id
+        layout.switchTo(ArchiveGenerationLayout.LEGACY,next){assertEquals(base,it)}
+        assertEquals(base,layout.activeDirectory())
+        layout.switchTo(id,base){assertEquals(next,it)}
+        assertEquals(next,layout.activeDirectory())
+        assertTrue(Files.exists(base.resolve("records")))
+    }
+    @Test fun rejectedTargetValidationLeavesPointerUnchanged(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val next=layout.activate(stage(base),base,envelope())
+        assertThrows(IllegalStateException::class.java){
+            layout.switchTo(ArchiveGenerationLayout.LEGACY,next){error("wrong key")}
+        }
+        assertEquals(next,layout.activeDirectory())
+    }
+    @Test fun incompleteGenerationIsCountedButNotSelectable(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        val id=java.util.UUID.randomUUID().toString()
+        Files.createDirectory(base.resolve("generation-$id"))
+        assertEquals(1,layout.inventory().incomplete)
+        assertThrows(Exception::class.java){layout.target(id)}
+    }
+    @Test fun switchRejectsPathAndStaleExpected(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val next=layout.activate(stage(base),base,envelope())
+        assertThrows(IllegalArgumentException::class.java){layout.target("../records")}
+        assertThrows(IllegalStateException::class.java){layout.switchTo(ArchiveGenerationLayout.LEGACY,base){}}
+        assertEquals(next,layout.activeDirectory())
+    }
+    @Test fun validatesFinalizedPcmAndRejectsTamper(){
+        val root=folder.newFolder().toPath()
+        val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
+        val p=PendingRecordings(root.resolve(".p2p-recordings"),key)
+        val id=p.prepare({}, {true},{0L}).use{
+            it.append(PcmFrame(PcmDirection.LOCAL,0,16000,1,160,320),ByteArray(320){42});it.finish(0)
+        }
+        ArchiveRestoreValidation.validate(root,key)
+        val file=root.resolve(".p2p-recordings/$id/$id.pcm.enc")
+        val bytes=Files.readAllBytes(file);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(file,bytes)
+        assertThrows(Exception::class.java){ArchiveRestoreValidation.validate(root,key)}
+    }
+    @Test fun incompleteFinalizedJournalFailsValidation(){
+        val root=folder.newFolder().toPath()
+        val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
+        Files.createDirectories(root.resolve(".p2p-recordings/${java.util.UUID.randomUUID()}"))
+        assertThrows(Exception::class.java){ArchiveRestoreValidation.validate(root,key)}
+    }
     @Test fun validationRejectsDamagedAudio(){
         val root=folder.newFolder().toPath()
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
