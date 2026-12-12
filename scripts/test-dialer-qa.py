@@ -78,7 +78,8 @@ class QaTests(unittest.TestCase):
                          "phone_shortcut_prefill_only","phone_speed_hold_and_stale_gesture",
                          "phone_speed_filter_and_accessibility","phone_peer_link_explicit_and_unlink",
                          "phone_peer_link_stale_and_filters","unified_history_sources_and_filters",
-                         "unified_history_auth_and_recording_links"}.issubset(qa.MANUAL_CASES))
+                         "unified_history_auth_and_recording_links","contact_history_exact_scope",
+                         "contact_history_handoff_and_auth"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

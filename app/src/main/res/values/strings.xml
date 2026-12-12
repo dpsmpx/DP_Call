@@ -824,4 +824,8 @@
     <string name="unified_history_search">Name, number or DP code</string>
     <string name="unified_history_answered">Answered</string>
     <string name="unified_history_archive_open">Combined history in protected archive</string>
+    <string name="contact_history_title">Contact history</string>
+    <string name="contact_history_scope_hint">Only the explicitly selected numbers and DP code. Other filters still apply.</string>
+    <string name="contact_history_show_all">Show all contacts</string>
+    <string name="contact_history_unavailable">Cannot open contact history now.</string>
 </resources>

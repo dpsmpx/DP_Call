@@ -32,12 +32,12 @@ class UnifiedCallHistory(system:List<SystemCallEntry>,peer:List<PeerHistoryEntry
             .sortedWith(compareByDescending<UnifiedHistoryRow>{it.startedAtMs}.thenBy{it.key})
     }
     fun filter(source:HistorySource=HistorySource.ALL,type:HistoryType=HistoryType.ALL,
-               query:String="",linkedOnly:Boolean=false):List<UnifiedHistoryRow>{
+               query:String="",linkedOnly:Boolean=false,scope:HistoryContactScope?=null):List<UnifiedHistoryRow>{
         val q=query.take(80)
         val systemMatches=if(source==HistorySource.P2P)emptySet() else directory.filter(
             rows.mapNotNull{(it as? UnifiedHistoryRow.System)?.entry},q
         ).mapTo(HashSet(),SystemCallHistory::key)
-        return rows.filter{row->when(row){
+        return rows.filter{row->(scope==null||scope.matches(row))&&when(row){
             is UnifiedHistoryRow.System->source!=HistorySource.P2P&&(!linkedOnly||row.links>0)&&
                 (type==HistoryType.ALL||type==systemType(row.entry.kind))&&
                 SystemCallHistory.key(row.entry) in systemMatches

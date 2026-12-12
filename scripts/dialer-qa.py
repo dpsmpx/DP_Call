@@ -27,6 +27,7 @@ MANUAL_CASES = (
     "phone_speed_hold_and_stale_gesture", "phone_speed_filter_and_accessibility",
     "phone_peer_link_explicit_and_unlink", "phone_peer_link_stale_and_filters",
     "unified_history_sources_and_filters", "unified_history_auth_and_recording_links",
+    "contact_history_exact_scope", "contact_history_handoff_and_auth",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

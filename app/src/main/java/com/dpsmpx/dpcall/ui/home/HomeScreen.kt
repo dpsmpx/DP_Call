@@ -114,6 +114,7 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhonePeerLink
 import com.dpsmpx.dpcall.archive.DirectoryPeer
 import com.dpsmpx.dpcall.archive.PhonePeerAssociation
+import com.dpsmpx.dpcall.archive.ui.HistoryNavigation
 import kotlinx.coroutines.CancellationException
 import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
 import com.dpsmpx.dpcall.telephony.SystemDialer
@@ -177,6 +178,10 @@ fun HomeScreen(
     fun dialPhone(row:PhoneContactCandidate){
         if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(context,row.number))
             Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
+    }
+    fun contactHistory(peer:String?,numbers:List<String>){
+        if(CallManager.uiState.value.state!=CallState.IDLE||!HistoryNavigation.open(context,peer,numbers))
+            Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
     }
     fun editLink(row:PhoneContactCandidate){
         if(!linkBusy){linkError=false;linkRow=row}
@@ -433,7 +438,9 @@ fun HomeScreen(
                             if(contact!=null)ContactItem(contact=contact,onCall={onCall(contact)},
                                 onRename={contactToRename=contact},onDelete={contactToDelete=contact},
                                 linkedRows=entry.rows,phoneEnabled=liveCall.state==CallState.IDLE,
-                                onDialPhone=::dialPhone,onLink=::editLink)
+                                onDialPhone=::dialPhone,onLink=::editLink,
+                                onHistory={contactHistory(contact.code,entry.rows.map{it.number})},
+                                onPhoneHistory={contactHistory(null,listOf(it.number))})
                         }
                         if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
                             Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.titleSmall)
@@ -443,14 +450,17 @@ fun HomeScreen(
                                 contact = contact,
                                 onCall = { onCall(contact) },
                                 onRename = { contactToRename = contact },
-                                onDelete = { contactToDelete = contact }
+                                onDelete = { contactToDelete = contact },
+                                onHistory = { contactHistory(contact.code,emptyList()) }
                             )
                         }
                         if(shownPhones.isNotEmpty()) item(key="directory-phone-heading"){
                             Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.titleSmall)
                         }
                         items(shownPhones,key={"phone-${it.key}"}) { group ->
-                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE,onLink=::editLink,onDial=::dialPhone)
+                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE,onLink=::editLink,onDial=::dialPhone,
+                                onHistory={contactHistory(null,listOf(it.number))},
+                                onGroupHistory={contactHistory(null,group.rows.map{it.number})})
                         }
                         if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
                             item(key="empty"){
@@ -1099,7 +1109,8 @@ private fun shareAppLink(context: Context) {
 @Composable
 private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
     linkedRows:List<PhoneContactCandidate> = emptyList(),phoneEnabled:Boolean=false,
-    onDialPhone:(PhoneContactCandidate)->Unit={},onLink:(PhoneContactCandidate)->Unit={}) {
+    onDialPhone:(PhoneContactCandidate)->Unit={},onLink:(PhoneContactCandidate)->Unit={},
+    onHistory:()->Unit={},onPhoneHistory:(PhoneContactCandidate)->Unit={}) {
     var menuOpen by remember { mutableStateOf(false) }
     val legacy = !CodeValidator.isValid(contact.code)
     Card(
@@ -1152,6 +1163,7 @@ private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Un
                     Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text={Text(stringResource(R.string.contact_history_title))},onClick={menuOpen=false;onHistory()})
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename)) },
                         leadingIcon = { Icon(Icons.Default.Edit, null) },
@@ -1168,7 +1180,7 @@ private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Un
         if(linkedRows.isNotEmpty()){
             Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp)){
                 Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.labelMedium)
-                for(row in linkedRows)DirectoryPhoneRow(row,phoneEnabled,onDialPhone,onLink)
+                for(row in linkedRows)DirectoryPhoneRow(row,phoneEnabled,onDialPhone,onLink,onPhoneHistory)
             }
         }
     }

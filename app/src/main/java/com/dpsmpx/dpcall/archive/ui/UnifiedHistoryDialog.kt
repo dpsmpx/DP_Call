@@ -42,7 +42,7 @@ private fun systemLabel(kind:SystemCallKind)=when(kind){
 @Composable
 internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
-    contactsUnavailable:Boolean,busy:Boolean,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
+    contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
     var query by remember{mutableStateOf("")}
     var source by remember{mutableStateOf(HistorySource.ALL)}
     var type by remember{mutableStateOf(HistoryType.ALL)}
@@ -50,11 +50,15 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     var sourceMenu by remember{mutableStateOf(false)}
     var typeMenu by remember{mutableStateOf(false)}
     val timeline=remember(system,peers,directory,links){UnifiedCallHistory(system,peers,directory,links)}
-    val visible=remember(timeline,source,type,query,linkedOnly){timeline.filter(source,type,query,linkedOnly)}
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.unified_history_title))},
+    val visible=remember(timeline,source,type,query,linkedOnly,scope){timeline.filter(source,type,query,linkedOnly,scope)}
+    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(stringResource(R.string.unified_history_notice),style=MaterialTheme.typography.bodySmall)
+                if(scope!=null){
+                    Text(stringResource(R.string.contact_history_scope_hint),style=MaterialTheme.typography.bodySmall)
+                    TextButton(enabled=!busy,onClick=onClearScope){Text(stringResource(R.string.contact_history_show_all))}
+                }
                 if(peerUnavailable)Text(stringResource(R.string.unified_history_peer_error),color=MaterialTheme.colorScheme.error)
                 if(contactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(query,{query=it.take(80)},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth(),

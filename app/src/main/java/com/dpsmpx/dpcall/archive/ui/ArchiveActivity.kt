@@ -121,6 +121,8 @@ class ArchiveActivity : ComponentActivity() {
     private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
     private var showSystemHistory by mutableStateOf(false)
     private var unifiedHistory by mutableStateOf(false)
+    private var requestedHistoryScope by mutableStateOf<HistoryContactScope?>(null)
+    private var activeHistoryScope by mutableStateOf<HistoryContactScope?>(null)
     private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
     private var peerHistoryUnavailable by mutableStateOf(false)
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
@@ -210,6 +212,7 @@ class ArchiveActivity : ComponentActivity() {
         pendingMode = null
         awaitingCredential = false
         if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
+            requestedHistoryScope=null
             status = R.string.archive_auth_error
             return@registerForActivityResult
         }
@@ -288,6 +291,7 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedHistoryScope=HistoryNavigation.consume(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         vault = ArchiveKeyVault(this)
@@ -365,6 +369,8 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun lock(keepBackupSelection:Boolean=false) {
         generation++
+        if(!keepBackupSelection)requestedHistoryScope=null
+        activeHistoryScope=null
         if(!keepBackupSelection)backupSelection=null
         backupRunning=false
         backupProgress=0L
@@ -1697,6 +1703,7 @@ class ArchiveActivity : ComponentActivity() {
         val active=archive?:return
         if(busy||!active.isAuthorized())return
         val stamp=generation
+        val requested=requestedHistoryScope
         busy=true;historyPreview=null;historyAdded=null
         operation=lifecycleScope.launch{
             val job=currentCoroutineContext().job
@@ -1719,6 +1726,8 @@ class ArchiveActivity : ComponentActivity() {
                     catch(_:Exception){null}
                 }
                 if(stamp==generation&&active.isAuthorized()){
+                    activeHistoryScope=requested
+                    requestedHistoryScope=null
                     peerHistory=peers.orEmpty()
                     peerHistoryUnavailable=peers==null
                     unifiedHistory=true
@@ -1915,6 +1924,8 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun closeSystemHistory(){
+        activeHistoryScope=null
+        requestedHistoryScope=null
         showSystemHistory=false
         unifiedHistory=false
         peerHistory=emptyList()
@@ -1959,8 +1970,9 @@ class ArchiveActivity : ComponentActivity() {
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
         if(unifiedHistory&&preview==null){
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
-                peerHistoryUnavailable,historyContactsUnavailable,busy,
-                onManage={unifiedHistory=false},
+                peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,
+                onClearScope={activeHistoryScope=null},
+                onManage={activeHistoryScope=null;unifiedHistory=false},
                 onLinks={entry->openSystemCallLinks(entry)},
                 onDismiss={if(!busy)closeSystemHistory()})
             return
@@ -2394,7 +2406,7 @@ class ArchiveActivity : ComponentActivity() {
                         if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
                     }
                     OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
-                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.unified_history_title))}
+                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(if(requestedHistoryScope!=null)R.string.contact_history_title else R.string.unified_history_title))}
                     OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {

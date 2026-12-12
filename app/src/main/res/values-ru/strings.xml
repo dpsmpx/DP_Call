@@ -823,4 +823,8 @@
     <string name="unified_history_search">Имя, номер или DP-код</string>
     <string name="unified_history_answered">Принят</string>
     <string name="unified_history_archive_open">Общая история в защищённом архиве</string>
+    <string name="contact_history_title">История контакта</string>
+    <string name="contact_history_scope_hint">Только явно выбранные номера и DP-код. Остальные фильтры также действуют.</string>
+    <string name="contact_history_show_all">Показать все контакты</string>
+    <string name="contact_history_unavailable">Сейчас невозможно открыть историю контакта.</string>
 </resources>

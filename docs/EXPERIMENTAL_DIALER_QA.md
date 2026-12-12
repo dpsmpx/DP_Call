@@ -75,3 +75,6 @@ Select phone number, search existing peer, confirm, check All combined card and 
 
 ## M50 — protected combined history (NOT_TESTED)
 Authenticate, open combined history, verify source labels, chronological ordering, source and outcome filters, name/formatted number/code search, private number, identical P2P events and explicit recording link navigation. Verify separate system import preview, role/permission gates, close/lock/screen-off and reauthentication, unavailable P2P snapshot and ordinary APK no system scan. No automatic matching or source mutation. M49 CI 48961107055 SUCCESS.
+
+## M51 — contact-scoped archive navigation (NOT_TESTED)
+Open from phone row/group, P2P menu and combined card; authenticate then tap Contact history. Check exact numbers/code (no suffix matching), source/search intersection, private numbers excluded, clear scope, credential denial, screen-off, back, process recreation, repeated/expired token, no identifier extras or auto call. Scope captures selected identifiers at tap, not a live identity association. M50 CI 48962242535 SUCCESS.
