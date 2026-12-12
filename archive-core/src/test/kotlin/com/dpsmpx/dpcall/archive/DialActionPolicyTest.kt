@@ -28,4 +28,22 @@ class DialActionPolicyTest{
         assertEquals(Action.BLOCKED,DialActionPolicy.action(" ".repeat(78)+"123",null,true,true,true,true,false))
         assertEquals(Action.BLOCKED,DialActionPolicy.action("123;4",null,true,true,true,true,false))
     }
+    @Test fun backgroundOrLockedCannotDispatchAnyAction(){
+        for(managed in listOf(false,true))for(granted in listOf(false,true)){
+            assertEquals(Action.BLOCKED,DialActionPolicy.action("123",null,managed,managed,true,granted,false,foreground=false))
+        }
+    }
+    @Test fun successfulDispatchCannotRepeat(){
+        for(managed in listOf(false,true)){
+            assertEquals(Action.BLOCKED,DialActionPolicy.action("123",null,managed,managed,true,true,false,dispatched=true))
+        }
+    }
+    @Test fun serviceCodeMustBeReconfirmedAfterPermission(){
+        assertEquals(Action.REQUEST_PERMISSION,DialActionPolicy.action("*100#","*100#",true,true,true,false,false))
+        assertEquals(Action.BLOCKED,DialActionPolicy.action("*100#",null,true,true,true,true,false))
+        assertEquals(Action.PLACE,DialActionPolicy.action("*100#","*100#",true,true,true,true,false))
+    }
+    @Test fun backgroundCannotRequestPermissionForConfirmedCode(){
+        assertEquals(Action.BLOCKED,DialActionPolicy.action("*100#","*100#",true,true,true,false,false,foreground=false))
+    }
 }
