@@ -194,6 +194,8 @@ class ArchiveActivity : ComponentActivity() {
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
     private var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var textEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var confirmRetranscribe by mutableStateOf(false)
     private var speakerAvailable by mutableStateOf(false)
     private var confirmDiarization by mutableStateOf(false)
     private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
@@ -456,6 +458,8 @@ class ArchiveActivity : ComponentActivity() {
         taskLedger = PrivateTaskLedger()
         taskProposal = null
         speakerEdit = null
+        textEdit=null
+        confirmRetranscribe=false
         speakerAvailable = false
         confirmDiarization = false
         suggestionBatch = null
@@ -1263,7 +1267,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||backupSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1416,6 +1420,27 @@ class ArchiveActivity : ComponentActivity() {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
             finally { if (stamp == generation) busy = false }
+        }
+    }
+
+    private fun correctTranscript(record:ArchiveRecording,index:Int,segment:TranscriptSegment,replacement:String?){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;status=null
+        operation=lifecycleScope.launch{
+            try{
+                val updated=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.correctTranscript(record.id,index,TaskSourceFingerprint.of(segment),replacement)
+                }}
+                if(stamp==generation&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id){
+                    selectedTranscript=record to updated
+                    suggestionBatch=null;suggestionRecord=null;taskProposal=null
+                    hits=emptyList();searched=false
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
         }
     }
 
@@ -2712,12 +2737,16 @@ class ArchiveActivity : ComponentActivity() {
                             Text(stringResource(if(report.diarized)R.string.archive_asr_timing_speaker else R.string.archive_asr_timing_plain),
                                 style=MaterialTheme.typography.bodySmall)
                         }
-                        Button(onClick = { transcribe(record,normalize=normalize) }, enabled = !busy) {
+                        Button(onClick = { if(transcript?.originalTexts?.isNotEmpty()==true)confirmRetranscribe=true else transcribe(record,normalize=normalize) }, enabled = !busy) {
                             Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                         }
+                        if(confirmRetranscribe)AlertDialog(onDismissRequest={confirmRetranscribe=false},
+                            title={Text(stringResource(R.string.archive_retranscribe))},text={Text(stringResource(R.string.archive_text_retranscribe_warning))},
+                            confirmButton={TextButton(enabled=!busy,onClick={confirmRetranscribe=false;transcribe(record,normalize=normalize)}){Text(stringResource(R.string.archive_retranscribe))}},
+                            dismissButton={TextButton(onClick={confirmRetranscribe=false}){Text(stringResource(R.string.archive_cancel))}})
                         if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
                         if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
-                            title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
+                            title={Text(stringResource(R.string.archive_diarize))},text={Column{Text(stringResource(R.string.archive_diarize_confirm));if(transcript?.originalTexts?.isNotEmpty()==true)Text(stringResource(R.string.archive_text_retranscribe_warning))}},
                             confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize)}){Text(stringResource(R.string.archive_diarize))}},
                             dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
@@ -2735,6 +2764,27 @@ class ArchiveActivity : ComponentActivity() {
                             val reviewOptions=if(run==null) listOf(SpeakerReviewFilter.ALL,SpeakerReviewFilter.UNKNOWN) else SpeakerReviewFilter.entries.toList()
                             val effectiveFilter=reviewFilter.takeIf{it in reviewOptions} ?: SpeakerReviewFilter.ALL
                             val visibleSegments=remember(transcript,effectiveFilter){SpeakerReview.indices(transcript,effectiveFilter)}
+                            Text(stringResource(R.string.archive_text_corrected_count,transcript.originalTexts.size),style=MaterialTheme.typography.bodySmall)
+                            textEdit?.let{(index,segment)->
+                                key(record.id,index,segment){
+                                    var draft by remember{mutableStateOf(segment.text)}
+                                    val original=transcript.originalTexts[index]
+                                    AlertDialog(onDismissRequest={textEdit=null},title={Text(stringResource(R.string.archive_text_edit))},
+                                        text={Column(Modifier.verticalScroll(rememberScrollState())){
+                                            Text(stringResource(R.string.archive_text_edit_notice),style=MaterialTheme.typography.bodySmall)
+                                            original?.let{Text(stringResource(R.string.archive_text_original,it),style=MaterialTheme.typography.bodySmall)}
+                                            OutlinedTextField(draft,{draft=it.take(TranscriptCorrections.MAX_TEXT_BYTES)},Modifier.fillMaxWidth(),
+                                                label={Text(stringResource(R.string.archive_text_edit))},minLines=3,maxLines=8,
+                                                isError=!TranscriptCorrections.validText(draft))
+                                            if(original!=null)TextButton(enabled=!busy,onClick={draft=original}){
+                                                Text(stringResource(R.string.archive_text_restore))
+                                            }
+                                        }},confirmButton={TextButton(enabled=!busy&&draft!=segment.text&&TranscriptCorrections.validText(draft),onClick={
+                                            textEdit=null;correctTranscript(record,index,segment,draft)
+                                        }){Text(stringResource(R.string.archive_text_save))}},
+                                        dismissButton={TextButton(onClick={textEdit=null}){Text(stringResource(R.string.archive_cancel))}})
+                                }
+                            }
                             speakerEdit?.let { (index,segment) ->
                                 AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
                                     text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),
@@ -2784,6 +2834,8 @@ class ArchiveActivity : ComponentActivity() {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
                                             Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
                                         }
+                                        if(index in transcript.originalTexts)Text(stringResource(R.string.archive_text_corrected),style=MaterialTheme.typography.bodySmall)
+                                        TextButton(enabled=!busy,onClick={textEdit=index to segment}){Text(stringResource(R.string.archive_text_edit))}
                                         if(run!=null) {
                                             val reviewed=index in run.reviewed
                                             val original=run.originalLabels[index]

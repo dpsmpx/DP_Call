@@ -18,7 +18,8 @@ internal object TranscriptCodec {
     fun write(value: LocalTranscript, output: OutputStream) {
         require(value.segments.size <= MAX_SEGMENTS)
         val out = DataOutputStream(output)
-        out.writeInt(if(value.diarization==null) 1 else 2)
+        val version=if(value.originalTexts.isNotEmpty())3 else if(value.diarization==null)1 else 2
+        out.writeInt(version)
         with(value.model) {
             for (value in listOf(id,revision,backend,license,sha256,language)) field(out,value,MAX_FIELD)
             out.writeLong(bytes)
@@ -31,6 +32,7 @@ internal object TranscriptCodec {
             out.writeBoolean(segment.speaker != null)
             segment.speaker?.let { field(out,it,MAX_FIELD) }
         }
+        if(version==3)out.writeBoolean(value.diarization!=null)
         value.diarization?.let{run ->
             field(out,run.modelHash,MAX_FIELD)
             field(out,run.algorithm,MAX_FIELD)
@@ -40,12 +42,18 @@ internal object TranscriptCodec {
                 out.writeByte(label or (if(i in run.reviewed) 0x80 else 0))
             }
         }
+        if(version==3){
+            out.writeInt(value.originalTexts.size)
+            for((index,original) in value.originalTexts.toSortedMap()){
+                out.writeInt(index);field(out,original,MAX_TEXT)
+            }
+        }
         out.flush()
     }
     fun read(input: InputStream): LocalTranscript {
         val data = DataInputStream(input)
         val version=data.readInt()
-        if(version !in 1..2) throw IOException("Unsupported transcript version")
+        if(version !in 1..3) throw IOException("Unsupported transcript version")
         val id = field(data,MAX_FIELD)
         val revision = field(data,MAX_FIELD)
         val backend = field(data,MAX_FIELD)
@@ -63,7 +71,7 @@ internal object TranscriptCodec {
             val speaker = if (data.readBoolean()) field(data,MAX_FIELD) else null
             segments.add(TranscriptSegment(start,end,text,speaker))
         }
-        val diarization=if(version==2) {
+        val diarization=if(version==2||version==3&&data.readBoolean()) {
             val hash=field(data,MAX_FIELD)
             val algorithm=field(data,MAX_FIELD)
             val originals=ArrayList<Int?>(count)
@@ -77,8 +85,20 @@ internal object TranscriptCodec {
             }
             DiarizationRun(hash,algorithm,originals,reviewed)
         } else null
+        val originals=HashMap<Int,String>()
+        if(version==3){
+            val edited=data.readInt()
+            if(edited !in 1..count)throw IOException("Invalid correction count")
+            repeat(edited){
+                val index=data.readInt()
+                if(index !in segments.indices||index in originals)throw IOException("Invalid correction index")
+                val original=field(data,MAX_TEXT)
+                if(!TranscriptCorrections.validText(original)||original==segments[index].text||!TranscriptCorrections.validText(segments[index].text))throw IOException("Invalid correction text")
+                originals[index]=original
+            }
+        }
         if (data.read() != -1) throw IOException("Trailing transcript data")
-        return LocalTranscript(model,segments,diarization)
+        return LocalTranscript(model,segments,diarization,originals)
     }
     private fun field(out: DataOutputStream, value: String, max: Int) {
         val bytes = value.toByteArray(Charsets.UTF_8)

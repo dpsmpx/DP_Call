@@ -855,4 +855,12 @@
     <string name="peer_history_recent_changed">Недавний журнал изменился или недоступен. Откройте его и подтвердите снова.</string>
     <string name="peer_history_recent_loading">Загрузка недавних звонков…</string>
     <string name="peer_history_recent_unavailable">Недавняя история звонков недоступна. Существующие данные не перезаписаны.</string>
+    <string name="archive_text_edit">Исправить текст реплики</string>
+    <string name="archive_text_edit_notice">Изменится только эта реплика. Исходный распознанный текст, аудио, таймкоды и метки говорящих сохраняются. Подтверждённые задачи не изменяются.</string>
+    <string name="archive_text_original">Исходное распознавание: %1$s</string>
+    <string name="archive_text_restore">Восстановить исходный текст</string>
+    <string name="archive_text_save">Сохранить исправление</string>
+    <string name="archive_text_corrected">Исправлено вручную</string>
+    <string name="archive_text_corrected_count">Исправленных реплик: %1$d</string>
+    <string name="archive_text_retranscribe_warning">Новое распознавание заменит текущую расшифровку и ручные исправления. Аудио и подтверждённые задачи сохранятся.</string>
 </resources>

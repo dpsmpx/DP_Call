@@ -856,4 +856,12 @@
     <string name="peer_history_recent_changed">Recent journal changed or is unavailable. Reopen and confirm again.</string>
     <string name="peer_history_recent_loading">Loading recent calls…</string>
     <string name="peer_history_recent_unavailable">Recent call history is unavailable. Existing data has not been replaced.</string>
+    <string name="archive_text_edit">Correct transcript text</string>
+    <string name="archive_text_edit_notice">Only this utterance changes. The first recognized text, audio, timestamps and speaker labels are retained. Existing confirmed tasks are not changed.</string>
+    <string name="archive_text_original">Original recognition: %1$s</string>
+    <string name="archive_text_restore">Restore original text</string>
+    <string name="archive_text_save">Save correction</string>
+    <string name="archive_text_corrected">Manually corrected</string>
+    <string name="archive_text_corrected_count">Corrected utterances: %1$d</string>
+    <string name="archive_text_retranscribe_warning">New recognition replaces the current transcript and its manual corrections. Audio and existing confirmed tasks remain unchanged.</string>
 </resources>

@@ -96,3 +96,6 @@ Upgrade with existing recent rows; verify 500 limit and 2500 combined projection
 
 ## M57 — recent journal integrity (NOT_TESTED)
 Verify load/empty/unavailable states, stale clear after new call, exact selection, lock during archive removal, and source-specific error. Screenshot fixture uses production exact removal API. CI 48982541645 failed on test compile; no APK built in that run. Physical acceptance remains pending.
+
+## M58 — manual transcript correction (NOT_TESTED)
+Edit a recognized utterance, repeat edits, restore original, verify playback timestamps, speaker review, updated search and unconfirmed task suggestions. Verify lock/stop dismisses draft, stale edits rejected, backup roundtrip preserves original and corrected text. Confirm re-recognition warning and unchanged confirmed tasks. M57 CI 48983396676 SUCCESS.
