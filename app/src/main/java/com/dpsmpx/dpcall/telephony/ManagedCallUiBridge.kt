@@ -64,9 +64,10 @@ internal object ManagedCallUiBridge {
     }
     fun notificationAction(token:UUID,id:UUID,action:ManagedCallAction):ManagedDispatch{
         main()
-        if(!session.owns(token))return ManagedDispatch.STALE
-        if(!ManagedCallPresentation.notificationActionAllowed(mutable.value.calls,id,action))return ManagedDispatch.UNAVAILABLE
-        return dispatch(token,id,action)
+        return session.dispatch(token){
+            if(allowed?.invoke()!=true)ManagedDispatch.UNAVAILABLE
+            else adapter?.notificationDispatch(id,action)?:ManagedDispatch.STALE
+        }
     }
     fun changeRoute(token:UUID,id:String):ManagedDispatch{
         main()

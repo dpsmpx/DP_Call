@@ -10,9 +10,15 @@ class ManagedCallsTest {
         val actions=mutableListOf<Pair<ManagedCallAction,Char?>>()
         var stops=0
         var fail=false
-        override fun read(id:UUID)=ManagedCallSnapshot(id,phase,canHold=hold)
+        var unreadable=false
+        var wrongId=false
+        var stopFails=false
+        override fun read(id:UUID):ManagedCallSnapshot{
+            if(unreadable)error("read failed")
+            return ManagedCallSnapshot(if(wrongId)UUID(0,0)else id,phase,number="123",canHold=hold)
+        }
         override fun perform(action:ManagedCallAction,digit:Char?){if(fail)error("system rejected");actions.add(action to digit)}
-        override fun stopTone(){stops++}
+        override fun stopTone(){stops++;if(stopFails)error("stop failed")}
     }
     @Test fun incomingRequiresRinging() {
         val p=Fake(ManagedCallPhase.RINGING);val r=ManagedCallRegistry();val id=r.attach(p)
@@ -65,6 +71,48 @@ class ManagedCallsTest {
         assertNull(ManagedCallPrivacy.visibleNumber("*100#",true))
         assertNull(ManagedCallPrivacy.visibleNumber("sip:someone",true))
         assertEquals("+79991234567",ManagedCallPrivacy.visibleNumber("+7 (999) 123-45-67",true))
+    }
+    @Test fun unreadableCallRemainsOccupiedWithoutStaleIdentity(){
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry();val id=r.attach(p)
+        assertEquals("123",r.snapshots().single().number)
+        p.unreadable=true
+        assertEquals(ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN),r.snapshots().single())
+        assertEquals(ManagedDispatch.FAILED,r.dispatch(id,ManagedCallAction.HANG_UP))
+        assertTrue(p.actions.isEmpty())
+        p.unreadable=false
+        assertEquals(ManagedCallPhase.ACTIVE,r.snapshots().single().phase)
+    }
+    @Test fun unreadableBindingDoesNotHideHealthyPeer(){
+        val r=ManagedCallRegistry();val broken=Fake();val good=Fake(ManagedCallPhase.RINGING)
+        val a=r.attach(broken);val b=r.attach(good);broken.unreadable=true;broken.stopFails=true
+        assertEquals(listOf(a,b),r.snapshots().map{it.id})
+        assertEquals(ManagedDispatch.SENT,r.dispatch(b,ManagedCallAction.ANSWER))
+        r.clear();assertTrue(r.snapshots().isEmpty())
+    }
+    @Test fun wrongIdentityNeverExposesCapabilitiesAndStopsTone(){
+        val r=ManagedCallRegistry();val p=Fake(ManagedCallPhase.ACTIVE,true);val id=r.attach(p)
+        p.wrongId=true
+        r.refresh(id);assertEquals(1,p.stops)
+        assertEquals(ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN),r.snapshots().single())
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.HOLD))
+        assertTrue(p.actions.isEmpty())
+    }
+    @Test fun notificationTargetIsReadLiveBeforeDispatch(){
+        val r=ManagedCallRegistry();val first=Fake(ManagedCallPhase.ACTIVE);val second=Fake(ManagedCallPhase.HOLDING)
+        val a=r.attach(first);val b=r.attach(second)
+        assertEquals(a,ManagedCallPresentation.target(r.snapshots())!!.id)
+        second.phase=ManagedCallPhase.RINGING
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.notificationDispatch(a,ManagedCallAction.HANG_UP))
+        assertEquals(ManagedDispatch.SENT,r.notificationDispatch(b,ManagedCallAction.ANSWER))
+        assertTrue(first.actions.isEmpty())
+    }
+    @Test fun failedReadAndDetachTryToStopToneWithoutDisconnect(){
+        val r=ManagedCallRegistry();val p=Fake(ManagedCallPhase.ACTIVE);val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.DTMF,'1'))
+        p.unreadable=true;p.stopFails=true
+        assertEquals(ManagedDispatch.FAILED,r.dispatch(id,ManagedCallAction.HOLD))
+        assertEquals(1,p.stops)
+        r.detach(id);assertEquals(2,p.stops);assertEquals(1,p.actions.size)
     }
     @Test fun unknownTerminalAndSystemErrorsFailClosed() {
         val r=ManagedCallRegistry();val p=Fake(ManagedCallPhase.UNKNOWN);val id=r.attach(p)

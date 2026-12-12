@@ -18,7 +18,8 @@ object ManagedCallPresentation {
     /** Deterministic UI order: incoming, active, outgoing/setup, held, then terminal/unknown. */
     fun ordered(calls:List<ManagedCallSnapshot>):List<ManagedCallSnapshot> = calls.sortedWith(order)
     fun audioAllowed(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):Boolean=
-        peerIdle && calls.any{it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING}
+        peerIdle && calls.none{it.phase==ManagedCallPhase.UNKNOWN} &&
+            calls.count{!it.hasParent&&(it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING)}==1
     fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean):Boolean=!locked&&calls.isEmpty()
     /** A notification-launched screen must never silently attach to a different service or call. */
     fun screenAllowed(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean{

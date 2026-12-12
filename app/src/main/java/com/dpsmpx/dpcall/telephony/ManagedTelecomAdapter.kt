@@ -31,13 +31,16 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
     private fun assertThread(){check(Looper.myLooper()==handler.looper)}
     fun hasBindings():Boolean{assertThread();return bindings.isNotEmpty()}
+    fun liveSnapshots():List<ManagedCallSnapshot>{assertThread();return registry.snapshots()}
     private fun publish(){
         val rows=registry.snapshots()
         val byId=rows.associateBy{it.id}
         val callsById=bindings.entries.associate{it.value.id to it.key}
         mutable.value=rows.map{row->
             val source=callsById[row.id]
-            val offered=source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()
+            val offered=if(row.phase==ManagedCallPhase.UNKNOWN)emptySet() else
+                try{source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()}
+                catch(_:Exception){emptySet()}
             row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{ManagedConferencePolicy.permits(row,it,offered)}==true})
         }
         onChanged()
@@ -47,7 +50,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         assertThread()
         if(bindings.containsKey(call))return
         // Self-managed P2P calls have their own TelecomBridge and UI.
-        if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED))return
+        if(isSelfManaged(call)==true)return
         val port=AndroidPort(call,handler,accountLabel)
         val id=registry.attach(port)
         val callback=object:Call.Callback(){
@@ -62,21 +65,31 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         bindings[call]=Binding(id,callback,port)
         try {
             call.registerCallback(callback,handler)
-        } catch(e:Exception) {
-            bindings.remove(call);registry.detach(id);throw e
+            port.callbackReady=true
+        } catch(_:Exception) {
+            // Keep occupancy until onCallRemoved even if callback registration failed.
+            // No actions or caller identity are exposed for this disabled binding.
+            port.callbackReady=false
+            try{call.unregisterCallback(callback)}catch(_:Exception){}
         }
         publish()
     }
     private fun changed(call:Call) {
         assertThread()
         val binding=bindings[call] ?: return
-        if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){remove(call);return}
+        if(isSelfManaged(call)==true){remove(call);return}
         registry.refresh(binding.id)
         publish()
     }
     fun dispatch(id:UUID,action:ManagedCallAction,digit:Char?=null):ManagedDispatch {
         assertThread()
         val result=registry.dispatch(id,action,digit)
+        publish()
+        return result
+    }
+    fun notificationDispatch(id:UUID,action:ManagedCallAction):ManagedDispatch{
+        assertThread()
+        val result=registry.notificationDispatch(id,action)
         publish()
         return result
     }
@@ -94,6 +107,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             source.key.conference(target.key)
             ManagedDispatch.SENT
         }catch(_:Exception){ManagedDispatch.FAILED}
+        finally{publish()}
     }
     fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
         assertThread()
@@ -107,7 +121,8 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     fun remove(call:Call) {
         assertThread()
         val binding=bindings.remove(call) ?: return
-        try {call.unregisterCallback(binding.callback)}
+        binding.port.callbackReady=false
+        try {call.unregisterCallback(binding.callback)}catch(_:Exception){}
         finally {binding.port.clearAccountSelection();registry.detach(binding.id);publish()}
     }
     fun clear() {
@@ -116,16 +131,21 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val old=bindings.entries.map{it.key to it.value}
         bindings.clear()
         for((call,binding) in old){
+            binding.port.callbackReady=false
             binding.port.clearAccountSelection()
-            runCatching{call.unregisterCallback(binding.callback)}
+            try{call.unregisterCallback(binding.callback)}catch(_:Exception){}
         }
         registry.clear()
         mutable.value=emptyList()
         onChanged()
     }
 
+    private fun isSelfManaged(call:Call):Boolean?=
+        try{call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)}catch(_:Exception){null}
+
     private class AndroidPort(private val call:Call,private val handler:Handler,
                               private val accountLabel:(PhoneAccountHandle)->String?):ManagedCallPort {
+        var callbackReady=false
         private val accounts=ManagedAccountChoices<PhoneAccountHandle>()
         private var selectionTimeout:Runnable?=null
         private fun cancelSelectionTimeout(){
@@ -135,13 +155,14 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         fun clearAccountSelection(){cancelSelectionTimeout();accounts.clear()}
         private var timing=ManagedCallTiming()
         private var tonePlaying=false
-        private val stop=Runnable{stopTone()}
+        private val stop=Runnable{try{stopTone()}catch(_:Exception){}}
         @Suppress("DEPRECATION")
         override fun read(id:UUID):ManagedCallSnapshot {
+            check(callbackReady){"Call callback unavailable"}
             val d=call.details
             if(d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
                 clearAccountSelection()
-                return ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN)
+                throw IllegalStateException("Call is not system managed")
             }
             val state=if(Build.VERSION.SDK_INT>=31)d.state else call.state
             val number=ManagedCallPrivacy.visibleNumber(
@@ -192,6 +213,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         }
         @Suppress("DEPRECATION")
         fun selectAccount(id:UUID,token:UUID,onTimeout:()->Unit):ManagedDispatch{
+            if(!callbackReady)return ManagedDispatch.UNAVAILABLE
             val details=call.details
             val state=if(Build.VERSION.SDK_INT>=31)details.state else call.state
             if(state!=Call.STATE_SELECT_PHONE_ACCOUNT || details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)){
@@ -225,6 +247,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             }
         }
         override fun perform(action:ManagedCallAction,digit:Char?) {
+            check(callbackReady&&!call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED))
             if(action!=ManagedCallAction.DTMF)stopTone()
             when(action) {
                 ManagedCallAction.ANSWER -> call.answer(VideoProfile.STATE_AUDIO_ONLY)
@@ -246,8 +269,8 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         override fun stopTone() {
             handler.removeCallbacks(stop)
             if(tonePlaying) {
-                tonePlaying=false
                 call.stopDtmfTone()
+                tonePlaying=false
             }
         }
         private fun phase(state:Int):ManagedCallPhase=when(state) {

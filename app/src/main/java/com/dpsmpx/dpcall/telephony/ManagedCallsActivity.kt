@@ -283,7 +283,7 @@ class ManagedCallsActivity:ComponentActivity(){
                 ManagedCallPhase.HOLDING->R.string.managed_phase_holding
                 ManagedCallPhase.DISCONNECTING->R.string.managed_phase_disconnecting
                 ManagedCallPhase.DISCONNECTED->R.string.managed_phase_disconnected
-                ManagedCallPhase.UNKNOWN->R.string.sim_audio_unknown
+                ManagedCallPhase.UNKNOWN->R.string.managed_phase_unavailable
             }))
             if(call.phase in setOf(ManagedCallPhase.ACTIVE,ManagedCallPhase.HOLDING,ManagedCallPhase.DISCONNECTING,ManagedCallPhase.DISCONNECTED)){
                 call.timing.elapsedSeconds(clock)?.let{seconds->

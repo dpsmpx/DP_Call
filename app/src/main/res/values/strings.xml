@@ -793,4 +793,5 @@
     <string name="archive_backup_verify_deep">Also verify restorable contents (requires temporary private storage; no activation)</string>
     <string name="archive_backup_deep_verified">Supported inner audio, transcripts, active queue, tasks, history, links and finalized P2P journals passed integrity checks. Quarantined queues are not repaired or certified.</string>
     <string name="archive_backup_container_only">Only container authentication was checked. To verify the inner archive, use the additional content verification option.</string>
+    <string name="managed_phase_unavailable">Call state temporarily unavailable. Controls are disabled.</string>
 </resources>

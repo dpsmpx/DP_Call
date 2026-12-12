@@ -90,13 +90,18 @@ class ManagedInCallService:InCallService() {
         val target=ManagedCallPresentation.target(calls)
         val key=target?.let{token to (it.id to it.phase)}
         if(key!=lastNotification){
-            lastNotification=key
-            ManagedCallNotifications.publish(this,token,calls)
+            try{
+                ManagedCallNotifications.publish(this,token,calls)
+                lastNotification=key
+            }catch(_:Exception){
+                // Notification failure must not tear down the call or other bindings.
+                lastNotification=null
+            }
         }
     }
     override fun onCallAdded(call:Call) {
         super.onCallAdded(call)
-        if(call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||!hasRole())return
+        if(!hasRole()||runCatching{call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)}.getOrNull()==true)return
         if(owner==null)owner=ManagedCallUiBridge.bind(adapter,::changeRoute,::changeMute,::hasRole)
         try{adapter.add(call)}catch(_:RuntimeException){
             // A failed platform callback registration must not leave an empty owner or crash Telecom UI.
@@ -106,7 +111,7 @@ class ManagedInCallService:InCallService() {
         if(owner==null)return
         if(Build.VERSION.SDK_INT<34){
             @Suppress("DEPRECATION")
-            callAudioState?.let{legacyAudio(it)}
+            try{callAudioState?.let{legacyAudio(it)}}catch(_:Exception){settleAudio(ManagedAudioSnapshot())}
         }else publishAudio()
     }
     override fun onCallRemoved(call:Call) {
@@ -117,7 +122,7 @@ class ManagedInCallService:InCallService() {
     }
     private fun publishAudio(){owner?.let{ManagedCallUiBridge.publishAudio(it,audio)}}
     private fun audioAllowed():Boolean=hasRole() && owner?.let(ManagedCallUiBridge::owns)==true &&
-        ManagedCallPresentation.audioAllowed(adapter.state.value,CallManager.uiState.value.state==CallState.IDLE)
+        ManagedCallPresentation.audioAllowed(adapter.liveSnapshots(),CallManager.uiState.value.state==CallState.IDLE)
 
     @Suppress("DEPRECATION")
     private fun legacyAudio(state:CallAudioState){
@@ -200,7 +205,7 @@ class ManagedInCallService:InCallService() {
         owner=null
         if(token!=null && ManagedCallUiBridge.owns(token)){
             ManagedCallUiBridge.release(token)
-            ManagedCallNotifications.cancel(this)
+            try{ManagedCallNotifications.cancel(this)}catch(_:Exception){}
         }
         cancelRouteTimeout()
         audio=ManagedAudioSnapshot()

@@ -74,6 +74,14 @@ class ManagedCallPresentationTest{
         }
         assertFalse(ManagedCallPresentation.audioAllowed(emptyList(),true))
     }
+    @Test fun globalAudioDisabledForUnreadableOrAmbiguousCalls(){
+        val active=call(1,ManagedCallPhase.ACTIVE)
+        assertFalse(ManagedCallPresentation.audioAllowed(listOf(active,call(2,ManagedCallPhase.UNKNOWN)),true))
+        assertFalse(ManagedCallPresentation.audioAllowed(listOf(active,call(2,ManagedCallPhase.CONNECTING)),true))
+        assertTrue(ManagedCallPresentation.audioAllowed(listOf(active,call(2,ManagedCallPhase.HOLDING)),true))
+        assertTrue(ManagedCallPresentation.audioAllowed(listOf(active,call(2,ManagedCallPhase.ACTIVE).copy(hasParent=true)),true))
+        assertFalse(ManagedCallPresentation.audioAllowed(listOf(active.copy(hasParent=true)),true))
+    }
     @Test fun setupHiddenWhileCallPresentOrLocked(){
         assertTrue(ManagedCallPresentation.setupVisible(emptyList(),false))
         assertFalse(ManagedCallPresentation.setupVisible(emptyList(),true))

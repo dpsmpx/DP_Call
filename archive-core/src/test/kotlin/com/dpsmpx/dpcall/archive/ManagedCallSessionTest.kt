@@ -24,6 +24,12 @@ class ManagedCallSessionTest{
     @Test fun unboundNeverDispatches(){
         assertEquals(ManagedDispatch.STALE,ManagedCallSession().dispatch(UUID.randomUUID()){error("must not dispatch")})
     }
+    @Test fun platformCommandFailureDoesNotEscapeOwnerGate(){
+        val s=ManagedCallSession();val id=s.bind()
+        assertEquals(ManagedDispatch.FAILED,s.dispatch(id){error("platform failure")})
+        assertTrue(s.owns(id))
+        assertEquals(ManagedDispatch.SENT,s.dispatch(id){ManagedDispatch.SENT})
+    }
     @Test fun effectsAndPrivilegeDoNotProveLiveBackend(){
         val c=SimAudioCapabilities(true,true,true,true,true,true)
         assertFalse(c.liveProcessingSupported)

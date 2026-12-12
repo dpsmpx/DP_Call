@@ -15,7 +15,7 @@ class ManagedCallSession(private val newId:()->UUID={UUID.randomUUID()}) {
         return true
     }
     fun dispatch(token:UUID,action:()->ManagedDispatch):ManagedDispatch =
-        if(owns(token))action() else ManagedDispatch.STALE
+        if(owns(token))try{action()}catch(_:Exception){ManagedDispatch.FAILED} else ManagedDispatch.STALE
 }
 
 /** Non-invasive observations. Availability of an AudioEffect implementation

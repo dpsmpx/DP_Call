@@ -79,8 +79,22 @@ class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
         calls[id]=port
         return id
     }
-    fun snapshots():List<ManagedCallSnapshot> = calls.mapNotNull{(id,port)->
-        runCatching{port.read(id)}.getOrNull()?.takeIf{it.id==id}
+    /** An unreadable binding is still occupied. Do not retain stale caller identity
+     * or capabilities; an unknown snapshot exposes no actions. */
+    fun snapshots():List<ManagedCallSnapshot> = calls.map{(id,port)->
+        val current=read(id,port)
+        if(current==null){
+            stopSafely(port)
+            ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN)
+        }else current
+    }
+    private fun read(id:UUID,port:ManagedCallPort):ManagedCallSnapshot?=
+        try{port.read(id).takeIf{it.id==id}}catch(_:Exception){null}
+    private fun stopSafely(port:ManagedCallPort){try{port.stopTone()}catch(_:Exception){}}
+    fun notificationDispatch(id:UUID,action:ManagedCallAction):ManagedDispatch{
+        if(id !in calls)return ManagedDispatch.STALE
+        if(!ManagedCallPresentation.notificationActionAllowed(snapshots(),id,action))return ManagedDispatch.UNAVAILABLE
+        return dispatch(id,action)
     }
     fun dispatch(id:UUID,action:ManagedCallAction,digit:Char?=null):ManagedDispatch {
         val port=calls[id] ?: return ManagedDispatch.STALE
@@ -89,19 +103,22 @@ class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
         } else if(digit!=null)return ManagedDispatch.INVALID
         return try {
             val current=port.read(id)
-            if(current.id!=id || !current.permits(action))return ManagedDispatch.UNAVAILABLE
+            if(current.id!=id || !current.permits(action)){
+                if(current.id!=id||current.phase!=ManagedCallPhase.ACTIVE)stopSafely(port)
+                return ManagedDispatch.UNAVAILABLE
+            }
             port.perform(action,digit)
             // SENT means Telecom accepted the command invocation, not that state changed.
             ManagedDispatch.SENT
-        } catch(_:Exception){ManagedDispatch.FAILED}
+        } catch(_:Exception){stopSafely(port);ManagedDispatch.FAILED}
     }
     fun detach(id:UUID) {
-        calls.remove(id)?.let{runCatching{it.stopTone()}}
+        calls.remove(id)?.let(::stopSafely)
     }
     fun clear() {calls.keys.toList().forEach(::detach)}
     fun refresh(id:UUID) {
         val port=calls[id] ?: return
-        val current=runCatching{port.read(id)}.getOrNull()
-        if(current?.phase!=ManagedCallPhase.ACTIVE)runCatching{port.stopTone()}
+        val current=read(id,port)
+        if(current?.phase!=ManagedCallPhase.ACTIVE)stopSafely(port)
     }
 }
