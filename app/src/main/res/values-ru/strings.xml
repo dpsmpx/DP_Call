@@ -800,4 +800,5 @@
     <string name="managed_mute_failed">Изменение состояния микрофона не подтверждено. Проверьте текущее состояние и повторите.</string>
     <string name="managed_lifecycle_pending">Ожидание подтверждения состояния вызова</string>
     <string name="managed_lifecycle_unconfirmed">Команда не подтверждена. Перед повтором проверьте текущее состояние вызова.</string>
+    <string name="dial_contact_suggestions">Локальные контакты — выберите для подстановки номера</string>
 </resources>

@@ -14,12 +14,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.DialInput
 import com.dpsmpx.dpcall.archive.DialActionPolicy
+import com.dpsmpx.dpcall.archive.DialContactIndex
+import com.dpsmpx.dpcall.archive.PhoneContactCandidate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,10 +45,12 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     var dispatched by remember{mutableStateOf(false)}
     var managed by remember{mutableStateOf(ExperimentalDialer.isHeld(context))}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var active by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     DisposableEffect(lifecycle,context){
         val observer=LifecycleEventObserver{_,event->
-            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)confirmedCode=null
+            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP){confirmedCode=null;active=false}
             if(event==Lifecycle.Event.ON_RESUME){
+                active=true
                 val current=ExperimentalDialer.isHeld(context)
                 if(current!=managed)confirmedCode=null
                 managed=current
@@ -51,6 +59,23 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
         lifecycle.addObserver(observer)
         onDispose{lifecycle.removeObserver(observer)}
     }
+    val repository=remember(context){PhoneContactsRepository(context)}
+    val directory by produceState<Result<DialContactIndex>?>(null,repository,active){
+        value=null
+        if(active)repository.directory.collectLatest{result->
+            value=null
+            value=withContext(Dispatchers.Default){result.mapCatching{DialContactIndex(it)}}
+        }
+    }
+    val index=if(active)directory?.getOrNull() else null
+    // Tag async results so a previous query/index can never supply an actionable row.
+    val query=input
+    val matches by produceState<Triple<DialContactIndex,String,List<PhoneContactCandidate>>?>(null,index,query){
+        value=null
+        if(index!=null)value=Triple(index,query,withContext(Dispatchers.Default){index.search(query)})
+    }
+    val suggestions=matches?.takeIf{it.first===index&&it.second==input}?.third.orEmpty()
+    val russian=LocalConfiguration.current.locales[0].language=="ru"
     val destination=remember(input){DialInput.parse(input)}
     val confirmed=destination?.value==confirmedCode&&confirmedCode!=null
     // Telecom arbitrates calls, including emergencies, in default-dialer mode.
@@ -112,12 +137,32 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                     for(c in row) OutlinedButton(onClick={
                         if(input.length<DialInput.MAX_LENGTH)input+=c
                         failed=false;confirmedCode=null
-                    },modifier=Modifier.weight(1f),enabled=editing){Text(c.toString())}
+                    },modifier=Modifier.weight(1f),enabled=editing,contentPadding=PaddingValues(horizontal=2.dp,vertical=4.dp)){
+                        Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally){
+                            Text(c.toString())
+                            val letters=DialContactIndex.keyLetters(c,russian)
+                            if(letters.isNotEmpty())Text(letters,style=MaterialTheme.typography.labelSmall,maxLines=1)
+                        }
+                    }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick={if(input.isEmpty())input="+";confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing&&input.isEmpty()){Text("+")}
                     TextButton(onClick={input=input.dropLast(1);failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing&&input.isNotEmpty()){Text("⌫")}
                     TextButton(onClick={input="";failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing){Text(stringResource(R.string.sim_dial_clear))}
+                }
+                if(active&&directory?.isFailure==true)Text(stringResource(R.string.phone_contacts_error),style=MaterialTheme.typography.bodySmall)
+                if(suggestions.isNotEmpty()&&editing){
+                    Text(stringResource(R.string.dial_contact_suggestions),style=MaterialTheme.typography.labelMedium)
+                    for(row in suggestions)OutlinedButton(onClick={
+                        if(foreground()&&!permissionPending&&!dispatched&&input==query&&matches?.first===index){
+                            input=row.number;confirmedCode=null;failed=false
+                        }
+                    },modifier=Modifier.fillMaxWidth()){
+                        Column(Modifier.fillMaxWidth()){
+                            Text(row.name,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(row.number,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
                     Row {

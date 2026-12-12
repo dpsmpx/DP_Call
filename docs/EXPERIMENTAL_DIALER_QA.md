@@ -60,3 +60,6 @@ Preflight now reports the API band, not coverage or acceptance. A separate human
 
 ## M45 — dial entry and consent lifecycle
 M44 CI [48951691487](https://github.com/dpsmpx/DP_Call/actions/runs/48951691487) SUCCESS. Check a replacement ACTION_DIAL (including identical number, empty, malformed and hierarchical tel URI), background/screen lock and unlock, permission grant/denial after service confirmation, rapid taps and P2P busy transition before handoff. No number should dispatch from an incoming intent or permission result. Service-code confirmation must be renewed after background/permission request; do not execute billable or emergency codes as tests. Verify new intent does not retain previous confirmation. All device cases remain NOT_TESTED.
+
+## M46 — local T9 suggestions (NOT_TESTED)
+Import consenting fixture contacts, search Russian and English names, exact/formatted numbers and international prefixes. Check duplicate names, multiple numbers, empty/invalid/service-code input, rapid query changes and directory updates. Verify selecting a suggestion fills only the number; separate explicit call action remains required. Background/lock and return, read errors and no new provider permission. Both normal and experimental builds. Record actual UI/latency separately.
