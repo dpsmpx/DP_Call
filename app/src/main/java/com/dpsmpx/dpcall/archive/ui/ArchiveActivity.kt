@@ -125,6 +125,8 @@ class ArchiveActivity : ComponentActivity() {
     private var activeHistoryScope by mutableStateOf<HistoryContactScope?>(null)
     private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
     private var peerHistoryUnavailable by mutableStateOf(false)
+    private var peerArchivedCount by mutableIntStateOf(0)
+    private var peerSaveFailed by mutableStateOf(false)
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
     private var historyAdded by mutableStateOf<Int?>(null)
@@ -406,6 +408,8 @@ class ArchiveActivity : ComponentActivity() {
         unifiedHistory=false
         peerHistory=emptyList()
         peerHistoryUnavailable=false
+        peerArchivedCount=0
+        peerSaveFailed=false
         systemHistory = emptyList()
         historyPreview = null
         historyAdded = null
@@ -560,7 +564,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun runArchiveBackup(selection:BackupSelection,password:CharArray,deepVerify:Boolean=false){
+    private fun runArchiveBackup(selection:BackupSelection,password:CharArray,deepVerify:Boolean=false,includeRecentPeers:Boolean=false){
         val active=archive
         val exporting=selection.action==BackupAction.EXPORT
         val restoring=selection.action==BackupAction.RESTORE
@@ -605,6 +609,10 @@ class ArchiveActivity : ComponentActivity() {
                             }
                         }
                         if(exporting){
+                            if(includeRecentPeers){
+                                val recent=recentPeerSnapshot()
+                                requireNotNull(active).savePeerHistory(recent,cancelled)
+                            }
                             ArchiveBackupFiles.exportAndVerify(app,selection.uri,requireNotNull(active),password,cancelled,publish){
                                 last=0L;lastUpdate=SystemClock.elapsedRealtime();phase=true
                                 runOnUiThread{if(stamp==generation&&backupRunning){backupVerifying=true;backupProgress=0L}}
@@ -898,6 +906,7 @@ class ArchiveActivity : ComponentActivity() {
                 val restoring=selection.action==BackupAction.RESTORE
                 var consent by remember{mutableStateOf(false)}
                 var deepVerify by remember{mutableStateOf(false)}
+                var includeRecentPeers by remember{mutableStateOf(false)}
                 val actionLabel=when(selection.action){
                     BackupAction.EXPORT->R.string.archive_backup_export
                     BackupAction.VERIFY->R.string.archive_backup_verify
@@ -915,6 +924,10 @@ class ArchiveActivity : ComponentActivity() {
                             label={Text(stringResource(R.string.archive_password_repeat))},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
                             visualTransformation=PasswordVisualTransformation())
+                        if(exporting)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=includeRecentPeers,onCheckedChange={includeRecentPeers=it})
+                            Text(stringResource(R.string.peer_history_backup_opt_in))
+                        }
                         if(selection.action==BackupAction.VERIFY)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             Checkbox(checked=deepVerify,onCheckedChange={deepVerify=it})
                             Text(stringResource(R.string.archive_backup_verify_deep))
@@ -927,7 +940,7 @@ class ArchiveActivity : ComponentActivity() {
                     confirmButton={TextButton(enabled=(if(exporting)password.length>=12&&password==repeat else password.length>=8)&&(!restoring||consent),
                         onClick={
                             val chars=password.toCharArray();password="";repeat=""
-                            runArchiveBackup(selection,chars,deepVerify)
+                            runArchiveBackup(selection,chars,deepVerify,includeRecentPeers)
                         }){Text(stringResource(actionLabel))}},
                     dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
                         Text(stringResource(R.string.archive_cancel))
@@ -1699,6 +1712,34 @@ class ArchiveActivity : ComponentActivity() {
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
     }
 
+    private suspend fun recentPeerSnapshot():List<PeerHistoryEntry> =
+        CallLogRepository(applicationContext).snapshot().map{
+            PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec,it.journalIds,it.eventId)
+        }
+
+    private fun saveRecentPeerHistory(){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val saved=withContext(Dispatchers.IO){WRITER.withLock{
+                    val recent=recentPeerSnapshot()
+                    active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    peerHistory=saved
+                    peerArchivedCount=saved.size
+                    peerHistoryUnavailable=false
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
     private fun openSystemHistory(){
         val active=archive?:return
         if(busy||!active.isAuthorized())return
@@ -1709,7 +1750,7 @@ class ArchiveActivity : ComponentActivity() {
             val job=currentCoroutineContext().job
             try{
                 val saved=withContext(Dispatchers.IO){WRITER.withLock{
-                    active.systemHistory{!job.isActive} to active.systemCallLinks{!job.isActive}
+                    Triple(active.systemHistory{!job.isActive},active.systemCallLinks{!job.isActive},active.peerHistory{!job.isActive})
                 }}
                 val directory=withContext(Dispatchers.IO){
                     job.ensureActive()
@@ -1720,15 +1761,16 @@ class ArchiveActivity : ComponentActivity() {
                 val peers=withContext(Dispatchers.IO){
                     job.ensureActive()
                     if(!active.isAuthorized())throw SecurityException("Archive locked")
-                    try{CallLogRepository(applicationContext).snapshot().map{
-                        PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec,it.journalIds)
-                    }}catch(e:CancellationException){throw e}
+                    try{ArchivedPeerHistory.view(saved.third,recentPeerSnapshot()){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                    catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
                 if(stamp==generation&&active.isAuthorized()){
                     activeHistoryScope=requested
                     requestedHistoryScope=null
-                    peerHistory=peers.orEmpty()
+                    peerHistory=peers?:saved.third
+                    peerArchivedCount=saved.third.size
+                    peerSaveFailed=false
                     peerHistoryUnavailable=peers==null
                     unifiedHistory=true
                     systemHistory=saved.first
@@ -1930,6 +1972,8 @@ class ArchiveActivity : ComponentActivity() {
         unifiedHistory=false
         peerHistory=emptyList()
         peerHistoryUnavailable=false
+        peerArchivedCount=0
+        peerSaveFailed=false
         systemHistory=emptyList()
         historyPreview=null
         historyAdded=null
@@ -1971,6 +2015,7 @@ class ArchiveActivity : ComponentActivity() {
         if(unifiedHistory&&preview==null){
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
                 peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
+                peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
                 onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
                 onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
                 onClearScope={activeHistoryScope=null},

@@ -765,7 +765,7 @@
     <string name="archive_backup_export">Экспорт архива</string>
     <string name="archive_backup_verify">Проверить копию</string>
     <string name="archive_backup_reauth">Файл выбран. Повторно разблокируйте архив для экспорта.</string>
-    <string name="archive_backup_notice">Задайте отдельный пароль копии (не менее 12 символов). В файл попадут зашифрованные данные архива; идентификаторы записей и размеры файлов остаются видимыми. Настройки, контакты и незавершённые записи не включены. Сохраните пароль. После записи файл будет прочитан для проверки.</string>
+    <string name="archive_backup_notice">Задайте отдельный пароль копии (не менее 12 символов). В файл попадут зашифрованные данные архива; идентификаторы записей и размеры файлов остаются видимыми. Сохранённая история DP Call включена; последние события добавляются только по выбору ниже. Настройки, контакты и незавершённые записи не включены. Сохраните пароль. После записи файл будет прочитан для проверки.</string>
     <string name="archive_backup_verify_notice">Введите пароль копии. Проверяется подлинность контейнера без восстановления или изменения архива. Проверка не исправляет и не проверяет целостность всех внутренних аудиофайлов.</string>
     <string name="archive_backup_writing">Запись зашифрованных данных: %1$.1f МиБ</string>
     <string name="archive_backup_verifying">Проверка зашифрованных данных: %1$.1f МиБ</string>
@@ -819,7 +819,7 @@
     <string name="unified_history_title">Объединённая история звонков</string>
     <string name="unified_history_system">Системный журнал Android</string>
     <string name="unified_history_notice">Локальный просмотр событий DP Call и импортированных записей Android. Источники раздельны; системная запись не доказывает SIM-звонок. Показаны только явные связи с записями.</string>
-    <string name="unified_history_peer_error">Журнал DP Call недоступен. Импортированный системный журнал доступен.</string>
+    <string name="unified_history_peer_error">Последние события DP Call недоступны или конфликтуют. Защищённая и импортированная системная история доступны.</string>
     <string name="unified_history_search">Имя, номер или DP-код</string>
     <string name="unified_history_answered">Принят</string>
     <string name="unified_history_archive_open">Общая история в защищённом архиве</string>
@@ -831,4 +831,8 @@
     <string name="peer_history_remote">Удалённый канал P2P</string>
     <string name="peer_history_transcript">Открыть расшифровку</string>
     <string name="unified_history_recordings_only">Только звонки со связанными записями</string>
+    <string name="peer_history_backup_opt_in">Перед экспортом сохранить последние события DP Call в зашифрованном архиве. Они останутся в архиве, даже если экспорт не завершится.</string>
+    <string name="peer_history_archived_count">Защищённые события DP Call: %1$d / %2$d</string>
+    <string name="peer_history_save_recent">Сохранить последние события DP Call в архив</string>
+    <string name="peer_history_save_failed">Не удалось сохранить события. Защищённая история не перезаписана. Проверьте лимит или конфликт данных.</string>
 </resources>

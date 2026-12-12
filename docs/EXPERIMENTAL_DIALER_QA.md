@@ -84,3 +84,6 @@ Record two separate consented sessions, end call, import finalized pending lanes
 
 ## M53 — recording filter and restore (NOT_TESTED)
 Filter linked recordings in All, DP Call and Android source modes, intersect with contact scope/type/search. Verify new system association picker excludes authenticated P2P lanes and old links remain removable. Backup/restore metadata and recording playback; separate P2P event journal is not part of portable archive backup. Device capture/restore remains unverified. M52 CI 48973305894 SUCCESS.
+
+## M54 — protected P2P history (NOT_TESTED)
+Save recent calls in archive, repeat without duplicates, clear recent journal and verify protected snapshot persists. Export with option off/on, verify protected ledger and audio, restore to new generation, ensure current recent journal untouched and exact audio links restored. Check full ledger, conflicting IDs, cancel/lock and corrupted file; no automatic deletion or archive export of recent calls without consent. M53 CI 48975129696 SUCCESS.

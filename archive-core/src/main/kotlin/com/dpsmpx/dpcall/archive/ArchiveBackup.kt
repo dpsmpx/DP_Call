@@ -22,7 +22,7 @@ object ArchiveBackup{
     private const val MAX_FILE=64L*1024*1024*1024
     private const val MAX_TOTAL=1024L*1024*1024*1024
     private const val BUFFER=64*1024
-    private val roots=setOf("asr-queue.enc","tasks.enc","system-call-history.enc","system-call-links.enc")
+    private val roots=setOf("asr-queue.enc","tasks.enc","system-call-history.enc","system-call-links.enc","peer-history.enc")
     private val recordFiles=setOf("audio.enc","meta.enc","transcript.enc","asr-intent.enc")
     private fun uuid(s:String)=runCatching{UUID.fromString(s).toString()==s}.getOrDefault(false)
     internal fun allowed(name:String):Boolean{

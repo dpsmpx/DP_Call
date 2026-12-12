@@ -766,7 +766,7 @@
     <string name="archive_backup_export">Export archive</string>
     <string name="archive_backup_verify">Verify backup</string>
     <string name="archive_backup_reauth">Destination selected. Unlock the archive again to export.</string>
-    <string name="archive_backup_notice">Choose an independent backup password (at least 12 characters). The selected file will contain encrypted archive data; record IDs and file sizes remain visible. App settings, contacts and interrupted recordings are excluded. Keep the password safe. The file is verified by reading it back.</string>
+    <string name="archive_backup_notice">Choose an independent backup password (at least 12 characters). The selected file will contain encrypted archive data; record IDs and file sizes remain visible. Saved DP Call history is included; the recent journal is included only with the option below. App settings, contacts and interrupted recordings are excluded. Keep the password safe. The file is verified by reading it back.</string>
     <string name="archive_backup_verify_notice">Enter the backup password. This checks container authentication without restoring or changing the archive. It does not repair or verify all inner audio files.</string>
     <string name="archive_backup_writing">Writing encrypted data: %1$.1f MiB</string>
     <string name="archive_backup_verifying">Verifying encrypted data: %1$.1f MiB</string>
@@ -820,7 +820,7 @@
     <string name="unified_history_title">Combined call history</string>
     <string name="unified_history_system">Android system log</string>
     <string name="unified_history_notice">Local view of saved DP Call events and imported Android log entries. Sources remain separate; Android entries are not proof of SIM origin. Only explicit recording links are shown.</string>
-    <string name="unified_history_peer_error">DP Call history unavailable. Imported system history is still available.</string>
+    <string name="unified_history_peer_error">Recent DP Call history unavailable or conflicting. Protected and imported system history remain available.</string>
     <string name="unified_history_search">Name, number or DP code</string>
     <string name="unified_history_answered">Answered</string>
     <string name="unified_history_archive_open">Combined history in protected archive</string>
@@ -832,4 +832,8 @@
     <string name="peer_history_remote">Remote P2P audio</string>
     <string name="peer_history_transcript">Open transcript</string>
     <string name="unified_history_recordings_only">Only calls with recording links</string>
+    <string name="peer_history_backup_opt_in">Also save recent DP Call events in the encrypted archive before export. Saved events remain in the archive even if export fails.</string>
+    <string name="peer_history_archived_count">Protected DP Call events: %1$d / %2$d</string>
+    <string name="peer_history_save_recent">Save recent DP Call events to archive</string>
+    <string name="peer_history_save_failed">Could not save recent events. Existing protected history was not replaced. Check capacity or conflicting data.</string>
 </resources>

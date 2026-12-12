@@ -13,7 +13,7 @@ class PeerRecordingIndex(peers:List<PeerHistoryEntry>,records:List<ArchiveRecord
     private val byEvent:Map<PeerHistoryEntry,List<ArchiveRecording>>
     init{
         // A malformed oversized ownership claim cannot be safely ignored.
-        byEvent=if(peers.size>100||peers.any{it.journalIds.size>64})emptyMap() else{
+        byEvent=if(peers.size>ArchivedPeerHistory.MAX_VIEW||peers.any{it.journalIds.size>64})emptyMap() else{
             val claims=peers.map{it to ids(it)}
             val counts=claims.flatMap{it.second}.groupingBy{it}.eachCount()
             val byJournal=records.filter{it.p2pOrigin!=null}.groupBy{it.p2pOrigin!!.journalId}

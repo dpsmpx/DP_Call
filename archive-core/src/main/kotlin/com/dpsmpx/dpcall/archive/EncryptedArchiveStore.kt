@@ -459,6 +459,43 @@ class EncryptedArchiveStore(
 
     private val linksContext="dp-call-archive-v1:system-call-recording-links".toByteArray(Charsets.UTF_8)
     private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
+    private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
+    @Synchronized
+    internal fun readPeerHistory(guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
+        val file=root.resolve("peer-history.enc")
+        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>ArchivedPeerHistoryCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid peer history file")
+        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
+        try{
+            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,peerHistoryContext,ArchivedPeerHistoryCodec.MAX_BYTES.toLong())}
+            guard()
+            val bytes=clear.toByteArray()
+            return try{ArchivedPeerHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
+        }finally{clear.wipe()}
+    }
+    @Synchronized
+    internal fun savePeerHistory(recent:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        val old=readPeerHistory(guard)
+        val next=ArchivedPeerHistory.merge(old,recent,guard)
+        if(next==old)return old
+        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
+        var pending:Path?=null
+        try{
+            ArchivedPeerHistoryCodec.write(next,clear,guard)
+            val bytes=clear.toByteArray()
+            try{
+                val temp=Files.createTempFile(root,".peer-history-",".part");pending=temp
+                FileOutputStream(temp.toFile()).use{out->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,peerHistoryContext);out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("peer-history.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            }finally{bytes.fill(0)}
+            return next
+        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
+    }
     @Synchronized
     internal fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
         guard()
@@ -576,6 +613,9 @@ class EncryptedArchiveStore(
     fun discardInterruptedImports(): Int {
         var count = 0
         Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".peer-history-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".history-*.part").use { files ->

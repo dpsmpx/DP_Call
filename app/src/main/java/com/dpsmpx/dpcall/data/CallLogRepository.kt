@@ -26,7 +26,8 @@ data class CallLogEntry(
     val outcome: CallOutcome,
     val startedAt: Long,
     val durationSec: Long = 0,
-    val journalIds:List<String> = emptyList()
+    val journalIds:List<String> = emptyList(),
+    val eventId:String?=null
 )
 
 /** Журнал звонков. Хранится только на устройстве, последние [MAX_ENTRIES] записей. */
@@ -50,7 +51,11 @@ class CallLogRepository(context: Context) {
 
     suspend fun add(entry: CallLogEntry) {
         context.callLogDataStore.edit { prefs ->
-            val updated = (listOf(entry) + decode(prefs[key])).take(MAX_ENTRIES)
+            val saved=entry.copy(eventId=entry.eventId?:java.util.UUID.randomUUID().toString())
+            // Fail closed on corrupt existing data instead of erasing it on the next call.
+            val current=prefs[key]?.let{json.decodeFromString<List<CallLogEntry>>(it)}.orEmpty()
+            require(current.size<=MAX_ENTRIES)
+            val updated = (listOf(saved) + current).take(MAX_ENTRIES)
             prefs[key] = json.encodeToString(updated)
         }
     }
