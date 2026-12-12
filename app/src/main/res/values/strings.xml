@@ -749,4 +749,16 @@
     <string name="archive_auto_import_consent">After authentication, scan the current folder and import supported recordings without a separate confirmation. Original files are not changed. Content is checked for duplicates; a large folder may take time. Cancel at any time. Changing the folder disables this option.</string>
     <string name="archive_asr_queue_unavailable">ASR queue recovery failed. Recordings remain accessible. Queue operations are disabled; encrypted recovery data is preserved.</string>
     <string name="archive_asr_queue_retry">Retry queue recovery</string>
+    <string name="archive_asr_diagnostic">Archive integrity check</string>
+    <string name="archive_asr_diagnostic_records">Records: %1$d</string>
+    <string name="archive_asr_diagnostic_transcripts">Transcripts verified: %1$d; errors: %2$d</string>
+    <string name="archive_asr_diagnostic_intents">Import intents verified: %1$d; errors: %2$d</string>
+    <string name="archive_asr_diag_absent">ASR queue: absent</string>
+    <string name="archive_asr_diag_valid">ASR queue: authenticated</string>
+    <string name="archive_asr_diagnostic_audio">Audio verified: %1$d; errors: %2$d</string>
+    <string name="archive_asr_diag_audio_unchecked">Audio content not checked.</string>
+    <string name="archive_asr_diagnostic_full">Verify all audio content</string>
+    <string name="archive_asr_quarantine">Preserve unreadable queue separately</string>
+    <string name="archive_asr_quarantine_consent">Move the unreadable encrypted queue to a separate private file. The original queue progress may be unavailable; existing audio and transcripts are not changed. Only saved import intents can be recovered automatically. This does not repair corrupted bytes.</string>
+    <string name="archive_asr_quarantined">Unreadable encrypted queue preserved separately.</string>
 </resources>

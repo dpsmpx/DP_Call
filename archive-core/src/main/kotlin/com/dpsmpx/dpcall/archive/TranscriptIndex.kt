@@ -19,9 +19,11 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     private class Posting {
         private var values = IntArray(4)
         var size = 0; private set
-        fun add(value: Int) {
+        fun add(value: Int):Boolean {
+            if(size>0&&values[size-1]==value)return false
             if (size == values.size) values = values.copyOf(size*2)
             values[size++] = value
+            return true
         }
         fun contains(value: Int) = values.binarySearch(value,0,size) >= 0
         fun sequence() = sequence { for (i in 0 until size) yield(values[i]) }
@@ -42,9 +44,9 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
             textUnits += s.text.length.toLong() + (s.speaker?.length ?: 0)
             if (textUnits > 32_000_000) throw IllegalStateException("Session index text capacity exceeded")
             rows.add(TranscriptHit(id,s.startMs,s.endMs,s.text,s.speaker))
-            for (token in tokens(s.text).toSet()) {
-                if (++associations > 5_000_000) throw IllegalStateException("Session index posting capacity exceeded")
-                postings.getOrPut(token) { Posting() }.add(index)
+            for (token in tokenSequence(s.text)) {
+                if(postings.getOrPut(token){Posting()}.add(index)&&++associations>5_000_000)
+                    throw IllegalStateException("Session index posting capacity exceeded")
             }
         }
     }
@@ -64,11 +66,29 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
                 (filter.speakerNumber==null || SpeakerLabels.number(rows[i].speaker)==filter.speakerNumber) &&
                 (!filter.unknownSpeakerOnly || SpeakerLabels.number(rows[i].speaker)==null) && sets.all { it.contains(i) }
         }
-        val phrase = " " + queryTokens.joinToString(" ") + " "
+        val prefix=IntArray(queryTokens.size)
+        for(i in 1 until queryTokens.size){
+            var k=prefix[i-1]
+            while(k>0&&queryTokens[i]!=queryTokens[k])k=prefix[k-1]
+            if(queryTokens[i]==queryTokens[k])k++
+            prefix[i]=k
+        }
+        fun phraseMatches(text:String):Boolean{
+            if(queryTokens.size==1)return true // posting membership already established
+            var k=0
+            for(token in tokenSequence(text)){
+                checkAccess()
+                if(cancelled())throw CancellationException("Search cancelled")
+                while(k>0&&token!=queryTokens[k])k=prefix[k-1]
+                if(token==queryTokens[k])k++
+                if(k==queryTokens.size)return true
+            }
+            return false
+        }
         val best = java.util.PriorityQueue<Pair<Int,Int>>(compareBy<Pair<Int,Int>> { it.first }.thenByDescending { it.second })
         for (i in candidates) {
             checkAccess()
-            val score = if ((" " + tokens(rows[i].text).joinToString(" ") + " ").contains(phrase)) 1 else 0
+            val score = if (phraseMatches(rows[i].text)) 1 else 0
             if (filter.phraseOnly && score == 0) continue
             val candidate = score to i
             if (best.size < limit) best.add(candidate)
@@ -80,7 +100,8 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     }
     fun close() { closed = true; rows.clear(); postings.clear() }
 
-    private fun tokens(value: String): List<String> =
-        WORD.findAll(value.lowercase(Locale.ROOT).replace('ё','е')).map { it.value }.toList()
+    private fun tokenSequence(value:String):Sequence<String> =
+        WORD.findAll(value.lowercase(Locale.ROOT).replace('ё','е')).map{it.value}
+    private fun tokens(value:String):List<String> = tokenSequence(value).toList()
     companion object { private val WORD = Regex("[\\p{L}\\p{N}]+") }
 }

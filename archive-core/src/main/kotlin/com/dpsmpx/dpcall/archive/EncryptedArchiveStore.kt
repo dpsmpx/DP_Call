@@ -293,17 +293,7 @@ class EncryptedArchiveStore(
         var deferred=false
         for(record in listGuarded(guard)){
             guard()
-            val marker=path(record.id).resolve("asr-intent.enc")
-            if(Files.notExists(marker))continue
-            val clear=BoundedBytes(64)
-            val actual=try{
-                Files.newInputStream(marker).use{
-                    AuthenticatedChunks.decrypt(it,clear,key,context(record.id,"asr-intent:"+record.sha256),64)
-                }
-                val bytes=clear.toByteArray()
-                try{String(bytes,Charsets.US_ASCII)}finally{bytes.fill(0)}
-            }finally{clear.wipe()}
-            if(!actual.matches(Regex("[0-9a-f]{64}")))throw IOException("Invalid ASR import intent")
+            val actual=readImportIntent(record,guard)?:continue
             if(actual!=hash){deferred=true;continue}
             if(record.id in enrolled){already.add(record.id);continue}
             if(accepted.size<capacity)accepted.add(record.id) else deferred=true
@@ -313,6 +303,77 @@ class EncryptedArchiveStore(
         if(next!=null&&next!=current)saveAsrQueue(next,guard)
         for(id in already+accepted){guard();Files.deleteIfExists(path(id).resolve("asr-intent.enc"))}
         return AutoAsrPolicy.Decision(next,deferred||decision.deferred)
+    }
+
+    private fun readImportIntent(record:ArchiveRecording,guard:()->Unit):String?{
+        guard()
+        val marker=path(record.id).resolve("asr-intent.enc")
+        if(Files.notExists(marker,java.nio.file.LinkOption.NOFOLLOW_LINKS))return null
+        if(!Files.isRegularFile(marker,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw IOException("Invalid ASR intent file")
+        val clear=BoundedBytes(64)
+        val actual=try{
+            Files.newInputStream(marker).use{
+                AuthenticatedChunks.decrypt(it,clear,key,context(record.id,"asr-intent:"+record.sha256),64)
+            }
+            guard()
+            val bytes=clear.toByteArray()
+            try{String(bytes,Charsets.US_ASCII)}finally{bytes.fill(0)}
+        }finally{clear.wipe()}
+        if(!actual.matches(Regex("[0-9a-f]{64}")))throw IOException("Invalid ASR import intent")
+        return actual
+    }
+
+    /** Read-only diagnostic of committed records. Full audio pass is explicit and bounded in memory. */
+    @Synchronized
+    internal fun diagnoseAsr(fullAudio:Boolean,guard:()->Unit,progress:(Int,Int)->Unit):ArchiveAsrDiagnostic{
+        guard()
+        val rows=listGuarded(guard)
+        var audioOk=0;var audioFailed=0;var transcripts=0;var transcriptFailed=0
+        var intents=0;var intentFailed=0
+        fun probe(action:()->Unit):Boolean{
+            guard()
+            return try{action();guard();true}
+            catch(e:java.util.concurrent.CancellationException){throw e}
+            catch(e:SecurityException){throw e}
+            catch(_:Exception){guard();false}
+        }
+        val sink=object:OutputStream(){
+            override fun write(b:Int){guard()}
+            override fun write(b:ByteArray,off:Int,len:Int){guard()}
+        }
+        for((i,record) in rows.withIndex()){
+            guard()
+            if(fullAudio){
+                if(probe{copyVerified(record.id,sink)})audioOk++ else audioFailed++
+            }
+            if(!probe{if(readTranscript(record.id,guard)!=null)transcripts++})transcriptFailed++
+            if(!probe{if(readImportIntent(record,guard)!=null)intents++})intentFailed++
+            if((i+1)%32==0||i+1==rows.size)progress(i+1,rows.size)
+        }
+        var queueState=ArchiveAsrDiagnostic.QueueState.ABSENT
+        if(!probe{if(pendingAsrQueue(guard)!=null)queueState=ArchiveAsrDiagnostic.QueueState.VALID})
+            queueState=ArchiveAsrDiagnostic.QueueState.UNAVAILABLE
+        guard()
+        return ArchiveAsrDiagnostic(rows.size,audioOk,audioFailed,transcripts,transcriptFailed,intents,intentFailed,queueState,fullAudio)
+    }
+
+    /** Explicitly preserve an unreadable active queue as a separate encrypted file.
+     * Valid queues are never moved. No audio, transcript or intent is changed. */
+    @Synchronized
+    internal fun quarantineUnavailableQueue(guard:()->Unit):Boolean{
+        guard()
+        val file=root.resolve("asr-queue.enc")
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return false
+        try{
+            pendingAsrQueue(guard)
+            return false
+        }catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){guard()}
+        val destination=root.resolve("asr-queue-quarantine-"+UUID.randomUUID()+".enc")
+        guard()
+        Files.move(file,destination,StandardCopyOption.ATOMIC_MOVE)
+        return true
     }
 
     private val taskContext = "dp-call-archive-v1:private-tasks".toByteArray(Charsets.UTF_8)

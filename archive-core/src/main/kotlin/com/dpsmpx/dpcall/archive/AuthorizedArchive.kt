@@ -57,6 +57,12 @@ class AuthorizedArchive(
         catch(_:Exception){guard();AsrRecoveryState.Unavailable}
     }
 
+    fun diagnoseAsr(fullAudio:Boolean,cancelled:()->Boolean={false},progress:(Int,Int)->Unit={_,_->}):ArchiveAsrDiagnostic{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Diagnostic cancelled")}
+        return store.diagnoseAsr(fullAudio,check,progress).also{check()}
+    }
+    fun quarantineUnavailableQueue():Boolean=store.quarantineUnavailableQueue(::guard)
+
     private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null):ImportResult {
         check()
         val guarded = source.copy(open = {

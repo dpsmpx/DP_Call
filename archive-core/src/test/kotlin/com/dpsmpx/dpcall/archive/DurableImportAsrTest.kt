@@ -140,6 +140,67 @@ class DurableImportAsrTest{
         }
         assertEquals(2,store.list().size)
     }
+    @Test fun diagnosticSeparatesMissingAndVerifiedAudio(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(source(1));a.importWithAsrIntent(source(2),hash)
+        val quick=a.diagnoseAsr(false)
+        assertEquals(2,quick.records);assertEquals(1,quick.intents)
+        assertEquals(0,quick.audioVerified);assertFalse(quick.fullAudio)
+        val full=a.diagnoseAsr(true)
+        assertEquals(2,full.audioVerified);assertEquals(0,full.audioFailures)
+    }
+    @Test fun diagnosticDetectsAudioTamperWithoutChangingBytes(){
+        val root=folder.newFolder().toPath();val a=archive(root)
+        val first=id(a.import(source(1)))
+        val file=root.resolve(first.toString()).resolve("audio.enc")
+        val bytes=Files.readAllBytes(file);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(file,bytes)
+        assertEquals(1,a.diagnoseAsr(true).audioFailures)
+        assertArrayEquals(bytes,Files.readAllBytes(file))
+    }
+    @Test fun diagnosticCancellationPropagates(){
+        val a=archive(folder.newFolder().toPath())
+        a.import(source(1))
+        assertThrows(java.util.concurrent.CancellationException::class.java){a.diagnoseAsr(true,{true})}
+    }
+    @Test fun quarantineRefusesValidOrMissingQueue(){
+        val a=archive(folder.newFolder().toPath())
+        val first=id(a.import(source(1)))
+        assertFalse(a.quarantineUnavailableQueue())
+        val q=PendingAsrQueue(hash,listOf(first));a.saveAsrQueue(q)
+        assertFalse(a.quarantineUnavailableQueue())
+        assertEquals(q,a.pendingAsrQueue())
+    }
+    @Test fun quarantinePreservesExactCiphertextAndRecoversIntents(){
+        val root=folder.newFolder().toPath();val a=archive(root)
+        val first=id(a.importWithAsrIntent(source(1),hash))
+        a.saveAsrQueue(PendingAsrQueue(hash,listOf(first),automatic=true))
+        val file=root.resolve("asr-queue.enc")
+        val bytes=Files.readAllBytes(file);bytes[25]=(bytes[25].toInt() xor 1).toByte();Files.write(file,bytes)
+        assertEquals(ArchiveAsrDiagnostic.QueueState.UNAVAILABLE,a.diagnoseAsr(false).queueState)
+        assertTrue(a.quarantineUnavailableQueue());assertFalse(Files.exists(file))
+        Files.newDirectoryStream(root,"asr-queue-quarantine-*.enc").use{files->
+            assertArrayEquals(bytes,Files.readAllBytes(files.single()))
+        }
+        assertEquals(listOf(first),a.recoverImportAsr(auto,hash).queue!!.ids)
+        assertEquals(first,a.list().single().id)
+    }
+    @Test fun diagnosticAndQuarantineRequireAuthorization(){
+        val a=archive(folder.newFolder().toPath());a.revoke()
+        assertThrows(SecurityException::class.java){a.diagnoseAsr(false)}
+        assertThrows(SecurityException::class.java){a.quarantineUnavailableQueue()}
+    }
+    @Test fun repeatedPhraseTokensKeepExactPhraseRanking(){
+        val a=archive(folder.newFolder().toPath())
+        val first=id(a.import(source(1)))
+        val model=AsrModel("fixture","1","test","test-only",hash,1)
+        a.saveTranscript(first,LocalTranscript(model,listOf(
+            TranscriptSegment(0,1,"да нет да"),
+            TranscriptSegment(2,3,"да да нет"),
+            TranscriptSegment(4,5,"да да да"))))
+        val hits=a.searchTranscripts("да да нет",TranscriptSearchFilter(phraseOnly=true))
+        assertEquals(listOf("да да нет"),hits.map{it.text})
+        assertEquals(3,a.searchTranscripts("да").size)
+    }
     @Test fun equalSizeDifferentContentStillImports(){
         val a=archive(folder.newFolder().toPath())
         a.import(source(1))

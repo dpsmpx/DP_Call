@@ -147,6 +147,10 @@ class ArchiveActivity : ComponentActivity() {
     private var autoPaused by mutableStateOf(false)
     private var autoQueueWarning by mutableStateOf(false)
     private var asrQueueUnavailable by mutableStateOf(false)
+    private var asrDiagnostic by mutableStateOf<ArchiveAsrDiagnostic?>(null)
+    private var showAsrDiagnostic by mutableStateOf(false)
+    private var confirmQuarantine by mutableStateOf(false)
+    private var diagnosticProgress by mutableIntStateOf(0)
     private var confirmSkip by mutableStateOf<PendingAsrQueue?>(null)
     private var confirmBatch by mutableStateOf<List<java.util.UUID>?>(null)
     private var confirmClear by mutableStateOf(false)
@@ -334,6 +338,10 @@ class ArchiveActivity : ComponentActivity() {
         autoPaused=false
         autoQueueWarning=false
         asrQueueUnavailable=false
+        asrDiagnostic=null
+        showAsrDiagnostic=false
+        confirmQuarantine=false
+        diagnosticProgress=0
         confirmSkip = null
         taskMode = false
         confirmReminders = false
@@ -689,6 +697,48 @@ class ArchiveActivity : ComponentActivity() {
             finally{if(stamp==generation)busy=false}
         }
     }
+    private fun diagnoseAsr(fullAudio:Boolean){
+        val active=archive?:return
+        if(busy||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        val stamp=generation
+        showAsrDiagnostic=true;asrDiagnostic=null;diagnosticProgress=0;busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.diagnoseAsr(fullAudio,{!job.isActive||!callsPermitArchive()}){done,total->
+                        runOnUiThread{if(stamp==generation&&active.isAuthorized())diagnosticProgress=if(total==0)100 else (done.toLong()*100/total).toInt()}
+                    }
+                }}
+                if(stamp==generation&&active.isAuthorized()){asrDiagnostic=report;diagnosticProgress=100}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun quarantineAsrQueue(){
+        val active=archive?:return
+        if(busy||!asrQueueUnavailable||!active.isAuthorized()||!callsPermitArchive()||
+            asrDiagnostic?.queueState!=ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)return
+        val stamp=generation
+        val policy=autoAsr
+        busy=true;autoAttempted=true
+        operation=lifecycleScope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    val moved=active.quarantineUnavailableQueue()
+                    moved to active.inspectImportAsr(policy,VoskModelRepository.SMALL_RU.sha256)
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    applyAsrRecovery(result.second)
+                    asrDiagnostic=null
+                    status=if(result.first)R.string.archive_asr_quarantined else R.string.archive_asr_queue_retry
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
     private fun maybeAutoAsr(){
         if(asrQueueUnavailable)return
         val q=pendingQueue?:return
@@ -698,7 +748,7 @@ class ArchiveActivity : ComponentActivity() {
         val power=autoPower()
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
-            busy||playingRecord!=null||showAutoSettings||showPendingRecordings||showSystemHistory||storageDialog||
+            busy||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
@@ -1698,6 +1748,34 @@ class ArchiveActivity : ComponentActivity() {
                         Text(stringResource(R.string.archive_asr_queue_unavailable),color=MaterialTheme.colorScheme.error)
                         TextButton(enabled=!busy,onClick=::retryAsrRecovery){Text(stringResource(R.string.archive_asr_queue_retry))}
                     }
+                    TextButton(enabled=!busy,onClick={diagnoseAsr(false)}){Text(stringResource(R.string.archive_asr_diagnostic))}
+                    if(showAsrDiagnostic)AlertDialog(onDismissRequest={if(!busy)showAsrDiagnostic=false},
+                        title={Text(stringResource(R.string.archive_asr_diagnostic))},
+                        text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+                            if(busy)LinearProgressIndicator(progress={diagnosticProgress/100f},modifier=Modifier.fillMaxWidth())
+                            asrDiagnostic?.let{report->
+                                Text(stringResource(R.string.archive_asr_diagnostic_records,report.records))
+                                Text(stringResource(R.string.archive_asr_diagnostic_transcripts,report.transcripts,report.transcriptFailures))
+                                Text(stringResource(R.string.archive_asr_diagnostic_intents,report.intents,report.intentFailures))
+                                Text(stringResource(when(report.queueState){
+                                    ArchiveAsrDiagnostic.QueueState.ABSENT->R.string.archive_asr_diag_absent
+                                    ArchiveAsrDiagnostic.QueueState.VALID->R.string.archive_asr_diag_valid
+                                    ArchiveAsrDiagnostic.QueueState.UNAVAILABLE->R.string.archive_asr_queue_unavailable
+                                }))
+                                if(report.fullAudio)Text(stringResource(R.string.archive_asr_diagnostic_audio,report.audioVerified,report.audioFailures))
+                                else Text(stringResource(R.string.archive_asr_diag_audio_unchecked))
+                                if(asrQueueUnavailable&&report.queueState==ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)
+                                    TextButton(enabled=!busy,onClick={confirmQuarantine=true}){Text(stringResource(R.string.archive_asr_quarantine))}
+                            }
+                            TextButton(enabled=!busy,onClick={diagnoseAsr(true)}){Text(stringResource(R.string.archive_asr_diagnostic_full))}
+                        }},
+                        confirmButton={TextButton(enabled=!busy,onClick={showAsrDiagnostic=false}){Text(stringResource(R.string.close))}},
+                        dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+                    if(confirmQuarantine)AlertDialog(onDismissRequest={confirmQuarantine=false},
+                        title={Text(stringResource(R.string.archive_asr_quarantine))},
+                        text={Text(stringResource(R.string.archive_asr_quarantine_consent))},
+                        confirmButton={TextButton(enabled=!busy,onClick={confirmQuarantine=false;quarantineAsrQueue()}){Text(stringResource(R.string.archive_asr_quarantine))}},
+                        dismissButton={TextButton(onClick={confirmQuarantine=false}){Text(stringResource(R.string.close))}})
                     if(autoQueueWarning&&!asrQueueUnavailable)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
                     if(showAutoSettings)AlertDialog(onDismissRequest={showAutoSettings=false},
                         title={Text(stringResource(R.string.archive_auto_asr_settings))},

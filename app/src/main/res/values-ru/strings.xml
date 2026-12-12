@@ -748,4 +748,16 @@
     <string name="archive_auto_import_consent">После авторизации приложение проверит текущую папку и импортирует поддерживаемые записи без отдельного подтверждения. Оригиналы не изменяются. Дубликаты проверяются по содержимому; большая папка может потребовать времени. Импорт можно отменить. Смена папки отключает эту настройку.</string>
     <string name="archive_asr_queue_unavailable">Не удалось восстановить очередь ASR. Записи доступны. Операции с очередью отключены; зашифрованные данные восстановления сохранены.</string>
     <string name="archive_asr_queue_retry">Повторить восстановление очереди</string>
+    <string name="archive_asr_diagnostic">Проверка целостности архива</string>
+    <string name="archive_asr_diagnostic_records">Записей: %1$d</string>
+    <string name="archive_asr_diagnostic_transcripts">Транскрипций проверено: %1$d; ошибок: %2$d</string>
+    <string name="archive_asr_diagnostic_intents">Намерений импорта проверено: %1$d; ошибок: %2$d</string>
+    <string name="archive_asr_diag_absent">Очередь ASR отсутствует</string>
+    <string name="archive_asr_diag_valid">Очередь ASR прошла проверку подлинности</string>
+    <string name="archive_asr_diagnostic_audio">Аудиозаписей проверено: %1$d; ошибок: %2$d</string>
+    <string name="archive_asr_diag_audio_unchecked">Содержимое аудио не проверено.</string>
+    <string name="archive_asr_diagnostic_full">Проверить содержимое всех аудиозаписей</string>
+    <string name="archive_asr_quarantine">Сохранить нечитаемую очередь отдельно</string>
+    <string name="archive_asr_quarantine_consent">Переместить нечитаемую зашифрованную очередь в отдельный приватный файл. Прежний прогресс может быть недоступен; записи и транскрипции не изменяются. Автоматически восстановятся только сохранённые намерения импорта. Повреждённые байты не исправляются.</string>
+    <string name="archive_asr_quarantined">Нечитаемая зашифрованная очередь сохранена отдельно.</string>
 </resources>

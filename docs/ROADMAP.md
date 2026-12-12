@@ -109,3 +109,5 @@
 - M31: durable per-record encrypted ASR import intent with replay recovery and safe marker cleanup; exact-content duplicate preflight avoids redundant encrypted writes for known-size duplicates. Device performance and power-loss QA pending.
 
 - M32: isolate encrypted ASR recovery failures from catalog access, explicit retry, block queue operations until valid, optimize guarded catalog snapshot and wipe temporary buffers. Preserve corrupt files for diagnosis.
+
+- M33: read-only archive/ASR integrity diagnostic, optional full audio verification, confirmed non-destructive quarantine of unreadable queue; streaming phrase matching and posting deduplication. No automatic deletion or repair of corrupt ciphertext.
