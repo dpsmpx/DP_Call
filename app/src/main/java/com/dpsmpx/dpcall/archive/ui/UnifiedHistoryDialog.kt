@@ -42,13 +42,15 @@ private fun systemLabel(kind:SystemCallKind)=when(kind){
 @Composable
 internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
-    contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
+    contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,onPeerPlayback:(ArchiveRecording)->Unit,
+    onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
     var query by remember{mutableStateOf("")}
     var source by remember{mutableStateOf(HistorySource.ALL)}
     var type by remember{mutableStateOf(HistoryType.ALL)}
     var linkedOnly by remember{mutableStateOf(false)}
     var sourceMenu by remember{mutableStateOf(false)}
     var typeMenu by remember{mutableStateOf(false)}
+    val peerRecordings=remember(peers,records){PeerRecordingIndex(peers,records)}
     val timeline=remember(system,peers,directory,links){UnifiedCallHistory(system,peers,directory,links)}
     val visible=remember(timeline,source,type,query,linkedOnly,scope){timeline.filter(source,type,query,linkedOnly,scope)}
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
@@ -115,6 +117,11 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                                         PeerHistoryOutcome.NOT_CONNECTED->R.string.log_not_connected
                                     }
                                     Text(stringResource(R.string.system_history_row,stringResource(outcome),entry.durationSec))
+                                    for(record in peerRecordings.recordings(entry)){
+                                        Text(stringResource(if(record.p2pOrigin?.direction==PcmDirection.LOCAL)R.string.peer_history_local else R.string.peer_history_remote),style=MaterialTheme.typography.labelMedium)
+                                        TextButton(enabled=!busy,onClick={onPeerPlayback(record)}){Text(stringResource(R.string.system_history_open_recording))}
+                                        TextButton(enabled=!busy,onClick={onPeerTranscript(record)}){Text(stringResource(R.string.peer_history_transcript))}
+                                    }
                                 }
                             }
                             Text(DateFormat.getDateTimeInstance().format(Date(row.startedAtMs)),style=MaterialTheme.typography.bodySmall)

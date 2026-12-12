@@ -6,7 +6,7 @@ enum class HistorySource { ALL, P2P, SYSTEM }
 enum class HistoryType { ALL, INCOMING, OUTGOING, MISSED, REJECTED, NOT_CONNECTED, BLOCKED, ELSEWHERE, OTHER }
 enum class PeerHistoryOutcome { ANSWERED, MISSED, DECLINED, NOT_CONNECTED }
 data class PeerHistoryEntry(val code:String,val name:String,val incoming:Boolean,val outcome:PeerHistoryOutcome,
-                            val startedAtMs:Long,val durationSec:Long)
+                            val startedAtMs:Long,val durationSec:Long,val journalIds:List<String> = emptyList())
 sealed class UnifiedHistoryRow{
     abstract val startedAtMs:Long
     abstract val key:String

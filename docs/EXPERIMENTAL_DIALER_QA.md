@@ -78,3 +78,6 @@ Authenticate, open combined history, verify source labels, chronological orderin
 
 ## M51 — contact-scoped archive navigation (NOT_TESTED)
 Open from phone row/group, P2P menu and combined card; authenticate then tap Contact history. Check exact numbers/code (no suffix matching), source/search intersection, private numbers excluded, clear scope, credential denial, screen-off, back, process recreation, repeated/expired token, no identifier extras or auto call. Scope captures selected identifiers at tap, not a live identity association. M50 CI 48962242535 SUCCESS.
+
+## M52 — P2P provenance (NOT_TESTED)
+Record two separate consented sessions, end call, import finalized pending lanes, open authenticated history and verify exact local/remote playback/transcript. Check multiple calls, stop/revoke, interrupted capture, dedup without provenance, spoofed filename, old metadata, missing journal, archive lock and backup/restore. No automatic matching older rows. M51 CI 48967093032 SUCCESS.

@@ -25,7 +25,8 @@ data class CallLogEntry(
     val incoming: Boolean,
     val outcome: CallOutcome,
     val startedAt: Long,
-    val durationSec: Long = 0
+    val durationSec: Long = 0,
+    val journalIds:List<String> = emptyList()
 )
 
 /** Журнал звонков. Хранится только на устройстве, последние [MAX_ENTRIES] записей. */

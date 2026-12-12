@@ -827,4 +827,7 @@
     <string name="contact_history_scope_hint">Только явно выбранные номера и DP-код. Остальные фильтры также действуют.</string>
     <string name="contact_history_show_all">Показать все контакты</string>
     <string name="contact_history_unavailable">Сейчас невозможно открыть историю контакта.</string>
+    <string name="peer_history_local">Локальный канал P2P</string>
+    <string name="peer_history_remote">Удалённый канал P2P</string>
+    <string name="peer_history_transcript">Открыть расшифровку</string>
 </resources>

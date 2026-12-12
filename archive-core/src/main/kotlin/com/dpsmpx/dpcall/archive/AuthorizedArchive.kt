@@ -65,7 +65,7 @@ class AuthorizedArchive(
     }
     fun quarantineUnavailableQueue():Boolean=store.quarantineUnavailableQueue(::guard)
 
-    private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null):ImportResult {
+    private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null,origin:P2pRecordingOrigin?=null):ImportResult {
         check()
         val guarded = source.copy(open = {
             check()
@@ -77,7 +77,7 @@ class AuthorizedArchive(
                 }
             }
         })
-        return store.importCheckedWithAsr(guarded,modelHash,check).also { check() }
+        return store.importCheckedWithAsr(guarded,modelHash,check,origin).also { check() }
     }
 
     /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.
@@ -114,7 +114,7 @@ class AuthorizedArchive(
         val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
         val (info,source)=store.pendingRecordings().source(id,direction,check)
         check()
-        return info to importGuarded(source,check)
+        return info to importGuarded(source,check,origin=P2pRecordingOrigin(id,direction))
     }
 
     /** Both directions, independently atomic; cancellation never rolls back a

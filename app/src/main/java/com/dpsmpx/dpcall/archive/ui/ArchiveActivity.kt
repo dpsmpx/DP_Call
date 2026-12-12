@@ -1721,7 +1721,7 @@ class ArchiveActivity : ComponentActivity() {
                     job.ensureActive()
                     if(!active.isAuthorized())throw SecurityException("Archive locked")
                     try{CallLogRepository(applicationContext).snapshot().map{
-                        PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec)
+                        PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec,it.journalIds)
                     }}catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
@@ -1970,7 +1970,9 @@ class ArchiveActivity : ComponentActivity() {
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
         if(unifiedHistory&&preview==null){
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
-                peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,
+                peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
+                onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
+                onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
                 onClearScope={activeHistoryScope=null},
                 onManage={activeHistoryScope=null;unifiedHistory=false},
                 onLinks={entry->openSystemCallLinks(entry)},

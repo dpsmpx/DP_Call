@@ -13,13 +13,16 @@ data class AudioSource(
     val open: () -> InputStream
 )
 
+data class P2pRecordingOrigin(val journalId:UUID,val direction:PcmDirection)
+
 data class ArchiveRecording(
     val id: UUID,
     val displayName: String,
     val byteCount: Long,
     val sha256: String,
     val importedAtMs: Long,
-    val sourceModifiedAtMs: Long?
+    val sourceModifiedAtMs: Long?,
+    val p2pOrigin:P2pRecordingOrigin?=null
 )
 
 sealed interface ImportResult {
