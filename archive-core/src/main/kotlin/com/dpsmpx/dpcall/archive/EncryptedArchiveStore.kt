@@ -148,6 +148,35 @@ class EncryptedArchiveStore(
         return snapshot
     }
 
+    /** Read-only fallback: never publish an incomplete dedup index. */
+    @Synchronized
+    internal fun inspectCatalog(guard:()->Unit):CatalogInspection{
+        guard()
+        try{return CatalogInspection(listGuarded(guard),0)}
+        catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){guard()}
+        val valid=ArrayList<ArchiveRecording>()
+        var failures=0
+        Files.newDirectoryStream(root).use{dirs->
+            for(dir in dirs){
+                guard()
+                val name=dir.fileName.toString()
+                val id=runCatching{UUID.fromString(name)}.getOrNull()?:continue
+                if(id.toString()!=name)continue
+                try{valid.add(readMetadata(id))}
+                catch(e:java.util.concurrent.CancellationException){throw e}
+                catch(e:SecurityException){throw e}
+                catch(_:Exception){guard();failures++}
+            }
+        }
+        guard()
+        if(failures>0&&valid.isEmpty())throw IOException("No authenticated catalog records")
+        return CatalogInspection(java.util.Collections.unmodifiableList(
+            valid.sortedWith(compareByDescending<ArchiveRecording>{it.importedAtMs}.thenBy{it.id})
+        ),failures)
+    }
+
     private fun loadCatalog(guard:()->Unit): List<ArchiveRecording> = Files.newDirectoryStream(root).use { dirs ->
         dirs.mapNotNull { dir ->
             guard()
@@ -217,7 +246,8 @@ class EncryptedArchiveStore(
         guard()
         val record = readMetadata(id)
         val file = path(id).resolve("transcript.enc")
-        if (Files.notExists(file)) return null
+        if (Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw IOException("Invalid transcript file")
         val clear = BoundedBytes(TranscriptCodec.MAX_BYTES)
         try {
             Files.newInputStream(file).use {
@@ -327,7 +357,8 @@ class EncryptedArchiveStore(
     @Synchronized
     internal fun diagnoseAsr(fullAudio:Boolean,guard:()->Unit,progress:(Int,Int)->Unit):ArchiveAsrDiagnostic{
         guard()
-        val rows=listGuarded(guard)
+        val inspection=inspectCatalog(guard)
+        val rows=inspection.records
         var audioOk=0;var audioFailed=0;var transcripts=0;var transcriptFailed=0
         var intents=0;var intentFailed=0
         fun probe(action:()->Unit):Boolean{
@@ -354,7 +385,7 @@ class EncryptedArchiveStore(
         if(!probe{if(pendingAsrQueue(guard)!=null)queueState=ArchiveAsrDiagnostic.QueueState.VALID})
             queueState=ArchiveAsrDiagnostic.QueueState.UNAVAILABLE
         guard()
-        return ArchiveAsrDiagnostic(rows.size,audioOk,audioFailed,transcripts,transcriptFailed,intents,intentFailed,queueState,fullAudio)
+        return ArchiveAsrDiagnostic(rows.size,audioOk,audioFailed,transcripts,transcriptFailed,intents,intentFailed,queueState,fullAudio,inspection.metadataFailures)
     }
 
     /** Explicitly preserve an unreadable active queue as a separate encrypted file.

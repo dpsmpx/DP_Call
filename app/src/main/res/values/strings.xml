@@ -761,4 +761,6 @@
     <string name="archive_asr_quarantine">Preserve unreadable queue separately</string>
     <string name="archive_asr_quarantine_consent">Move the unreadable encrypted queue to a separate private file. The original queue progress may be unavailable; existing audio and transcripts are not changed. Only saved import intents can be recovered automatically. This does not repair corrupted bytes.</string>
     <string name="archive_asr_quarantined">Unreadable encrypted queue preserved separately.</string>
+    <string name="archive_catalog_partial">Partial catalog: %1$d unreadable metadata entries. Import and queue changes are disabled until the archive is reopened with a complete catalog. Existing files are preserved.</string>
+    <string name="archive_search_partial">Partial search: %1$d unreadable metadata entries; %2$d unreadable transcripts. Results are incomplete.</string>
 </resources>

@@ -28,6 +28,8 @@ class AuthorizedArchive(
         return store.listGuarded(::guard).also { guard() }
     }
 
+    fun inspectCatalog():CatalogInspection=store.inspectCatalog(::guard).also{guard()}
+
     fun import(source: AudioSource): ImportResult = importGuarded(source,::guard)
 
     fun importWithAsrIntent(source:AudioSource,modelHash:String?,cancelled:()->Boolean={false}):ImportResult{
@@ -233,6 +235,40 @@ class AuthorizedArchive(
         }
         try { index.search(query,limit,filter,cancelled).also { guard() } }
         finally { if (!isAuthorized()) { indexCache.compareAndSet(index,null); index.close() } }
+    }
+
+    /** Partial results have explicit coverage; never cache a partial index. */
+    fun searchAvailableTranscripts(query:String,filter:TranscriptSearchFilter=TranscriptSearchFilter(),
+                                   limit:Int=50,cancelled:()->Boolean={false}):TranscriptSearchReport=synchronized(searchLock){
+        guard()
+        val cached=indexCache.get()
+        if(cached!=null){
+            try{return@synchronized TranscriptSearchReport(cached.search(query,limit,filter,cancelled),0,0).also{guard()}}
+            finally{if(!isAuthorized()){indexCache.compareAndSet(cached,null);cached.close()}}
+        }
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Index cancelled")}
+        val catalog=store.inspectCatalog(check)
+        val index=TranscriptIndex(::guard)
+        var failures=0
+        var retained=false
+        try{
+            for(record in catalog.records){
+                check()
+                val text=try{transcript(record.id)}
+                catch(e:java.util.concurrent.CancellationException){throw e}
+                catch(e:SecurityException){throw e}
+                catch(_:Exception){check();failures++;null}
+                text?.let{index.add(record.id,it,cancelled)}
+            }
+            val hits=index.search(query,limit,filter,cancelled)
+            check()
+            if(failures==0&&catalog.metadataFailures==0){
+                indexCache.set(index)
+                if(!isAuthorized()){indexCache.compareAndSet(index,null);guard()}
+                retained=true
+            }
+            TranscriptSearchReport(hits,catalog.metadataFailures,failures)
+        }finally{if(!retained)index.close()}
     }
 
     fun buildTranscriptIndex(cancelled: () -> Boolean = { false }): TranscriptIndex {

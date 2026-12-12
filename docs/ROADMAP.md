@@ -111,3 +111,5 @@
 - M32: isolate encrypted ASR recovery failures from catalog access, explicit retry, block queue operations until valid, optimize guarded catalog snapshot and wipe temporary buffers. Preserve corrupt files for diagnosis.
 
 - M33: read-only archive/ASR integrity diagnostic, optional full audio verification, confirmed non-destructive quarantine of unreadable queue; streaming phrase matching and posting deduplication. No automatic deletion or repair of corrupt ciphertext.
+
+- M34: isolate unreadable metadata in read-only partial catalog; preserve strict import/dedup safety; partial transcript search with explicit coverage and diagnostics, no silent cache of partial index.

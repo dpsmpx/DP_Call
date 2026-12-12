@@ -128,6 +128,9 @@ class ArchiveActivity : ComponentActivity() {
     private var searchMode by mutableStateOf(false)
     private var hits by mutableStateOf(emptyList<TranscriptHit>())
     private var searched by mutableStateOf(false)
+    private var catalogFailures by mutableIntStateOf(0)
+    private var searchTranscriptFailures by mutableIntStateOf(0)
+    private var searchMetadataFailures by mutableIntStateOf(0)
     private var transcribing by mutableStateOf(false)
     private var asrSegments by mutableIntStateOf(0)
     private var signalQuality by mutableStateOf<Pair<UUID,PcmSignalQuality>?>(null)
@@ -300,6 +303,9 @@ class ArchiveActivity : ComponentActivity() {
         operation?.cancel()
         operation = null
         rows = emptyList()
+        catalogFailures=0
+        searchTranscriptFailures=0
+        searchMetadataFailures=0
         showPendingRecordings = false
         pendingRecordingIds = emptyList()
         interruptedRecordings = 0
@@ -431,8 +437,9 @@ class ArchiveActivity : ComponentActivity() {
                             store.discardInterruptedImports()
                             policy.authenticated()
                             val opened = AuthorizedArchive(store, policy)
-                            val records=opened.list()
-                            val recovered=opened.inspectImportAsr(asrPolicy,VoskModelRepository.SMALL_RU.sha256)
+                            val records=opened.inspectCatalog()
+                            val recovered=if(records.metadataFailures==0)opened.inspectImportAsr(asrPolicy,VoskModelRepository.SMALL_RU.sha256)
+                                else AsrRecoveryState.Unavailable
                             Triple(opened,records,recovered)
                         } finally { password?.fill('\u0000') }
                     }
@@ -440,7 +447,8 @@ class ArchiveActivity : ComponentActivity() {
                 if (stamp == generation && started && !isFinishing && callsPermitArchive() && !BackgroundAsrCoordinator.active.value) {
                     session = policy
                     archive = pair.first
-                    rows = pair.second
+                    rows = pair.second.records
+                    catalogFailures=pair.second.metadataFailures
                     applyAsrRecovery(pair.third)
                     unlocked = true
                     passwordMode = false
@@ -451,7 +459,7 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    if(unlocked&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
                     else if(unlocked && storageNotifications)refreshStorage(false)
                 }
             }
@@ -682,7 +690,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun retryAsrRecovery(){
         val active=archive?:return
-        if(busy||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        if(busy||catalogFailures>0||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
         val stamp=generation
         val policy=autoAsr
         busy=true
@@ -718,7 +726,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun quarantineAsrQueue(){
         val active=archive?:return
-        if(busy||!asrQueueUnavailable||!active.isAuthorized()||!callsPermitArchive()||
+        if(busy||catalogFailures>0||!asrQueueUnavailable||!active.isAuthorized()||!callsPermitArchive()||
             asrDiagnostic?.queueState!=ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)return
         val stamp=generation
         val policy=autoAsr
@@ -740,7 +748,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
     private fun maybeAutoAsr(){
-        if(asrQueueUnavailable)return
+        if(asrQueueUnavailable||catalogFailures>0)return
         val q=pendingQueue?:return
         if(autoAttempted||autoAsr.mode==AutoAsrPolicy.Mode.MANUAL||!q.automatic||
             q.modelHash!=VoskModelRepository.SMALL_RU.sha256||q.remaining==0||
@@ -779,7 +787,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun startBackgroundAsr(expected:PendingAsrQueue){
         val active=archive?:return
-        if(busy||asrQueueUnavailable||!resumed||!active.isAuthorized()||!callsPermitArchive()||
+        if(busy||catalogFailures>0||asrQueueUnavailable||!resumed||!active.isAuthorized()||!callsPermitArchive()||
             pendingQueue!=expected||BackgroundAsrCoordinator.active.value)return
         if(!BackgroundAsrService.permitted(this)){
             if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)
@@ -816,7 +824,7 @@ class ArchiveActivity : ComponentActivity() {
     }
     private fun runBatch(ids: List<java.util.UUID>? = null,automatic:Boolean=false) {
         val active = archive ?: return
-        if (busy || asrQueueUnavailable || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
+        if (busy || catalogFailures>0 || asrQueueUnavailable || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         autoAttempted=true
         autoRunning=automatic
         autoPaused=false
@@ -876,7 +884,7 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun changeQueue(skip: Boolean,expected:PendingAsrQueue?=null) {
         val active = archive ?: return
-        if (busy || asrQueueUnavailable || !active.isAuthorized()) return
+        if (busy || catalogFailures>0 || asrQueueUnavailable || !active.isAuthorized()) return
         val stamp = generation
         busy = true
         operation = lifecycleScope.launch {
@@ -1014,10 +1022,10 @@ class ArchiveActivity : ComponentActivity() {
             val worker = currentCoroutineContext().job
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.list(),fileQuery).map { it.id }.toSet()
-                    active.searchTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive })
+                    val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.inspectCatalog().records,fileQuery).map { it.id }.toSet()
+                    active.searchAvailableTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive })
                 }
-                if (stamp == generation && active.isAuthorized()) { hits = result; searched = true }
+                if (stamp == generation && active.isAuthorized()) { hits = result.hits; searchMetadataFailures=result.metadataFailures; searchTranscriptFailures=result.transcriptFailures; searched = true }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
             finally { if (stamp == generation) busy = false }
@@ -1039,7 +1047,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun scan(automatic:Boolean=false) {
         val active = archive ?: return
         val uri = settings.folder ?: return
-        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
+        if (busy || catalogFailures>0 || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         val stamp = generation
         busy = true
         scanning=true
@@ -1067,7 +1075,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun importBatch() {
         val active = archive ?: return
         val sources = preview ?: return
-        if (busy || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
+        if (busy || catalogFailures>0 || !active.isAuthorized() || !callsPermitArchive() || BackgroundAsrCoordinator.active.value) return
         val policy=autoAsr
         val stamp = generation
         busy = true
@@ -1593,7 +1601,7 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun importPending(id:UUID,direction:PcmDirection?) {
         val active = archive ?: return
-        if (busy || !active.isAuthorized() || id !in pendingRecordingIds) return
+        if (busy || catalogFailures>0 || !active.isAuthorized() || id !in pendingRecordingIds) return
         val stamp = generation
         busy = true
         pendingImportInfo = null
@@ -1744,7 +1752,9 @@ class ArchiveActivity : ComponentActivity() {
                             AutoAsrPolicy.PowerBlock.UNKNOWN->R.string.archive_auto_asr_wait_unknown
                         }),style=MaterialTheme.typography.bodySmall)
                     }
-                    if(asrQueueUnavailable){
+                    if(catalogFailures>0){
+                        Text(stringResource(R.string.archive_catalog_partial,catalogFailures),color=MaterialTheme.colorScheme.error)
+                    }else if(asrQueueUnavailable){
                         Text(stringResource(R.string.archive_asr_queue_unavailable),color=MaterialTheme.colorScheme.error)
                         TextButton(enabled=!busy,onClick=::retryAsrRecovery){Text(stringResource(R.string.archive_asr_queue_retry))}
                     }
@@ -1755,6 +1765,7 @@ class ArchiveActivity : ComponentActivity() {
                             if(busy)LinearProgressIndicator(progress={diagnosticProgress/100f},modifier=Modifier.fillMaxWidth())
                             asrDiagnostic?.let{report->
                                 Text(stringResource(R.string.archive_asr_diagnostic_records,report.records))
+                                if(report.metadataFailures>0)Text(stringResource(R.string.archive_catalog_partial,report.metadataFailures),color=MaterialTheme.colorScheme.error)
                                 Text(stringResource(R.string.archive_asr_diagnostic_transcripts,report.transcripts,report.transcriptFailures))
                                 Text(stringResource(R.string.archive_asr_diagnostic_intents,report.intents,report.intentFailures))
                                 Text(stringResource(when(report.queueState){
@@ -1764,7 +1775,7 @@ class ArchiveActivity : ComponentActivity() {
                                 }))
                                 if(report.fullAudio)Text(stringResource(R.string.archive_asr_diagnostic_audio,report.audioVerified,report.audioFailures))
                                 else Text(stringResource(R.string.archive_asr_diag_audio_unchecked))
-                                if(asrQueueUnavailable&&report.queueState==ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)
+                                if(catalogFailures==0&&asrQueueUnavailable&&report.queueState==ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)
                                     TextButton(enabled=!busy,onClick={confirmQuarantine=true}){Text(stringResource(R.string.archive_asr_quarantine))}
                             }
                             TextButton(enabled=!busy,onClick={diagnoseAsr(true)}){Text(stringResource(R.string.archive_asr_diagnostic_full))}
@@ -1885,12 +1896,12 @@ class ArchiveActivity : ComponentActivity() {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.archive_choose_folder))
                         }
-                        Button(onClick = {scan()}, enabled = !busy && hasFolder, modifier = Modifier.weight(1f)) {
+                        Button(onClick = {scan()}, enabled = !busy && hasFolder && catalogFailures==0, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.archive_scan))
                         }
                     }
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Checkbox(checked=autoImportOnUnlock,enabled=!busy&&hasFolder,onCheckedChange={enabled->
+                        Checkbox(checked=autoImportOnUnlock,enabled=!busy&&hasFolder&&catalogFailures==0,onCheckedChange={enabled->
                             if(enabled)confirmAutoImport=true else{
                                 settings.autoImportOnUnlock=false
                                 autoImportOnUnlock=false
@@ -1909,7 +1920,7 @@ class ArchiveActivity : ComponentActivity() {
                     preview?.let { files ->
                         Text(stringResource(R.string.archive_preview, files.size))
                         if (importing) OutlinedButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel)) }
-                        else Button(onClick = ::importBatch, enabled = !busy && files.isNotEmpty()) { Text(stringResource(R.string.archive_import)) }
+                        else Button(onClick = ::importBatch, enabled = !busy && catalogFailures==0 && files.isNotEmpty()) { Text(stringResource(R.string.archive_import)) }
                     }
                     progress?.let { p ->
                         LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.processed.toFloat()/p.total }, modifier = Modifier.fillMaxWidth())
@@ -2150,6 +2161,7 @@ class ArchiveActivity : ComponentActivity() {
                         Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
                             Text(stringResource(R.string.archive_find))
                         }
+                        if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
                         if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
                         val byId = remember(rows) { rows.associateBy { it.id } }
                         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
