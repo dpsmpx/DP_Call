@@ -104,6 +104,7 @@ class ArchiveActivity : ComponentActivity() {
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
     private var backupReport by mutableStateOf<ArchiveBackupReport?>(null)
+    private var backupDeepVerified by mutableStateOf(false)
     private var generationInventory by mutableStateOf<ArchiveGenerationInventory?>(null)
     private var generationTarget by mutableStateOf<ArchiveGeneration?>(null)
     private var emergencyPlan by mutableStateOf<ArchiveRecoveryInventory?>(null)
@@ -365,6 +366,7 @@ class ArchiveActivity : ComponentActivity() {
         backupProgress=0L
         backupVerifying=false
         backupReport=null
+        backupDeepVerified=false
         generationInventory=null
         generationTarget=null
         emergencyPlan=null
@@ -545,7 +547,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    private fun runArchiveBackup(selection:BackupSelection,password:CharArray){
+    private fun runArchiveBackup(selection:BackupSelection,password:CharArray,deepVerify:Boolean=false){
         val active=archive
         val exporting=selection.action==BackupAction.EXPORT
         val restoring=selection.action==BackupAction.RESTORE
@@ -556,6 +558,7 @@ class ArchiveActivity : ComponentActivity() {
         }
         backupSelection=null
         backupReport=null
+        backupDeepVerified=false
         backupRunning=true
         backupVerifying=!exporting
         backupProgress=0L
@@ -572,10 +575,13 @@ class ArchiveActivity : ComponentActivity() {
                     WRITER.withLock{
                         val cancelled={ !job.isActive||!callsPermitArchive()||((exporting||restoring)&&active?.isAuthorized()!=true) }
                         var last=0L
+                        var lastUpdate=SystemClock.elapsedRealtime()
                         var phase=!exporting
                         val publish:(Long)->Unit={bytes->
-                            if(bytes-last>=1024*1024L){
+                            val now=SystemClock.elapsedRealtime()
+                            if(bytes-last>=1024*1024L&&now-lastUpdate>=250L){
                                 last=bytes
+                                lastUpdate=now
                                 val verifying=phase
                                 runOnUiThread{
                                     if(stamp==generation&&backupRunning){
@@ -586,13 +592,10 @@ class ArchiveActivity : ComponentActivity() {
                             }
                         }
                         if(exporting){
-                            val written=ArchiveBackupFiles.export(app,selection.uri,requireNotNull(active),password,cancelled,publish)
-                            if(cancelled())throw CancellationException("Backup cancelled")
-                            last=0L;phase=true
-                            runOnUiThread{if(stamp==generation&&backupRunning){backupVerifying=true;backupProgress=0L}}
-                            val verified=ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
-                            check(written==verified){"Backup readback mismatch"}
-                            verified
+                            ArchiveBackupFiles.exportAndVerify(app,selection.uri,requireNotNull(active),password,cancelled,publish){
+                                last=0L;lastUpdate=SystemClock.elapsedRealtime();phase=true
+                                runOnUiThread{if(stamp==generation&&backupRunning){backupVerifying=true;backupProgress=0L}}
+                            }
                         }else if(restoring){
                             val staged=ArchiveBackupFiles.stage(app,selection.uri,password,selectedVault.restoreParent(),cancelled,publish)
                             val guard={if(cancelled())throw CancellationException("Restore cancelled")}
@@ -605,12 +608,22 @@ class ArchiveActivity : ComponentActivity() {
                             }finally{
                                 ArchiveGenerationLayout.discardStaging(selectedVault.restoreParent(),staged.directory)
                             }
+                        }else if(deepVerify){
+                            val parent=selectedVault.restoreParent()
+                            val staged=ArchiveBackupFiles.stage(app,selection.uri,password,parent,cancelled,publish)
+                            try{
+                                ArchiveBackup.validateStaged(staged,password){
+                                    if(cancelled())throw CancellationException("Verification cancelled")
+                                }
+                                staged.report
+                            }finally{ArchiveGenerationLayout.discardStaging(parent,staged.directory)}
                         }else ArchiveBackupFiles.verify(app,selection.uri,password,cancelled,publish)
                     }
                 }
                 if(restoring)return@launch
                 if(stamp==generation&&(!exporting||active?.isAuthorized()==true)){
                     backupReport=report
+                    backupDeepVerified=deepVerify&&!exporting&&!restoring
                     backupProgress=report.ciphertextBytes
                 }
             }catch(e:CancellationException){
@@ -871,6 +884,7 @@ class ArchiveActivity : ComponentActivity() {
                 val exporting=selection.action==BackupAction.EXPORT
                 val restoring=selection.action==BackupAction.RESTORE
                 var consent by remember{mutableStateOf(false)}
+                var deepVerify by remember{mutableStateOf(false)}
                 val actionLabel=when(selection.action){
                     BackupAction.EXPORT->R.string.archive_backup_export
                     BackupAction.VERIFY->R.string.archive_backup_verify
@@ -888,6 +902,10 @@ class ArchiveActivity : ComponentActivity() {
                             label={Text(stringResource(R.string.archive_password_repeat))},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
                             visualTransformation=PasswordVisualTransformation())
+                        if(selection.action==BackupAction.VERIFY)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=deepVerify,onCheckedChange={deepVerify=it})
+                            Text(stringResource(R.string.archive_backup_verify_deep))
+                        }
                         if(restoring)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             Checkbox(checked=consent,onCheckedChange={consent=it})
                             Text(stringResource(R.string.archive_backup_restore_consent))
@@ -896,7 +914,7 @@ class ArchiveActivity : ComponentActivity() {
                     confirmButton={TextButton(enabled=(if(exporting)password.length>=12&&password==repeat else password.length>=8)&&(!restoring||consent),
                         onClick={
                             val chars=password.toCharArray();password="";repeat=""
-                            runArchiveBackup(selection,chars)
+                            runArchiveBackup(selection,chars,deepVerify)
                         }){Text(stringResource(actionLabel))}},
                     dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
                         Text(stringResource(R.string.archive_cancel))
@@ -911,7 +929,10 @@ class ArchiveActivity : ComponentActivity() {
         backupReport?.let{report->
             AlertDialog(onDismissRequest={backupReport=null},
                 title={Text(stringResource(R.string.archive_backup_verified))},
-                text={Text(stringResource(R.string.archive_backup_report,report.files,report.ciphertextBytes/(1024.0*1024.0)))},
+                text={Column{
+                    Text(stringResource(R.string.archive_backup_report,report.files,report.ciphertextBytes/(1024.0*1024.0)))
+                    Text(stringResource(if(backupDeepVerified)R.string.archive_backup_deep_verified else R.string.archive_backup_container_only))
+                }},
                 confirmButton={TextButton(onClick={backupReport=null}){Text(stringResource(R.string.close))}})
         }
     }

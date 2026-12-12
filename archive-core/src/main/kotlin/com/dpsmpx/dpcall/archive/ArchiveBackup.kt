@@ -172,6 +172,16 @@ object ArchiveBackup{
             }
         }
     }
+    /** Validate supported inner archive payloads without installing them. Caller owns
+     * the private staged directory and must discard it on every exit. */
+    fun validateStaged(staged:StagedArchiveBackup,password:CharArray,guard:()->Unit={}){
+        guard()
+        val raw=PasswordKeyEnvelope.unwrap(password,staged.passwordEnvelope)
+        try{
+            ArchiveRestoreValidation.validate(staged.directory,SecretKeySpec(raw,"AES"),guard)
+            guard()
+        }finally{raw.fill(0)}
+    }
     private fun read(input:InputStream,password:CharArray,directory:Path?,guard:()->Unit,progress:(Long)->Unit={}):Pair<ByteArray,ArchiveBackupReport>{
         guard()
         val rawIn=DataInputStream(input)

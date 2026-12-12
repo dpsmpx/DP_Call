@@ -123,3 +123,5 @@
 - M38: authenticated generation inventory and confirmed non-destructive switching, target-specific key validation, strict finalized P2P journal validation, explicit legacy pointer, stale-vault/cancellation handling. Incomplete generations retained; no deletion.
 
 - M39: fix M38 AAPT string error; explicit emergency generation selection from locked screen, independent target authentication, bounded stale-pointer snapshot and preservation, all-generation storage accounting. No automatic deletion or recovery bypass.
+
+- M40: M35–M39 integrated at 9eab47a, M39 CI 48919337835 SUCCESS. Exact SHA-256 write/readback comparison, optional non-installing inner backup validation, cleanup on provider close failure, bounded UI progress. Backup stage implementation complete for current scope; physical restore and power-loss QA remain open. Next M41: managed SIM call lifecycle and interaction reliability, then device acceptance (ordinary production remains ACTION_DIAL until accepted).

@@ -790,4 +790,7 @@
     <string name="archive_emergency_recovery">Emergency archive recovery</string>
     <string name="archive_emergency_notice">Select an inactive saved archive when the current one cannot be opened. The selected key and content must authenticate. Device credentials are required when configured. No records are deleted.</string>
     <string name="archive_emergency_pointer_invalid">The active generation pointer is unreadable. Its original bytes will be retained before switching.</string>
+    <string name="archive_backup_verify_deep">Also verify restorable contents (requires temporary private storage; no activation)</string>
+    <string name="archive_backup_deep_verified">Supported inner audio, transcripts, active queue, tasks, history, links and finalized P2P journals passed integrity checks. Quarantined queues are not repaired or certified.</string>
+    <string name="archive_backup_container_only">Only container authentication was checked. To verify the inner archive, use the additional content verification option.</string>
 </resources>
