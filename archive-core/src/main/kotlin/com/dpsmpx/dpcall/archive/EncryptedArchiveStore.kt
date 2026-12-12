@@ -542,6 +542,14 @@ class EncryptedArchiveStore(
         }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
     }
 
+    /** Exclusive authenticated snapshot; caller holds platform writer mutex and excludes calls. */
+    @Synchronized
+    internal fun exportBackup(output:OutputStream,password:CharArray,guard:()->Unit,
+                              progress:(Long)->Unit):ArchiveBackupReport{
+        guard()
+        return ArchiveBackup.write(root,key,output,password,guard,progress)
+    }
+
     /** Only for a trusted private staging destination. On any failure caller MUST discard it.
      * Playback/export adapters must enforce user authorization before calling this method. */
     @Synchronized

@@ -113,3 +113,5 @@
 - M33: read-only archive/ASR integrity diagnostic, optional full audio verification, confirmed non-destructive quarantine of unreadable queue; streaming phrase matching and posting deduplication. No automatic deletion or repair of corrupt ciphertext.
 
 - M34: isolate unreadable metadata in read-only partial catalog; preserve strict import/dedup safety; partial transcript search with explicit coverage and diagnostics, no silent cache of partial index.
+
+- M35: password-protected streaming portable backup container for committed encrypted archive files and finalized pending recordings; authenticated inventory and content, bounded verify/staging restore, no live archive replacement. M30–M34 integrated at b781c6f. Android SAF UI and vault activation deferred to next stage.

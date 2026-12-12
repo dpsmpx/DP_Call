@@ -284,6 +284,14 @@ class AuthorizedArchive(
         } catch (e: Throwable) { index.close(); throw e }
     }
 
+    /** Password is independent of device credentials. Caller owns password and output
+     * and must discard incomplete output. No live archive restore in this API. */
+    fun exportBackup(output:OutputStream,password:CharArray,cancelled:()->Boolean={false},
+                     progress:(Long)->Unit={}):ArchiveBackupReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Backup cancelled")}
+        return store.exportBackup(output,password,check,progress).also{check()}
+    }
+
     /** The caller must discard private output if any exception occurs. */
     fun copyVerified(id: UUID, output: OutputStream): ArchiveRecording {
         guard()
