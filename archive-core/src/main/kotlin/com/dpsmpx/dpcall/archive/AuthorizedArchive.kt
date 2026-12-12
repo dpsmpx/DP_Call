@@ -126,6 +126,8 @@ class AuthorizedArchive(
         store.readPeerHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
     fun savePeerHistory(recent:List<PeerHistoryEntry>,cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
         store.savePeerHistory(recent){guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
+    fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
+        store.removePeerHistory(expected,indices){guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
     fun systemHistory(cancelled:()->Boolean={false}):List<SystemCallEntry> =
         store.readSystemHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
     fun importSystemHistory(rows:List<SystemCallEntry>,cancelled:()->Boolean={false}):SystemCallHistoryMerge =

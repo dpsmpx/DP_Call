@@ -31,6 +31,7 @@ MANUAL_CASES = (
     "peer_recording_exact_provenance", "peer_recording_history_navigation",
     "peer_recording_filter_and_system_isolation", "peer_recording_backup_provenance",
     "protected_peer_history_save_and_retention", "protected_peer_history_backup_restore",
+    "protected_peer_history_selection_and_delete", "protected_peer_history_auto_opt_in",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

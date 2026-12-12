@@ -480,6 +480,16 @@ class EncryptedArchiveStore(
         val old=readPeerHistory(guard)
         val next=ArchivedPeerHistory.merge(old,recent,guard)
         if(next==old)return old
+        return writePeerHistory(next,guard)
+    }
+    @Synchronized
+    internal fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,guard:()->Unit):List<PeerHistoryEntry>{
+        val current=readPeerHistory(guard)
+        val next=PeerHistoryRetention.remove(current,expected,indices,guard)
+        return writePeerHistory(next,guard)
+    }
+    private fun writePeerHistory(next:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
         val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
         var pending:Path?=null
         try{

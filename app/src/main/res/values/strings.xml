@@ -836,4 +836,16 @@
     <string name="peer_history_archived_count">Protected DP Call events: %1$d / %2$d</string>
     <string name="peer_history_save_recent">Save recent DP Call events to archive</string>
     <string name="peer_history_save_failed">Could not save recent events. Existing protected history was not replaced. Check capacity or conflicting data.</string>
+    <string name="peer_history_manage">Protected history management</string>
+    <string name="peer_history_retention_notice">Select events or an age range to remove only protected history. Audio, transcripts, the recent journal and existing backups are unchanged.</string>
+    <string name="peer_history_auto_archive">Auto-save when opening protected history</string>
+    <string name="peer_history_auto_consent">After authentication, opening history will copy the recent DP Call journal into this protected archive. No background access or automatic deletion. At capacity, saving stops.</string>
+    <string name="peer_history_enable">Enable</string>
+    <string name="peer_history_select_older">Select older than</string>
+    <string name="peer_history_days">%1$d days</string>
+    <string name="peer_history_select_all">Select all</string>
+    <string name="peer_history_select_none">Clear selection</string>
+    <string name="peer_history_selected">Selected: %1$d</string>
+    <string name="peer_history_remove_selected">Remove selected events</string>
+    <string name="peer_history_remove_confirm">Remove %1$d events from this protected archive? Automatic saving will be disabled. Recent calls can still appear in the combined view and can be saved again manually. Audio, transcripts and existing backups remain unchanged.</string>
 </resources>

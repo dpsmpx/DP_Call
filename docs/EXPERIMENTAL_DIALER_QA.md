@@ -87,3 +87,6 @@ Filter linked recordings in All, DP Call and Android source modes, intersect wit
 
 ## M54 — protected P2P history (NOT_TESTED)
 Save recent calls in archive, repeat without duplicates, clear recent journal and verify protected snapshot persists. Export with option off/on, verify protected ledger and audio, restore to new generation, ensure current recent journal untouched and exact audio links restored. Check full ledger, conflicting IDs, cancel/lock and corrupted file; no automatic deletion or archive export of recent calls without consent. M53 CI 48975129696 SUCCESS.
+
+## M55 — protected history management (NOT_TESTED)
+Confirm auto-save defaults off; opt in, reopen authenticated history, verify repeated save and capacity handling. Select exact rows or older than 30/90/365 days; cancel or confirm deletion, ensure audio/transcripts/recent journal remain and auto-save disabled. Check stale selection, lock, background and generation switching. Older backups remain unchanged. No unattended pruning.

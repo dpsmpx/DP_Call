@@ -42,8 +42,14 @@ private fun systemLabel(kind:SystemCallKind)=when(kind){
 @Composable
 internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
-    contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
+    contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,protectedRows:List<PeerHistoryEntry>,autoArchive:Boolean,onAutoArchive:(Boolean)->Unit,
+    onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
     onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
+    var managePeers by remember{mutableStateOf(false)}
+    if(managePeers){
+        ProtectedPeerHistoryDialog(protectedRows,autoArchive,busy,peerSaveFailed,onAutoArchive,onRemoveProtected){managePeers=false}
+        return
+    }
     var query by remember{mutableStateOf("")}
     var source by remember{mutableStateOf(HistorySource.ALL)}
     var type by remember{mutableStateOf(HistoryType.ALL)}
@@ -63,6 +69,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                 }
                 Text(stringResource(R.string.peer_history_archived_count,peerArchivedCount,ArchivedPeerHistory.MAX_ENTRIES),style=MaterialTheme.typography.bodySmall)
                 TextButton(enabled=!busy&&!peerUnavailable,onClick=onSavePeers){Text(stringResource(R.string.peer_history_save_recent))}
+                TextButton(enabled=!busy,onClick={managePeers=true}){Text(stringResource(R.string.peer_history_manage))}
                 if(peerSaveFailed)Text(stringResource(R.string.peer_history_save_failed),color=MaterialTheme.colorScheme.error)
                 if(peerUnavailable)Text(stringResource(R.string.unified_history_peer_error),color=MaterialTheme.colorScheme.error)
                 if(contactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)

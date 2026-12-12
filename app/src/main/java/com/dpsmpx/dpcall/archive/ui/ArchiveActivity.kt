@@ -125,7 +125,9 @@ class ArchiveActivity : ComponentActivity() {
     private var activeHistoryScope by mutableStateOf<HistoryContactScope?>(null)
     private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
     private var peerHistoryUnavailable by mutableStateOf(false)
+    private var protectedPeerRows by mutableStateOf(emptyList<PeerHistoryEntry>())
     private var peerArchivedCount by mutableIntStateOf(0)
+    private var autoArchivePeers by mutableStateOf(false)
     private var peerSaveFailed by mutableStateOf(false)
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
@@ -298,6 +300,7 @@ class ArchiveActivity : ComponentActivity() {
         enableEdgeToEdge()
         vault = ArchiveKeyVault(this)
         settings = ArchiveSettings(this)
+        autoArchivePeers=settings.autoArchivePeerHistory
         timeout = settings.timeoutMinutes
         autoAsr=settings.autoAsr
         asrReminderEnabled=asrReminder.enabled()
@@ -408,6 +411,7 @@ class ArchiveActivity : ComponentActivity() {
         unifiedHistory=false
         peerHistory=emptyList()
         peerHistoryUnavailable=false
+        protectedPeerRows=emptyList()
         peerArchivedCount=0
         peerSaveFailed=false
         systemHistory = emptyList()
@@ -658,7 +662,7 @@ class ArchiveActivity : ComponentActivity() {
                     lock();finish()
                 }else if(stamp==generation){
                     backupRunning=false;busy=false
-                    if(restoring){autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()}
+                    if(restoring){autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()}
                 }
             }
         }
@@ -668,6 +672,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun resetArchiveAutomation(){
         reminders.invalidate()
         settings.autoImportOnUnlock=false
+        settings.autoArchivePeerHistory=false
         settings.autoAsr=AutoAsrPolicy()
         asrReminder.configure(false,settings.autoAsr.hour)
     }
@@ -759,7 +764,7 @@ class ArchiveActivity : ComponentActivity() {
                 if(switched.get()){lock();finish()}
                 else if(stamp==generation){
                     lock()
-                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                    autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
                     if(failure)status=R.string.archive_backup_restore_failed
                 }
             }
@@ -822,7 +827,7 @@ class ArchiveActivity : ComponentActivity() {
                 if(switched.get()||runCatching{!selectedVault.isCurrent()}.getOrDefault(true)){lock();finish()}
                 else if(stamp==generation){
                     busy=false;backupRunning=false
-                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                    autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
                 }
             }
         }
@@ -1730,9 +1735,45 @@ class ArchiveActivity : ComponentActivity() {
                     active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()}
                 }}
                 if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=saved
                     peerHistory=saved
                     peerArchivedCount=saved.size
                     peerHistoryUnavailable=false
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun configurePeerAutoArchive(enabled:Boolean){
+        if(busy||!showSystemHistory||archive?.isAuthorized()!=true||!resumed||!callsPermitArchive())return
+        settings.autoArchivePeerHistory=enabled
+        autoArchivePeers=enabled
+    }
+
+    private fun removeProtectedPeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!resumed||!callsPermitArchive()||expected!=protectedPeerRows)return
+        // Explicit deletion must not be silently undone by auto-saving the recent journal.
+        configurePeerAutoArchive(false)
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    val saved=active.removePeerHistory(expected,indices){!job.isActive||!callsPermitArchive()}
+                    val view=try{ArchivedPeerHistory.view(saved,recentPeerSnapshot()){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    saved to view
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=result.first
+                    peerArchivedCount=result.first.size
+                    peerHistory=result.second?:result.first
+                    peerHistoryUnavailable=result.second==null
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
@@ -1745,6 +1786,7 @@ class ArchiveActivity : ComponentActivity() {
         if(busy||!active.isAuthorized())return
         val stamp=generation
         val requested=requestedHistoryScope
+        val autoSave=autoArchivePeers&&resumed
         busy=true;historyPreview=null;historyAdded=null
         operation=lifecycleScope.launch{
             val job=currentCoroutineContext().job
@@ -1758,19 +1800,31 @@ class ArchiveActivity : ComponentActivity() {
                     catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
-                val peers=withContext(Dispatchers.IO){
+                val recent=withContext(Dispatchers.IO){
                     job.ensureActive()
                     if(!active.isAuthorized())throw SecurityException("Archive locked")
-                    try{ArchivedPeerHistory.view(saved.third,recentPeerSnapshot()){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                    try{recentPeerSnapshot()}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }
+                val archived=if(autoSave&&recent!=null)withContext(Dispatchers.IO){WRITER.withLock{
+                    try{active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()}}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }}else saved.third
+                val protected=archived?:saved.third
+                val peers=if(recent==null)null else withContext(Dispatchers.IO){
+                    try{ArchivedPeerHistory.view(protected,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
                     catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
                 if(stamp==generation&&active.isAuthorized()){
                     activeHistoryScope=requested
                     requestedHistoryScope=null
-                    peerHistory=peers?:saved.third
-                    peerArchivedCount=saved.third.size
-                    peerSaveFailed=false
+                    protectedPeerRows=protected
+                    peerHistory=peers?:protected
+                    peerArchivedCount=protected.size
+                    peerSaveFailed=autoSave&&(archived==null||recent==null)
                     peerHistoryUnavailable=peers==null
                     unifiedHistory=true
                     systemHistory=saved.first
@@ -1972,6 +2026,7 @@ class ArchiveActivity : ComponentActivity() {
         unifiedHistory=false
         peerHistory=emptyList()
         peerHistoryUnavailable=false
+        protectedPeerRows=emptyList()
         peerArchivedCount=0
         peerSaveFailed=false
         systemHistory=emptyList()
@@ -2016,6 +2071,7 @@ class ArchiveActivity : ComponentActivity() {
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
                 peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
                 peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
+                protectedRows=protectedPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,
                 onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
                 onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
                 onClearScope={activeHistoryScope=null},

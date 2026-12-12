@@ -28,6 +28,9 @@ internal class ArchiveSettings(context: Context) {
             prefs.getInt("auto_asr_min_battery",30).takeIf{it in AutoAsrPolicy.BATTERY_OPTIONS}?:30)
         set(value){prefs.edit().putString("auto_asr_mode",value.mode.name).putInt("auto_asr_hour",value.hour)
             .putBoolean("auto_asr_charging",value.chargingOnly).putInt("auto_asr_min_battery",value.minimumBattery).apply()}
+    var autoArchivePeerHistory:Boolean
+        get()=prefs.getBoolean("auto_archive_peer_history",false)
+        set(value){prefs.edit().putBoolean("auto_archive_peer_history",value).apply()}
     var autoImportOnUnlock:Boolean
         get()=prefs.getBoolean("auto_import_on_unlock",false)
         set(value){prefs.edit().putBoolean("auto_import_on_unlock",value).apply()}

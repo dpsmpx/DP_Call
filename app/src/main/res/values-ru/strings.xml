@@ -835,4 +835,16 @@
     <string name="peer_history_archived_count">Защищённые события DP Call: %1$d / %2$d</string>
     <string name="peer_history_save_recent">Сохранить последние события DP Call в архив</string>
     <string name="peer_history_save_failed">Не удалось сохранить события. Защищённая история не перезаписана. Проверьте лимит или конфликт данных.</string>
+    <string name="peer_history_manage">Управление защищённой историей</string>
+    <string name="peer_history_retention_notice">Выберите события или срок для удаления только из защищённой истории. Аудио, расшифровки, недавний журнал и существующие копии не изменяются.</string>
+    <string name="peer_history_auto_archive">Автосохранение при открытии защищённой истории</string>
+    <string name="peer_history_auto_consent">После аутентификации при открытии истории недавние звонки DP Call будут копироваться в защищённый архив. Без фонового доступа и автоматического удаления. При заполнении сохранение остановится.</string>
+    <string name="peer_history_enable">Включить</string>
+    <string name="peer_history_select_older">Выбрать старше</string>
+    <string name="peer_history_days">%1$d дней</string>
+    <string name="peer_history_select_all">Выбрать все</string>
+    <string name="peer_history_select_none">Снять выбор</string>
+    <string name="peer_history_selected">Выбрано: %1$d</string>
+    <string name="peer_history_remove_selected">Удалить выбранные события</string>
+    <string name="peer_history_remove_confirm">Удалить %1$d событий из защищённого архива? Автосохранение будет отключено. Недавние звонки могут остаться в общей истории и могут быть сохранены вручную. Аудио, расшифровки и существующие копии сохранятся.</string>
 </resources>
