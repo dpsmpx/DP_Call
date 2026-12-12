@@ -847,4 +847,10 @@
     <string name="peer_history_selected">Выбрано: %1$d</string>
     <string name="peer_history_remove_selected">Удалить выбранные события</string>
     <string name="peer_history_remove_confirm">Удалить %1$d событий из защищённого архива? Автосохранение будет отключено. Недавние звонки могут остаться в общей истории и могут быть сохранены вручную. Аудио, расшифровки и существующие копии сохранятся.</string>
+    <string name="peer_history_protected_tab">Защищённая</string>
+    <string name="peer_history_recent_tab">Недавняя</string>
+    <string name="peer_history_recent_count">Недавние события DP Call: %1$d / %2$d</string>
+    <string name="peer_history_recent_notice">Недавний журнал хранит до 500 событий. Удаление здесь не затрагивает защищённую историю, аудио и резервные копии.</string>
+    <string name="peer_history_recent_remove_confirm">Удалить %1$d событий из недавнего журнала? Защищённые события, записи, расшифровки и существующие копии сохранятся.</string>
+    <string name="peer_history_recent_changed">Недавний журнал изменился или недоступен. Откройте его и подтвердите снова.</string>
 </resources>

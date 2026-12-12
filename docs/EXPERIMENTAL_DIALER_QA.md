@@ -90,3 +90,6 @@ Save recent calls in archive, repeat without duplicates, clear recent journal an
 
 ## M55 — protected history management (NOT_TESTED)
 Confirm auto-save defaults off; opt in, reopen authenticated history, verify repeated save and capacity handling. Select exact rows or older than 30/90/365 days; cancel or confirm deletion, ensure audio/transcripts/recent journal remain and auto-save disabled. Check stale selection, lock, background and generation switching. Older backups remain unchanged. No unattended pruning.
+
+## M56 — recent journal management (NOT_TESTED)
+Upgrade with existing recent rows; verify 500 limit and 2500 combined projection. Test protected/recent tabs, age selection and confirmation, duplicate legacy events, new call during confirmation, clearing from home, authenticated removal, cancellation and retention of independently saved protected events/audio. M55 CI 48980277568 SUCCESS.

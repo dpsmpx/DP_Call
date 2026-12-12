@@ -55,6 +55,7 @@ import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.data.CallLogRepository
+import com.dpsmpx.dpcall.data.toPeerHistory
 import com.dpsmpx.dpcall.telephony.ExperimentalDialer
 import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
 import com.dpsmpx.dpcall.telephony.SystemCallLogSource
@@ -126,6 +127,7 @@ class ArchiveActivity : ComponentActivity() {
     private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
     private var peerHistoryUnavailable by mutableStateOf(false)
     private var protectedPeerRows by mutableStateOf(emptyList<PeerHistoryEntry>())
+    private var recentPeerRows by mutableStateOf<List<PeerHistoryEntry>?>(null)
     private var peerArchivedCount by mutableIntStateOf(0)
     private var autoArchivePeers by mutableStateOf(false)
     private var peerSaveFailed by mutableStateOf(false)
@@ -412,6 +414,7 @@ class ArchiveActivity : ComponentActivity() {
         peerHistory=emptyList()
         peerHistoryUnavailable=false
         protectedPeerRows=emptyList()
+        recentPeerRows=null
         peerArchivedCount=0
         peerSaveFailed=false
         systemHistory = emptyList()
@@ -1718,9 +1721,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private suspend fun recentPeerSnapshot():List<PeerHistoryEntry> =
-        CallLogRepository(applicationContext).snapshot().map{
-            PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec,it.journalIds,it.eventId)
-        }
+        CallLogRepository(applicationContext).snapshot().map{it.toPeerHistory()}
 
     private fun saveRecentPeerHistory(){
         val active=archive?:return
@@ -1732,12 +1733,13 @@ class ArchiveActivity : ComponentActivity() {
             try{
                 val saved=withContext(Dispatchers.IO){WRITER.withLock{
                     val recent=recentPeerSnapshot()
-                    active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()}
+                    active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()} to recent
                 }}
                 if(stamp==generation&&active.isAuthorized()){
-                    protectedPeerRows=saved
-                    peerHistory=saved
-                    peerArchivedCount=saved.size
+                    protectedPeerRows=saved.first
+                    recentPeerRows=saved.second
+                    peerHistory=saved.first
+                    peerArchivedCount=saved.first.size
                     peerHistoryUnavailable=false
                 }
             }catch(e:CancellationException){throw e}
@@ -1764,16 +1766,52 @@ class ArchiveActivity : ComponentActivity() {
             try{
                 val result=withContext(Dispatchers.IO){WRITER.withLock{
                     val saved=active.removePeerHistory(expected,indices){!job.isActive||!callsPermitArchive()}
-                    val view=try{ArchivedPeerHistory.view(saved,recentPeerSnapshot()){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                    val recent=try{recentPeerSnapshot()}
                         catch(e:CancellationException){throw e}
                         catch(_:Exception){null}
-                    saved to view
+                    val view=if(recent==null)null else try{ArchivedPeerHistory.view(saved,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    Triple(saved,recent,view)
                 }}
                 if(stamp==generation&&active.isAuthorized()){
                     protectedPeerRows=result.first
+                    recentPeerRows=result.second
                     peerArchivedCount=result.first.size
-                    peerHistory=result.second?:result.first
-                    peerHistoryUnavailable=result.second==null
+                    peerHistory=result.third?:result.first
+                    peerHistoryUnavailable=result.third==null
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun removeRecentPeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!resumed||!callsPermitArchive()||expected!=recentPeerRows)return
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    job.ensureActive()
+                    if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
+                    val saved=active.peerHistory{!job.isActive||!callsPermitArchive()}
+                    CallLogRepository(applicationContext).removeSelected(expected,indices)
+                    val recent=recentPeerSnapshot()
+                    val view=try{ArchivedPeerHistory.view(saved,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    Triple(saved,recent,view)
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=result.first
+                    recentPeerRows=result.second
+                    peerArchivedCount=result.first.size
+                    peerHistory=result.third?:result.first
+                    peerHistoryUnavailable=result.third==null
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
@@ -1822,6 +1860,7 @@ class ArchiveActivity : ComponentActivity() {
                     activeHistoryScope=requested
                     requestedHistoryScope=null
                     protectedPeerRows=protected
+                    recentPeerRows=recent
                     peerHistory=peers?:protected
                     peerArchivedCount=protected.size
                     peerSaveFailed=autoSave&&(archived==null||recent==null)
@@ -2027,6 +2066,7 @@ class ArchiveActivity : ComponentActivity() {
         peerHistory=emptyList()
         peerHistoryUnavailable=false
         protectedPeerRows=emptyList()
+        recentPeerRows=null
         peerArchivedCount=0
         peerSaveFailed=false
         systemHistory=emptyList()
@@ -2071,7 +2111,7 @@ class ArchiveActivity : ComponentActivity() {
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
                 peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
                 peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
-                protectedRows=protectedPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,
+                protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
                 onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
                 onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
                 onClearScope={activeHistoryScope=null},

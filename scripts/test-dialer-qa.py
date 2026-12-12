@@ -83,7 +83,8 @@ class QaTests(unittest.TestCase):
                          "peer_recording_history_navigation","peer_recording_filter_and_system_isolation",
                          "peer_recording_backup_provenance","protected_peer_history_save_and_retention",
                          "protected_peer_history_backup_restore","protected_peer_history_selection_and_delete",
-                         "protected_peer_history_auto_opt_in"}.issubset(qa.MANUAL_CASES))
+                         "protected_peer_history_auto_opt_in","recent_peer_history_capacity_and_selection",
+                         "recent_peer_history_independent_clear"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

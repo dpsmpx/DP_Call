@@ -848,4 +848,10 @@
     <string name="peer_history_selected">Selected: %1$d</string>
     <string name="peer_history_remove_selected">Remove selected events</string>
     <string name="peer_history_remove_confirm">Remove %1$d events from this protected archive? Automatic saving will be disabled. Recent calls can still appear in the combined view and can be saved again manually. Audio, transcripts and existing backups remain unchanged.</string>
+    <string name="peer_history_protected_tab">Protected</string>
+    <string name="peer_history_recent_tab">Recent</string>
+    <string name="peer_history_recent_count">Recent DP Call events: %1$d / %2$d</string>
+    <string name="peer_history_recent_notice">The recent journal retains up to 500 events. Removing events here does not delete the protected history, audio or backups.</string>
+    <string name="peer_history_recent_remove_confirm">Remove %1$d events from the recent journal? Saved protected events, recordings, transcripts and existing backups remain unchanged.</string>
+    <string name="peer_history_recent_changed">Recent journal changed or is unavailable. Reopen and confirm again.</string>
 </resources>

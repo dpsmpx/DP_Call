@@ -13,7 +13,7 @@ import java.util.UUID
  * multiplicity across snapshots. Conflicting IDs fail closed, never overwrite. */
 object ArchivedPeerHistory{
     const val MAX_ENTRIES=2000
-    const val MAX_RECENT=100
+    const val MAX_RECENT=500
     const val MAX_VIEW=MAX_ENTRIES+MAX_RECENT
     private fun canonicalUuid(s:String)=runCatching{UUID.fromString(s).toString()==s}.getOrDefault(false)
     internal fun validate(rows:List<PeerHistoryEntry>,limit:Int,guard:()->Unit){

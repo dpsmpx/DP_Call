@@ -14,22 +14,28 @@ import com.dpsmpx.dpcall.archive.*
 import java.text.DateFormat
 import java.util.Date
 
-/** Protected ledger only. The recent journal and audio are not modified here. */
+/** Two independently committed stores; selection never crosses store boundaries. */
 @Composable
-internal fun ProtectedPeerHistoryDialog(rows:List<PeerHistoryEntry>,autoArchive:Boolean,busy:Boolean,failed:Boolean,
-    onAutoArchive:(Boolean)->Unit,onRemove:(List<PeerHistoryEntry>,Set<Int>)->Unit,onDismiss:()->Unit){
-    var selected by remember(rows){mutableStateOf(emptySet<Int>())}
-    var confirmDelete by remember(rows){mutableStateOf(false)}
+internal fun ProtectedPeerHistoryDialog(protectedRows:List<PeerHistoryEntry>,recentRows:List<PeerHistoryEntry>?,autoArchive:Boolean,busy:Boolean,failed:Boolean,
+    onAutoArchive:(Boolean)->Unit,onRemove:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onDismiss:()->Unit){
+    var recentMode by remember{mutableStateOf(false)}
+    val rows=if(recentMode)recentRows.orEmpty() else protectedRows
+    var selected by remember(recentMode,rows){mutableStateOf(emptySet<Int>())}
+    var confirmDelete by remember(recentMode,rows){mutableStateOf(false)}
     var confirmAuto by remember{mutableStateOf(false)}
     var ageMenu by remember{mutableStateOf(false)}
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.peer_history_manage))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text(stringResource(R.string.peer_history_retention_notice),style=MaterialTheme.typography.bodySmall)
-            Row{
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                FilterChip(selected=!recentMode,enabled=!busy,onClick={recentMode=false},label={Text(stringResource(R.string.peer_history_protected_tab))})
+                FilterChip(selected=recentMode,enabled=!busy&&recentRows!=null,onClick={recentMode=true},label={Text(stringResource(R.string.peer_history_recent_tab))})
+            }
+            Text(stringResource(if(recentMode)R.string.peer_history_recent_notice else R.string.peer_history_retention_notice),style=MaterialTheme.typography.bodySmall)
+            if(!recentMode)Row{
                 Checkbox(checked=autoArchive,enabled=!busy,onCheckedChange={if(it)confirmAuto=true else onAutoArchive(false)})
                 Text(stringResource(R.string.peer_history_auto_archive),modifier=Modifier.padding(top=10.dp))
             }
-            Text(stringResource(R.string.peer_history_archived_count,rows.size,ArchivedPeerHistory.MAX_ENTRIES))
+            Text(stringResource(if(recentMode)R.string.peer_history_recent_count else R.string.peer_history_archived_count,rows.size,if(recentMode)ArchivedPeerHistory.MAX_RECENT else ArchivedPeerHistory.MAX_ENTRIES))
             if(failed)Text(stringResource(R.string.peer_history_save_failed),color=MaterialTheme.colorScheme.error)
             Box{
                 OutlinedButton(enabled=!busy&&rows.isNotEmpty(),onClick={ageMenu=true}){
@@ -78,9 +84,9 @@ internal fun ProtectedPeerHistoryDialog(rows:List<PeerHistoryEntry>,autoArchive:
             Text(stringResource(R.string.peer_history_enable))
         }},dismissButton={TextButton(onClick={confirmAuto=false}){Text(stringResource(R.string.archive_cancel))}})
     if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},title={Text(stringResource(R.string.peer_history_remove_selected))},
-        text={Text(stringResource(R.string.peer_history_remove_confirm,selected.size))},
+        text={Text(stringResource(if(recentMode)R.string.peer_history_recent_remove_confirm else R.string.peer_history_remove_confirm,selected.size))},
         confirmButton={TextButton(enabled=!busy&&selected.isNotEmpty(),onClick={
-            confirmDelete=false;onRemove(rows,selected)
+            confirmDelete=false;if(recentMode)onRemoveRecent(rows,selected)else onRemove(rows,selected)
         }){Text(stringResource(R.string.peer_history_remove_selected))}},
         dismissButton={TextButton(onClick={confirmDelete=false}){Text(stringResource(R.string.archive_cancel))}})
 }

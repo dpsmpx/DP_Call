@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.dpsmpx.dpcall.archive.RecentPeerHistory
+import com.dpsmpx.dpcall.data.CallLogEntry
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -188,6 +191,8 @@ fun HomeScreen(
     }
     val liveCall by CallManager.uiState.collectAsStateWithLifecycle()
     val callLog by viewModel.callLog.collectAsStateWithLifecycle()
+    val callLogKeys=remember(callLog){RecentPeerHistory.keys(callLog){it.eventId}}
+    var clearLogSnapshot by remember{mutableStateOf<List<CallLogEntry>?>(null)}
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
     var showHelp by remember { mutableStateOf(false) }
     val appSettings = remember { AppSettings.get(context) }
@@ -383,7 +388,7 @@ fun HomeScreen(
                                 )
                             }
                         } else {
-                            items(callLog, key = { "log-${it.startedAt}-${it.code}" }) { entry ->
+                            itemsIndexed(callLog, key = { index, _ -> "log-${callLogKeys[index]}" }) { _, entry ->
                                 // Имя берём из контактов, если он ещё есть; иначе — сохранённое в журнале.
                                 val contact = state.contacts.firstOrNull { it.code.equals(entry.code, ignoreCase = true) }
                                 val name = contact?.name ?: entry.name
@@ -404,7 +409,7 @@ fun HomeScreen(
                                 )
                             }
                             item(key = "log-clear") {
-                                TextButton(onClick = { viewModel.clearCallLog() }, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { clearLogSnapshot=callLog.toList() }, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.call_log_clear))
                                 }
                             }
@@ -481,6 +486,15 @@ fun HomeScreen(
     }
 
 
+    clearLogSnapshot?.let{expected->
+        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},
+            text={Text(stringResource(R.string.peer_history_recent_remove_confirm,expected.size))},
+            confirmButton={TextButton(onClick={
+                clearLogSnapshot=null
+                viewModel.clearCallLog(expected){Toast.makeText(context,R.string.peer_history_recent_changed,Toast.LENGTH_SHORT).show()}
+            }){Text(stringResource(R.string.call_log_clear))}},
+            dismissButton={TextButton(onClick={clearLogSnapshot=null}){Text(stringResource(R.string.archive_cancel))}})
+    }
     linkRow?.let{row->
         PeerLinkDialog(row= row,peers=state.contacts,busy=linkBusy,error=linkError,
             onDismiss={if(!linkBusy)linkRow=null},onSave={target->

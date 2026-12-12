@@ -1,6 +1,9 @@
 package com.dpsmpx.dpcall.data
 
 import android.content.Context
+import com.dpsmpx.dpcall.archive.PeerHistoryEntry
+import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
+import com.dpsmpx.dpcall.archive.RecentPeerHistory
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -30,6 +33,8 @@ data class CallLogEntry(
     val eventId:String?=null
 )
 
+internal fun CallLogEntry.toPeerHistory()=PeerHistoryEntry(code,name,incoming,PeerHistoryOutcome.valueOf(outcome.name),startedAt,durationSec,journalIds,eventId)
+
 /** Журнал звонков. Хранится только на устройстве, последние [MAX_ENTRIES] записей. */
 class CallLogRepository(context: Context) {
     private val context = context.applicationContext
@@ -55,16 +60,22 @@ class CallLogRepository(context: Context) {
             // Fail closed on corrupt existing data instead of erasing it on the next call.
             val current=prefs[key]?.let{json.decodeFromString<List<CallLogEntry>>(it)}.orEmpty()
             require(current.size<=MAX_ENTRIES)
-            val updated = (listOf(saved) + current).take(MAX_ENTRIES)
+            val updated = RecentPeerHistory.append(current,saved)
             prefs[key] = json.encodeToString(updated)
         }
     }
 
-    suspend fun clear() {
-        context.callLogDataStore.edit { it.remove(key) }
+    /** Compare and remove exactly the selected snapshot, in one DataStore edit. */
+    suspend fun removeSelected(expected:List<PeerHistoryEntry>,indices:Set<Int>) {
+        context.callLogDataStore.edit { prefs ->
+            val current=prefs[key]?.let{json.decodeFromString<List<CallLogEntry>>(it)}.orEmpty()
+            RecentPeerHistory.remove(current.map{it.toPeerHistory()},expected,indices)
+            val kept=current.filterIndexed{index,_->index !in indices}
+            if(kept.isEmpty())prefs.remove(key) else prefs[key]=json.encodeToString(kept)
+        }
     }
 
     private companion object {
-        const val MAX_ENTRIES = 100
+        const val MAX_ENTRIES = RecentPeerHistory.CAPACITY
     }
 }
