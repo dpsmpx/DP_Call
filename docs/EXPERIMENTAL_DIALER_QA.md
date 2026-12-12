@@ -72,3 +72,6 @@ Check tap vs long press on assigned keys 2–9, unassigned/reserved keys, nonemp
 
 ## M49 — explicit contact links (NOT_TESTED)
 Select phone number, search existing peer, confirm, check All combined card and independent Phone/P2P filters, search by either name/number/code, call action separation, unlink and unchanged history. Check same-name unrelated contacts, multi-number group, peer delete/recreate, stale row, number edit, import, persistence and no link in vCard. No automatic associations.
+
+## M50 — protected combined history (NOT_TESTED)
+Authenticate, open combined history, verify source labels, chronological ordering, source and outcome filters, name/formatted number/code search, private number, identical P2P events and explicit recording link navigation. Verify separate system import preview, role/permission gates, close/lock/screen-off and reauthentication, unavailable P2P snapshot and ordinary APK no system scan. No automatic matching or source mutation. M49 CI 48961107055 SUCCESS.

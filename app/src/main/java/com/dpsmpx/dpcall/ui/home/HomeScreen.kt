@@ -362,6 +362,11 @@ fun HomeScreen(
                         }
                     }
                     if (tab == 1) {
+                        item(key="protected-history"){
+                            OutlinedButton(onClick={
+                                context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
+                            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
+                        }
                         if (callLog.isEmpty()) {
                             item(key = "log-empty") {
                                 Text(

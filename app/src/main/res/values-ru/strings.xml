@@ -816,4 +816,11 @@
     <string name="directory_link_missing">Связанный контакт DP Call недоступен</string>
     <string name="directory_link_selected">Выбран: %1$s</string>
     <string name="directory_link_error">Контакт изменился или недоступен. Откройте диалог заново.</string>
+    <string name="unified_history_title">Объединённая история звонков</string>
+    <string name="unified_history_system">Системный журнал Android</string>
+    <string name="unified_history_notice">Локальный просмотр событий DP Call и импортированных записей Android. Источники раздельны; системная запись не доказывает SIM-звонок. Показаны только явные связи с записями.</string>
+    <string name="unified_history_peer_error">Журнал DP Call недоступен. Импортированный системный журнал доступен.</string>
+    <string name="unified_history_search">Имя, номер или DP-код</string>
+    <string name="unified_history_answered">Принят</string>
+    <string name="unified_history_archive_open">Общая история в защищённом архиве</string>
 </resources>

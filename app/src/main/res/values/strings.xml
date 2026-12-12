@@ -817,4 +817,11 @@
     <string name="directory_link_missing">Linked DP Call contact is unavailable</string>
     <string name="directory_link_selected">Selected: %1$s</string>
     <string name="directory_link_error">Contact changed or unavailable. Close and reopen this dialog.</string>
+    <string name="unified_history_title">Combined call history</string>
+    <string name="unified_history_system">Android system log</string>
+    <string name="unified_history_notice">Local view of saved DP Call events and imported Android log entries. Sources remain separate; Android entries are not proof of SIM origin. Only explicit recording links are shown.</string>
+    <string name="unified_history_peer_error">DP Call history unavailable. Imported system history is still available.</string>
+    <string name="unified_history_search">Name, number or DP code</string>
+    <string name="unified_history_answered">Answered</string>
+    <string name="unified_history_archive_open">Combined history in protected archive</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -34,6 +35,11 @@ class CallLogRepository(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     val entries: Flow<List<CallLogEntry>> = this.context.callLogDataStore.data.map { decode(it[key]) }
+
+    /** Strict read for the authenticated combined view; corruption is not an empty history. */
+    suspend fun snapshot():List<CallLogEntry> = context.callLogDataStore.data.first()[key]?.let{
+        json.decodeFromString<List<CallLogEntry>>(it).also{rows->require(rows.size<=MAX_ENTRIES)}
+    }?:emptyList()
 
     private fun decode(raw: String?): List<CallLogEntry> = try {
         raw?.let { json.decodeFromString<List<CallLogEntry>>(it) } ?: emptyList()

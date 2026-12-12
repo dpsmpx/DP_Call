@@ -54,6 +54,7 @@ import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.data.CallLogRepository
 import com.dpsmpx.dpcall.telephony.ExperimentalDialer
 import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
 import com.dpsmpx.dpcall.telephony.SystemCallLogSource
@@ -119,6 +120,9 @@ class ArchiveActivity : ComponentActivity() {
     private var pendingStorage by mutableStateOf<PendingStorage?>(null)
     private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
     private var showSystemHistory by mutableStateOf(false)
+    private var unifiedHistory by mutableStateOf(false)
+    private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
+    private var peerHistoryUnavailable by mutableStateOf(false)
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
     private var historyAdded by mutableStateOf<Int?>(null)
@@ -393,6 +397,9 @@ class ArchiveActivity : ComponentActivity() {
         storageAlertSent = false
         recoveryResult = null
         showSystemHistory = false
+        unifiedHistory=false
+        peerHistory=emptyList()
+        peerHistoryUnavailable=false
         systemHistory = emptyList()
         historyPreview = null
         historyAdded = null
@@ -1703,7 +1710,18 @@ class ArchiveActivity : ComponentActivity() {
                     catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
+                val peers=withContext(Dispatchers.IO){
+                    job.ensureActive()
+                    if(!active.isAuthorized())throw SecurityException("Archive locked")
+                    try{CallLogRepository(applicationContext).snapshot().map{
+                        PeerHistoryEntry(it.code,it.name,it.incoming,PeerHistoryOutcome.valueOf(it.outcome.name),it.startedAt,it.durationSec)
+                    }}catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }
                 if(stamp==generation&&active.isAuthorized()){
+                    peerHistory=peers.orEmpty()
+                    peerHistoryUnavailable=peers==null
+                    unifiedHistory=true
                     systemHistory=saved.first
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(saved.second)
                     historyDirectory=directory?:SystemHistoryDirectory()
@@ -1898,6 +1916,9 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun closeSystemHistory(){
         showSystemHistory=false
+        unifiedHistory=false
+        peerHistory=emptyList()
+        peerHistoryUnavailable=false
         systemHistory=emptyList()
         historyPreview=null
         historyAdded=null
@@ -1936,11 +1957,20 @@ class ArchiveActivity : ComponentActivity() {
                 linkedOnly&&preview==null,historyLinkCounts)
         }
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
+        if(unifiedHistory&&preview==null){
+            UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
+                peerHistoryUnavailable,historyContactsUnavailable,busy,
+                onManage={unifiedHistory=false},
+                onLinks={entry->openSystemCallLinks(entry)},
+                onDismiss={if(!busy)closeSystemHistory()})
+            return
+        }
         AlertDialog(onDismissRequest={if(!busy){closeSystemHistory()}},
             title={Text(stringResource(R.string.system_history_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
+                    if(preview==null)TextButton(enabled=!busy,onClick={unifiedHistory=true}){Text(stringResource(R.string.unified_history_title))}
                     if(historyContactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
                     historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
                     if(preview!=null){
@@ -2364,7 +2394,7 @@ class ArchiveActivity : ComponentActivity() {
                         if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
                     }
                     OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
-                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.system_history_title))}
+                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.unified_history_title))}
                     OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {

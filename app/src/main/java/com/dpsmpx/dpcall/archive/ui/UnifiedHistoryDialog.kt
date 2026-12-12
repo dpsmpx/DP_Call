@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import java.text.DateFormat
+import java.util.Date
+
+private fun sourceLabel(source:HistorySource)=when(source){
+    HistorySource.ALL->R.string.phone_contacts_all
+    HistorySource.P2P->R.string.directory_p2p
+    HistorySource.SYSTEM->R.string.unified_history_system
+}
+private fun typeLabel(type:HistoryType)=when(type){
+    HistoryType.ALL->R.string.system_history_all_kinds
+    HistoryType.INCOMING->R.string.system_history_incoming
+    HistoryType.OUTGOING->R.string.system_history_outgoing
+    HistoryType.MISSED->R.string.system_history_missed
+    HistoryType.REJECTED->R.string.system_history_rejected
+    HistoryType.NOT_CONNECTED->R.string.log_not_connected
+    HistoryType.BLOCKED->R.string.system_history_blocked
+    HistoryType.ELSEWHERE->R.string.system_history_elsewhere
+    HistoryType.OTHER->R.string.sim_audio_unknown
+}
+private fun systemLabel(kind:SystemCallKind)=when(kind){
+    SystemCallKind.INCOMING->R.string.system_history_incoming
+    SystemCallKind.OUTGOING->R.string.system_history_outgoing
+    SystemCallKind.MISSED->R.string.system_history_missed
+    SystemCallKind.REJECTED->R.string.system_history_rejected
+    SystemCallKind.BLOCKED->R.string.system_history_blocked
+    SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
+    SystemCallKind.OTHER->R.string.sim_audio_unknown
+}
+@Composable
+internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
+    directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
+    contactsUnavailable:Boolean,busy:Boolean,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
+    var query by remember{mutableStateOf("")}
+    var source by remember{mutableStateOf(HistorySource.ALL)}
+    var type by remember{mutableStateOf(HistoryType.ALL)}
+    var linkedOnly by remember{mutableStateOf(false)}
+    var sourceMenu by remember{mutableStateOf(false)}
+    var typeMenu by remember{mutableStateOf(false)}
+    val timeline=remember(system,peers,directory,links){UnifiedCallHistory(system,peers,directory,links)}
+    val visible=remember(timeline,source,type,query,linkedOnly){timeline.filter(source,type,query,linkedOnly)}
+    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.unified_history_title))},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(stringResource(R.string.unified_history_notice),style=MaterialTheme.typography.bodySmall)
+                if(peerUnavailable)Text(stringResource(R.string.unified_history_peer_error),color=MaterialTheme.colorScheme.error)
+                if(contactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(query,{query=it.take(80)},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth(),
+                    label={Text(stringResource(R.string.unified_history_search))})
+                Box{
+                    OutlinedButton(enabled=!busy,onClick={sourceMenu=true}){Text(stringResource(sourceLabel(source)))}
+                    DropdownMenu(expanded=sourceMenu,onDismissRequest={sourceMenu=false}){
+                        HistorySource.values().forEach{item->
+                            DropdownMenuItem(text={Text(stringResource(sourceLabel(item)))},onClick={
+                                source=item;sourceMenu=false
+                                if(item==HistorySource.P2P)linkedOnly=false
+                            })
+                        }
+                    }
+                }
+                Box{
+                    OutlinedButton(enabled=!busy,onClick={typeMenu=true}){Text(stringResource(typeLabel(type)))}
+                    DropdownMenu(expanded=typeMenu,onDismissRequest={typeMenu=false}){
+                        HistoryType.values().forEach{item->
+                            DropdownMenuItem(text={Text(stringResource(typeLabel(item)))},onClick={type=item;typeMenu=false})
+                        }
+                    }
+                }
+                if(source!=HistorySource.P2P)Row{
+                    Checkbox(checked=linkedOnly,onCheckedChange={linkedOnly=it},enabled=!busy)
+                    Text(stringResource(R.string.system_history_linked_only),modifier=Modifier.padding(top=10.dp))
+                }
+                Text(stringResource(R.string.system_history_count,visible.size))
+                if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
+                LazyColumn(Modifier.heightIn(max=260.dp)){
+                    items(visible,key={it.key}){row->
+                        Column(Modifier.fillMaxWidth().padding(vertical=6.dp)){
+                            when(row){
+                                is UnifiedHistoryRow.System->{
+                                    Text(stringResource(R.string.unified_history_system),style=MaterialTheme.typography.labelMedium)
+                                    row.name?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
+                                    Text(row.entry.number?:stringResource(R.string.managed_call_private))
+                                    Text(stringResource(R.string.system_history_row,stringResource(systemLabel(row.entry.kind)),row.entry.durationSec))
+                                    TextButton(enabled=!busy,onClick={onLinks(row.entry)}){
+                                        Text(if(row.links>0)stringResource(R.string.system_history_linked,row.links)
+                                            else stringResource(R.string.system_history_link_recording))
+                                    }
+                                }
+                                is UnifiedHistoryRow.Peer->{
+                                    val entry=row.entry
+                                    Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.labelMedium)
+                                    Text(entry.name.ifBlank{entry.code},style=MaterialTheme.typography.titleSmall)
+                                    Text(entry.code,style=MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(if(entry.incoming)R.string.system_history_incoming else R.string.system_history_outgoing))
+                                    val outcome=when(entry.outcome){
+                                        PeerHistoryOutcome.ANSWERED->R.string.unified_history_answered
+                                        PeerHistoryOutcome.MISSED->R.string.log_missed
+                                        PeerHistoryOutcome.DECLINED->R.string.log_declined
+                                        PeerHistoryOutcome.NOT_CONNECTED->R.string.log_not_connected
+                                    }
+                                    Text(stringResource(R.string.system_history_row,stringResource(outcome),entry.durationSec))
+                                }
+                            }
+                            Text(DateFormat.getDateTimeInstance().format(Date(row.startedAtMs)),style=MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+                        }
+                    }
+                }
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(R.string.close))}},
+        dismissButton={TextButton(enabled=!busy,onClick=onManage){Text(stringResource(R.string.system_history_title))}})
+}
