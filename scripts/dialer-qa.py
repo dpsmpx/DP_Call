@@ -18,6 +18,28 @@ MANUAL_CASES = (
     "call_waiting_hold_dtmf_conference", "wired_bluetooth_audio_routes",
     "duplicate_lifecycle_commands", "hold_resume_observed_state",
     "mute_route_timeout_and_call_switch", "callback_failure_and_service_rebind",
+    "conference_root_notification", "pending_incoming_screen_wake",
+    "screen_off_and_stale_scoped_entry", "audio_during_lifecycle_transition",
+    "dial_entry_replacement_and_malformed_uri", "dial_permission_consent_reset",
+    "dial_background_and_duplicate_dispatch",
+    "dial_t9_local_directory", "dial_t9_prefill_only_and_stale_results",
+    "phone_shortcut_persistence_and_conflicts", "phone_shortcut_prefill_only",
+    "phone_speed_hold_and_stale_gesture", "phone_speed_filter_and_accessibility",
+    "phone_peer_link_explicit_and_unlink", "phone_peer_link_stale_and_filters",
+    "unified_history_sources_and_filters", "unified_history_auth_and_recording_links",
+    "contact_history_exact_scope", "contact_history_handoff_and_auth",
+    "peer_recording_exact_provenance", "peer_recording_history_navigation",
+    "peer_recording_filter_and_system_isolation", "peer_recording_backup_provenance",
+    "protected_peer_history_save_and_retention", "protected_peer_history_backup_restore",
+    "protected_peer_history_selection_and_delete", "protected_peer_history_auto_opt_in",
+    "recent_peer_history_capacity_and_selection", "recent_peer_history_independent_clear",
+    "recent_peer_history_unavailable_state", "recent_peer_history_transaction_guard",
+    "transcript_manual_correction_and_restore", "transcript_correction_auth_search_backup",
+    "transcript_export_reauth_and_formats", "task_evidence_revision_review",
+    "conversation_notes_exact_quotes", "conversation_notes_bounds_and_auth",
+    "conversation_question_rank_and_evidence", "conversation_question_cancel_and_auth",
+    "archive_question_cross_record_rank", "archive_question_coverage_and_auth",
+    "communication_statistics_exact_scope", "communication_statistics_period_and_privacy",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )
@@ -52,6 +74,17 @@ def run(args):
         return None
     return p.stdout.strip() if p.returncode == 0 else None
 
+def api_band(sdk):
+    if sdk is None:
+        return None
+    if 26 <= sdk <= 28:
+        return "26-28"
+    if 29 <= sdk <= 33:
+        return "29-33"
+    if 34 <= sdk <= 35:
+        return "34-35"
+    return "outside_planned_matrix"
+
 def preflight(adb, execute=run):
     def shell(*args):
         return execute([adb, "shell", *args])
@@ -62,9 +95,11 @@ def preflight(adb, execute=run):
     features = shell("pm", "list", "features")
     installed = shell("pm", "path", PACKAGE)
     default = shell("cmd", "telecom", "get-default-dialer")
+    sdk_number = int(sdk) if sdk and re.fullmatch(r"[0-9]{1,3}", sdk) else None
     return {
         "status": "OBSERVED",
-        "sdk": int(sdk) if sdk and re.fullmatch(r"[0-9]{1,3}", sdk) else None,
+        "sdk": sdk_number,
+        "api_band": api_band(sdk_number),
         "android_release": release if release and re.fullmatch(r"[0-9.]{1,16}", release) else None,
         "telephony": "feature:android.hardware.telephony" in features.splitlines() if features else None,
         "experimental_package_present": True if installed and installed.startswith("package:") else None,

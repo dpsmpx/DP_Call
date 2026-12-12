@@ -3,7 +3,7 @@ package com.dpsmpx.dpcall.archive
 
 enum class PhoneContactSource { DEVICE, GOOGLE, OTHER_ACCOUNT, SIM, UNKNOWN, VCF, MANUAL }
 
-data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null,val groupId:String?=null)
+data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null,val groupId:String?=null,val favorite:Boolean=false,val speedSlot:Int?=null,val peerLink:PhonePeerLink?=null)
 
 object PhoneContactImport {
     const val MAX_CONTACTS=20_000
@@ -14,13 +14,13 @@ object PhoneContactImport {
         val group=candidate.groupId?.let{value->
             runCatching{java.util.UUID.fromString(value)}.getOrNull()?.takeIf{it.toString()==value}?.toString()
         }
-        return candidate.copy(name=name,number=n,simSlot=candidate.simSlot?.takeIf{it>=0 && candidate.source==PhoneContactSource.SIM},groupId=group)
+        return candidate.copy(name=name,number=n,simSlot=candidate.simSlot?.takeIf{it>=0 && candidate.source==PhoneContactSource.SIM},groupId=group,speedSlot=candidate.speedSlot?.takeIf{it in 2..9})
     }
     /** Existing local names and source provenance win. Never merge by name. */
     fun merge(existing:List<PhoneContactCandidate>,incoming:List<PhoneContactCandidate>):List<PhoneContactCandidate>{
         require(existing.size<=MAX_CONTACTS && incoming.size<=MAX_CONTACTS)
         val known=existing.mapTo(HashSet()){it.number}
-        val added=incoming.mapNotNull(::normalize).filter{known.add(it.number)}
+        val added=incoming.mapNotNull(::normalize).map{it.copy(favorite=false,speedSlot=null,peerLink=null)}.filter{known.add(it.number)}
         require(existing.size+added.size<=MAX_CONTACTS){"Phonebook capacity exceeded"}
         return existing+added
     }
@@ -31,7 +31,9 @@ object PhoneContactImport {
             ?: throw IllegalArgumentException("Invalid phone number")
         require(existing.none{it.number==next.number && it.number!=oldNumber}){"Duplicate phone number"}
         if(old==null){require(existing.size<MAX_CONTACTS);return existing+next}
-        return existing.map{if(it.number==oldNumber)next else it}
+        return existing.map{if(it.number==oldNumber) {
+            if(next.number==oldNumber)next else next.copy(favorite=false,speedSlot=null,peerLink=null)
+        } else it}
     }
     fun remove(existing:List<PhoneContactCandidate>,number:String):List<PhoneContactCandidate>{
         require(existing.any{it.number==number}){"Contact changed"}

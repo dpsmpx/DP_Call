@@ -74,7 +74,8 @@ internal object PrivateTaskCodec {
     const val MAX_BYTES = 16*1024*1024
     fun write(ledger: PrivateTaskLedger, output: OutputStream) {
         val out = DataOutputStream(output)
-        out.writeInt(1)
+        val version=if(ledger.tasks.any{it.sourceFingerprint!=null})2 else 1
+        out.writeInt(version)
         out.writeInt(ledger.tasks.size)
         fun optional(s: String?) { out.writeBoolean(s != null); s?.let(out::writeUTF) }
         fun number(n: Long?) { out.writeBoolean(n != null); n?.let(out::writeLong) }
@@ -88,6 +89,7 @@ internal object PrivateTaskCodec {
             out.writeUTF(row.kind.name)
             out.writeBoolean(row.evidence != null)
             row.evidence?.let { out.writeUTF(it.recordingId.toString()); out.writeLong(it.startMs); out.writeLong(it.endMs) }
+            if(version==2)optional(row.sourceFingerprint)
         }
         out.writeInt(ledger.marks.size)
         for (mark in ledger.marks) { out.writeUTF(mark.id); out.writeUTF(mark.taskId); out.writeLong(mark.at) }
@@ -96,7 +98,8 @@ internal object PrivateTaskCodec {
 
     fun read(input: InputStream): PrivateTaskLedger {
         val d = DataInputStream(input)
-        if (d.readInt()!=1) throw IOException("Unsupported task ledger")
+        val version=d.readInt()
+        if(version !in 1..2)throw IOException("Unsupported task ledger")
         fun optional(): String? = if (d.readBoolean()) d.readUTF() else null
         fun number(): Long? = if (d.readBoolean()) d.readLong() else null
         fun int(): Int? = number()?.let { Math.toIntExact(it) }
@@ -111,7 +114,7 @@ internal object PrivateTaskCodec {
                 d.readBoolean(),optional(),TaskLevel.valueOf(d.readUTF()),TaskLevel.valueOf(d.readUTF()),d.readBoolean(),int(),number())
             val kind=CallTaskKind.valueOf(d.readUTF())
             val evidence=if (d.readBoolean()) TaskEvidence(UUID.fromString(d.readUTF()),d.readLong(),d.readLong()) else null
-            CallTask(task,kind,evidence)
+            CallTask(task,kind,evidence,if(version==2)optional() else null)
         }
         val markCount=d.readInt()
         if (markCount !in 0..200_000) throw IOException("Invalid mark count")

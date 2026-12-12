@@ -54,6 +54,8 @@ import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
 import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
 import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.data.CallLogRepository
+import com.dpsmpx.dpcall.data.toPeerHistory
 import com.dpsmpx.dpcall.telephony.ExperimentalDialer
 import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
 import com.dpsmpx.dpcall.telephony.SystemCallLogSource
@@ -100,6 +102,20 @@ class ArchiveActivity : ComponentActivity() {
     private data class BackupSelection(val uri:Uri,val action:BackupAction)
     private var backupSelection by mutableStateOf<BackupSelection?>(null)
     private var backupPicker:BackupAction?=null
+    private data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long)
+    private data class TextExportSelection(val request:TextExportRequest,val uri:Uri)
+    private var textExportPicker:TextExportRequest?=null
+    private var textExportSelection by mutableStateOf<TextExportSelection?>(null)
+    private var textExportRunning=false
+    private var evidenceReview by mutableStateOf<TaskEvidenceReview?>(null)
+    private var conversationNotes by mutableStateOf<ConversationNotes?>(null)
+    private var analysisRunning by mutableStateOf(false)
+    private var questionOpen by mutableStateOf(false)
+    private var questionReport by mutableStateOf<QuestionReport?>(null)
+    private var questionFailed by mutableStateOf(false)
+    private var archiveQuestionOpen by mutableStateOf(false)
+    private var archiveQuestionReport by mutableStateOf<ArchiveQuestionReport?>(null)
+    private var archiveQuestionFailed by mutableStateOf(false)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -119,6 +135,16 @@ class ArchiveActivity : ComponentActivity() {
     private var pendingStorage by mutableStateOf<PendingStorage?>(null)
     private var recoveryResult by mutableStateOf<PendingRecovery?>(null)
     private var showSystemHistory by mutableStateOf(false)
+    private var unifiedHistory by mutableStateOf(false)
+    private var requestedHistoryScope by mutableStateOf<HistoryContactScope?>(null)
+    private var activeHistoryScope by mutableStateOf<HistoryContactScope?>(null)
+    private var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
+    private var peerHistoryUnavailable by mutableStateOf(false)
+    private var protectedPeerRows by mutableStateOf(emptyList<PeerHistoryEntry>())
+    private var recentPeerRows by mutableStateOf<List<PeerHistoryEntry>?>(null)
+    private var peerArchivedCount by mutableIntStateOf(0)
+    private var autoArchivePeers by mutableStateOf(false)
+    private var peerSaveFailed by mutableStateOf(false)
     private var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     private var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
     private var historyAdded by mutableStateOf<Int?>(null)
@@ -182,6 +208,8 @@ class ArchiveActivity : ComponentActivity() {
     private var taskLedger by mutableStateOf(PrivateTaskLedger())
     private var taskProposal by mutableStateOf<TaskProposal?>(null)
     private var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var textEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
+    private var confirmRetranscribe by mutableStateOf(false)
     private var speakerAvailable by mutableStateOf(false)
     private var confirmDiarization by mutableStateOf(false)
     private var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
@@ -194,6 +222,7 @@ class ArchiveActivity : ComponentActivity() {
             awaitingCredential = false
             pendingMode = null
             backupPicker=null
+            textExportPicker=null
             recoveryAwaiting=false
             lock()
         }
@@ -206,6 +235,8 @@ class ArchiveActivity : ComponentActivity() {
         pendingMode = null
         awaitingCredential = false
         if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
+            requestedHistoryScope=null
+            textExportSelection=null
             status = R.string.archive_auth_error
             return@registerForActivityResult
         }
@@ -225,6 +256,72 @@ class ArchiveActivity : ComponentActivity() {
             issueRecoveryPermit(true)
             if(resumed)loadEmergencyInventory()
         }else{lock();status=R.string.archive_auth_error}
+    }
+    private val textPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){acceptTextExport(TranscriptExportFormat.TXT,it)}
+    private val markdownPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){acceptTextExport(TranscriptExportFormat.MARKDOWN,it)}
+    private val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){acceptTextExport(TranscriptExportFormat.JSON,it)}
+    private fun acceptTextExport(format:TranscriptExportFormat,uri:Uri?){
+        val request=textExportPicker
+        textExportPicker=null
+        lock()
+        if(request!=null&&request.format==format&&uri!=null&&uri.scheme=="content"&&callsPermitArchive()&&
+            SystemClock.elapsedRealtime()-request.issued in 0..300_000L){
+            textExportSelection=TextExportSelection(request,uri)
+        }
+    }
+    private fun chooseTextExport(record:ArchiveRecording,format:TranscriptExportFormat){
+        if(busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id||
+            selectedTranscript?.second==null||textExportPicker!=null||backupPicker!=null)return
+        val request=TextExportRequest(record.id,format,vault.archiveRoot.absolutePath,SystemClock.elapsedRealtime())
+        lock()
+        textExportPicker=request
+        try{
+            val name="DP_Call_transcript."+format.extension
+            when(format){
+                TranscriptExportFormat.TXT->textPicker.launch(name)
+                TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
+                TranscriptExportFormat.JSON->jsonPicker.launch(name)
+            }
+        }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
+    }
+    private fun runTextExport(selection:TextExportSelection){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||textExportSelection!=selection)return
+        val request=selection.request
+        textExportSelection=null
+        if(vault.archiveRoot.absolutePath!=request.root||SystemClock.elapsedRealtime()-request.issued !in 0..300_000L){
+            status=R.string.archive_text_export_failed;return
+        }
+        val stamp=generation
+        busy=true;textExportRunning=true;status=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                withContext(Dispatchers.IO){WRITER.withLock{
+                    val cancelled={!job.isActive||!callsPermitArchive()||!active.isAuthorized()}
+                    if(cancelled())throw CancellationException("Export cancelled")
+                    requireNotNull(active.transcript(request.id))
+                    (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192).use{
+                        active.exportTranscript(request.id,request.format,it,cancelled)
+                    }
+                    if(cancelled())throw CancellationException("Export cancelled")
+                }}
+                if(stamp==generation&&active.isAuthorized())status=R.string.archive_text_export_done
+            }catch(e:CancellationException){if(stamp==generation)status=R.string.archive_text_export_failed;throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_text_export_failed}
+            finally{if(stamp==generation){busy=false;textExportRunning=false}}
+        }
+    }
+    @Composable private fun TextExportControls(){
+        val selection=textExportSelection?:return
+        if(!unlocked){
+            Text(stringResource(R.string.archive_text_export_reauth))
+            TextButton(enabled=!busy&&!awaitingCredential,onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}
+        }else if(!busy)AlertDialog(onDismissRequest={textExportSelection=null},
+            title={Text(stringResource(R.string.archive_text_export))},
+            text={Text(stringResource(R.string.archive_text_export_warning,selection.request.format.extension))},
+            confirmButton={TextButton(onClick={runTextExport(selection)}){Text(stringResource(R.string.archive_text_export))}},
+            dismissButton={TextButton(onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}})
     }
     private val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
@@ -284,10 +381,12 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedHistoryScope=HistoryNavigation.consume(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         vault = ArchiveKeyVault(this)
         settings = ArchiveSettings(this)
+        autoArchivePeers=settings.autoArchivePeerHistory
         timeout = settings.timeoutMinutes
         autoAsr=settings.autoAsr
         asrReminderEnabled=asrReminder.enabled()
@@ -332,7 +431,9 @@ class ArchiveActivity : ComponentActivity() {
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
-        if(backupRunning)operation?.cancel()
+        if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
+        conversationNotes=null
+        clearQuestion()
         if(recoveryPermit!=null)lock()
         super.onPause()
     }
@@ -348,6 +449,7 @@ class ArchiveActivity : ComponentActivity() {
         awaitingCredential = false
         pendingMode = null
         backupPicker=null
+        textExportPicker=null
         recoveryAwaiting=false
         lock()
         unregisterReceiver(screenOff)
@@ -361,7 +463,13 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun lock(keepBackupSelection:Boolean=false) {
         generation++
-        if(!keepBackupSelection)backupSelection=null
+        if(!keepBackupSelection)requestedHistoryScope=null
+        activeHistoryScope=null
+        if(!keepBackupSelection){backupSelection=null;textExportSelection=null}
+        textExportRunning=false
+        evidenceReview=null
+        conversationNotes=null;analysisRunning=false
+        clearQuestion()
         backupRunning=false
         backupProgress=0L
         backupVerifying=false
@@ -393,6 +501,13 @@ class ArchiveActivity : ComponentActivity() {
         storageAlertSent = false
         recoveryResult = null
         showSystemHistory = false
+        unifiedHistory=false
+        peerHistory=emptyList()
+        peerHistoryUnavailable=false
+        protectedPeerRows=emptyList()
+        recentPeerRows=null
+        peerArchivedCount=0
+        peerSaveFailed=false
         systemHistory = emptyList()
         historyPreview = null
         historyAdded = null
@@ -432,6 +547,8 @@ class ArchiveActivity : ComponentActivity() {
         taskLedger = PrivateTaskLedger()
         taskProposal = null
         speakerEdit = null
+        textEdit=null
+        confirmRetranscribe=false
         speakerAvailable = false
         confirmDiarization = false
         suggestionBatch = null
@@ -540,14 +657,14 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked&&backupSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
-                    else if(unlocked&&backupSelection==null&&storageNotifications)refreshStorage(false)
+                    if(unlocked&&backupSelection==null&&textExportSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    else if(unlocked&&backupSelection==null&&textExportSelection==null&&storageNotifications)refreshStorage(false)
                 }
             }
         }
     }
 
-    private fun runArchiveBackup(selection:BackupSelection,password:CharArray,deepVerify:Boolean=false){
+    private fun runArchiveBackup(selection:BackupSelection,password:CharArray,deepVerify:Boolean=false,includeRecentPeers:Boolean=false){
         val active=archive
         val exporting=selection.action==BackupAction.EXPORT
         val restoring=selection.action==BackupAction.RESTORE
@@ -592,6 +709,10 @@ class ArchiveActivity : ComponentActivity() {
                             }
                         }
                         if(exporting){
+                            if(includeRecentPeers){
+                                val recent=recentPeerSnapshot()
+                                requireNotNull(active).savePeerHistory(recent,cancelled)
+                            }
                             ArchiveBackupFiles.exportAndVerify(app,selection.uri,requireNotNull(active),password,cancelled,publish){
                                 last=0L;lastUpdate=SystemClock.elapsedRealtime();phase=true
                                 runOnUiThread{if(stamp==generation&&backupRunning){backupVerifying=true;backupProgress=0L}}
@@ -637,7 +758,7 @@ class ArchiveActivity : ComponentActivity() {
                     lock();finish()
                 }else if(stamp==generation){
                     backupRunning=false;busy=false
-                    if(restoring){autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()}
+                    if(restoring){autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()}
                 }
             }
         }
@@ -647,6 +768,7 @@ class ArchiveActivity : ComponentActivity() {
     private fun resetArchiveAutomation(){
         reminders.invalidate()
         settings.autoImportOnUnlock=false
+        settings.autoArchivePeerHistory=false
         settings.autoAsr=AutoAsrPolicy()
         asrReminder.configure(false,settings.autoAsr.hour)
     }
@@ -738,7 +860,7 @@ class ArchiveActivity : ComponentActivity() {
                 if(switched.get()){lock();finish()}
                 else if(stamp==generation){
                     lock()
-                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                    autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
                     if(failure)status=R.string.archive_backup_restore_failed
                 }
             }
@@ -801,7 +923,7 @@ class ArchiveActivity : ComponentActivity() {
                 if(switched.get()||runCatching{!selectedVault.isCurrent()}.getOrDefault(true)){lock();finish()}
                 else if(stamp==generation){
                     busy=false;backupRunning=false
-                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                    autoArchivePeers=settings.autoArchivePeerHistory;autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
                 }
             }
         }
@@ -885,6 +1007,7 @@ class ArchiveActivity : ComponentActivity() {
                 val restoring=selection.action==BackupAction.RESTORE
                 var consent by remember{mutableStateOf(false)}
                 var deepVerify by remember{mutableStateOf(false)}
+                var includeRecentPeers by remember{mutableStateOf(false)}
                 val actionLabel=when(selection.action){
                     BackupAction.EXPORT->R.string.archive_backup_export
                     BackupAction.VERIFY->R.string.archive_backup_verify
@@ -902,6 +1025,10 @@ class ArchiveActivity : ComponentActivity() {
                             label={Text(stringResource(R.string.archive_password_repeat))},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
                             visualTransformation=PasswordVisualTransformation())
+                        if(exporting)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=includeRecentPeers,onCheckedChange={includeRecentPeers=it})
+                            Text(stringResource(R.string.peer_history_backup_opt_in))
+                        }
                         if(selection.action==BackupAction.VERIFY)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             Checkbox(checked=deepVerify,onCheckedChange={deepVerify=it})
                             Text(stringResource(R.string.archive_backup_verify_deep))
@@ -914,7 +1041,7 @@ class ArchiveActivity : ComponentActivity() {
                     confirmButton={TextButton(enabled=(if(exporting)password.length>=12&&password==repeat else password.length>=8)&&(!restoring||consent),
                         onClick={
                             val chars=password.toCharArray();password="";repeat=""
-                            runArchiveBackup(selection,chars,deepVerify)
+                            runArchiveBackup(selection,chars,deepVerify,includeRecentPeers)
                         }){Text(stringResource(actionLabel))}},
                     dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
                         Text(stringResource(R.string.archive_cancel))
@@ -1042,6 +1169,8 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun loadTranscript(record: ArchiveRecording) {
+        clearQuestion()
+        conversationNotes=null
         signalQuality=null
         asrPerformance=null
         suggestionBatch=null
@@ -1069,6 +1198,8 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false) {
+        clearQuestion()
+        conversationNotes=null
         suggestionBatch=null
         suggestionRecord=null
         val active = archive ?: return
@@ -1227,9 +1358,9 @@ class ArchiveActivity : ComponentActivity() {
         val power=autoPower()
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
-            busy||backupSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
+            busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                speakerEdit!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                questionOpen||archiveQuestionOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1385,6 +1516,29 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun correctTranscript(record:ArchiveRecording,index:Int,segment:TranscriptSegment,replacement:String?){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;status=null
+        operation=lifecycleScope.launch{
+            try{
+                val updated=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.correctTranscript(record.id,index,TaskSourceFingerprint.of(segment),replacement)
+                }}
+                if(stamp==generation&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id){
+                    selectedTranscript=record to updated
+                    clearQuestion()
+                    conversationNotes=null
+                    suggestionBatch=null;suggestionRecord=null;taskProposal=null
+                    hits=emptyList();searched=false
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
     private fun changeSpeaker(record:ArchiveRecording,index:Int,segment:TranscriptSegment,number:Int?) {
         val active=archive ?: return
         if(busy || !active.isAuthorized())return
@@ -1398,12 +1552,72 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
                     selectedTranscript=record to updated
+                    clearQuestion()
+                    conversationNotes=null
                     suggestionBatch=null
                     suggestionRecord=null
                 }
             } catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
             finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun clearQuestion(){
+        questionOpen=false;questionReport=null;questionFailed=false
+        archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
+    }
+    private fun askArchive(query:String,fileQuery:String){
+        val active=archive?:return
+        if(busy||!resumed||!archiveQuestionOpen||!searchMode||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;analysisRunning=true;archiveQuestionFailed=false;archiveQuestionReport=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.questionArchive(query,fileQuery){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&archiveQuestionOpen&&searchMode&&active.isAuthorized())archiveQuestionReport=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation&&archiveQuestionOpen)archiveQuestionFailed=true}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        }
+    }
+
+    private fun askConversation(record:ArchiveRecording,query:String){
+        val active=archive?:return
+        if(busy||!resumed||!questionOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;analysisRunning=true;questionFailed=false;questionReport=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.questionConversation(record.id,query){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&questionOpen&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)questionReport=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation&&questionOpen)questionFailed=true}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        }
+    }
+
+    private fun analyzeConversation(record:ArchiveRecording){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;analysisRunning=true;status=null;conversationNotes=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.analyzeConversation(record.id){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)conversationNotes=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
         }
     }
 
@@ -1470,7 +1684,24 @@ class ArchiveActivity : ComponentActivity() {
             ledger
         }
     }
+    private fun checkTaskEvidence(id:String){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;evidenceReview=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{active.reviewTaskEvidence(id){!job.isActive||!callsPermitArchive()}}}
+                if(stamp==generation&&active.isAuthorized()&&taskMode)evidenceReview=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
     private fun showTasks() {
+        clearQuestion()
+        conversationNotes=null
         searchMode=false
         selectedTranscript=null
         hits=emptyList()
@@ -1686,16 +1917,119 @@ class ArchiveActivity : ComponentActivity() {
             dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
     }
 
+    private suspend fun recentPeerSnapshot():List<PeerHistoryEntry> =
+        CallLogRepository(applicationContext).snapshot().map{it.toPeerHistory()}
+
+    private fun saveRecentPeerHistory(){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val saved=withContext(Dispatchers.IO){WRITER.withLock{
+                    val recent=recentPeerSnapshot()
+                    active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()} to recent
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=saved.first
+                    recentPeerRows=saved.second
+                    peerHistory=saved.first
+                    peerArchivedCount=saved.first.size
+                    peerHistoryUnavailable=false
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun configurePeerAutoArchive(enabled:Boolean){
+        if(busy||!showSystemHistory||archive?.isAuthorized()!=true||!resumed||!callsPermitArchive())return
+        settings.autoArchivePeerHistory=enabled
+        autoArchivePeers=enabled
+    }
+
+    private fun removeProtectedPeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!resumed||!callsPermitArchive()||expected!=protectedPeerRows)return
+        // Explicit deletion must not be silently undone by auto-saving the recent journal.
+        configurePeerAutoArchive(false)
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    val saved=active.removePeerHistory(expected,indices){!job.isActive||!callsPermitArchive()}
+                    val recent=try{recentPeerSnapshot()}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    val view=if(recent==null)null else try{ArchivedPeerHistory.view(saved,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    Triple(saved,recent,view)
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=result.first
+                    recentPeerRows=result.second
+                    peerArchivedCount=result.first.size
+                    peerHistory=result.third?:result.first
+                    peerHistoryUnavailable=result.third==null
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun removeRecentPeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>){
+        val active=archive?:return
+        if(busy||!showSystemHistory||!active.isAuthorized()||!resumed||!callsPermitArchive()||expected!=recentPeerRows)return
+        val stamp=generation
+        busy=true;peerSaveFailed=false
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    job.ensureActive()
+                    if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
+                    val saved=active.peerHistory{!job.isActive||!callsPermitArchive()}
+                    val recent=CallLogRepository(applicationContext).removeSelected(expected,indices){
+                        job.ensureActive()
+                        if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
+                    }.map{it.toPeerHistory()}
+                    val view=try{ArchivedPeerHistory.view(saved,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}
+                    Triple(saved,recent,view)
+                }}
+                if(stamp==generation&&active.isAuthorized()){
+                    protectedPeerRows=result.first
+                    recentPeerRows=result.second
+                    peerArchivedCount=result.first.size
+                    peerHistory=result.third?:result.first
+                    peerHistoryUnavailable=result.third==null
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)peerSaveFailed=true}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+
     private fun openSystemHistory(){
         val active=archive?:return
         if(busy||!active.isAuthorized())return
         val stamp=generation
+        val requested=requestedHistoryScope
+        val autoSave=autoArchivePeers&&resumed
         busy=true;historyPreview=null;historyAdded=null
         operation=lifecycleScope.launch{
             val job=currentCoroutineContext().job
             try{
                 val saved=withContext(Dispatchers.IO){WRITER.withLock{
-                    active.systemHistory{!job.isActive} to active.systemCallLinks{!job.isActive}
+                    Triple(active.systemHistory{!job.isActive},active.systemCallLinks{!job.isActive},active.peerHistory{!job.isActive})
                 }}
                 val directory=withContext(Dispatchers.IO){
                     job.ensureActive()
@@ -1703,7 +2037,34 @@ class ArchiveActivity : ComponentActivity() {
                     catch(e:CancellationException){throw e}
                     catch(_:Exception){null}
                 }
+                val recent=withContext(Dispatchers.IO){
+                    job.ensureActive()
+                    if(!active.isAuthorized())throw SecurityException("Archive locked")
+                    try{recentPeerSnapshot()}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }
+                val archived=if(autoSave&&recent!=null)withContext(Dispatchers.IO){WRITER.withLock{
+                    try{active.savePeerHistory(recent){!job.isActive||!callsPermitArchive()}}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }}else saved.third
+                val protected=archived?:saved.third
+                val peers=if(recent==null)null else withContext(Dispatchers.IO){
+                    try{ArchivedPeerHistory.view(protected,recent){job.ensureActive();if(!active.isAuthorized())throw SecurityException("Archive locked")}}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                }
                 if(stamp==generation&&active.isAuthorized()){
+                    activeHistoryScope=requested
+                    requestedHistoryScope=null
+                    protectedPeerRows=protected
+                    recentPeerRows=recent
+                    peerHistory=peers?:protected
+                    peerArchivedCount=protected.size
+                    peerSaveFailed=autoSave&&(archived==null||recent==null)
+                    peerHistoryUnavailable=peers==null
+                    unifiedHistory=true
                     systemHistory=saved.first
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(saved.second)
                     historyDirectory=directory?:SystemHistoryDirectory()
@@ -1789,7 +2150,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(result.first)
                     rows=result.second
                     val used=result.first.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=result.second.filter{it.id !in used}
+                    historyLinkCandidates=result.second.filter{it.id !in used&&it.p2pOrigin==null}
                     historyLinkTarget=entry
                 }
             }catch(e:CancellationException){throw e}
@@ -1812,7 +2173,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinks=next
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=rows.filter{it.id !in used}
+                    historyLinkCandidates=rows.filter{it.id !in used&&it.p2pOrigin==null}
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
@@ -1834,7 +2195,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinks=next
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=rows.filter{it.id !in used}
+                    historyLinkCandidates=rows.filter{it.id !in used&&it.p2pOrigin==null}
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
@@ -1897,7 +2258,16 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun closeSystemHistory(){
+        activeHistoryScope=null
+        requestedHistoryScope=null
         showSystemHistory=false
+        unifiedHistory=false
+        peerHistory=emptyList()
+        peerHistoryUnavailable=false
+        protectedPeerRows=emptyList()
+        recentPeerRows=null
+        peerArchivedCount=0
+        peerSaveFailed=false
         systemHistory=emptyList()
         historyPreview=null
         historyAdded=null
@@ -1936,11 +2306,25 @@ class ArchiveActivity : ComponentActivity() {
                 linkedOnly&&preview==null,historyLinkCounts)
         }
         if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
+        if(unifiedHistory&&preview==null){
+            UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
+                peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
+                peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
+                protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
+                onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
+                onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
+                onClearScope={activeHistoryScope=null},
+                onManage={activeHistoryScope=null;unifiedHistory=false},
+                onLinks={entry->openSystemCallLinks(entry)},
+                onDismiss={if(!busy)closeSystemHistory()})
+            return
+        }
         AlertDialog(onDismissRequest={if(!busy){closeSystemHistory()}},
             title={Text(stringResource(R.string.system_history_title))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
+                    if(preview==null)TextButton(enabled=!busy,onClick={unifiedHistory=true}){Text(stringResource(R.string.unified_history_title))}
                     if(historyContactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
                     historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
                     if(preview!=null){
@@ -2180,6 +2564,7 @@ class ArchiveActivity : ComponentActivity() {
                 status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 BackupControls()
+                TextExportControls()
                 GenerationControls()
                 if (!unlocked) {
                     Text(stringResource(R.string.archive_locked))
@@ -2364,7 +2749,7 @@ class ArchiveActivity : ComponentActivity() {
                         if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
                     }
                     OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
-                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(R.string.system_history_title))}
+                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(if(requestedHistoryScope!=null)R.string.contact_history_title else R.string.unified_history_title))}
                     OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
@@ -2483,6 +2868,7 @@ class ArchiveActivity : ComponentActivity() {
                                             TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
                                         }
                                         row.evidence?.let { evidence ->
+                                            TextButton(enabled=!busy,onClick={checkTaskEvidence(row.task.id)}){Text(stringResource(R.string.archive_evidence_check))}
                                             rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
                                                 TextButton(enabled=!busy,onClick={playAt(record,evidence.startMs)}) {
                                                     Text(formatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
@@ -2492,6 +2878,20 @@ class ArchiveActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+                        evidenceReview?.let{review->
+                            AlertDialog(onDismissRequest={evidenceReview=null},title={Text(stringResource(R.string.archive_evidence_check))},
+                                text={Column(Modifier.verticalScroll(rememberScrollState())){
+                                    Text(stringResource(when(review.status){
+                                        TaskEvidenceStatus.CURRENT->R.string.archive_evidence_current
+                                        TaskEvidenceStatus.CHANGED->R.string.archive_evidence_changed
+                                        TaskEvidenceStatus.MISSING->R.string.archive_evidence_missing
+                                        TaskEvidenceStatus.LEGACY->R.string.archive_evidence_legacy
+                                        TaskEvidenceStatus.AMBIGUOUS->R.string.archive_evidence_ambiguous
+                                        TaskEvidenceStatus.UNAVAILABLE->R.string.archive_evidence_unavailable
+                                    }))
+                                    review.quote?.let{Text(it)}
+                                }},confirmButton={TextButton(onClick={evidenceReview=null}){Text(stringResource(R.string.close))}})
                         }
                         removeTaskId?.let { id ->
                             AlertDialog(onDismissRequest={removeTaskId=null},
@@ -2525,17 +2925,28 @@ class ArchiveActivity : ComponentActivity() {
                             Text(stringResource(if(report.diarized)R.string.archive_asr_timing_speaker else R.string.archive_asr_timing_plain),
                                 style=MaterialTheme.typography.bodySmall)
                         }
-                        Button(onClick = { transcribe(record,normalize=normalize) }, enabled = !busy) {
+                        Button(onClick = { if(transcript?.originalTexts?.isNotEmpty()==true)confirmRetranscribe=true else transcribe(record,normalize=normalize) }, enabled = !busy) {
                             Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                         }
+                        if(confirmRetranscribe)AlertDialog(onDismissRequest={confirmRetranscribe=false},
+                            title={Text(stringResource(R.string.archive_retranscribe))},text={Text(stringResource(R.string.archive_text_retranscribe_warning))},
+                            confirmButton={TextButton(enabled=!busy,onClick={confirmRetranscribe=false;transcribe(record,normalize=normalize)}){Text(stringResource(R.string.archive_retranscribe))}},
+                            dismissButton={TextButton(onClick={confirmRetranscribe=false}){Text(stringResource(R.string.archive_cancel))}})
                         if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
                         if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
-                            title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
+                            title={Text(stringResource(R.string.archive_diarize))},text={Column{Text(stringResource(R.string.archive_diarize_confirm));if(transcript?.originalTexts?.isNotEmpty()==true)Text(stringResource(R.string.archive_text_retranscribe_warning))}},
                             confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize)}){Text(stringResource(R.string.archive_diarize))}},
                             dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            var exportMenu by remember(record.id){mutableStateOf(false)}
+                            Box{
+                                TextButton(enabled=!busy,onClick={exportMenu=true}){Text(stringResource(R.string.archive_text_export))}
+                                DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
+                                    TranscriptExportFormat.entries.forEach{format->DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={exportMenu=false;chooseTextExport(record,format)})}
+                                }
+                            }
                             Text(stringResource(if(transcript.diarization!=null) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
                             var reviewFilter by remember(record.id) { mutableStateOf(SpeakerReviewFilter.ALL) }
                             val summary=remember(transcript){DiarizationSummary.from(transcript)}
@@ -2548,12 +2959,42 @@ class ArchiveActivity : ComponentActivity() {
                             val reviewOptions=if(run==null) listOf(SpeakerReviewFilter.ALL,SpeakerReviewFilter.UNKNOWN) else SpeakerReviewFilter.entries.toList()
                             val effectiveFilter=reviewFilter.takeIf{it in reviewOptions} ?: SpeakerReviewFilter.ALL
                             val visibleSegments=remember(transcript,effectiveFilter){SpeakerReview.indices(transcript,effectiveFilter)}
+                            Text(stringResource(R.string.archive_text_corrected_count,transcript.originalTexts.size),style=MaterialTheme.typography.bodySmall)
+                            textEdit?.let{(index,segment)->
+                                key(record.id,index,segment){
+                                    var draft by remember{mutableStateOf(segment.text)}
+                                    val original=transcript.originalTexts[index]
+                                    AlertDialog(onDismissRequest={textEdit=null},title={Text(stringResource(R.string.archive_text_edit))},
+                                        text={Column(Modifier.verticalScroll(rememberScrollState())){
+                                            Text(stringResource(R.string.archive_text_edit_notice),style=MaterialTheme.typography.bodySmall)
+                                            original?.let{Text(stringResource(R.string.archive_text_original,it),style=MaterialTheme.typography.bodySmall)}
+                                            OutlinedTextField(draft,{draft=it.take(TranscriptCorrections.MAX_TEXT_BYTES)},Modifier.fillMaxWidth(),
+                                                label={Text(stringResource(R.string.archive_text_edit))},minLines=3,maxLines=8,
+                                                isError=!TranscriptCorrections.validText(draft))
+                                            if(original!=null)TextButton(enabled=!busy,onClick={draft=original}){
+                                                Text(stringResource(R.string.archive_text_restore))
+                                            }
+                                        }},confirmButton={TextButton(enabled=!busy&&draft!=segment.text&&TranscriptCorrections.validText(draft),onClick={
+                                            textEdit=null;correctTranscript(record,index,segment,draft)
+                                        }){Text(stringResource(R.string.archive_text_save))}},
+                                        dismissButton={TextButton(onClick={textEdit=null}){Text(stringResource(R.string.archive_cancel))}})
+                                }
+                            }
                             speakerEdit?.let { (index,segment) ->
                                 AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
                                     text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),
                                         { if(it==0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) { number ->
                                         speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
                                     } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
+                            }
+                            TextButton(enabled=!busy,onClick={analyzeConversation(record)}){Text(stringResource(R.string.archive_notes_title))}
+                            TextButton(enabled=!busy,onClick={clearQuestion();questionOpen=true}){Text(stringResource(R.string.archive_question_title))}
+                            if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
+                                onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
+                                onCancel={operation?.cancel()},onPlay={ms->clearQuestion();playAt(record,ms)},onDismiss=::clearQuestion)
+                            if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
+                            conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
+                                ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})
                             }
                             Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                             val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
@@ -2597,6 +3038,8 @@ class ArchiveActivity : ComponentActivity() {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
                                             Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
                                         }
+                                        if(index in transcript.originalTexts)Text(stringResource(R.string.archive_text_corrected),style=MaterialTheme.typography.bodySmall)
+                                        TextButton(enabled=!busy,onClick={textEdit=index to segment}){Text(stringResource(R.string.archive_text_edit))}
                                         if(run!=null) {
                                             val reviewed=index in run.reviewed
                                             val original=run.originalLabels[index]
@@ -2618,6 +3061,15 @@ class ArchiveActivity : ComponentActivity() {
                             }
                         }
                     } else if (searchMode) {
+                        TextButton(enabled=!busy,onClick={clearQuestion();archiveQuestionOpen=true}){Text(stringResource(R.string.archive_question_all))}
+                        if(archiveQuestionOpen)ArchiveQuestionDialog(archiveQuestionReport,analysisRunning,archiveQuestionFailed,
+                            onQuery=::askArchive,onClear={archiveQuestionReport=null;archiveQuestionFailed=false},onCancel={operation?.cancel()},
+                            onPlay={id,ms->
+                                val record=rows.firstOrNull{it.id==id}
+                                clearQuestion()
+                                if(record!=null&&archive?.isAuthorized()==true&&callsPermitArchive())playAt(record,ms)
+                                else status=R.string.archive_io_error
+                            },onDismiss=::clearQuestion)
                         var textQuery by remember { mutableStateOf("") }
                         var fileQuery by remember { mutableStateOf("") }
                         var phraseOnly by remember { mutableStateOf(false) }

@@ -10,6 +10,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dpsmpx.dpcall.data.CallLogEntry
 import com.dpsmpx.dpcall.data.CallLogRepository
+import com.dpsmpx.dpcall.data.CallLogState
+import com.dpsmpx.dpcall.data.toPeerHistory
+import kotlinx.coroutines.CancellationException
 import com.dpsmpx.dpcall.data.ContactsRepository
 import com.dpsmpx.dpcall.data.DuplicateContactException
 import com.dpsmpx.dpcall.data.IdentityRepository
@@ -54,11 +57,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val callLogRepo = CallLogRepository(application)
 
     /** Журнал звонков, новые сверху. */
-    val callLog: StateFlow<List<CallLogEntry>> =
-        callLogRepo.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val callLogState: StateFlow<CallLogState> =
+        callLogRepo.states.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallLogState.Loading)
 
-    fun clearCallLog() {
-        viewModelScope.launch { callLogRepo.clear() }
+    fun clearCallLog(expected:List<CallLogEntry>,onFailed:()->Unit) {
+        viewModelScope.launch {
+            try{callLogRepo.removeSelected(expected.map{it.toPeerHistory()},expected.indices.toSet())}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){onFailed()}
+        }
     }
 
     fun selectTab(tab: Int) {

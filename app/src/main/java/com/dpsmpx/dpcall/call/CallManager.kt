@@ -241,6 +241,7 @@ object CallManager {
 
     private lateinit var callLog: CallLogRepository
     private var callStartedAt = 0L
+    private val callJournalIds=LinkedHashSet<String>()
     private var ringback: ToneGenerator? = null
     private lateinit var settings: AppSettings
 
@@ -1398,6 +1399,7 @@ object CallManager {
                     return@launch
                 }
                 val attached = pump
+                if(callJournalIds.size<64)callJournalIds.add(attached.journalId.toString())
                 val worker = CallRecordingWorker(scope,attached,SystemClock::elapsedRealtime,
                     onActive = {
                         if (gen == generation && permit === recordingPermit && permit.active() && recordingEligible()) {
@@ -1531,6 +1533,7 @@ object CallManager {
     /** Освобождает ресурсы звонка и делает все отложенные колбэки недействительными. */
     private fun releaseResources(telecomCause: Int, graceful: Boolean) {
         generation++
+        callJournalIds.clear()
         interruptIncomingConsent()
         remoteRecordingTracker.reset()
         localRecordingPresence = RecordingPresence.INACTIVE
@@ -1629,7 +1632,8 @@ object CallManager {
                 else -> CallOutcome.NOT_CONNECTED
             },
             startedAt = if (callStartedAt != 0L) callStartedAt else System.currentTimeMillis(),
-            durationSec = if (connected) (SystemClock.elapsedRealtime() - prev.connectedAt) / 1000 else 0L
+            durationSec = if (connected) (SystemClock.elapsedRealtime() - prev.connectedAt) / 1000 else 0L,
+            journalIds=if(connected)callJournalIds.toList()else emptyList()
         )
         if (entry.outcome == CallOutcome.MISSED) settings.addUnseenMissed()
         scope.launch { runCatching { callLog.add(entry) } }

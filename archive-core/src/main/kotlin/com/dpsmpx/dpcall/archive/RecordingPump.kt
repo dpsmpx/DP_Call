@@ -52,6 +52,7 @@ class CaptureLease(private val elapsedMs:()->Long) {
  * independently verified grant remains valid. Control thread may revoke or
  * stop before detaching callbacks. Unwritten queued audio is discarded and counted. */
 class RecordingPump(private val writer:RecordingWriteSession,private val lease:CaptureLease):AutoCloseable {
+    val journalId:UUID get()=writer.id
     private val buffer=PcmCaptureBuffer()
     private val session=buffer.open()
     private val scratch=ByteArray(4096)

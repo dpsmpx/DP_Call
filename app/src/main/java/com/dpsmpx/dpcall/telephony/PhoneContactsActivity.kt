@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -42,6 +44,7 @@ class PhoneContactsActivity:ComponentActivity(){
     private var confirmExport by mutableStateOf(false)
     private var exported by mutableStateOf(false)
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->uri?.let(::exportVCard)}
+    private var shortcutRow by mutableStateOf<PhoneContactCandidate?>(null)
     private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
     private val vcardPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let(::scanVCard)}
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
@@ -140,6 +143,18 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
+    private fun saveShortcut(row:PhoneContactCandidate,favorite:Boolean,slot:Int?){
+        if(busy)return
+        busy=true;failure=null;added=null
+        lifecycleScope.launch{
+            try{
+                saved=withContext(Dispatchers.IO){repository.updateShortcut(row,favorite,slot);repository.list()}
+                shortcutRow=null
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_shortcut_error}
+            finally{busy=false}
+        }
+    }
     private fun deleteContact(row:PhoneContactCandidate){
         if(busy)return
         busy=true;failure=null;added=null
@@ -165,10 +180,12 @@ class PhoneContactsActivity:ComponentActivity(){
         val call by CallManager.uiState.collectAsStateWithLifecycle()
         var query by remember{mutableStateOf("")}
         var filter by remember{mutableStateOf<PhoneContactSource?>(null)}
+        var favoritesOnly by remember{mutableStateOf(false)}
+        var assignedOnly by remember{mutableStateOf(false)}
         val current=preview
-        val rows=remember(current,saved,filter,query){
-            (current?.contacts?:saved).filter{(filter==null||it.source==filter) &&
-                ContactDirectorySearch.matchesPhone(it,query)}.sortedBy{it.name.lowercase()}
+        val rows=remember(current,saved,filter,query,favoritesOnly,assignedOnly){
+            (current?.contacts?:saved).filter{(current!=null||!favoritesOnly||it.favorite)&&(current!=null||!assignedOnly||it.speedSlot in 2..9)&&(filter==null||it.source==filter) &&
+                ContactDirectorySearch.matchesPhone(it,query)}.sortedWith(compareBy<PhoneContactCandidate>({!it.favorite},{it.name.lowercase()},{it.number}))
         }
         val groups=remember(rows){PhoneContactImport.groups(rows)}
         if(editing){
@@ -183,7 +200,7 @@ class PhoneContactsActivity:ComponentActivity(){
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedTextField(name,{name=it.take(256)},singleLine=true,
                             label={Text(stringResource(R.string.phone_contacts_name))},enabled=!busy&&anchor==null)
-                        OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH)},singleLine=true,
+                        OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH+1)},singleLine=true,
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                             label={Text(stringResource(R.string.sim_dial_number))},enabled=!busy,
                             isError=number.isNotBlank()&&!valid)
@@ -194,6 +211,35 @@ class PhoneContactsActivity:ComponentActivity(){
                     Text(stringResource(R.string.phone_contacts_save))}},
                 dismissButton={TextButton(enabled=!busy,onClick={editing=false;editRow=null;addingTo=null}){
                     Text(stringResource(R.string.archive_cancel))}})
+        }
+        shortcutRow?.let{row->
+            var favorite by remember(row){mutableStateOf(row.favorite)}
+            var slot by remember(row){mutableStateOf(row.speedSlot)}
+            AlertDialog(onDismissRequest={if(!busy)shortcutRow=null},
+                title={Text(stringResource(R.string.phone_shortcuts))},
+                text={
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Text(row.name)
+                        Text(row.number)
+                        Row{
+                            Checkbox(checked=favorite,enabled=!busy,onCheckedChange={favorite=it})
+                            Text(stringResource(R.string.phone_favorites),modifier=Modifier.padding(top=10.dp))
+                        }
+                        Text(stringResource(R.string.phone_speed_dial))
+                        for(keys in listOf(2..5,6..9))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            for(key in keys){
+                                val occupied=saved.any{it.number!=row.number&&it.speedSlot==key}
+                                FilterChip(selected=slot==key,enabled=!busy&&!occupied,onClick={slot=if(slot==key)null else key},
+                                    label={Text(key.toString()+(if(occupied)" ·" else ""))})
+                            }
+                        }
+                        TextButton(enabled=!busy&&slot!=null,onClick={slot=null}){Text(stringResource(R.string.phone_speed_clear))}
+                        Text(stringResource(R.string.phone_speed_hint),style=MaterialTheme.typography.bodySmall)
+                        if(failure==R.string.phone_shortcut_error)Text(stringResource(R.string.phone_shortcut_error),color=MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton={TextButton(enabled=!busy,onClick={saveShortcut(row,favorite,slot)}){Text(stringResource(R.string.phone_contacts_save))}},
+                dismissButton={TextButton(enabled=!busy,onClick={shortcutRow=null}){Text(stringResource(R.string.archive_cancel))}})
         }
         if(confirmExport)AlertDialog(onDismissRequest={confirmExport=false},
             title={Text(stringResource(R.string.phone_contacts_export))},
@@ -245,6 +291,12 @@ class PhoneContactsActivity:ComponentActivity(){
                         }
                     }
                 }
+                if(current==null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    FilterChip(selected=favoritesOnly,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
+                        label={Text(stringResource(R.string.phone_favorites))})
+                    FilterChip(selected=assignedOnly,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
+                        label={Text(stringResource(R.string.phone_speed_dial))})
+                }
                 OutlinedTextField(query,{query=it.take(256)},singleLine=true,modifier=Modifier.fillMaxWidth(),
                     label={Text(stringResource(R.string.phone_contacts_search))})
                 if(current!=null){
@@ -266,6 +318,11 @@ class PhoneContactsActivity:ComponentActivity(){
                                 Text(row.number)
                                 Text(stringResource(sourceLabel(row.source))+
                                     (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                                if(current==null){
+                                    TextButton(enabled=!busy,onClick={failure=null;shortcutRow=row}){
+                                        Text(stringResource(R.string.phone_shortcuts)+(if(row.favorite)" ★" else "")+(row.speedSlot?.let{" · $it"}?:""))
+                                    }
+                                }
                                 if(current==null)Row{
                                     TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
                                         if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(this@PhoneContactsActivity,row.number))

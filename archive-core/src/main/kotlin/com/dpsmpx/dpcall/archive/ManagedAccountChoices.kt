@@ -49,9 +49,9 @@ class ManagedAccountChoices<T:Any>{
 
 object DialEntryInput{
     /** No implicit execution; validate incoming ACTION_DIAL data only. */
-    fun initial(hasData:Boolean,scheme:String?,part:String?,hasFragment:Boolean):String?{
-        if(!hasData)return ""
-        if(scheme!="tel"||hasFragment||part==null)return null
+    fun initial(hasData:Boolean,scheme:String?,part:String?,hasFragment:Boolean,opaque:Boolean=true):String?{
+        if(!hasData)return if(scheme==null&&part==null&&!hasFragment)"" else null
+        if(scheme!="tel"||hasFragment||!opaque||part==null)return null
         return DialInput.parse(part)?.value
     }
 }

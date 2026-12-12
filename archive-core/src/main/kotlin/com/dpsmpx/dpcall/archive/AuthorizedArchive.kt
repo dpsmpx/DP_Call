@@ -65,7 +65,7 @@ class AuthorizedArchive(
     }
     fun quarantineUnavailableQueue():Boolean=store.quarantineUnavailableQueue(::guard)
 
-    private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null):ImportResult {
+    private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null,origin:P2pRecordingOrigin?=null):ImportResult {
         check()
         val guarded = source.copy(open = {
             check()
@@ -77,7 +77,7 @@ class AuthorizedArchive(
                 }
             }
         })
-        return store.importCheckedWithAsr(guarded,modelHash,check).also { check() }
+        return store.importCheckedWithAsr(guarded,modelHash,check,origin).also { check() }
     }
 
     /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.
@@ -114,7 +114,7 @@ class AuthorizedArchive(
         val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("PCM import cancelled")}
         val (info,source)=store.pendingRecordings().source(id,direction,check)
         check()
-        return info to importGuarded(source,check)
+        return info to importGuarded(source,check,origin=P2pRecordingOrigin(id,direction))
     }
 
     /** Both directions, independently atomic; cancellation never rolls back a
@@ -122,6 +122,12 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun peerHistory(cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
+        store.readPeerHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
+    fun savePeerHistory(recent:List<PeerHistoryEntry>,cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
+        store.savePeerHistory(recent){guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
+    fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
+        store.removePeerHistory(expected,indices){guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
     fun systemHistory(cancelled:()->Boolean={false}):List<SystemCallEntry> =
         store.readSystemHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("History cancelled")}
     fun importSystemHistory(rows:List<SystemCallEntry>,cancelled:()->Boolean={false}):SystemCallHistoryMerge =
@@ -188,9 +194,66 @@ class AuthorizedArchive(
         edited
     }
 
+    fun correctTranscript(id:UUID,index:Int,fingerprint:String,replacement:String?):LocalTranscript = synchronized(searchLock){
+        guard()
+        val current=store.readTranscript(id,::guard)?:throw IllegalArgumentException("Missing transcript")
+        val edited=TranscriptCorrections.edit(current,index,fingerprint,replacement)
+        if(edited!==current){
+            try{store.saveTranscript(id,edited,::guard)}
+            finally{indexCache.getAndSet(null)?.close()}
+        }
+        guard()
+        edited
+    }
+
     fun transcript(id: UUID): LocalTranscript? {
         guard()
         return store.readTranscript(id,::guard)
+    }
+
+    fun exportTranscript(id:UUID,format:TranscriptExportFormat,output:OutputStream,cancelled:()->Boolean={false}){
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Export cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        TranscriptExport.write(id,current,format,output,check)
+    }
+
+    fun reviewTaskEvidence(taskId:String,cancelled:()->Boolean={false}):TaskEvidenceReview{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Review cancelled")}
+        check()
+        val task=store.readTasks(check).tasks.single{it.task.id==taskId}
+        if(task.sourceFingerprint==null)return TaskEvidenceChecks.review(task,null,check)
+        val evidence=requireNotNull(task.evidence)
+        val current=try{store.readTranscript(evidence.recordingId,check)}
+        catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){check();return TaskEvidenceReview(TaskEvidenceStatus.UNAVAILABLE)}
+        return TaskEvidenceChecks.review(task,current,check)
+    }
+
+    fun analyzeConversation(id:UUID,cancelled:()->Boolean={false}):ConversationNotes{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Analysis cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        return RussianConversationNotes.analyze(id,current,check)
+    }
+
+    fun questionConversation(id:UUID,question:String,cancelled:()->Boolean={false}):QuestionReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Question cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        val report=RussianQuestionRetriever.retrieve(id,current,question,check)
+        require(report.recordingId==id&&report.matches.all{check();QuestionEvidence.matches(current,it.evidence)})
+        check()
+        return report
+    }
+
+    fun questionArchive(question:String,fileQuery:String="",cancelled:()->Boolean={false}):ArchiveQuestionReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Archive question cancelled")}
+        check()
+        val catalog=store.inspectCatalog(check)
+        return ArchiveQuestionSearch.search(catalog.records,catalog.metadataFailures,question,fileQuery,
+            read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
 
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }

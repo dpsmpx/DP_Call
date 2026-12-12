@@ -15,6 +15,7 @@ object ArchiveRestoreValidation{
             throw IOException("Restored archive integrity check failed")
         store.readTasks(guard)
         store.readSystemHistory(guard)
+        store.readPeerHistory(guard)
         store.systemCallLinks(guard)
         store.pendingRecordings().validateCompleted(guard)
         guard()

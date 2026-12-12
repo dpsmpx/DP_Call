@@ -29,7 +29,9 @@ data class TaskProposal(
 }
 
 /** A confirmed, user-editable task based on DP Clock's shared rules. */
-data class CallTask(val task: Task, val kind: CallTaskKind, val evidence: TaskEvidence? = null)
+data class CallTask(val task: Task, val kind: CallTaskKind, val evidence: TaskEvidence? = null,val sourceFingerprint:String?=null){
+    init{require(sourceFingerprint==null||(evidence!=null&&sourceFingerprint.matches(Regex("[0-9a-f]{64}"))))}
+}
 
 object CallTaskRules {
     /** Must be called only after a deliberate authenticated UI confirmation.
@@ -42,7 +44,7 @@ object CallTaskRules {
         require(edited.remindAfterDays == null || edited.remindAfterDays in TaskHistory.AFTER_DAYS)
         require(edited.date != null || (edited.time == null && edited.reminder == null && edited.repeat == TaskRepeat.None))
         require(!edited.permanent || (edited.date == null && edited.repeat == TaskRepeat.None))
-        return CallTask(edited.copy(createdAt = nowMs, nudged = null), proposal.kind, proposal.evidence)
+        return CallTask(edited.copy(createdAt = nowMs, nudged = null), proposal.kind, proposal.evidence,proposal.sourceFingerprint)
     }
 
     /** The caller must enforce authorization for full details. OS notification data

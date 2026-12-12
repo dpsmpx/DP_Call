@@ -50,4 +50,18 @@ class ManagedAccountChoicesTest{
         assertNull(DialEntryInput.initial(true,"tel","123;ext=4",false))
         assertNull(DialEntryInput.initial(true,"tel",null,false))
     }
+    @Test fun hierarchicalTelUriRejectedEvenWithOtherwiseValidPart(){
+        assertNull(DialEntryInput.initial(true,"tel","123",false,opaque=false))
+        assertEquals("123",DialEntryInput.initial(true,"tel","123",false,opaque=true))
+    }
+    @Test fun inconsistentEmptyIntentRejected(){
+        assertNull(DialEntryInput.initial(false,"tel",null,false))
+        assertNull(DialEntryInput.initial(false,null,"123",false))
+        assertNull(DialEntryInput.initial(false,null,null,true))
+    }
+    @Test fun malformedAndOverlongPrefillsNeverTruncatedToValidNumber(){
+        for(value in listOf("","123\n","123?4","1".repeat(81),"123%23","//123")){
+            assertNull(DialEntryInput.initial(true,"tel",value,false))
+        }
+    }
 }

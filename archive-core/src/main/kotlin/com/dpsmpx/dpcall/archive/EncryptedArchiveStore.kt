@@ -62,7 +62,7 @@ class EncryptedArchiveStore(
         importCheckedWithAsr(source,null,guard)
 
     @Synchronized
-    internal fun importCheckedWithAsr(source:AudioSource,modelHash:String?,guard:()->Unit):ImportResult{
+    internal fun importCheckedWithAsr(source:AudioSource,modelHash:String?,guard:()->Unit,origin:P2pRecordingOrigin?=null):ImportResult{
         guard()
         ImportPolicy.rejection(source.displayName)?.let { return ImportResult.Rejected(it) }
         require(modelHash==null||modelHash.matches(Regex("[0-9a-f]{64}")))
@@ -88,16 +88,17 @@ class EncryptedArchiveStore(
             byDigest!![digest.sha256]?.takeIf { it.byteCount == digest.size }?.let {
                 return ImportResult.Duplicate(it)
             }
-            val record = ArchiveRecording(id, source.displayName, digest.size, digest.sha256, clock(), source.modifiedAtMs)
+            val record = ArchiveRecording(id, source.displayName, digest.size, digest.sha256, clock(), source.modifiedAtMs,origin)
             val metadata = ByteArrayOutputStream().also { bytes ->
                 DataOutputStream(bytes).use { out ->
-                    out.writeInt(1)
+                    out.writeInt(if(origin==null)1 else 2)
                     out.writeUTF(record.displayName)
                     out.writeLong(record.byteCount)
                     out.writeUTF(record.sha256)
                     out.writeLong(record.importedAtMs)
                     out.writeBoolean(record.sourceModifiedAtMs != null)
                     record.sourceModifiedAtMs?.let(out::writeLong)
+                    if(origin!=null){out.writeLong(origin.journalId.mostSignificantBits);out.writeLong(origin.journalId.leastSignificantBits);out.writeUTF(origin.direction.name)}
                 }
             }.toByteArray()
             try {
@@ -195,16 +196,22 @@ class EncryptedArchiveStore(
         val clear = bytes.toByteArray()
         try {
             return DataInputStream(ByteArrayInputStream(clear)).use { data ->
-                if (data.readInt() != 1) throw IOException("Unsupported metadata version")
+                val version=data.readInt()
+                if(version !in 1..2)throw IOException("Unsupported metadata version")
                 val name = data.readUTF()
                 val count = data.readLong()
                 val hash = data.readUTF()
                 val imported = data.readLong()
                 val modified = if (data.readBoolean()) data.readLong() else null
+                val origin=if(version==2){
+                    val journal=UUID(data.readLong(),data.readLong())
+                    val direction=try{PcmDirection.valueOf(data.readUTF())}catch(_:IllegalArgumentException){throw IOException("Invalid PCM origin")}
+                    P2pRecordingOrigin(journal,direction)
+                }else null
                 if (ImportPolicy.rejection(name) != null || count <= 0 ||
                     !hash.matches(Regex("[0-9a-f]{64}")) || data.read() != -1)
                     throw IOException("Invalid metadata")
-                ArchiveRecording(id, name, count, hash, imported, modified)
+                ArchiveRecording(id, name, count, hash, imported, modified,origin)
             }
         } finally { clear.fill(0) }
     }
@@ -452,6 +459,53 @@ class EncryptedArchiveStore(
 
     private val linksContext="dp-call-archive-v1:system-call-recording-links".toByteArray(Charsets.UTF_8)
     private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
+    private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
+    @Synchronized
+    internal fun readPeerHistory(guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
+        val file=root.resolve("peer-history.enc")
+        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>ArchivedPeerHistoryCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid peer history file")
+        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
+        try{
+            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,peerHistoryContext,ArchivedPeerHistoryCodec.MAX_BYTES.toLong())}
+            guard()
+            val bytes=clear.toByteArray()
+            return try{ArchivedPeerHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
+        }finally{clear.wipe()}
+    }
+    @Synchronized
+    internal fun savePeerHistory(recent:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        val old=readPeerHistory(guard)
+        val next=ArchivedPeerHistory.merge(old,recent,guard)
+        if(next==old)return old
+        return writePeerHistory(next,guard)
+    }
+    @Synchronized
+    internal fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,guard:()->Unit):List<PeerHistoryEntry>{
+        val current=readPeerHistory(guard)
+        val next=PeerHistoryRetention.remove(current,expected,indices,guard)
+        return writePeerHistory(next,guard)
+    }
+    private fun writePeerHistory(next:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
+        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
+        var pending:Path?=null
+        try{
+            ArchivedPeerHistoryCodec.write(next,clear,guard)
+            val bytes=clear.toByteArray()
+            try{
+                val temp=Files.createTempFile(root,".peer-history-",".part");pending=temp
+                FileOutputStream(temp.toFile()).use{out->
+                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,peerHistoryContext);out.fd.sync()
+                }
+                guard()
+                Files.move(temp,root.resolve("peer-history.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            }finally{bytes.fill(0)}
+            return next
+        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
+    }
     @Synchronized
     internal fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
         guard()
@@ -492,6 +546,7 @@ class EncryptedArchiveStore(
         guard()
         val calls=readSystemHistory(guard)
         ensureIndex()
+        require(catalog!![recordingId]?.p2pOrigin==null){"P2P provenance cannot be linked to system history"}
         val next=CallRecordingAssociations.add(systemCallLinks(guard),calls,catalog!!.keys,callKey,recordingId,linkedAtMs,guard)
         writeSystemCallLinks(next,guard)
         return next
@@ -568,6 +623,9 @@ class EncryptedArchiveStore(
     fun discardInterruptedImports(): Int {
         var count = 0
         Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".peer-history-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".history-*.part").use { files ->

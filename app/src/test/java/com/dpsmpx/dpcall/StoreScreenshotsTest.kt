@@ -22,6 +22,7 @@ import com.dpsmpx.dpcall.call.RelayStatus
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.data.CallLogEntry
 import com.dpsmpx.dpcall.data.CallLogRepository
+import com.dpsmpx.dpcall.data.toPeerHistory
 import com.dpsmpx.dpcall.data.CallOutcome
 import com.dpsmpx.dpcall.data.ContactsRepository
 import com.dpsmpx.dpcall.domain.Contact
@@ -103,7 +104,8 @@ class StoreScreenshotsTest {
             contactsRepo.contactsFlow.first().forEach { contactsRepo.remove(it.code) }
             contacts.forEach { contactsRepo.add(it) }
             val logRepo = CallLogRepository(context)
-            logRepo.clear()
+            val previous=logRepo.snapshot()
+            if(previous.isNotEmpty())logRepo.removeSelected(previous.map{it.toPeerHistory()},previous.indices.toSet())
             log.reversed().forEach { logRepo.add(it) }
         }
         AppSettings.get(context).setOnboardingShown()
