@@ -46,9 +46,11 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     var managed by remember{mutableStateOf(ExperimentalDialer.isHeld(context))}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var active by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
+    var directory by remember{mutableStateOf<Result<DialContactIndex>?>(null)}
+    var foregroundGeneration by remember{mutableStateOf(0L)}
     DisposableEffect(lifecycle,context){
         val observer=LifecycleEventObserver{_,event->
-            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP){confirmedCode=null;active=false}
+            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP){confirmedCode=null;active=false;directory=null;foregroundGeneration++}
             if(event==Lifecycle.Event.ON_RESUME){
                 active=true
                 val current=ExperimentalDialer.isHeld(context)
@@ -60,19 +62,25 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
         onDispose{lifecycle.removeObserver(observer)}
     }
     val repository=remember(context){PhoneContactsRepository(context)}
-    val directory by produceState<Result<DialContactIndex>?>(null,repository,active){
-        value=null
+    val generation=foregroundGeneration
+    LaunchedEffect(repository,active,generation){
+        directory=null
         if(active)repository.directory.collectLatest{result->
-            value=null
-            value=withContext(Dispatchers.Default){result.mapCatching{DialContactIndex(it)}}
+            directory=null
+            val built=withContext(Dispatchers.Default){result.mapCatching{DialContactIndex(it)}}
+            if(active&&foregroundGeneration==generation)directory=built
         }
     }
     val index=if(active)directory?.getOrNull() else null
     // Tag async results so a previous query/index can never supply an actionable row.
     val query=input
-    val matches by produceState<Triple<DialContactIndex,String,List<PhoneContactCandidate>>?>(null,index,query){
-        value=null
-        if(index!=null)value=Triple(index,query,withContext(Dispatchers.Default){index.search(query)})
+    var matches by remember{mutableStateOf<Triple<DialContactIndex,String,List<PhoneContactCandidate>>?>(null)}
+    LaunchedEffect(index,query){
+        matches=null
+        if(index!=null){
+            val found=withContext(Dispatchers.Default){index.search(query)}
+            if(active&&directory?.getOrNull()===index&&input==query)matches=Triple(index,query,found)
+        }
     }
     val suggestions=matches?.takeIf{it.first===index&&it.second==input}?.third.orEmpty()
     val russian=LocalConfiguration.current.locales[0].language=="ru"
@@ -95,6 +103,12 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
             context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false
     }.getOrDefault(false)
     val editing=!permissionPending&&!dispatched
+    fun prefill(row:PhoneContactCandidate,expectedIndex:DialContactIndex?,expectedInput:String){
+        if(foreground()&&!permissionPending&&!dispatched&&active&&expectedIndex!=null&&
+            directory?.getOrNull()===expectedIndex&&input==expectedInput){
+            input=row.number;confirmedCode=null;failed=false
+        }
+    }
     fun open() {
         val liveManaged=ExperimentalDialer.isHeld(context)
         val action=DialActionPolicy.action(input,confirmedCode,managed,liveManaged,
@@ -151,12 +165,25 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                     TextButton(onClick={input="";failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing){Text(stringResource(R.string.sim_dial_clear))}
                 }
                 if(active&&directory?.isFailure==true)Text(stringResource(R.string.phone_contacts_error),style=MaterialTheme.typography.bodySmall)
+                if(input.isEmpty()&&editing&&index!=null){
+                    if(index.shortcuts.isNotEmpty()){
+                        Text(stringResource(R.string.phone_speed_dial),style=MaterialTheme.typography.labelMedium)
+                        for(row in index.shortcuts)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
+                            Text("${row.speedSlot} · ${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    val favorites=index.favorites.filter{favorite->index.shortcuts.none{it.number==favorite.number}}
+                    if(favorites.isNotEmpty()){
+                        Text(stringResource(R.string.phone_favorites),style=MaterialTheme.typography.labelMedium)
+                        for(row in favorites)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
+                            Text("${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
                 if(suggestions.isNotEmpty()&&editing){
                     Text(stringResource(R.string.dial_contact_suggestions),style=MaterialTheme.typography.labelMedium)
                     for(row in suggestions)OutlinedButton(onClick={
-                        if(foreground()&&!permissionPending&&!dispatched&&input==query&&matches?.first===index){
-                            input=row.number;confirmedCode=null;failed=false
-                        }
+                        prefill(row,index,query)
                     },modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.fillMaxWidth()){
                             Text(row.name,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)

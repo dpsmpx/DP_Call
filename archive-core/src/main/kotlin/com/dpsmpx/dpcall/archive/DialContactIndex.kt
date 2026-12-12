@@ -26,12 +26,14 @@ class DialContactIndex(rows:List<PhoneContactCandidate>){
     init{
         require(rows.size<=PhoneContactImport.MAX_CONTACTS)
         entries=rows.mapNotNull(PhoneContactImport::normalize).distinctBy{it.number}
-            .sortedWith(compareBy<PhoneContactCandidate>({it.name.lowercase(Locale.ROOT).replace('ё','е')},{it.number}))
+            .sortedWith(compareBy<PhoneContactCandidate>({!it.favorite},{it.name.lowercase(Locale.ROOT).replace('ё','е')},{it.number}))
             .map{row->
                 val words=words(row.name)
                 Entry(row,row.number.filter{it in '0'..'9'},words,words.joinToString(""))
             }
     }
+    val shortcuts:List<PhoneContactCandidate> = PhoneContactShortcuts.assigned(entries.map{it.contact})
+    val favorites:List<PhoneContactCandidate> = entries.asSequence().map{it.contact}.filter{it.favorite}.take(MAX_RESULTS).toList()
     /** Exact number, number prefix, whole-name prefix, word prefix, number substring.
      * Formatted/+ input searches numbers only. No matches for service codes or single digits. */
     fun search(raw:String,limit:Int=MAX_RESULTS):List<PhoneContactCandidate>{

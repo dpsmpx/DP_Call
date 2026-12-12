@@ -802,4 +802,10 @@
     <string name="managed_lifecycle_pending">Waiting for system call state confirmation</string>
     <string name="managed_lifecycle_unconfirmed">Call command not confirmed. Check the current state before retrying.</string>
     <string name="dial_contact_suggestions">Local contacts — select to fill number</string>
+    <string name="phone_shortcuts">Favorites / speed dial</string>
+    <string name="phone_favorites">Favorites</string>
+    <string name="phone_speed_dial">Speed dial</string>
+    <string name="phone_speed_clear">Clear assignment</string>
+    <string name="phone_speed_hint">Slots 2–9 fill the keypad; calling requires a separate tap. Occupied slots must be cleared first.</string>
+    <string name="phone_shortcut_error">Contact or slot changed. Reopen the phonebook and try again.</string>
 </resources>

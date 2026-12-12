@@ -74,7 +74,8 @@ class QaTests(unittest.TestCase):
         self.assertIn("screen_off_and_stale_scoped_entry",qa.MANUAL_CASES)
         self.assertTrue({"dial_entry_replacement_and_malformed_uri","dial_permission_consent_reset",
                          "dial_background_and_duplicate_dispatch","dial_t9_local_directory",
-                         "dial_t9_prefill_only_and_stale_results"}.issubset(qa.MANUAL_CASES))
+                         "dial_t9_prefill_only_and_stale_results","phone_shortcut_persistence_and_conflicts",
+                         "phone_shortcut_prefill_only"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

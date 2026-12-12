@@ -63,3 +63,6 @@ M44 CI [48951691487](https://github.com/dpsmpx/DP_Call/actions/runs/48951691487)
 
 ## M46 — local T9 suggestions (NOT_TESTED)
 Import consenting fixture contacts, search Russian and English names, exact/formatted numbers and international prefixes. Check duplicate names, multiple numbers, empty/invalid/service-code input, rapid query changes and directory updates. Verify selecting a suggestion fills only the number; separate explicit call action remains required. Background/lock and return, read errors and no new provider permission. Both normal and experimental builds. Record actual UI/latency separately.
+
+## M47 — favorites and speed slots (NOT_TESTED)
+Verify save/clear, occupied slot refusal, slot 1 unavailable, renaming versus number edit, deletion and reimport, restart persistence, favorite filter and tie ranking. Check empty keypad assigned/favorite buttons fill only, separate call tap, pause/reopen and stale index invalidation. Test ordinary and experimental APKs; no physical results claimed.
