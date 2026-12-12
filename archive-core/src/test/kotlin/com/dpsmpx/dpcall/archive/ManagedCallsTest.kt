@@ -114,6 +114,46 @@ class ManagedCallsTest {
         assertEquals(1,p.stops)
         r.detach(id);assertEquals(2,p.stops);assertEquals(1,p.actions.size)
     }
+    @Test fun secondIncomingIdentifiedWithoutChangingFirstCall(){
+        val r=ManagedCallRegistry();val a=Fake(ManagedCallPhase.ACTIVE,true);val b=Fake(ManagedCallPhase.RINGING)
+        val first=r.attach(a);val second=r.attach(b)
+        val rows=r.snapshots()
+        assertTrue(ManagedCallPresentation.waiting(rows.single{it.id==second},rows))
+        assertFalse(ManagedCallPresentation.waiting(rows.single{it.id==first},rows))
+        assertEquals(ManagedDispatch.SENT,r.dispatch(second,ManagedCallAction.ANSWER))
+        assertTrue(a.actions.isEmpty())
+    }
+    @Test fun resumeRequiresObservedHoldOfOtherRoot(){
+        val r=ManagedCallRegistry();val a=Fake(ManagedCallPhase.ACTIVE,true);val b=Fake(ManagedCallPhase.HOLDING,true)
+        val first=r.attach(a);val second=r.attach(b)
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(second,ManagedCallAction.RESUME))
+        assertEquals(ManagedDispatch.SENT,r.dispatch(first,ManagedCallAction.HOLD))
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(second,ManagedCallAction.RESUME))
+        a.phase=ManagedCallPhase.HOLDING
+        assertEquals(ManagedDispatch.SENT,r.dispatch(second,ManagedCallAction.RESUME))
+        assertEquals(listOf(ManagedCallAction.HOLD to null),a.actions)
+        assertEquals(listOf(ManagedCallAction.RESUME to null),b.actions)
+    }
+    @Test fun resumeFailsClosedWhilePeerUnknownOrRinging(){
+        val r=ManagedCallRegistry();val a=Fake(ManagedCallPhase.UNKNOWN);val b=Fake(ManagedCallPhase.HOLDING,true)
+        r.attach(a);val second=r.attach(b)
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(second,ManagedCallAction.RESUME))
+        a.phase=ManagedCallPhase.RINGING
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(second,ManagedCallAction.RESUME))
+        assertTrue(b.actions.isEmpty())
+        a.phase=ManagedCallPhase.DISCONNECTED
+        assertEquals(ManagedDispatch.SENT,r.dispatch(second,ManagedCallAction.RESUME))
+    }
+    @Test fun audioTargetChangesOnlyWithObservedRootState(){
+        val r=ManagedCallRegistry();val a=Fake(ManagedCallPhase.ACTIVE,true);val b=Fake(ManagedCallPhase.HOLDING,true)
+        val first=r.attach(a);val second=r.attach(b)
+        assertEquals(first,ManagedCallPresentation.audioTarget(r.snapshots(),true))
+        a.phase=ManagedCallPhase.HOLDING
+        assertNull(ManagedCallPresentation.audioTarget(r.snapshots(),true))
+        b.phase=ManagedCallPhase.ACTIVE
+        assertEquals(second,ManagedCallPresentation.audioTarget(r.snapshots(),true))
+        assertNull(ManagedCallPresentation.audioTarget(r.snapshots(),false))
+    }
     @Test fun unknownTerminalAndSystemErrorsFailClosed() {
         val r=ManagedCallRegistry();val p=Fake(ManagedCallPhase.UNKNOWN);val id=r.attach(p)
         for(action in ManagedCallAction.entries)

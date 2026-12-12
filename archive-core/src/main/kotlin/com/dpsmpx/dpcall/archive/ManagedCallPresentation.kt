@@ -17,9 +17,22 @@ object ManagedCallPresentation {
         calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(order)
     /** Deterministic UI order: incoming, active, outgoing/setup, held, then terminal/unknown. */
     fun ordered(calls:List<ManagedCallSnapshot>):List<ManagedCallSnapshot> = calls.sortedWith(order)
-    fun audioAllowed(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):Boolean=
-        peerIdle && calls.none{it.phase==ManagedCallPhase.UNKNOWN} &&
-            calls.count{!it.hasParent&&(it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING)}==1
+    /** No optimistic audio ownership: only a single eligible root call. */
+    fun audioTarget(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):UUID?=
+        if(!peerIdle||calls.any{it.phase==ManagedCallPhase.UNKNOWN})null
+        else calls.singleOrNull{!it.hasParent&&(it.phase==ManagedCallPhase.ACTIVE||
+            it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING)}?.id
+    fun audioAllowed(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):Boolean=audioTarget(calls,peerIdle)!=null
+    fun waiting(call:ManagedCallSnapshot,calls:List<ManagedCallSnapshot>):Boolean=
+        call.phase==ManagedCallPhase.RINGING&&calls.any{it.id!=call.id&&!it.hasParent&&
+            (it.phase==ManagedCallPhase.ACTIVE||it.phase==ManagedCallPhase.HOLDING)}
+    /** Hold and resume are independent commands; never implicitly disconnect or hold a peer.
+     * Resume only when no other root is active, setting up, ringing or unreadable. */
+    fun resumeAllowed(call:ManagedCallSnapshot,calls:List<ManagedCallSnapshot>):Boolean=
+        call.permits(ManagedCallAction.RESUME)&&!call.hasParent&&calls.none{
+            it.id!=call.id&&(it.phase==ManagedCallPhase.UNKNOWN||(!it.hasParent&&
+                it.phase!=ManagedCallPhase.HOLDING&&it.phase!=ManagedCallPhase.DISCONNECTED))
+        }
     fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean):Boolean=!locked&&calls.isEmpty()
     /** A notification-launched screen must never silently attach to a different service or call. */
     fun screenAllowed(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean{
@@ -39,8 +52,17 @@ enum class ManagedAudioKind{EARPIECE,SPEAKER,WIRED,BLUETOOTH,STREAMING,UNKNOWN}
 data class ManagedAudioEndpoint(val id:String,val kind:ManagedAudioKind)
 data class ManagedAudioSnapshot(val currentId:String?=null,val available:List<ManagedAudioEndpoint> = emptyList(),
                                 val muted:Boolean?=null,val routeFailed:Boolean=false,
-                                val pendingRouteId:String?=null){
-    fun permitsRoute(id:String):Boolean=pendingRouteId==null && id.isNotBlank() &&
+                                val pendingRouteId:String?=null,
+                                val pendingMute:Boolean?=null,val muteFailed:Boolean=false){
+    fun permitsMute(value:Boolean):Boolean=pendingMute==null&&pendingRouteId==null&&muted!=null&&muted!=value
+    fun beginMute(value:Boolean):ManagedAudioSnapshot?=
+        if(permitsMute(value))copy(pendingMute=value,muteFailed=false) else null
+    fun observedMute(value:Boolean):ManagedAudioSnapshot=
+        if(pendingMute!=null&&pendingMute==value)copy(muted=value,pendingMute=null,muteFailed=false)
+        else copy(muted=value)
+    fun failMute():ManagedAudioSnapshot=
+        if(pendingMute==null)this else copy(pendingMute=null,muteFailed=true)
+    fun permitsRoute(id:String):Boolean=pendingMute==null&&pendingRouteId==null && id.isNotBlank() &&
         id!=currentId && available.count{it.id==id}==1
     fun beginRoute(id:String):ManagedAudioSnapshot?=
         if(permitsRoute(id))copy(pendingRouteId=id,routeFailed=false) else null

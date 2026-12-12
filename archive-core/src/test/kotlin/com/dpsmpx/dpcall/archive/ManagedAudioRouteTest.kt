@@ -40,6 +40,36 @@ class ManagedAudioRouteTest{
         val retry=result.beginRoute("bt")!!
         assertFalse(retry.routeFailed);assertEquals("bt",retry.pendingRouteId)
     }
+    @Test fun muteWaitsForObservedStateAndBlocksConcurrentRoute(){
+        val pending=initial.copy(muted=false).beginMute(true)!!
+        assertEquals(false,pending.muted);assertEquals(true,pending.pendingMute)
+        assertNull(pending.beginMute(true));assertNull(pending.beginRoute("bt"))
+        val unrelated=pending.observedMute(false)
+        assertEquals(true,unrelated.pendingMute)
+        val confirmed=unrelated.observedMute(true)
+        assertEquals(true,confirmed.muted);assertNull(confirmed.pendingMute)
+        assertTrue(confirmed.permitsMute(false));assertFalse(confirmed.muteFailed)
+    }
+    @Test fun muteTimeoutKeepsObservedStateAndPermitsRetry(){
+        val failed=initial.copy(muted=true).beginMute(false)!!.failMute()
+        assertEquals(true,failed.muted);assertNull(failed.pendingMute);assertTrue(failed.muteFailed)
+        assertFalse(failed.beginMute(false)!!.muteFailed)
+        assertNull(initial.beginMute(true))
+    }
+    @Test fun pendingRouteBlocksMuteAndLateObservationIsNotAnAcknowledgement(){
+        val pending=initial.copy(muted=false).beginRoute("bt")!!
+        assertNull(pending.beginMute(true))
+        val failed=pending.failPending()
+        val late=failed.observedRoute("bt")
+        assertEquals("bt",late.currentId);assertTrue(late.routeFailed)
+        assertNull(late.pendingRouteId)
+    }
+    @Test fun falseMuteRequestIsPendingToo(){
+        val s=initial.copy(muted=true).beginMute(false)!!
+        assertEquals(false,s.pendingMute)
+        assertNull(s.beginRoute("bt"));assertNull(s.beginMute(false))
+        assertNull(s.observedMute(false).pendingMute)
+    }
     @Test fun noPendingFailureDoesNotInventError(){
         assertEquals(initial,initial.failPending())
         assertNull(initial.beginRoute("ear"));assertNull(initial.beginRoute("missing"))

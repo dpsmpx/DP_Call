@@ -793,4 +793,9 @@
     <string name="archive_backup_deep_verified">Проверку целостности прошли аудио, транскрипции, активная очередь, задачи, история, связи и завершённые P2P-журналы. Очереди в карантине не исправляются и не проверяются.</string>
     <string name="archive_backup_container_only">Проверена только подлинность контейнера. Для проверки содержимого архива используйте дополнительную проверку.</string>
     <string name="managed_phase_unavailable">Состояние вызова временно недоступно. Управление отключено.</string>
+    <string name="managed_waiting_call">Второй входящий вызов</string>
+    <string name="managed_waiting_notice">Примите или отклоните этот вызов. Состояние текущего звонка определяют Telecom и сеть.</string>
+    <string name="managed_resume_hold_first">Сначала поставьте другой активный вызов на удержание и дождитесь подтверждения.</string>
+    <string name="managed_mute_pending">Ожидание подтверждения состояния микрофона</string>
+    <string name="managed_mute_failed">Изменение состояния микрофона не подтверждено. Проверьте текущее состояние и повторите.</string>
 </resources>

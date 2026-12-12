@@ -107,6 +107,8 @@ class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
                 if(current.id!=id||current.phase!=ManagedCallPhase.ACTIVE)stopSafely(port)
                 return ManagedDispatch.UNAVAILABLE
             }
+            if(action==ManagedCallAction.RESUME&&!ManagedCallPresentation.resumeAllowed(current,snapshots()))
+                return ManagedDispatch.UNAVAILABLE
             port.perform(action,digit)
             // SENT means Telecom accepted the command invocation, not that state changed.
             ManagedDispatch.SENT

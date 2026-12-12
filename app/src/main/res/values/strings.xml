@@ -794,4 +794,9 @@
     <string name="archive_backup_deep_verified">Supported inner audio, transcripts, active queue, tasks, history, links and finalized P2P journals passed integrity checks. Quarantined queues are not repaired or certified.</string>
     <string name="archive_backup_container_only">Only container authentication was checked. To verify the inner archive, use the additional content verification option.</string>
     <string name="managed_phase_unavailable">Call state temporarily unavailable. Controls are disabled.</string>
+    <string name="managed_waiting_call">Waiting call</string>
+    <string name="managed_waiting_notice">Answer or reject this call. Telecom and the network decide how the existing call is handled.</string>
+    <string name="managed_resume_hold_first">Hold the other active call first and wait for confirmation.</string>
+    <string name="managed_mute_pending">Waiting for system microphone state</string>
+    <string name="managed_mute_failed">Microphone change was not confirmed. Check the observed state and retry.</string>
 </resources>

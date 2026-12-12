@@ -39,6 +39,13 @@ class ManagedInCallService:InCallService() {
     private var routeRequest=0L
     private val routeHandler=Handler(Looper.getMainLooper())
     private var routeTimeout:Runnable?=null
+    private var muteTimeout:Runnable?=null
+    private var muteRequest=0L
+    private var pendingAudioTarget:UUID?=null
+    private fun cancelMuteTimeout(){
+        muteTimeout?.let{routeHandler.removeCallbacks(it)}
+        muteTimeout=null
+    }
     private fun cancelRouteTimeout(){
         routeTimeout?.let{routeHandler.removeCallbacks(it)}
         routeTimeout=null
@@ -48,13 +55,20 @@ class ManagedInCallService:InCallService() {
             cancelRouteTimeout()
             routeRequest++
         }
+        if(audio.pendingMute!=null&&next.pendingMute==null){
+            cancelMuteTimeout()
+            muteRequest++
+        }
         audio=next
+        if(audio.pendingRouteId==null&&audio.pendingMute==null)pendingAudioTarget=null
         publishAudio()
     }
     private fun beginRoute(id:String):Long?{
         val token=owner?:return null
+        val target=liveAudioTarget()?:return null
         val next=audio.beginRoute(id)?:return null
         val sequence=++routeRequest
+        pendingAudioTarget=target
         audio=next
         val timeout=Runnable{
             if(owner==token&&ManagedCallUiBridge.owns(token)&&sequence==routeRequest)
@@ -85,7 +99,8 @@ class ManagedInCallService:InCallService() {
             return
         }
         ManagedCallUiBridge.publish(token)
-        if(audio.pendingRouteId!=null&&!audioAllowed())settleAudio(audio.failPending())
+        if(pendingAudioTarget!=null&&liveAudioTarget()!=pendingAudioTarget)
+            settleAudio(audio.failPending().failMute())
         val calls=adapter.state.value
         val target=ManagedCallPresentation.target(calls)
         val key=target?.let{token to (it.id to it.phase)}
@@ -121,8 +136,14 @@ class ManagedInCallService:InCallService() {
         } finally {super.onCallRemoved(call)}
     }
     private fun publishAudio(){owner?.let{ManagedCallUiBridge.publishAudio(it,audio)}}
-    private fun audioAllowed():Boolean=hasRole() && owner?.let(ManagedCallUiBridge::owns)==true &&
-        ManagedCallPresentation.audioAllowed(adapter.liveSnapshots(),CallManager.uiState.value.state==CallState.IDLE)
+    private fun liveAudioTarget():UUID?=
+        if(!hasRole()||owner?.let(ManagedCallUiBridge::owns)!=true)null
+        else ManagedCallPresentation.audioTarget(adapter.liveSnapshots(),CallManager.uiState.value.state==CallState.IDLE)
+    private fun audioAllowed():Boolean=liveAudioTarget()!=null
+    private fun invalidateChangedAudioTarget(){
+        if(pendingAudioTarget!=null&&liveAudioTarget()!=pendingAudioTarget)
+            settleAudio(audio.failPending().failMute())
+    }
 
     @Suppress("DEPRECATION")
     private fun legacyAudio(state:CallAudioState){
@@ -130,9 +151,11 @@ class ManagedInCallService:InCallService() {
             CallAudioState.ROUTE_SPEAKER to ManagedAudioKind.SPEAKER,
             CallAudioState.ROUTE_WIRED_HEADSET to ManagedAudioKind.WIRED,
             CallAudioState.ROUTE_BLUETOOTH to ManagedAudioKind.BLUETOOTH)
+        if(owner==null)return
+        invalidateChangedAudioTarget()
         settleAudio(audio.observedRoute(state.route.toString()).observedAvailable(
             routes.filter{state.supportedRouteMask and it.first !=0}.map{ManagedAudioEndpoint(it.first.toString(),it.second)}
-        ).copy(muted=state.isMuted))
+        ).observedMute(state.isMuted))
     }
     @Suppress("DEPRECATION")
     override fun onCallAudioStateChanged(audioState:CallAudioState){
@@ -151,25 +174,56 @@ class ManagedInCallService:InCallService() {
     @RequiresApi(34)
     override fun onAvailableCallEndpointsChanged(availableEndpoints:MutableList<CallEndpoint>){
         super.onAvailableCallEndpointsChanged(availableEndpoints)
+        if(owner==null)return
+        invalidateChangedAudioTarget()
         endpoints=availableEndpoints.toList()
         settleAudio(audio.observedAvailable(endpoints.map(::endpoint)))
     }
     @RequiresApi(34)
     override fun onCallEndpointChanged(callEndpoint:CallEndpoint){
         super.onCallEndpointChanged(callEndpoint)
+        if(owner==null)return
+        invalidateChangedAudioTarget()
         settleAudio(audio.observedRoute(callEndpoint.identifier.toString()))
     }
     @RequiresApi(34)
     override fun onMuteStateChanged(isMuted:Boolean){
         super.onMuteStateChanged(isMuted)
-        audio=audio.copy(muted=isMuted);publishAudio()
+        if(owner==null)return
+        invalidateChangedAudioTarget()
+        settleAudio(audio.observedMute(isMuted))
     }
     private fun changeMute(value:Boolean):ManagedDispatch{
-        if(!audioAllowed() || audio.muted==null || audio.muted==value)return ManagedDispatch.UNAVAILABLE
-        return try{setMuted(value);ManagedDispatch.SENT}catch(_:Exception){ManagedDispatch.FAILED}
+        val token=owner?:return ManagedDispatch.STALE
+        invalidateChangedAudioTarget()
+        val target=liveAudioTarget()?:return ManagedDispatch.UNAVAILABLE
+        if(Build.VERSION.SDK_INT<34){
+            @Suppress("DEPRECATION")
+            val current=try{callAudioState}catch(_:Exception){null}?:return ManagedDispatch.UNAVAILABLE
+            legacyAudio(current)
+        }
+        val next=audio.beginMute(value)?:return ManagedDispatch.UNAVAILABLE
+        val sequence=++muteRequest
+        pendingAudioTarget=target
+        audio=next
+        val timeout=Runnable{
+            if(owner==token&&ManagedCallUiBridge.owns(token)&&sequence==muteRequest)
+                settleAudio(audio.failMute())
+        }
+        muteTimeout=timeout
+        if(!routeHandler.postDelayed(timeout,5_000L)){
+            settleAudio(audio.failMute());return ManagedDispatch.FAILED
+        }
+        publishAudio()
+        return try{
+            if(liveAudioTarget()!=target){settleAudio(audio.failMute());return ManagedDispatch.UNAVAILABLE}
+            setMuted(value)
+            ManagedDispatch.SENT
+        }catch(_:Exception){settleAudio(audio.failMute());ManagedDispatch.FAILED}
     }
     @Suppress("DEPRECATION")
     private fun changeRoute(id:String):ManagedDispatch{
+        invalidateChangedAudioTarget()
         if(!audioAllowed() || !audio.permitsRoute(id))return ManagedDispatch.UNAVAILABLE
         return try{
             if(Build.VERSION.SDK_INT>=34)requestEndpoint(id)
@@ -208,6 +262,9 @@ class ManagedInCallService:InCallService() {
             try{ManagedCallNotifications.cancel(this)}catch(_:Exception){}
         }
         cancelRouteTimeout()
+        cancelMuteTimeout()
+        muteRequest++
+        pendingAudioTarget=null
         audio=ManagedAudioSnapshot()
         endpoints=emptyList()
         routeRequest++

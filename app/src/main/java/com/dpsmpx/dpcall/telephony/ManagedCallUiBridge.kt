@@ -79,7 +79,7 @@ internal object ManagedCallUiBridge {
     fun changeMute(token:UUID,value:Boolean):ManagedDispatch{
         main()
         return session.dispatch(token){
-            if(allowed?.invoke()!=true || mutable.value.audio.muted==null)ManagedDispatch.UNAVAILABLE
+            if(allowed?.invoke()!=true || !mutable.value.audio.permitsMute(value))ManagedDispatch.UNAVAILABLE
             else mute?.invoke(value)?:ManagedDispatch.STALE
         }
     }

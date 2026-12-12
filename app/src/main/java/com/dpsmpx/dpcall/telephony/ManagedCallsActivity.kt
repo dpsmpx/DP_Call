@@ -273,7 +273,7 @@ class ManagedCallsActivity:ComponentActivity(){
             if(call.direction!=ManagedCallDirection.UNKNOWN)Text(stringResource(
                 if(call.direction==ManagedCallDirection.INCOMING)R.string.managed_direction_incoming
                 else R.string.managed_direction_outgoing),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(when(call.phase){
+            Text(stringResource(if(ManagedCallPresentation.waiting(call,peers))R.string.managed_waiting_call else when(call.phase){
                 ManagedCallPhase.NEW->R.string.managed_phase_new
                 ManagedCallPhase.SELECT_ACCOUNT->R.string.managed_phase_account
                 ManagedCallPhase.CONNECTING->R.string.managed_phase_connecting
@@ -303,6 +303,8 @@ class ManagedCallsActivity:ComponentActivity(){
                     ManagedCallEndReason.UNKNOWN->R.string.managed_end_unknown
                 }),style=MaterialTheme.typography.bodySmall)
             }
+            if(ManagedCallPresentation.waiting(call,peers))
+                Text(stringResource(R.string.managed_waiting_notice),style=MaterialTheme.typography.bodySmall)
             if(call.conference)Text(stringResource(R.string.managed_conference))
             if(call.hasParent)Text(stringResource(R.string.managed_conference_participant))
             if(call.participantCount>0)Text(stringResource(R.string.managed_conference_count,call.participantCount))
@@ -325,8 +327,12 @@ class ManagedCallsActivity:ComponentActivity(){
                 ManagedCallAction.HOLD to R.string.managed_hold,
                 ManagedCallAction.RESUME to R.string.managed_resume
             )){
-                if(call.permits(action))OutlinedButton(onClick={result=dispatch(action,null)},modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(label))
+                if(call.permits(action)){
+                    val permitted=action!=ManagedCallAction.RESUME||ManagedCallPresentation.resumeAllowed(call,peers)
+                    OutlinedButton(enabled=permitted,onClick={result=dispatch(action,null)},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(label))
+                    }
+                    if(!permitted)Text(stringResource(R.string.managed_resume_hold_first),style=MaterialTheme.typography.bodySmall)
                 }
             }
             if(!locked)for(action in listOf(ManagedCallAction.MERGE_CONFERENCE,
@@ -364,14 +370,18 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
 }
 
 @Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,enabled:Boolean,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
-    var failed by remember(audio.currentId,audio.pendingRouteId,audio.muted,enabled){mutableStateOf(false)}
+    var failed by remember(audio.currentId,audio.pendingRouteId,audio.muted,audio.pendingMute,enabled){mutableStateOf(false)}
     Text(stringResource(R.string.managed_audio_routes),style=MaterialTheme.typography.titleMedium)
     if(!enabled)Text(stringResource(R.string.managed_audio_unavailable_now),style=MaterialTheme.typography.bodySmall)
     audio.muted?.let{value->
         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             Text(stringResource(R.string.managed_audio_mute),modifier=Modifier.weight(1f))
-            Switch(checked=value,enabled=enabled,onCheckedChange={failed=mute(it)!=ManagedDispatch.SENT})
+            Switch(checked=value,enabled=enabled&&audio.permitsMute(!value),onCheckedChange={failed=mute(it)!=ManagedDispatch.SENT})
         }
+    }
+    if(audio.pendingMute!=null){
+        Text(stringResource(R.string.managed_mute_pending),style=MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if(audio.pendingRouteId!=null){
         Text(stringResource(R.string.managed_route_pending),style=MaterialTheme.typography.bodySmall)
@@ -396,5 +406,6 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
             onClick={failed=route(endpoint.id)!=ManagedDispatch.SENT},label={Text(title)})
     }
     if(audio.routeFailed)Text(stringResource(R.string.managed_route_failed),color=MaterialTheme.colorScheme.error)
-    else if(failed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
+    if(audio.muteFailed)Text(stringResource(R.string.managed_mute_failed),color=MaterialTheme.colorScheme.error)
+    else if(failed&&!audio.routeFailed)Text(stringResource(R.string.managed_command_failed),color=MaterialTheme.colorScheme.error)
 }
