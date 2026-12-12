@@ -6,9 +6,9 @@ import java.util.Locale
 import java.util.UUID
 import java.util.PriorityQueue
 
-data class QuestionMatch(val evidence:NoteEvidence,val matchedTerms:Int,val exactTerms:Int,val totalTerms:Int)
+data class QuestionMatch(val evidence:NoteEvidence,val matchedTerms:Int,val exactTerms:Int,val totalTerms:Int,val phrase:Boolean=false)
 data class QuestionReport(val recordingId:UUID,val matches:List<QuestionMatch>,val totalSegments:Int,
-    val scannedSegments:Int,val skippedLong:Int,val limited:Boolean,val usableQuery:Boolean)
+    val scannedSegments:Int,val skippedLong:Int,val limited:Boolean,val usableQuery:Boolean,val scannedChars:Int=0)
 
 /** A local evidence retrieval boundary, not a generative model or remote client.
  * Consumers may display only verified source quotations, not generated answers. */
@@ -45,10 +45,17 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
     private val order=compareByDescending<Ranked>{it.matched}.thenByDescending{it.exact}
         .thenByDescending{it.phrase}.thenBy{it.index}
 
-    override fun retrieve(id:UUID,transcript:LocalTranscript,question:String,guard:()->Unit):QuestionReport{
-        guard()
+    internal fun queryTerms(question:String):List<String>{
         require(question.length<=MAX_QUERY){"Question too long"}
-        val query=tokens(question).filter{it !in stops&&it.length<=64}.distinct().take(MAX_TERMS+1).toList()
+        return tokens(question).filter{it !in stops&&it.length<=64}.distinct().take(MAX_TERMS+1).toList()
+    }
+
+    override fun retrieve(id:UUID,transcript:LocalTranscript,question:String,guard:()->Unit):QuestionReport=
+        retrieveBounded(id,transcript,queryTerms(question),RussianConversationNotes.MAX_SCAN_CHARS,guard)
+
+    internal fun retrieveBounded(id:UUID,transcript:LocalTranscript,query:List<String>,budget:Int,guard:()->Unit):QuestionReport{
+        guard()
+        require(budget in 0..RussianConversationNotes.MAX_SCAN_CHARS)
         val rows=transcript.segments
         if(query.isEmpty()||query.size>MAX_TERMS)return QuestionReport(id,emptyList(),rows.size,0,0,false,false)
         val roots=query.map(::root)
@@ -57,7 +64,7 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
         for((index,row) in rows.withIndex()){
             guard()
             if(row.text.length>RussianConversationNotes.MAX_QUOTE_CHARS){skipped++;continue}
-            if(row.text.length>RussianConversationNotes.MAX_SCAN_CHARS-chars){limited=true;break}
+            if(row.text.length>budget-chars){limited=true;break}
             chars+=row.text.length;scanned++
             val terms=tokens(row.text).filter{it.length<=64}.toList()
             val exact=terms.toHashSet()
@@ -77,9 +84,9 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
         val result=best.sortedWith(order).map{ranked->
             guard()
             val row=rows[ranked.index]
-            QuestionMatch(NoteEvidence(ranked.index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)),ranked.matched,ranked.exact,query.size)
+            QuestionMatch(NoteEvidence(ranked.index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)),ranked.matched,ranked.exact,query.size,ranked.phrase)
         }
         guard()
-        return QuestionReport(id,result,rows.size,scanned,skipped,limited||matches>MAX_RESULTS,true)
+        return QuestionReport(id,result,rows.size,scanned,skipped,limited||matches>MAX_RESULTS,true,chars)
     }
 }

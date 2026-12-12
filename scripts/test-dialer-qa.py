@@ -89,7 +89,8 @@ class QaTests(unittest.TestCase):
                          "transcript_correction_auth_search_backup","transcript_export_reauth_and_formats",
                          "task_evidence_revision_review","conversation_notes_exact_quotes",
                          "conversation_notes_bounds_and_auth","conversation_question_rank_and_evidence",
-                         "conversation_question_cancel_and_auth"}.issubset(qa.MANUAL_CASES))
+                         "conversation_question_cancel_and_auth","archive_question_cross_record_rank",
+                         "archive_question_coverage_and_auth"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

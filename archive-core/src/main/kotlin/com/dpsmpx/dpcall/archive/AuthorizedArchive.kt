@@ -248,6 +248,14 @@ class AuthorizedArchive(
         return report
     }
 
+    fun questionArchive(question:String,fileQuery:String="",cancelled:()->Boolean={false}):ArchiveQuestionReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Archive question cancelled")}
+        check()
+        val catalog=store.inspectCatalog(check)
+        return ArchiveQuestionSearch.search(catalog.records,catalog.metadataFailures,question,fileQuery,
+            read={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

@@ -108,3 +108,6 @@ Open a Russian transcript and generate local notes. Review all categories and ex
 
 ## M61 — question retrieval (NOT_TESTED)
 Ask a Russian question about a transcript; inspect exact vs approximate matches, partial coverage and no-result messages, play the quoted source. Edit text and rerun, cancel, pause/lock, verify no retained query/result and no external network. M60 CI 48987667921 SUCCESS. Lexical retrieval is not generative answer acceptance.
+
+## M62 — archive-wide question retrieval (NOT_TESTED)
+Search multiple recordings, inspect source filenames, ranked quotations and audio navigation. Check filename filter for older imports, missing/corrupt transcripts, partial catalog, scan/output bounds, cancellation, pause/lock and corrected transcript freshness. M61 CI 48989373240 SUCCESS. No generative answer claim.

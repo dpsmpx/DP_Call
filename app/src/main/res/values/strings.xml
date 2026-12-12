@@ -899,4 +899,8 @@
     <string name="archive_question_no_match">No matching quotations in the scanned text. This does not prove the answer is absent.</string>
     <string name="archive_question_coverage">Terms matched: %1$d / %2$d; exact: %3$d</string>
     <string name="archive_question_failed">Unable to search the current transcript.</string>
+    <string name="archive_question_all">Question across the archive</string>
+    <string name="archive_question_scope_limit">Up to %1$d newest matching recordings per search. Narrow the filename filter to find older recordings.</string>
+    <string name="archive_question_records">Visited: %1$d / %2$d recordings; with transcript: %3$d; without transcript: %4$d</string>
+    <string name="archive_question_segments">Scanned utterances: %1$d; oversized skipped: %2$d</string>
 </resources>

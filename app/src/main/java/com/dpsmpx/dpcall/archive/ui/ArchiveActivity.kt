@@ -113,6 +113,9 @@ class ArchiveActivity : ComponentActivity() {
     private var questionOpen by mutableStateOf(false)
     private var questionReport by mutableStateOf<QuestionReport?>(null)
     private var questionFailed by mutableStateOf(false)
+    private var archiveQuestionOpen by mutableStateOf(false)
+    private var archiveQuestionReport by mutableStateOf<ArchiveQuestionReport?>(null)
+    private var archiveQuestionFailed by mutableStateOf(false)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -1357,7 +1360,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                questionOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                questionOpen||archiveQuestionOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1562,7 +1565,26 @@ class ArchiveActivity : ComponentActivity() {
 
     private fun clearQuestion(){
         questionOpen=false;questionReport=null;questionFailed=false
+        archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     }
+    private fun askArchive(query:String,fileQuery:String){
+        val active=archive?:return
+        if(busy||!resumed||!archiveQuestionOpen||!searchMode||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;analysisRunning=true;archiveQuestionFailed=false;archiveQuestionReport=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.questionArchive(query,fileQuery){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&archiveQuestionOpen&&searchMode&&active.isAuthorized())archiveQuestionReport=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation&&archiveQuestionOpen)archiveQuestionFailed=true}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        }
+    }
+
     private fun askConversation(record:ArchiveRecording,query:String){
         val active=archive?:return
         if(busy||!resumed||!questionOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
@@ -3039,6 +3061,15 @@ class ArchiveActivity : ComponentActivity() {
                             }
                         }
                     } else if (searchMode) {
+                        TextButton(enabled=!busy,onClick={clearQuestion();archiveQuestionOpen=true}){Text(stringResource(R.string.archive_question_all))}
+                        if(archiveQuestionOpen)ArchiveQuestionDialog(archiveQuestionReport,analysisRunning,archiveQuestionFailed,
+                            onQuery=::askArchive,onClear={archiveQuestionReport=null;archiveQuestionFailed=false},onCancel={operation?.cancel()},
+                            onPlay={id,ms->
+                                val record=rows.firstOrNull{it.id==id}
+                                clearQuestion()
+                                if(record!=null&&archive?.isAuthorized()==true&&callsPermitArchive())playAt(record,ms)
+                                else status=R.string.archive_io_error
+                            },onDismiss=::clearQuestion)
                         var textQuery by remember { mutableStateOf("") }
                         var fileQuery by remember { mutableStateOf("") }
                         var phraseOnly by remember { mutableStateOf(false) }

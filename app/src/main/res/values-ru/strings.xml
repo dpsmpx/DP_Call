@@ -898,4 +898,8 @@
     <string name="archive_question_no_match">В проверенном тексте совпадений нет. Это не доказывает отсутствие ответа.</string>
     <string name="archive_question_coverage">Совпало слов: %1$d / %2$d; точно: %3$d</string>
     <string name="archive_question_failed">Не удалось выполнить поиск по текущей расшифровке.</string>
+    <string name="archive_question_all">Вопрос ко всему архиву</string>
+    <string name="archive_question_scope_limit">До %1$d самых новых подходящих записей за поиск. Уточните фильтр имени для старых записей.</string>
+    <string name="archive_question_records">Проверено записей: %1$d / %2$d; с текстом: %3$d; без текста: %4$d</string>
+    <string name="archive_question_segments">Проверено реплик: %1$d; пропущено длинных: %2$d</string>
 </resources>
