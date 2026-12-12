@@ -117,3 +117,6 @@ Open statistics from authenticated unified/contact history. Verify current sourc
 
 ## M64 — related conversations (NOT_TESTED)
 Open a transcript, find related recordings, verify exclusion of self, filename narrowing, ranking, paired quotations and playback of both sides. Edit source/candidate and repeat. Check sparse/generic text, missing/corrupt recordings, scan limits, cancellation and pause/lock. Lexical overlap is not verified topic/identity. M63 CI 48993473365 SUCCESS.
+
+## M65 — local LLM reference (NOT RUN)
+See LOCAL_LLM_REFERENCE.md. Fix M64 global search budget regression without relaxing the original test. Manually compile pinned CPU reference and verify both known GGUF weights, Russian/English/unknown/injection fixtures, actual token output/timings, wrong digest, RAM refusal, timeout. Ordinary APK remains without native LLM; host reference is not Android acceptance.

@@ -92,7 +92,8 @@ class QaTests(unittest.TestCase):
                          "conversation_question_cancel_and_auth","archive_question_cross_record_rank",
                          "archive_question_coverage_and_auth","communication_statistics_exact_scope",
                          "communication_statistics_period_and_privacy","related_conversation_paired_evidence",
-                         "related_conversation_bounds_and_auth"}.issubset(qa.MANUAL_CASES))
+                         "related_conversation_bounds_and_auth","local_llm_reference_real_weights",
+                         "local_llm_reference_privacy_and_limits"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

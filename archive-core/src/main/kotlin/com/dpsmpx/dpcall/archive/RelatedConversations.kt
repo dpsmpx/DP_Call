@@ -80,10 +80,14 @@ object RelatedConversationSearch{
                 guard()
                 if(current==null){missing++;continue}
                 searched++
-                val scan=scan(current,minOf(ArchiveQuestionSearch.MAX_SCAN_CHARS-chars,RussianConversationNotes.MAX_SCAN_CHARS),sourceEvidence.keys,guard)
+                val remaining=ArchiveQuestionSearch.MAX_SCAN_CHARS-chars
+                val scan=scan(current,minOf(remaining,RussianConversationNotes.MAX_SCAN_CHARS),sourceEvidence.keys,guard)
+                // Do not open more records after the global budget cannot fit the next row.
+                // A per-transcript cap alone must not terminate the archive scan.
+                val globalExhausted=scan.limited&&remaining<=RussianConversationNotes.MAX_SCAN_CHARS
                 chars+=scan.chars;scanned+=scan.scanned;skipped+=scan.skipped
                 limited=limited||scan.limited
-                if(scan.terms.size<MIN_SHARED_TERMS)continue
+                if(scan.terms.size<MIN_SHARED_TERMS){if(globalExhausted)break;continue}
                 val pairs=selected.asSequence().map{it.key}.filter{it in scan.terms}.take(MAX_PAIRS).map{word->
                     guard()
                     val first=sourceEvidence.getValue(word)
@@ -97,6 +101,7 @@ object RelatedConversationSearch{
                     limited=true
                     if(order.compare(candidate,best.peek())<0){best.poll();best.add(candidate)}
                 }
+                if(globalExhausted)break
             }
         }
         guard()

@@ -86,6 +86,14 @@ class RelatedConversationSearchTest{
         assertTrue(result.limited);assertTrue(result.visitedRecords<=4)
         assertTrue(result.skippedLong>0)
     }
+    @Test fun perTranscriptCapDoesNotStopRemainingRecords(){
+        val long=transcript(*Array(501){"я".repeat(4000)})
+        val result=RelatedConversationSearch.search(sourceId,source,listOf(record(2),record(1)),0,
+            read={id->if(id.leastSignificantBits==2L)long else transcript("Договор поставка")})
+        assertEquals(2,result.visitedRecords)
+        assertEquals(record(1).id,result.matches.single().recordingId)
+        assertTrue(result.limited)
+    }
     @Test fun cancellationAndRevocationPropagate(){
         assertThrows(CancellationException::class.java){
             RelatedConversationSearch.search(sourceId,source,listOf(record(1)),0,read={throw CancellationException()})
