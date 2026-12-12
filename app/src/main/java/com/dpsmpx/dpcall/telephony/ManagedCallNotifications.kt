@@ -67,12 +67,12 @@ internal object ManagedCallNotifications {
             .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(title).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setAutoCancel(false)
-        if(incoming){
+        if(incoming&&target.pendingCommand==null){
             builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
                 action(context,owner,target.id,ManagedCallAction.REJECT),action(context,owner,target.id,ManagedCallAction.ANSWER)))
             if(channel.importance>=NotificationManager.IMPORTANCE_HIGH &&
                 (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent()))builder.setFullScreenIntent(open,true)
-        }else if(target.permits(ManagedCallAction.HANG_UP)){
+        }else if(target.commandAllowed(ManagedCallAction.HANG_UP)){
             builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(person,action(context,owner,target.id,ManagedCallAction.HANG_UP)))
         }
         try{nm.notify(ID,builder.build())}catch(_:SecurityException){cancel(context) /* permission changed; no claim of delivery */}

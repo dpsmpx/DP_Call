@@ -28,8 +28,13 @@ data class ManagedCallSnapshot(
     val canMergeConference:Boolean=false,
     val canSwapConference:Boolean=false,
     val canSeparateConference:Boolean=false,
-    val accountSelectionPending:Boolean=false
+    val accountSelectionPending:Boolean=false,
+    val pendingCommand:ManagedCallAction?=null,
+    val commandUnconfirmed:Boolean=false
 ) {
+    fun commandAllowed(action:ManagedCallAction):Boolean=
+        permits(action)&& (pendingCommand==null||
+            (action==ManagedCallAction.HANG_UP&&pendingCommand!=ManagedCallAction.HANG_UP&&pendingCommand!=ManagedCallAction.REJECT))
     fun permits(action:ManagedCallAction):Boolean=when(action) {
         ManagedCallAction.ANSWER,ManagedCallAction.REJECT -> phase==ManagedCallPhase.RINGING
         ManagedCallAction.HANG_UP -> phase in setOf(ManagedCallPhase.NEW,ManagedCallPhase.SELECT_ACCOUNT,
@@ -70,7 +75,40 @@ enum class ManagedDispatch { SENT, STALE, INVALID, UNAVAILABLE, FAILED }
 
 /** No static/global call ownership. The owner serializes all access on one thread.
  * Registry removal never disconnects the user's actual call. */
-class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
+class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()},
+                          private val elapsedMs:()->Long={System.nanoTime()/1_000_000L}) {
+    private data class Pending(val action:ManagedCallAction,val started:Long)
+    private val pending=HashMap<UUID,Pending>()
+    private val unconfirmed=HashSet<UUID>()
+    private fun observed(id:UUID,current:ManagedCallSnapshot):ManagedCallSnapshot{
+        val command=pending[id]
+        if(command!=null){
+            val phase=current.phase
+            val confirmed=when(command.action){
+                ManagedCallAction.ANSWER->phase==ManagedCallPhase.ACTIVE||phase==ManagedCallPhase.HOLDING
+                ManagedCallAction.REJECT,ManagedCallAction.HANG_UP->
+                    phase==ManagedCallPhase.DISCONNECTING||phase==ManagedCallPhase.DISCONNECTED
+                ManagedCallAction.HOLD->phase==ManagedCallPhase.HOLDING
+                ManagedCallAction.RESUME->phase==ManagedCallPhase.ACTIVE
+                else->false
+            }
+            val now=elapsedMs()
+            if(confirmed||phase==ManagedCallPhase.DISCONNECTED||phase==ManagedCallPhase.DISCONNECTING||
+                now<command.started||now-command.started>=COMMAND_TIMEOUT_MS){
+                pending.remove(id)
+                if(confirmed||phase==ManagedCallPhase.DISCONNECTED||phase==ManagedCallPhase.DISCONNECTING)unconfirmed.remove(id)
+                else unconfirmed.add(id)
+            }
+        }
+        return current.copy(pendingCommand=pending[id]?.action,commandUnconfirmed=id in unconfirmed)
+    }
+    fun nextCommandTimeoutMs():Long?{
+        val now=elapsedMs()
+        return pending.values.minOfOrNull{if(now<it.started)1L else (COMMAND_TIMEOUT_MS-(now-it.started)).coerceAtLeast(1L)}
+    }
+    companion object{const val COMMAND_TIMEOUT_MS=5_000L}
+    private fun tracked(action:ManagedCallAction)=action in setOf(ManagedCallAction.ANSWER,ManagedCallAction.REJECT,
+        ManagedCallAction.HANG_UP,ManagedCallAction.HOLD,ManagedCallAction.RESUME)
     private val calls=LinkedHashMap<UUID,ManagedCallPort>()
     fun attach(port:ManagedCallPort):UUID {
         require(calls.values.none{it===port})
@@ -83,10 +121,10 @@ class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
      * or capabilities; an unknown snapshot exposes no actions. */
     fun snapshots():List<ManagedCallSnapshot> = calls.map{(id,port)->
         val current=read(id,port)
-        if(current==null){
+        observed(id,if(current==null){
             stopSafely(port)
             ManagedCallSnapshot(id,ManagedCallPhase.UNKNOWN)
-        }else current
+        }else current)
     }
     private fun read(id:UUID,port:ManagedCallPort):ManagedCallSnapshot?=
         try{port.read(id).takeIf{it.id==id}}catch(_:Exception){null}
@@ -102,19 +140,33 @@ class ManagedCallRegistry(private val newId:()->UUID={UUID.randomUUID()}) {
             if(digit==null || !ManagedCallPrivacy.validTone(digit))return ManagedDispatch.INVALID
         } else if(digit!=null)return ManagedDispatch.INVALID
         return try {
-            val current=port.read(id)
-            if(current.id!=id || !current.permits(action)){
+            val raw=port.read(id)
+            val current=if(raw.id==id)observed(id,raw) else raw
+            if(current.id!=id || !current.commandAllowed(action)){
                 if(current.id!=id||current.phase!=ManagedCallPhase.ACTIVE)stopSafely(port)
                 return ManagedDispatch.UNAVAILABLE
             }
             if(action==ManagedCallAction.RESUME&&!ManagedCallPresentation.resumeAllowed(current,snapshots()))
                 return ManagedDispatch.UNAVAILABLE
-            port.perform(action,digit)
-            // SENT means Telecom accepted the command invocation, not that state changed.
+            val previous=pending[id]
+            if(tracked(action)){
+                pending[id]=Pending(action,elapsedMs())
+                unconfirmed.remove(id)
+            }
+            try{port.perform(action,digit)}
+            catch(e:Exception){
+                if(tracked(action)){
+                    if(previous==null)pending.remove(id) else pending[id]=previous
+                    unconfirmed.add(id)
+                }
+                throw e
+            }
+            // SENT means invocation only; subsequent observations confirm state.
             ManagedDispatch.SENT
         } catch(_:Exception){stopSafely(port);ManagedDispatch.FAILED}
     }
     fun detach(id:UUID) {
+        pending.remove(id);unconfirmed.remove(id)
         calls.remove(id)?.let(::stopSafely)
     }
     fun clear() {calls.keys.toList().forEach(::detach)}

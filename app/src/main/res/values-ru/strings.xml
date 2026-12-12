@@ -798,4 +798,6 @@
     <string name="managed_resume_hold_first">Сначала поставьте другой активный вызов на удержание и дождитесь подтверждения.</string>
     <string name="managed_mute_pending">Ожидание подтверждения состояния микрофона</string>
     <string name="managed_mute_failed">Изменение состояния микрофона не подтверждено. Проверьте текущее состояние и повторите.</string>
+    <string name="managed_lifecycle_pending">Ожидание подтверждения состояния вызова</string>
+    <string name="managed_lifecycle_unconfirmed">Команда не подтверждена. Перед повтором проверьте текущее состояние вызова.</string>
 </resources>

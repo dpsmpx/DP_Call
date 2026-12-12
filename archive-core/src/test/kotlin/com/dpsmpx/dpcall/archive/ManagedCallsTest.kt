@@ -23,11 +23,11 @@ class ManagedCallsTest {
     @Test fun incomingRequiresRinging() {
         val p=Fake(ManagedCallPhase.RINGING);val r=ManagedCallRegistry();val id=r.attach(p)
         assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.ANSWER))
-        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.REJECT))
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.REJECT))
         p.phase=ManagedCallPhase.ACTIVE
         assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.ANSWER))
         assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HANG_UP))
-        assertEquals(3,p.actions.size)
+        assertEquals(2,p.actions.size)
     }
     @Test fun liveCapabilitiesAndStateAreRechecked() {
         val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry();val id=r.attach(p)
@@ -153,6 +153,85 @@ class ManagedCallsTest {
         b.phase=ManagedCallPhase.ACTIVE
         assertEquals(second,ManagedCallPresentation.audioTarget(r.snapshots(),true))
         assertNull(ManagedCallPresentation.audioTarget(r.snapshots(),false))
+    }
+    @Test fun duplicateAnswerAndRejectBlockedAcrossNotificationAndUi(){
+        val p=Fake(ManagedCallPhase.RINGING);val r=ManagedCallRegistry();val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.notificationDispatch(id,ManagedCallAction.ANSWER))
+        assertEquals(ManagedCallAction.ANSWER,r.snapshots().single().pendingCommand)
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.ANSWER))
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.notificationDispatch(id,ManagedCallAction.REJECT))
+        assertEquals(1,p.actions.size)
+        p.phase=ManagedCallPhase.ACTIVE
+        assertNull(r.snapshots().single().pendingCommand)
+    }
+    @Test fun pendingHoldDoesNotOptimisticallyChangeState(){
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry();val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HOLD))
+        val row=r.snapshots().single()
+        assertEquals(ManagedCallPhase.ACTIVE,row.phase)
+        assertFalse(row.commandAllowed(ManagedCallAction.DTMF))
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.HOLD))
+        p.phase=ManagedCallPhase.HOLDING
+        assertNull(r.snapshots().single().pendingCommand)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.RESUME))
+    }
+    @Test fun explicitHangupCanSupersedeHoldButNotRepeat(){
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry();val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HOLD))
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HANG_UP))
+        assertEquals(ManagedDispatch.UNAVAILABLE,r.dispatch(id,ManagedCallAction.HANG_UP))
+        assertEquals(ManagedCallAction.HANG_UP,r.snapshots().single().pendingCommand)
+        p.phase=ManagedCallPhase.DISCONNECTING
+        assertNull(r.snapshots().single().pendingCommand)
+    }
+    @Test fun timeoutDoesNotInventSuccessOrAutoRetry(){
+        var now=100L
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry(elapsedMs={now});val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HOLD))
+        assertEquals(5000L,r.nextCommandTimeoutMs())
+        now+=4999
+        assertEquals(ManagedCallAction.HOLD,r.snapshots().single().pendingCommand)
+        now++
+        val row=r.snapshots().single()
+        assertNull(row.pendingCommand);assertTrue(row.commandUnconfirmed)
+        assertEquals(ManagedCallPhase.ACTIVE,row.phase);assertEquals(1,p.actions.size)
+        assertNull(r.nextCommandTimeoutMs())
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HOLD))
+        assertFalse(r.snapshots().single().commandUnconfirmed)
+    }
+    @Test fun failedSupersedingHangupPreservesPendingHold(){
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry();val id=r.attach(p)
+        assertEquals(ManagedDispatch.SENT,r.dispatch(id,ManagedCallAction.HOLD))
+        p.fail=true
+        assertEquals(ManagedDispatch.FAILED,r.dispatch(id,ManagedCallAction.HANG_UP))
+        assertEquals(ManagedCallAction.HOLD,r.snapshots().single().pendingCommand)
+        p.phase=ManagedCallPhase.HOLDING
+        assertNull(r.snapshots().single().pendingCommand)
+    }
+    @Test fun rollbackClockAndUnknownStateCannotKeepCommandForever(){
+        var now=100L
+        val p=Fake(ManagedCallPhase.ACTIVE,true);val r=ManagedCallRegistry(elapsedMs={now});val id=r.attach(p)
+        r.dispatch(id,ManagedCallAction.HOLD)
+        p.unreadable=true;now=99
+        val row=r.snapshots().single()
+        assertEquals(ManagedCallPhase.UNKNOWN,row.phase);assertTrue(row.commandUnconfirmed)
+        assertNull(row.pendingCommand);assertNull(row.number)
+    }
+    @Test fun teardownClearsAllPendingWithoutAdditionalCommands(){
+        val p=Fake(ManagedCallPhase.RINGING);val r=ManagedCallRegistry();val id=r.attach(p)
+        r.dispatch(id,ManagedCallAction.REJECT)
+        r.clear()
+        assertNull(r.nextCommandTimeoutMs())
+        assertEquals(ManagedDispatch.STALE,r.dispatch(id,ManagedCallAction.REJECT))
+        assertEquals(1,p.actions.size)
+    }
+    @Test fun terminalObservationDoesNotPretendAnswerSucceeded(){
+        val p=Fake(ManagedCallPhase.RINGING);val r=ManagedCallRegistry();val id=r.attach(p)
+        r.dispatch(id,ManagedCallAction.ANSWER)
+        p.phase=ManagedCallPhase.DISCONNECTED
+        assertEquals(ManagedCallPhase.DISCONNECTED,r.snapshots().single().phase)
+        assertNull(r.nextCommandTimeoutMs())
+        assertEquals(1,p.actions.size)
     }
     @Test fun unknownTerminalAndSystemErrorsFailClosed() {
         val r=ManagedCallRegistry();val p=Fake(ManagedCallPhase.UNKNOWN);val id=r.attach(p)

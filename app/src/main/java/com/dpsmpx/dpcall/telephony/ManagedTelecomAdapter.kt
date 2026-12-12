@@ -24,7 +24,12 @@ import java.util.UUID
 internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),
                                      private val onChanged:()->Unit={},
                                      private val accountLabel:(PhoneAccountHandle)->String?={null}) {
-    private val registry=ManagedCallRegistry()
+    private val registry=ManagedCallRegistry(elapsedMs=SystemClock::elapsedRealtime)
+    private val commandTimeout=Runnable{publish()}
+    private fun scheduleCommandTimeout(){
+        handler.removeCallbacks(commandTimeout)
+        registry.nextCommandTimeoutMs()?.let{handler.postDelayed(commandTimeout,it)}
+    }
     private data class Binding(val id:UUID,val callback:Call.Callback,val port:AndroidPort)
     private val bindings=IdentityHashMap<Call,Binding>()
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
@@ -38,11 +43,12 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val callsById=bindings.entries.associate{it.value.id to it.key}
         mutable.value=rows.map{row->
             val source=callsById[row.id]
-            val offered=if(row.phase==ManagedCallPhase.UNKNOWN)emptySet() else
+            val offered=if(row.phase==ManagedCallPhase.UNKNOWN||row.pendingCommand!=null)emptySet() else
                 try{source?.conferenceableCalls.orEmpty().mapNotNull{bindings[it]?.id}.toSet()}
                 catch(_:Exception){emptySet()}
-            row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{ManagedConferencePolicy.permits(row,it,offered)}==true})
+            row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{it.pendingCommand==null&&ManagedConferencePolicy.permits(row,it,offered)}==true})
         }
+        scheduleCommandTimeout()
         onChanged()
     }
 
@@ -98,6 +104,8 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val source=bindings.entries.singleOrNull{it.value.id==sourceId}?:return ManagedDispatch.STALE
         val target=bindings.entries.singleOrNull{it.value.id==targetId}?:return ManagedDispatch.STALE
         return try{
+            if(registry.snapshots().any{(it.id==sourceId||it.id==targetId)&&it.pendingCommand!=null})
+                return ManagedDispatch.UNAVAILABLE
             val offered=source.key.conferenceableCalls.mapNotNull{bindings[it]?.id}.toSet()
             if(source.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
                 target.key.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)||
@@ -112,6 +120,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     fun selectAccount(id:UUID,token:UUID):ManagedDispatch{
         assertThread()
         val binding=bindings.values.singleOrNull{it.id==id}?:return ManagedDispatch.STALE
+        if(registry.snapshots().any{it.id==id&&it.pendingCommand!=null})return ManagedDispatch.UNAVAILABLE
         val result=try{binding.port.selectAccount(id,token){
             if(bindings.values.any{it===binding})publish()
         }}catch(_:Exception){ManagedDispatch.FAILED}
@@ -136,6 +145,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
             try{call.unregisterCallback(binding.callback)}catch(_:Exception){}
         }
         registry.clear()
+        handler.removeCallbacks(commandTimeout)
         mutable.value=emptyList()
         onChanged()
     }

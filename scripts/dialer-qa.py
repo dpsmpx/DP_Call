@@ -16,6 +16,8 @@ MANUAL_CASES = (
     "dial_input_and_service_confirmation", "incoming_outgoing_missed_rejected",
     "lockscreen_and_notification_privacy", "dual_sim_account_selection",
     "call_waiting_hold_dtmf_conference", "wired_bluetooth_audio_routes",
+    "duplicate_lifecycle_commands", "hold_resume_observed_state",
+    "mute_route_timeout_and_call_switch", "callback_failure_and_service_rebind",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

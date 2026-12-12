@@ -235,7 +235,7 @@ class ManagedCallsActivity:ComponentActivity(){
 }
 
 @Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
-    var result by remember(call.id,call.phase,call.accountSelectionPending){mutableStateOf<ManagedDispatch?>(null)}
+    var result by remember(call.id,call.phase,call.accountSelectionPending,call.pendingCommand,call.commandUnconfirmed){mutableStateOf<ManagedDispatch?>(null)}
     var clock by remember(call.id){mutableLongStateOf(SystemClock.elapsedRealtime())}
     LaunchedEffect(call.id,call.timing,call.phase){
         clock=SystemClock.elapsedRealtime()
@@ -248,15 +248,15 @@ class ManagedCallsActivity:ComponentActivity(){
     var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
     var conferenceCommand by remember(call.id){mutableStateOf<ManagedCallAction?>(null)}
     LaunchedEffect(locked,call){ 
-        if(locked||conferenceCommand?.let{!call.permits(it)}==true)conferenceCommand=null
+        if(locked||conferenceCommand?.let{!call.commandAllowed(it)}==true)conferenceCommand=null
         if(locked||mergeTarget !in call.conferenceableIds)mergeTarget=null
-        if(locked||!call.permits(ManagedCallAction.DTMF))keypad=false
+        if(locked||!call.commandAllowed(ManagedCallAction.DTMF))keypad=false
     }
     mergeTarget?.takeUnless{locked}?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
         title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
         confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
         dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
-    conferenceCommand?.takeUnless{locked||!call.permits(it)}?.let{action->
+    conferenceCommand?.takeUnless{locked||!call.commandAllowed(it)}?.let{action->
         AlertDialog(onDismissRequest={conferenceCommand=null},
             title={Text(stringResource(R.string.managed_conference_action_confirm))},
             text={Text(stringResource(conferenceActionLabel(action)))},
@@ -309,7 +309,7 @@ class ManagedCallsActivity:ComponentActivity(){
             if(call.hasParent)Text(stringResource(R.string.managed_conference_participant))
             if(call.participantCount>0)Text(stringResource(R.string.managed_conference_count,call.participantCount))
             if(call.phase==ManagedCallPhase.SELECT_ACCOUNT){
-                if(call.accountSelectionPending)Text(stringResource(R.string.managed_account_pending))
+                if(call.accountSelectionPending||call.pendingCommand!=null)Text(stringResource(R.string.managed_account_pending))
                 else if(call.accounts.isEmpty())Text(stringResource(R.string.managed_account_unavailable))
                 else for((index,choice) in call.accounts.withIndex()){
                     val label=choice.label?.takeUnless{locked}
@@ -328,16 +328,16 @@ class ManagedCallsActivity:ComponentActivity(){
                 ManagedCallAction.RESUME to R.string.managed_resume
             )){
                 if(call.permits(action)){
-                    val permitted=action!=ManagedCallAction.RESUME||ManagedCallPresentation.resumeAllowed(call,peers)
+                    val permitted=call.commandAllowed(action)&&(action!=ManagedCallAction.RESUME||ManagedCallPresentation.resumeAllowed(call,peers))
                     OutlinedButton(enabled=permitted,onClick={result=dispatch(action,null)},modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(label))
                     }
-                    if(!permitted)Text(stringResource(R.string.managed_resume_hold_first),style=MaterialTheme.typography.bodySmall)
+                    if(action==ManagedCallAction.RESUME&&call.pendingCommand==null&&!permitted)Text(stringResource(R.string.managed_resume_hold_first),style=MaterialTheme.typography.bodySmall)
                 }
             }
             if(!locked)for(action in listOf(ManagedCallAction.MERGE_CONFERENCE,
                 ManagedCallAction.SWAP_CONFERENCE,ManagedCallAction.SEPARATE_CONFERENCE)){
-                if(call.permits(action))OutlinedButton(onClick={conferenceCommand=action},modifier=Modifier.fillMaxWidth()){
+                if(call.commandAllowed(action))OutlinedButton(onClick={conferenceCommand=action},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(conferenceActionLabel(action)))
                 }
             }
@@ -346,14 +346,20 @@ class ManagedCallsActivity:ComponentActivity(){
                     Text(stringResource(R.string.managed_merge_with,target.number?:stringResource(R.string.managed_call_private)))
                 }
             }
-            if(!locked&&call.permits(ManagedCallAction.DTMF)){
+            if(!locked&&call.commandAllowed(ManagedCallAction.DTMF)){
                 TextButton(onClick={keypad=!keypad}){Text(stringResource(R.string.managed_dtmf))}
                 if(keypad)for(row in listOf("123","456","789","*0#"))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     for(digit in row)OutlinedButton(onClick={result=dispatch(ManagedCallAction.DTMF,digit)},
                         modifier=Modifier.weight(1f)){Text(digit.toString())}
                 }
             }
-            result?.let{r->
+            if(call.pendingCommand!=null){
+                Text(stringResource(R.string.managed_lifecycle_pending),style=MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }else if(call.commandUnconfirmed){
+                Text(stringResource(R.string.managed_lifecycle_unconfirmed),color=MaterialTheme.colorScheme.error)
+            }
+            result?.takeUnless{it==ManagedDispatch.SENT&&call.pendingCommand!=null}?.let{r->
                 Text(stringResource(if(r==ManagedDispatch.SENT)R.string.managed_command_sent else R.string.managed_command_failed),
                     style=MaterialTheme.typography.bodySmall,
                     color=if(r==ManagedDispatch.SENT)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)

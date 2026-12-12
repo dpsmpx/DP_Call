@@ -29,8 +29,8 @@ object ManagedCallPresentation {
     /** Hold and resume are independent commands; never implicitly disconnect or hold a peer.
      * Resume only when no other root is active, setting up, ringing or unreadable. */
     fun resumeAllowed(call:ManagedCallSnapshot,calls:List<ManagedCallSnapshot>):Boolean=
-        call.permits(ManagedCallAction.RESUME)&&!call.hasParent&&calls.none{
-            it.id!=call.id&&(it.phase==ManagedCallPhase.UNKNOWN||(!it.hasParent&&
+        call.commandAllowed(ManagedCallAction.RESUME)&&!call.hasParent&&calls.none{
+            it.id!=call.id&&(it.pendingCommand!=null||it.phase==ManagedCallPhase.UNKNOWN||(!it.hasParent&&
                 it.phase!=ManagedCallPhase.HOLDING&&it.phase!=ManagedCallPhase.DISCONNECTED))
         }
     fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean):Boolean=!locked&&calls.isEmpty()
@@ -45,7 +45,7 @@ object ManagedCallPresentation {
     fun notificationActionAllowed(calls:List<ManagedCallSnapshot>,id:UUID,action:ManagedCallAction):Boolean{
         val target=target(calls)?:return false
         if(target.id!=id || action !in setOf(ManagedCallAction.ANSWER,ManagedCallAction.REJECT,ManagedCallAction.HANG_UP))return false
-        return target.permits(action)
+        return target.commandAllowed(action)
     }
 }
 enum class ManagedAudioKind{EARPIECE,SPEAKER,WIRED,BLUETOOTH,STREAMING,UNKNOWN}

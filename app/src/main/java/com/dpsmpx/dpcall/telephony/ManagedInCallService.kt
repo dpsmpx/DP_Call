@@ -82,7 +82,8 @@ class ManagedInCallService:InCallService() {
         publishAudio()
         return sequence
     }
-    private var lastNotification:Pair<UUID,Pair<UUID,ManagedCallPhase>>?=null
+    private data class NotificationKey(val owner:UUID,val id:UUID,val phase:ManagedCallPhase,val pending:ManagedCallAction?)
+    private var lastNotification:NotificationKey?=null
     internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
         runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
     }) }
@@ -103,7 +104,7 @@ class ManagedInCallService:InCallService() {
             settleAudio(audio.failPending().failMute())
         val calls=adapter.state.value
         val target=ManagedCallPresentation.target(calls)
-        val key=target?.let{token to (it.id to it.phase)}
+        val key=target?.let{NotificationKey(token,it.id,it.phase,it.pendingCommand)}
         if(key!=lastNotification){
             try{
                 ManagedCallNotifications.publish(this,token,calls)
