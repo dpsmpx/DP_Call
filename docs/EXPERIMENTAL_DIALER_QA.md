@@ -111,3 +111,6 @@ Ask a Russian question about a transcript; inspect exact vs approximate matches,
 
 ## M62 — archive-wide question retrieval (NOT_TESTED)
 Search multiple recordings, inspect source filenames, ranked quotations and audio navigation. Check filename filter for older imports, missing/corrupt transcripts, partial catalog, scan/output bounds, cancellation, pause/lock and corrected transcript freshness. M61 CI 48989373240 SUCCESS. No generative answer claim.
+
+## M63 — communication statistics (NOT_TESTED)
+Open statistics from authenticated unified/contact history. Verify current source/outcome/query/recording filters and exact scope, local calendar periods including DST, separate P2P/system counts and reported durations, unknown direction/identifier, linked event counts, partial peer history warning and filter retention on return. Lock must remove statistics. No SIM inference or topic coverage claimed. M62 CI 48991298983 SUCCESS.

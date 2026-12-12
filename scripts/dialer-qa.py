@@ -39,6 +39,7 @@ MANUAL_CASES = (
     "conversation_notes_exact_quotes", "conversation_notes_bounds_and_auth",
     "conversation_question_rank_and_evidence", "conversation_question_cancel_and_auth",
     "archive_question_cross_record_rank", "archive_question_coverage_and_auth",
+    "communication_statistics_exact_scope", "communication_statistics_period_and_privacy",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

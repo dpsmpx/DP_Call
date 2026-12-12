@@ -47,7 +47,7 @@ class UnifiedCallHistory(system:List<SystemCallEntry>,peer:List<PeerHistoryEntry
         }}
     }
     companion object{
-        private fun systemType(kind:SystemCallKind)=when(kind){
+        internal fun systemType(kind:SystemCallKind)=when(kind){
             SystemCallKind.INCOMING->HistoryType.INCOMING
             SystemCallKind.OUTGOING->HistoryType.OUTGOING
             SystemCallKind.MISSED->HistoryType.MISSED
@@ -56,7 +56,7 @@ class UnifiedCallHistory(system:List<SystemCallEntry>,peer:List<PeerHistoryEntry
             SystemCallKind.ANSWERED_ELSEWHERE->HistoryType.ELSEWHERE
             SystemCallKind.OTHER->HistoryType.OTHER
         }
-        private fun peerType(entry:PeerHistoryEntry)=when(entry.outcome){
+        internal fun peerType(entry:PeerHistoryEntry)=when(entry.outcome){
             PeerHistoryOutcome.ANSWERED->if(entry.incoming)HistoryType.INCOMING else HistoryType.OUTGOING
             PeerHistoryOutcome.MISSED->HistoryType.MISSED
             PeerHistoryOutcome.DECLINED->HistoryType.REJECTED

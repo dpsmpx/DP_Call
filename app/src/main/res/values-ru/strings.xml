@@ -902,4 +902,18 @@
     <string name="archive_question_scope_limit">До %1$d самых новых подходящих записей за поиск. Уточните фильтр имени для старых записей.</string>
     <string name="archive_question_records">Проверено записей: %1$d / %2$d; с текстом: %3$d; без текста: %4$d</string>
     <string name="archive_question_segments">Проверено реплик: %1$d; пропущено длинных: %2$d</string>
+    <string name="archive_stats_title">Статистика общения</string>
+    <string name="archive_stats_notice">Статистика по сохранённой истории с текущими фильтрами, а не по всем звонкам. P2P и системные события разделены; системное событие не доказывает SIM-звонок. Длительность берётся из журналов. Личность и темы не определяются.</string>
+    <string name="archive_stats_period">Последние %1$d календарных дней</string>
+    <string name="archive_stats_total">Событий: %1$d</string>
+    <string name="archive_stats_invalid_time">Исключено неверных или будущих дат: %1$d</string>
+    <string name="archive_stats_outside">Вне периода: %1$d</string>
+    <string name="archive_stats_source">Событий: %1$d; длительность по журналу: %2$d с; с записью: %3$d</string>
+    <string name="archive_stats_direction">Входящие: %1$d; исходящие: %2$d; направление неизвестно: %3$d</string>
+    <string name="archive_stats_duration_limit">Длительность превышает допустимый диапазон.</string>
+    <string name="archive_stats_outcomes">Результаты по журналу</string>
+    <string name="archive_stats_days">Дни недели (местное время)</string>
+    <string name="archive_stats_hours">Часы (%1$s)</string>
+    <string name="archive_stats_identifiers">Идентификаторы по числу событий: %1$d из %2$d</string>
+    <string name="archive_stats_hidden">Событий без видимого идентификатора: %1$d</string>
 </resources>

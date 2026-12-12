@@ -903,4 +903,18 @@
     <string name="archive_question_scope_limit">Up to %1$d newest matching recordings per search. Narrow the filename filter to find older recordings.</string>
     <string name="archive_question_records">Visited: %1$d / %2$d recordings; with transcript: %3$d; without transcript: %4$d</string>
     <string name="archive_question_segments">Scanned utterances: %1$d; oversized skipped: %2$d</string>
+    <string name="archive_stats_title">Communication statistics</string>
+    <string name="archive_stats_notice">Statistics cover the currently filtered stored history, not every call. P2P and system events remain separate; system events are not proof of SIM calls. Durations are reported by the journals. No identity or topic inference.</string>
+    <string name="archive_stats_period">Last %1$d calendar days</string>
+    <string name="archive_stats_total">Events: %1$d</string>
+    <string name="archive_stats_invalid_time">Invalid or future timestamps excluded: %1$d</string>
+    <string name="archive_stats_outside">Outside period: %1$d</string>
+    <string name="archive_stats_source">Events: %1$d; reported duration: %2$d s; with recording: %3$d</string>
+    <string name="archive_stats_direction">Incoming: %1$d; outgoing: %2$d; unknown direction: %3$d</string>
+    <string name="archive_stats_duration_limit">Duration exceeds the representable range.</string>
+    <string name="archive_stats_outcomes">Recorded outcomes</string>
+    <string name="archive_stats_days">Weekdays (local time)</string>
+    <string name="archive_stats_hours">Hours (%1$s)</string>
+    <string name="archive_stats_identifiers">Identifiers by event count: %1$d of %2$d</string>
+    <string name="archive_stats_hidden">Events without visible identifier: %1$d</string>
 </resources>

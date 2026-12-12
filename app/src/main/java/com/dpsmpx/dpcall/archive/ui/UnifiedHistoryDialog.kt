@@ -46,10 +46,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
     onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
     var managePeers by remember{mutableStateOf(false)}
-    if(managePeers){
-        ProtectedPeerHistoryDialog(protectedRows,recentRows,autoArchive,busy,peerSaveFailed,onAutoArchive,onRemoveProtected,onRemoveRecent){managePeers=false}
-        return
-    }
+    var showStats by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
     var source by remember{mutableStateOf(HistorySource.ALL)}
     var type by remember{mutableStateOf(HistoryType.ALL)}
@@ -59,6 +56,14 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     val peerRecordings=remember(peers,records){PeerRecordingIndex(peers,records)}
     val timeline=remember(system,peers,directory,links,peerRecordings){UnifiedCallHistory(system,peers,directory,links,peerRecordings)}
     val visible=remember(timeline,source,type,query,linkedOnly,scope){timeline.filter(source,type,query,linkedOnly,scope)}
+    if(managePeers){
+        ProtectedPeerHistoryDialog(protectedRows,recentRows,autoArchive,busy,peerSaveFailed,onAutoArchive,onRemoveProtected,onRemoveRecent){managePeers=false}
+        return
+    }
+    if(showStats){
+        CommunicationStatisticsDialog(visible,peerRecordings,peerUnavailable,contactsUnavailable){showStats=false}
+        return
+    }
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -99,6 +104,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                     Text(stringResource(R.string.unified_history_recordings_only),modifier=Modifier.padding(top=10.dp))
                 }
                 Text(stringResource(R.string.system_history_count,visible.size))
+                TextButton(enabled=!busy,onClick={showStats=true}){Text(stringResource(R.string.archive_stats_title))}
                 if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
                 LazyColumn(Modifier.heightIn(max=260.dp)){
                     items(visible,key={it.key}){row->
