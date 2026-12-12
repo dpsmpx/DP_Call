@@ -114,3 +114,6 @@ Search multiple recordings, inspect source filenames, ranked quotations and audi
 
 ## M63 — communication statistics (NOT_TESTED)
 Open statistics from authenticated unified/contact history. Verify current source/outcome/query/recording filters and exact scope, local calendar periods including DST, separate P2P/system counts and reported durations, unknown direction/identifier, linked event counts, partial peer history warning and filter retention on return. Lock must remove statistics. No SIM inference or topic coverage claimed. M62 CI 48991298983 SUCCESS.
+
+## M64 — related conversations (NOT_TESTED)
+Open a transcript, find related recordings, verify exclusion of self, filename narrowing, ranking, paired quotations and playback of both sides. Edit source/candidate and repeat. Check sparse/generic text, missing/corrupt recordings, scan limits, cancellation and pause/lock. Lexical overlap is not verified topic/identity. M63 CI 48993473365 SUCCESS.

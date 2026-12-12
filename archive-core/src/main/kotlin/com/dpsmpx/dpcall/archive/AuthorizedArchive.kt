@@ -256,6 +256,15 @@ class AuthorizedArchive(
             read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
 
+    fun relatedConversations(id:UUID,fileQuery:String="",cancelled:()->Boolean={false}):RelatedConversationReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Related search cancelled")}
+        check()
+        val source=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        val catalog=store.inspectCatalog(check)
+        return RelatedConversationSearch.search(id,source,catalog.records,catalog.metadataFailures,fileQuery,
+            read={other->store.readTranscript(other,check)},guard=check).also{check()}
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

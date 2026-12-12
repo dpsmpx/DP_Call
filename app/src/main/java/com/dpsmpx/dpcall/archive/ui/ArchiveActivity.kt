@@ -116,6 +116,9 @@ class ArchiveActivity : ComponentActivity() {
     private var archiveQuestionOpen by mutableStateOf(false)
     private var archiveQuestionReport by mutableStateOf<ArchiveQuestionReport?>(null)
     private var archiveQuestionFailed by mutableStateOf(false)
+    private var relatedOpen by mutableStateOf(false)
+    private var relatedReport by mutableStateOf<RelatedConversationReport?>(null)
+    private var relatedFailed by mutableStateOf(false)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -1360,7 +1363,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                questionOpen||archiveQuestionOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                questionOpen||archiveQuestionOpen||relatedOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1566,7 +1569,35 @@ class ArchiveActivity : ComponentActivity() {
     private fun clearQuestion(){
         questionOpen=false;questionReport=null;questionFailed=false
         archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
+        relatedOpen=false;relatedReport=null;relatedFailed=false
     }
+    private fun findRelated(record:ArchiveRecording,fileQuery:String){
+        val active=archive?:return
+        if(busy||!resumed||!relatedOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;analysisRunning=true;relatedFailed=false;relatedReport=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.relatedConversations(record.id,fileQuery){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&relatedOpen&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)relatedReport=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation&&relatedOpen)relatedFailed=true}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        }
+    }
+
+    private fun navigateRelated(id:UUID,ms:Long?){
+        val record=rows.firstOrNull{it.id==id}
+        clearQuestion()
+        if(record==null||busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()){
+            status=R.string.archive_io_error;return
+        }
+        if(ms==null)loadTranscript(record)else playAt(record,ms)
+    }
+
     private fun askArchive(query:String,fileQuery:String){
         val active=archive?:return
         if(busy||!resumed||!archiveQuestionOpen||!searchMode||!active.isAuthorized()||!callsPermitArchive())return
@@ -2992,6 +3023,10 @@ class ArchiveActivity : ComponentActivity() {
                             if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
                                 onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
                                 onCancel={operation?.cancel()},onPlay={ms->clearQuestion();playAt(record,ms)},onDismiss=::clearQuestion)
+                            TextButton(enabled=!busy,onClick={clearQuestion();relatedOpen=true}){Text(stringResource(R.string.archive_related_title))}
+                            if(relatedOpen)RelatedConversationsDialog(relatedReport,analysisRunning,relatedFailed,
+                                onSearch={findRelated(record,it)},onClear={relatedReport=null;relatedFailed=false},onCancel={operation?.cancel()},
+                                onPlay={id,ms->navigateRelated(id,ms)},onOpen={id->navigateRelated(id,null)},onDismiss=::clearQuestion)
                             if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
                             conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
                                 ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})

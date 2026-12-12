@@ -917,4 +917,12 @@
     <string name="archive_stats_hours">Hours (%1$s)</string>
     <string name="archive_stats_identifiers">Identifiers by event count: %1$d of %2$d</string>
     <string name="archive_stats_hidden">Events without visible identifier: %1$d</string>
+    <string name="archive_related_title">Related conversations</string>
+    <string name="archive_related_notice">Find recordings with at least two shared content words. Exact word overlap is not proof of the same topic, person or agreement. Check both quotations and audio.</string>
+    <string name="archive_related_short">Not enough distinct content words in the source transcript.</string>
+    <string name="archive_related_none">No related candidates found in the scanned recordings.</string>
+    <string name="archive_related_overlap">Shared words: %1$d / %2$d selected source words</string>
+    <string name="archive_related_evidence">Show paired quotations</string>
+    <string name="archive_related_source">Source conversation</string>
+    <string name="archive_related_candidate">Related candidate</string>
 </resources>

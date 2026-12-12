@@ -916,4 +916,12 @@
     <string name="archive_stats_hours">Часы (%1$s)</string>
     <string name="archive_stats_identifiers">Идентификаторы по числу событий: %1$d из %2$d</string>
     <string name="archive_stats_hidden">Событий без видимого идентификатора: %1$d</string>
+    <string name="archive_related_title">Связанные разговоры</string>
+    <string name="archive_related_notice">Поиск записей с двумя и более общими содержательными словами. Совпадение слов не доказывает общую тему, личность или договорённость. Проверяйте обе цитаты и аудио.</string>
+    <string name="archive_related_short">Недостаточно разных содержательных слов в исходной расшифровке.</string>
+    <string name="archive_related_none">В проверенных записях связанные кандидаты не найдены.</string>
+    <string name="archive_related_overlap">Общих слов: %1$d / %2$d выбранных слов источника</string>
+    <string name="archive_related_evidence">Показать пары цитат</string>
+    <string name="archive_related_source">Исходный разговор</string>
+    <string name="archive_related_candidate">Связанный кандидат</string>
 </resources>

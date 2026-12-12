@@ -45,6 +45,8 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
     private val order=compareByDescending<Ranked>{it.matched}.thenByDescending{it.exact}
         .thenByDescending{it.phrase}.thenBy{it.index}
 
+    internal fun contentTerms(text:String):Sequence<String> = tokens(text).filter{it.length in 4..64&&it !in stops&&it.any{ch->ch.isLetter()}}
+
     internal fun queryTerms(question:String):List<String>{
         require(question.length<=MAX_QUERY){"Question too long"}
         return tokens(question).filter{it !in stops&&it.length<=64}.distinct().take(MAX_TERMS+1).toList()
