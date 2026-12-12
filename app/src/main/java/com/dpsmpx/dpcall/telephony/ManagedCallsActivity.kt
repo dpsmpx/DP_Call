@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.SystemClock
+import android.os.PowerManager
 import kotlinx.coroutines.delay
 import java.util.UUID
 import android.view.WindowManager
@@ -44,11 +45,14 @@ class ManagedCallsActivity:ComponentActivity(){
     private var entryGeneration by mutableIntStateOf(0)
     private var resumeGeneration by mutableIntStateOf(0)
     private val lockReceiver=object:BroadcastReceiver(){
-        override fun onReceive(context:Context?,intent:Intent?){refreshLock()}
+        override fun onReceive(context:Context?,intent:Intent?){
+            if(intent?.action==Intent.ACTION_SCREEN_OFF)locked=true else refreshLock()
+        }
     }
     private fun refreshLock(){
         // isKeyguardLocked also hides details on non-secure swipe lock screens.
-        locked=runCatching{getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false}.getOrDefault(true)
+        locked=runCatching{getSystemService(PowerManager::class.java)?.isInteractive!=true||
+            getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false}.getOrDefault(true)
     }
     override fun onStart(){
         super.onStart()
@@ -85,18 +89,29 @@ class ManagedCallsActivity:ComponentActivity(){
         refreshLock()
         if(!updateLockscreen(intent))finish()
     }
+    private fun scopedEntryAllowed(intent:Intent,snapshot:ManagedCallUiSnapshot):Boolean{
+        val scoped=intent.hasExtra(ManagedCallNotifications.OWNER)||intent.hasExtra(ManagedCallNotifications.CALL)
+        if(!scoped)return true
+        val token=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.OWNER))}.getOrNull()
+        val id=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.CALL))}.getOrNull()
+        return ManagedCallPresentation.screenAllowed(snapshot.owner,snapshot.calls,token,id)
+    }
     private fun updateLockscreen(intent:Intent):Boolean{
         val token=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.OWNER))}.getOrNull()
         val id=runCatching{UUID.fromString(intent.getStringExtra(ManagedCallNotifications.CALL))}.getOrNull()
         val snapshot=ManagedCallUiBridge.state.value
         val scoped=intent.hasExtra(ManagedCallNotifications.OWNER)||intent.hasExtra(ManagedCallNotifications.CALL)
-        val allowed=!scoped||ManagedCallPresentation.screenAllowed(snapshot.owner,snapshot.calls,token,id)
-        val ringing=allowed&&scoped&&ManagedCallPresentation.mayWakeScreen(snapshot.owner,snapshot.calls,token,id)
-        if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(ringing);setTurnScreenOn(ringing)}
+        val allowed=scopedEntryAllowed(intent,snapshot)
+        val show=allowed&&scoped&&ManagedCallPresentation.mayShowLocked(snapshot.owner,snapshot.calls,token,id)
+        val wake=show&&ManagedCallPresentation.mayWakeScreen(snapshot.owner,snapshot.calls,token,id)
+        if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(show);setTurnScreenOn(wake)}
         else {
             @Suppress("DEPRECATION")
-            val flags=WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            if(ringing)window.addFlags(flags)else window.clearFlags(flags)
+            val showFlag=WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+            @Suppress("DEPRECATION")
+            val wakeFlag=WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if(show)window.addFlags(showFlag)else window.clearFlags(showFlag)
+            if(wake)window.addFlags(wakeFlag)else window.clearFlags(wakeFlag)
         }
         return allowed
     }
@@ -104,9 +119,11 @@ class ManagedCallsActivity:ComponentActivity(){
         val state by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
         val peer by CallManager.uiState.collectAsStateWithLifecycle()
         val audioAllowed=ManagedCallPresentation.audioAllowed(state.calls,peer.state==CallState.IDLE)
-        val setupVisible=ManagedCallPresentation.setupVisible(state.calls,locked)
+        val setupVisible=ManagedCallPresentation.setupVisible(state.calls,locked,state.owner)
         val orderedCalls=remember(state.calls){ManagedCallPresentation.ordered(state.calls)}
         LaunchedEffect(state.owner,state.calls,entryGeneration){if(!updateLockscreen(intent))finish()}
+        // Do not compose another service's call cards during the frame before finish.
+        if(!scopedEntryAllowed(intent,state))return
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
         var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
@@ -118,7 +135,8 @@ class ManagedCallsActivity:ComponentActivity(){
             roleError=false
             runCatching{roleRequest.launch(target)}.onFailure{roleError=true}
         }
-        LaunchedEffect(refresh,resumeGeneration){
+        LaunchedEffect(refresh,resumeGeneration,setupVisible){
+            if(!setupVisible){report=null;readiness=null;return@LaunchedEffect}
             val result=withContext(Dispatchers.IO){SimAudioProbe.read(applicationContext) to DialerReadiness.read(applicationContext)}
             report=result.first;readiness=result.second
         }
@@ -128,7 +146,9 @@ class ManagedCallsActivity:ComponentActivity(){
             text={Text(stringResource(R.string.experimental_dialer_notice))},
             confirmButton={TextButton(onClick={
                 confirmRole=false;roleError=false
-                val request=ExperimentalDialer.roleIntent(this@ManagedCallsActivity)
+                val latest=ManagedCallUiBridge.state.value
+                val request=if(ManagedCallPresentation.setupVisible(latest.calls,locked,latest.owner))
+                    ExperimentalDialer.roleIntent(this@ManagedCallsActivity) else null
                 if(request==null)roleError=true
                 else runCatching{roleRequest.launch(request)}.onFailure{roleError=true}
             }){Text(stringResource(R.string.experimental_dialer_request))}},
@@ -145,7 +165,7 @@ class ManagedCallsActivity:ComponentActivity(){
                 }else if(state.calls.isEmpty())item(key="empty"){
                     Text(stringResource(R.string.managed_calls_empty))
                 }
-                items(orderedCalls,key={it.id.toString()}){call->
+                items(orderedCalls,key={"${state.owner}/${it.id}"}){call->
                     val token=state.owner
                     if(token!=null)ManagedCallCard(call,locked,
                         selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)},

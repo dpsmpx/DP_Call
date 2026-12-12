@@ -14,12 +14,12 @@ object ManagedCallPresentation {
     }
     private val order=compareBy<ManagedCallSnapshot>({priority(it.phase)},{it.hasParent},{it.id})
     fun target(calls:List<ManagedCallSnapshot>):ManagedCallSnapshot?=
-        calls.filter{priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(order)
+        calls.asSequence().filter{!it.hasParent&&priority(it.phase)!=Int.MAX_VALUE}.minWithOrNull(order)
     /** Deterministic UI order: incoming, active, outgoing/setup, held, then terminal/unknown. */
     fun ordered(calls:List<ManagedCallSnapshot>):List<ManagedCallSnapshot> = calls.sortedWith(order)
     /** No optimistic audio ownership: only a single eligible root call. */
     fun audioTarget(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):UUID?=
-        if(!peerIdle||calls.any{it.phase==ManagedCallPhase.UNKNOWN})null
+        if(!peerIdle||calls.any{it.phase==ManagedCallPhase.UNKNOWN||it.pendingCommand!=null})null
         else calls.singleOrNull{!it.hasParent&&(it.phase==ManagedCallPhase.ACTIVE||
             it.phase==ManagedCallPhase.DIALING||it.phase==ManagedCallPhase.CONNECTING)}?.id
     fun audioAllowed(calls:List<ManagedCallSnapshot>,peerIdle:Boolean):Boolean=audioTarget(calls,peerIdle)!=null
@@ -33,15 +33,21 @@ object ManagedCallPresentation {
             it.id!=call.id&&(it.pendingCommand!=null||it.phase==ManagedCallPhase.UNKNOWN||(!it.hasParent&&
                 it.phase!=ManagedCallPhase.HOLDING&&it.phase!=ManagedCallPhase.DISCONNECTED))
         }
-    fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean):Boolean=!locked&&calls.isEmpty()
+    fun setupVisible(calls:List<ManagedCallSnapshot>,locked:Boolean,owner:UUID?=null):Boolean=
+        !locked&&owner==null&&calls.isEmpty()
     /** A notification-launched screen must never silently attach to a different service or call. */
     fun screenAllowed(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean{
         return owner!=null && owner==requestedOwner && requestedCall!=null &&
-            calls.any{it.id==requestedCall && priority(it.phase)!=Int.MAX_VALUE}
+            calls.any{it.id==requestedCall&&!it.hasParent&&priority(it.phase)!=Int.MAX_VALUE}
     }
-    fun mayWakeScreen(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean=
+    /** Keep an already-open incoming screen over keyguard during a pending
+     * answer/reject, but do not wake the display again for that command. */
+    fun mayShowLocked(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean=
         screenAllowed(owner,calls,requestedOwner,requestedCall) &&
-            target(calls)?.let{it.id==requestedCall && it.phase==ManagedCallPhase.RINGING}==true
+            target(calls)?.let{it.id==requestedCall&&it.phase==ManagedCallPhase.RINGING}==true
+    fun mayWakeScreen(owner:UUID?,calls:List<ManagedCallSnapshot>,requestedOwner:UUID?,requestedCall:UUID?):Boolean=
+        mayShowLocked(owner,calls,requestedOwner,requestedCall)&&
+            target(calls)?.pendingCommand==null
     fun notificationActionAllowed(calls:List<ManagedCallSnapshot>,id:UUID,action:ManagedCallAction):Boolean{
         val target=target(calls)?:return false
         if(target.id!=id || action !in setOf(ManagedCallAction.ANSWER,ManagedCallAction.REJECT,ManagedCallAction.HANG_UP))return false

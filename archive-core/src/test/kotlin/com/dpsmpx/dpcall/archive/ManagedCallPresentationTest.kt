@@ -99,6 +99,45 @@ class ManagedCallPresentationTest{
         val enriched=original.copy(direction=ManagedCallDirection.INCOMING,contactName="Alice")
         for(action in ManagedCallAction.entries)assertEquals(original.permits(action),enriched.permits(action))
     }
+    @Test fun notificationNeverTargetsConferenceChild(){
+        val child=call(1,ManagedCallPhase.ACTIVE).copy(hasParent=true)
+        val root=call(2,ManagedCallPhase.HOLDING).copy(conference=true,participantCount=1)
+        assertEquals(root,ManagedCallPresentation.target(listOf(child,root)))
+        assertNull(ManagedCallPresentation.target(listOf(child)))
+        assertFalse(ManagedCallPresentation.notificationActionAllowed(listOf(child,root),child.id,ManagedCallAction.HANG_UP))
+        assertFalse(ManagedCallPresentation.screenAllowed(UUID(1,1),listOf(child,root),UUID(1,1),child.id))
+    }
+    @Test fun pendingIncomingScreenMayRemainVisibleButCannotWakeAgain(){
+        val owner=UUID(1,1)
+        for(action in listOf(ManagedCallAction.ANSWER,ManagedCallAction.REJECT)){
+            val incoming=call(1,ManagedCallPhase.RINGING).copy(pendingCommand=action)
+            assertTrue(ManagedCallPresentation.mayShowLocked(owner,listOf(incoming),owner,incoming.id))
+            assertFalse(ManagedCallPresentation.mayWakeScreen(owner,listOf(incoming),owner,incoming.id))
+        }
+    }
+    @Test fun staleOrTerminalScreenNeverShowsOverKeyguard(){
+        val owner=UUID(1,1);val incoming=call(1,ManagedCallPhase.RINGING)
+        assertFalse(ManagedCallPresentation.mayShowLocked(owner,listOf(incoming),UUID(1,2),incoming.id))
+        assertFalse(ManagedCallPresentation.mayShowLocked(owner,listOf(incoming.copy(phase=ManagedCallPhase.ACTIVE)),owner,incoming.id))
+        assertFalse(ManagedCallPresentation.mayShowLocked(owner,listOf(incoming.copy(hasParent=true)),owner,incoming.id))
+    }
+    @Test fun bindingWithEmptySnapshotDoesNotExposeSetup(){
+        assertFalse(ManagedCallPresentation.setupVisible(emptyList(),false,UUID(1,1)))
+        assertTrue(ManagedCallPresentation.setupVisible(emptyList(),false,null))
+    }
+    @Test fun audioDisabledDuringPendingLifecycleTransition(){
+        val a=call(1,ManagedCallPhase.ACTIVE)
+        val b=call(2,ManagedCallPhase.RINGING)
+        assertTrue(ManagedCallPresentation.audioAllowed(listOf(a,b),true))
+        assertFalse(ManagedCallPresentation.audioAllowed(listOf(a.copy(pendingCommand=ManagedCallAction.HOLD),b),true))
+        assertFalse(ManagedCallPresentation.audioAllowed(listOf(a,b.copy(pendingCommand=ManagedCallAction.ANSWER)),true))
+    }
+    @Test fun pendingRootNotificationCannotOperateOnChild(){
+        val root=call(1,ManagedCallPhase.ACTIVE).copy(pendingCommand=ManagedCallAction.HANG_UP)
+        val child=call(2,ManagedCallPhase.ACTIVE).copy(hasParent=true)
+        assertFalse(ManagedCallPresentation.notificationActionAllowed(listOf(root,child),root.id,ManagedCallAction.HANG_UP))
+        assertFalse(ManagedCallPresentation.notificationActionAllowed(listOf(root,child),child.id,ManagedCallAction.HANG_UP))
+    }
     @Test fun ambiguousEndpointRejected(){
         val e=ManagedAudioEndpoint("bt",ManagedAudioKind.BLUETOOTH)
         assertFalse(ManagedAudioSnapshot(available=listOf(e,e)).permitsRoute("bt"))

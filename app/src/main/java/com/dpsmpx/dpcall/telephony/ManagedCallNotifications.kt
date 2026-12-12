@@ -67,6 +67,8 @@ internal object ManagedCallNotifications {
             .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(title).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setAutoCancel(false)
+        if(target.pendingCommand!=null)
+            builder.setContentText(context.getString(R.string.managed_lifecycle_pending))
         if(incoming&&target.pendingCommand==null){
             builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
                 action(context,owner,target.id,ManagedCallAction.REJECT),action(context,owner,target.id,ManagedCallAction.ANSWER)))
