@@ -35,6 +35,7 @@ MANUAL_CASES = (
     "recent_peer_history_capacity_and_selection", "recent_peer_history_independent_clear",
     "recent_peer_history_unavailable_state", "recent_peer_history_transaction_guard",
     "transcript_manual_correction_and_restore", "transcript_correction_auth_search_backup",
+    "transcript_export_reauth_and_formats", "task_evidence_revision_review",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

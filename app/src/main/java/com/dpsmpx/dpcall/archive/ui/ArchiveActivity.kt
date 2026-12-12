@@ -102,6 +102,12 @@ class ArchiveActivity : ComponentActivity() {
     private data class BackupSelection(val uri:Uri,val action:BackupAction)
     private var backupSelection by mutableStateOf<BackupSelection?>(null)
     private var backupPicker:BackupAction?=null
+    private data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long)
+    private data class TextExportSelection(val request:TextExportRequest,val uri:Uri)
+    private var textExportPicker:TextExportRequest?=null
+    private var textExportSelection by mutableStateOf<TextExportSelection?>(null)
+    private var textExportRunning=false
+    private var evidenceReview by mutableStateOf<TaskEvidenceReview?>(null)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -208,6 +214,7 @@ class ArchiveActivity : ComponentActivity() {
             awaitingCredential = false
             pendingMode = null
             backupPicker=null
+            textExportPicker=null
             recoveryAwaiting=false
             lock()
         }
@@ -221,6 +228,7 @@ class ArchiveActivity : ComponentActivity() {
         awaitingCredential = false
         if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
             requestedHistoryScope=null
+            textExportSelection=null
             status = R.string.archive_auth_error
             return@registerForActivityResult
         }
@@ -240,6 +248,72 @@ class ArchiveActivity : ComponentActivity() {
             issueRecoveryPermit(true)
             if(resumed)loadEmergencyInventory()
         }else{lock();status=R.string.archive_auth_error}
+    }
+    private val textPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){acceptTextExport(TranscriptExportFormat.TXT,it)}
+    private val markdownPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){acceptTextExport(TranscriptExportFormat.MARKDOWN,it)}
+    private val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){acceptTextExport(TranscriptExportFormat.JSON,it)}
+    private fun acceptTextExport(format:TranscriptExportFormat,uri:Uri?){
+        val request=textExportPicker
+        textExportPicker=null
+        lock()
+        if(request!=null&&request.format==format&&uri!=null&&uri.scheme=="content"&&callsPermitArchive()&&
+            SystemClock.elapsedRealtime()-request.issued in 0..300_000L){
+            textExportSelection=TextExportSelection(request,uri)
+        }
+    }
+    private fun chooseTextExport(record:ArchiveRecording,format:TranscriptExportFormat){
+        if(busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id||
+            selectedTranscript?.second==null||textExportPicker!=null||backupPicker!=null)return
+        val request=TextExportRequest(record.id,format,vault.archiveRoot.absolutePath,SystemClock.elapsedRealtime())
+        lock()
+        textExportPicker=request
+        try{
+            val name="DP_Call_transcript."+format.extension
+            when(format){
+                TranscriptExportFormat.TXT->textPicker.launch(name)
+                TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
+                TranscriptExportFormat.JSON->jsonPicker.launch(name)
+            }
+        }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
+    }
+    private fun runTextExport(selection:TextExportSelection){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||textExportSelection!=selection)return
+        val request=selection.request
+        textExportSelection=null
+        if(vault.archiveRoot.absolutePath!=request.root||SystemClock.elapsedRealtime()-request.issued !in 0..300_000L){
+            status=R.string.archive_text_export_failed;return
+        }
+        val stamp=generation
+        busy=true;textExportRunning=true;status=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                withContext(Dispatchers.IO){WRITER.withLock{
+                    val cancelled={!job.isActive||!callsPermitArchive()||!active.isAuthorized()}
+                    if(cancelled())throw CancellationException("Export cancelled")
+                    requireNotNull(active.transcript(request.id))
+                    (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192).use{
+                        active.exportTranscript(request.id,request.format,it,cancelled)
+                    }
+                    if(cancelled())throw CancellationException("Export cancelled")
+                }}
+                if(stamp==generation&&active.isAuthorized())status=R.string.archive_text_export_done
+            }catch(e:CancellationException){if(stamp==generation)status=R.string.archive_text_export_failed;throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_text_export_failed}
+            finally{if(stamp==generation){busy=false;textExportRunning=false}}
+        }
+    }
+    @Composable private fun TextExportControls(){
+        val selection=textExportSelection?:return
+        if(!unlocked){
+            Text(stringResource(R.string.archive_text_export_reauth))
+            TextButton(enabled=!busy&&!awaitingCredential,onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}
+        }else if(!busy)AlertDialog(onDismissRequest={textExportSelection=null},
+            title={Text(stringResource(R.string.archive_text_export))},
+            text={Text(stringResource(R.string.archive_text_export_warning,selection.request.format.extension))},
+            confirmButton={TextButton(onClick={runTextExport(selection)}){Text(stringResource(R.string.archive_text_export))}},
+            dismissButton={TextButton(onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}})
     }
     private val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
@@ -349,7 +423,7 @@ class ArchiveActivity : ComponentActivity() {
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
-        if(backupRunning)operation?.cancel()
+        if(backupRunning||textExportRunning)operation?.cancel()
         if(recoveryPermit!=null)lock()
         super.onPause()
     }
@@ -365,6 +439,7 @@ class ArchiveActivity : ComponentActivity() {
         awaitingCredential = false
         pendingMode = null
         backupPicker=null
+        textExportPicker=null
         recoveryAwaiting=false
         lock()
         unregisterReceiver(screenOff)
@@ -380,7 +455,9 @@ class ArchiveActivity : ComponentActivity() {
         generation++
         if(!keepBackupSelection)requestedHistoryScope=null
         activeHistoryScope=null
-        if(!keepBackupSelection)backupSelection=null
+        if(!keepBackupSelection){backupSelection=null;textExportSelection=null}
+        textExportRunning=false
+        evidenceReview=null
         backupRunning=false
         backupProgress=0L
         backupVerifying=false
@@ -568,8 +645,8 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked&&backupSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
-                    else if(unlocked&&backupSelection==null&&storageNotifications)refreshStorage(false)
+                    if(unlocked&&backupSelection==null&&textExportSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    else if(unlocked&&backupSelection==null&&textExportSelection==null&&storageNotifications)refreshStorage(false)
                 }
             }
         }
@@ -1265,7 +1342,7 @@ class ArchiveActivity : ComponentActivity() {
         val power=autoPower()
         autoPowerBlock=autoAsr.powerBlock(power)
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
-            busy||backupSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
+            busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
                 speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
@@ -1527,6 +1604,21 @@ class ArchiveActivity : ComponentActivity() {
             reminders.setEnabled(enable)
             if(enable && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(ledger,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
             ledger
+        }
+    }
+    private fun checkTaskEvidence(id:String){
+        val active=archive?:return
+        if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive())return
+        val stamp=generation
+        busy=true;evidenceReview=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{active.reviewTaskEvidence(id){!job.isActive||!callsPermitArchive()}}}
+                if(stamp==generation&&active.isAuthorized()&&taskMode)evidenceReview=result
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+            finally{if(stamp==generation)busy=false}
         }
     }
     private fun showTasks() {
@@ -2392,6 +2484,7 @@ class ArchiveActivity : ComponentActivity() {
                 status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 BackupControls()
+                TextExportControls()
                 GenerationControls()
                 if (!unlocked) {
                     Text(stringResource(R.string.archive_locked))
@@ -2695,6 +2788,7 @@ class ArchiveActivity : ComponentActivity() {
                                             TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
                                         }
                                         row.evidence?.let { evidence ->
+                                            TextButton(enabled=!busy,onClick={checkTaskEvidence(row.task.id)}){Text(stringResource(R.string.archive_evidence_check))}
                                             rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
                                                 TextButton(enabled=!busy,onClick={playAt(record,evidence.startMs)}) {
                                                     Text(formatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
@@ -2704,6 +2798,20 @@ class ArchiveActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+                        evidenceReview?.let{review->
+                            AlertDialog(onDismissRequest={evidenceReview=null},title={Text(stringResource(R.string.archive_evidence_check))},
+                                text={Column(Modifier.verticalScroll(rememberScrollState())){
+                                    Text(stringResource(when(review.status){
+                                        TaskEvidenceStatus.CURRENT->R.string.archive_evidence_current
+                                        TaskEvidenceStatus.CHANGED->R.string.archive_evidence_changed
+                                        TaskEvidenceStatus.MISSING->R.string.archive_evidence_missing
+                                        TaskEvidenceStatus.LEGACY->R.string.archive_evidence_legacy
+                                        TaskEvidenceStatus.AMBIGUOUS->R.string.archive_evidence_ambiguous
+                                        TaskEvidenceStatus.UNAVAILABLE->R.string.archive_evidence_unavailable
+                                    }))
+                                    review.quote?.let{Text(it)}
+                                }},confirmButton={TextButton(onClick={evidenceReview=null}){Text(stringResource(R.string.close))}})
                         }
                         removeTaskId?.let { id ->
                             AlertDialog(onDismissRequest={removeTaskId=null},
@@ -2752,6 +2860,13 @@ class ArchiveActivity : ComponentActivity() {
                         if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                         else {
                             Text(transcript.model.id,style = MaterialTheme.typography.bodySmall)
+                            var exportMenu by remember(record.id){mutableStateOf(false)}
+                            Box{
+                                TextButton(enabled=!busy,onClick={exportMenu=true}){Text(stringResource(R.string.archive_text_export))}
+                                DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
+                                    TranscriptExportFormat.entries.forEach{format->DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={exportMenu=false;chooseTextExport(record,format)})}
+                                }
+                            }
                             Text(stringResource(if(transcript.diarization!=null) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)
                             var reviewFilter by remember(record.id) { mutableStateOf(SpeakerReviewFilter.ALL) }
                             val summary=remember(transcript){DiarizationSummary.from(transcript)}

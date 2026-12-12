@@ -99,3 +99,6 @@ Verify load/empty/unavailable states, stale clear after new call, exact selectio
 
 ## M58 — manual transcript correction (NOT_TESTED)
 Edit a recognized utterance, repeat edits, restore original, verify playback timestamps, speaker review, updated search and unconfirmed task suggestions. Verify lock/stop dismisses draft, stale edits rejected, backup roundtrip preserves original and corrected text. Confirm re-recognition warning and unchanged confirmed tasks. M57 CI 48983396676 SUCCESS.
+
+## M59 — transcript export and task evidence (NOT_TESTED)
+Export current text to TXT/Markdown/JSON after picker and reauthentication; cancel, lock, expired request, provider failure, archive generation switch, verify generic filename/no original recognition/audio, inspect JSON and Markdown escaping. Check task citation before and after text/speaker change, missing and legacy sources; confirmed tasks and reminders unchanged. M58 CI 48984839343 SUCCESS.

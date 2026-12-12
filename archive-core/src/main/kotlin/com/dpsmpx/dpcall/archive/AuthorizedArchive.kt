@@ -211,6 +211,26 @@ class AuthorizedArchive(
         return store.readTranscript(id,::guard)
     }
 
+    fun exportTranscript(id:UUID,format:TranscriptExportFormat,output:OutputStream,cancelled:()->Boolean={false}){
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Export cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        TranscriptExport.write(id,current,format,output,check)
+    }
+
+    fun reviewTaskEvidence(taskId:String,cancelled:()->Boolean={false}):TaskEvidenceReview{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Review cancelled")}
+        check()
+        val task=store.readTasks(check).tasks.single{it.task.id==taskId}
+        if(task.sourceFingerprint==null)return TaskEvidenceChecks.review(task,null,check)
+        val evidence=requireNotNull(task.evidence)
+        val current=try{store.readTranscript(evidence.recordingId,check)}
+        catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){check();return TaskEvidenceReview(TaskEvidenceStatus.UNAVAILABLE)}
+        return TaskEvidenceChecks.review(task,current,check)
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

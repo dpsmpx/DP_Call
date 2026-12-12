@@ -864,4 +864,16 @@
     <string name="archive_text_corrected">Manually corrected</string>
     <string name="archive_text_corrected_count">Corrected utterances: %1$d</string>
     <string name="archive_text_retranscribe_warning">New recognition replaces the current transcript and its manual corrections. Audio and existing confirmed tasks remain unchanged.</string>
+    <string name="archive_text_export">Export transcript</string>
+    <string name="archive_text_export_reauth">Destination selected. Unlock the archive again to export.</string>
+    <string name="archive_text_export_warning">Write the current transcript as an unencrypted %1$s file? Other apps or the selected storage provider may read it. Original ASR text and audio are excluded. Cancel if the destination is not trusted.</string>
+    <string name="archive_text_export_done">Transcript written to the selected file.</string>
+    <string name="archive_text_export_failed">Export incomplete or expired. The destination may contain partial text; do not rely on it.</string>
+    <string name="archive_evidence_check">Check source quotation</string>
+    <string name="archive_evidence_current">The stored quotation fingerprint matches the current transcript. This does not verify recognition accuracy.</string>
+    <string name="archive_evidence_changed">The source text or speaker label changed. Review the task manually.</string>
+    <string name="archive_evidence_missing">The original timed utterance or transcript is missing.</string>
+    <string name="archive_evidence_legacy">This older task has no stored source fingerprint; its quotation cannot be verified.</string>
+    <string name="archive_evidence_ambiguous">Multiple identical source utterances found; the quotation is ambiguous.</string>
+    <string name="archive_evidence_unavailable">Source transcript could not be read.</string>
 </resources>

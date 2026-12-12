@@ -863,4 +863,16 @@
     <string name="archive_text_corrected">Исправлено вручную</string>
     <string name="archive_text_corrected_count">Исправленных реплик: %1$d</string>
     <string name="archive_text_retranscribe_warning">Новое распознавание заменит текущую расшифровку и ручные исправления. Аудио и подтверждённые задачи сохранятся.</string>
+    <string name="archive_text_export">Экспорт расшифровки</string>
+    <string name="archive_text_export_reauth">Файл выбран. Разблокируйте архив повторно для экспорта.</string>
+    <string name="archive_text_export_warning">Записать текущую расшифровку в незашифрованный файл %1$s? Другие приложения или выбранное хранилище могут прочитать его. Исходный ASR-текст и аудио не включены. Отмените, если хранилище ненадёжно.</string>
+    <string name="archive_text_export_done">Расшифровка записана в выбранный файл.</string>
+    <string name="archive_text_export_failed">Экспорт не завершён или истёк срок подтверждения. Файл может содержать неполный текст.</string>
+    <string name="archive_evidence_check">Проверить исходную цитату</string>
+    <string name="archive_evidence_current">Отпечаток цитаты совпадает с текущей расшифровкой. Это не подтверждает точность распознавания.</string>
+    <string name="archive_evidence_changed">Исходный текст или метка говорящего изменились. Проверьте задачу вручную.</string>
+    <string name="archive_evidence_missing">Исходная реплика с указанным временем или расшифровка отсутствует.</string>
+    <string name="archive_evidence_legacy">У старой задачи нет сохранённого отпечатка; проверить цитату невозможно.</string>
+    <string name="archive_evidence_ambiguous">Найдено несколько одинаковых реплик; цитата неоднозначна.</string>
+    <string name="archive_evidence_unavailable">Не удалось прочитать исходную расшифровку.</string>
 </resources>
