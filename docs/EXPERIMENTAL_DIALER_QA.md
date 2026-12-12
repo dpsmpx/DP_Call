@@ -43,3 +43,17 @@ On an SDK-equipped test workstation, extract the artifact into a fresh directory
 python3 scripts/dialer-qa.py --apk experimental-dialer/DP_Call-EXPERIMENTAL-dialer-debug.apk --checksums experimental-dialer/SHA256SUMS.txt --commit "$COMMIT" --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" --apksigner /path/to/sdk/build-tools/apksigner --adb adb --output device-preflight.json
 ```
 Without `--adb` only artifact checks run. Connect exactly one authorized test device; no install, permission grant, role change, call, logcat, dumpsys, serial or phone number collection. SDK/release, telephony feature, package presence and default-dialer category are read-only observations, unknown on unsupported/failed commands; do not infer installation identity from package presence. The manual cases start NOT_TESTED and cannot be promoted by preflight. Save a separate actual device report after executing cases with consenting devices; restore default dialer in system Settings. Never test real emergency calls; approved lab only. Reports are not uploaded automatically except the CI artifact-only report. Device acceptance remains NOT_TESTED.
+
+## M44 — physical acceptance checkpoint (NOT_TESTED)
+M41–M43 CI passed, integrated at a89877e. Last verified experimental artifact before M44: [run 48947863360](https://github.com/dpsmpx/DP_Call/actions/runs/48947863360/artifacts/16604914197). Use the latest green experimental artifact for actual acceptance, not an ordinary release. Keep the current stock dialer available and a separate test phone; use consenting peer devices and normal non-emergency test numbers. Restore the stock dialer through Settings at the end. No device has been tested by CI.
+
+| Scenario | Expected observation | Physical status |
+|---|---|---|
+| Conference children and parent | Only root is notification target; stale child action rejected | NOT_TESTED |
+| Incoming answer/reject pending | No repeated screen wake; visible incoming screen may remain until observed state changes | NOT_TESTED |
+| Screen off / stale scoped entry | Hide identity immediately; no rendering of replacement service call cards | NOT_TESTED |
+| Hold/answer/hangup transition | Global mute and route disabled while command pending; resume only on observed state | NOT_TESTED |
+| Empty binding | Role setup stays hidden while Telecom service owns session | NOT_TESTED |
+| Android 26–28, 29–33, 34–35 | Run all manual cases separately in each API group | NOT_TESTED |
+
+Preflight now reports the API band, not coverage or acceptance. A separate human result must identify the exact APK SHA-256 and checkout commit, API, OEM/version (without serial, IMSI, phone numbers, names or recordings), case ID, outcome PASS/FAIL/BLOCKED/NOT_TESTED, and a short sanitized observation. If a carrier feature is unavailable, mark BLOCKED, not PASS. For Redmi Note 13/HyperOS, verify keyguard, dual-SIM selection where available, background restrictions, notification/fullscreen settings and recovery of stock dialer. This document and generated reports cannot promote a build to production. No emergency call outside an approved lab. M44 CI pending.

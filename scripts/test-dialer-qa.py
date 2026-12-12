@@ -57,16 +57,30 @@ class QaTests(unittest.TestCase):
             return next(results)
         observed = qa.preflight("adb", execute)
         self.assertEqual(35, observed["sdk"])
+        self.assertEqual("34-35", observed["api_band"])
         self.assertTrue(observed["telephony"])
         self.assertTrue(observed["experimental_package_present"])
         self.assertEqual("other", observed["default_dialer"])
         self.assertNotIn("private-path", str(observed))
         self.assertNotIn("com.other.dialer", str(observed))
         self.assertEqual(6, len(calls))
+    def test_api_band_boundaries_are_not_acceptance(self):
+        for sdk, band in ((25,"outside_planned_matrix"),(26,"26-28"),(28,"26-28"),
+                          (29,"29-33"),(33,"29-33"),(34,"34-35"),(35,"34-35"),
+                          (36,"outside_planned_matrix"),(None,None)):
+            self.assertEqual(band,qa.api_band(sdk))
+    def test_manual_case_ids_unique_and_unverified(self):
+        self.assertEqual(len(qa.MANUAL_CASES),len(set(qa.MANUAL_CASES)))
+        self.assertIn("screen_off_and_stale_scoped_entry",qa.MANUAL_CASES)
+        self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
+        result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
+                         execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")
+        self.assertEqual(dict.fromkeys(qa.MANUAL_CASES,"NOT_TESTED"),result["manual_acceptance"])
+        self.assertFalse(result["production_eligible"])
     def test_unknown_output_is_not_evidence(self):
         results = iter(["device", "garbage", "private-string", None, None, "unsupported command"])
         result = qa.preflight("adb", lambda args: next(results))
-        for field in ("sdk","android_release","telephony","experimental_package_present","default_dialer"):
+        for field in ("sdk","api_band","android_release","telephony","experimental_package_present","default_dialer"):
             self.assertIsNone(result[field])
 
 if __name__ == "__main__":
