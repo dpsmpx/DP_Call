@@ -9,6 +9,10 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactSource
 import com.dpsmpx.dpcall.archive.PhoneContactShortcuts
+import com.dpsmpx.dpcall.archive.PhonePeerLink
+import com.dpsmpx.dpcall.archive.PhonePeerAssociation
+import com.dpsmpx.dpcall.data.ContactsRepository
+import com.dpsmpx.dpcall.util.CodeValidator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.catch
@@ -22,13 +26,15 @@ private val Context.phoneContactsDataStore by preferencesDataStore("phone_contac
 internal class PhoneContactsRepository(context:Context){
     private val store=context.applicationContext.phoneContactsDataStore
     private val key=stringPreferencesKey("rows")
-    @Serializable private data class Row(val name:String,val number:String,val source:String,val simSlot:Int?=null,val groupId:String?=null,val favorite:Boolean=false,val speedSlot:Int?=null)
+    private val peers=ContactsRepository(context.applicationContext)
+    @Serializable private data class Link(val code:String,val createdAt:Long)
+    @Serializable private data class Row(val name:String,val number:String,val source:String,val simSlot:Int?=null,val groupId:String?=null,val favorite:Boolean=false,val speedSlot:Int?=null,val peerLink:Link?=null)
     private fun decode(raw:String?):List<PhoneContactCandidate> =
         raw?.let{Json.decodeFromString<List<Row>>(it).map{r->
-            PhoneContactCandidate(r.name,r.number,PhoneContactSource.valueOf(r.source),r.simSlot,r.groupId,r.favorite,r.speedSlot)
+            PhoneContactCandidate(r.name,r.number,PhoneContactSource.valueOf(r.source),r.simSlot,r.groupId,r.favorite,r.speedSlot,r.peerLink?.let{PhonePeerLink(it.code,it.createdAt)})
         }}?:emptyList()
     private fun encode(rows:List<PhoneContactCandidate>)=
-        Json.encodeToString(rows.map{Row(it.name,it.number,it.source.name,it.simSlot,it.groupId,it.favorite,it.speedSlot)})
+        Json.encodeToString(rows.map{Row(it.name,it.number,it.source.name,it.simSlot,it.groupId,it.favorite,it.speedSlot,it.peerLink?.let{link->Link(link.code,link.createdAt)})})
     // Read errors are visible; do not convert damaged storage into an empty directory.
     val directory = store.data.map { prefs -> Result.success(decode(prefs[key])) }
         .catch { error -> if(error is CancellationException)throw error else emit(Result.failure(error)) }
@@ -42,6 +48,15 @@ internal class PhoneContactsRepository(context:Context){
     suspend fun updateShortcut(expected:PhoneContactCandidate,favorite:Boolean,slot:Int?){
         store.edit{prefs->
             prefs[key]=encode(PhoneContactShortcuts.update(decode(prefs[key]),expected,favorite,slot))
+        }
+    }
+    suspend fun updatePeerLink(expected:PhoneContactCandidate,target:PhonePeerLink?){
+        val available=if(target==null)emptySet() else peers.getAll()
+            .filter{CodeValidator.isValid(it.code)}
+            .map{PhonePeerLink(it.code,it.createdAt)}.groupingBy{it}.eachCount()
+            .filterValues{it==1}.keys
+        store.edit{prefs->
+            prefs[key]=encode(PhonePeerAssociation.update(decode(prefs[key]),expected,target,available))
         }
     }
     suspend fun remove(number:String){

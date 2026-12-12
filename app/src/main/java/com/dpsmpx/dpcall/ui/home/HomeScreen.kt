@@ -111,6 +111,10 @@ import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
+import com.dpsmpx.dpcall.archive.PhonePeerLink
+import com.dpsmpx.dpcall.archive.DirectoryPeer
+import com.dpsmpx.dpcall.archive.PhonePeerAssociation
+import kotlinx.coroutines.CancellationException
 import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
 import com.dpsmpx.dpcall.telephony.SystemDialer
 import com.dpsmpx.dpcall.ui.components.Avatar
@@ -145,13 +149,37 @@ fun HomeScreen(
     val phoneRepository = remember(context) { PhoneContactsRepository(context) }
     val phoneDirectory by phoneRepository.directory.collectAsStateWithLifecycle(initialValue = null)
     val phoneRows = phoneDirectory?.getOrNull().orEmpty()
-    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter) {
-        if(directoryFilter==ContactDirectorySearch.Filter.PHONE) emptyList()
-        else state.contacts.filter { ContactDirectorySearch.matchesPeer(it.name,it.code,directoryQuery) }
+    val peerEntries=remember(state.contacts){state.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name)}}
+    val peerByIdentity=remember(state.contacts){state.contacts.associateBy{PhonePeerLink(it.code,it.createdAt)}}
+    val projection=remember(peerEntries,phoneRows,directoryQuery,directoryFilter){
+        if(directoryFilter==ContactDirectorySearch.Filter.ALL)PhonePeerAssociation.project(peerEntries,phoneRows,directoryQuery)
+        else null
     }
-    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter) {
-        if(directoryFilter==ContactDirectorySearch.Filter.P2P) emptyList()
-        else ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery)
+    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter,projection) {
+        when(directoryFilter){
+            ContactDirectorySearch.Filter.PHONE->emptyList()
+            ContactDirectorySearch.Filter.ALL->projection?.peers.orEmpty().mapNotNull{peerByIdentity[it.identity]}
+            ContactDirectorySearch.Filter.P2P->state.contacts.filter{ContactDirectorySearch.matchesPeer(it.name,it.code,directoryQuery)}
+        }
+    }
+    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter,projection) {
+        when(directoryFilter){
+            ContactDirectorySearch.Filter.P2P->emptyList()
+            ContactDirectorySearch.Filter.ALL->projection?.phones.orEmpty()
+            ContactDirectorySearch.Filter.PHONE->ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery)
+        }
+    }
+    val combined=projection?.combined.orEmpty()
+    val linkScope=rememberCoroutineScope()
+    var linkRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
+    var linkBusy by remember{mutableStateOf(false)}
+    var linkError by remember{mutableStateOf(false)}
+    fun dialPhone(row:PhoneContactCandidate){
+        if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(context,row.number))
+            Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
+    }
+    fun editLink(row:PhoneContactCandidate){
+        if(!linkBusy){linkError=false;linkRow=row}
     }
     val liveCall by CallManager.uiState.collectAsStateWithLifecycle()
     val callLog by viewModel.callLog.collectAsStateWithLifecycle()
@@ -392,6 +420,16 @@ fun HomeScreen(
                                     Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
                             }
                         }
+                        if(combined.isNotEmpty()) item(key="directory-combined-heading"){
+                            Text(stringResource(R.string.directory_combined),style=MaterialTheme.typography.titleSmall)
+                        }
+                        items(combined,key={"combined-${it.peer.identity.code}-${it.peer.identity.createdAt}"}){entry->
+                            val contact=peerByIdentity[entry.peer.identity]
+                            if(contact!=null)ContactItem(contact=contact,onCall={onCall(contact)},
+                                onRename={contactToRename=contact},onDelete={contactToDelete=contact},
+                                linkedRows=entry.rows,phoneEnabled=liveCall.state==CallState.IDLE,
+                                onDialPhone=::dialPhone,onLink=::editLink)
+                        }
                         if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
                             Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.titleSmall)
                         }
@@ -407,13 +445,9 @@ fun HomeScreen(
                             Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.titleSmall)
                         }
                         items(shownPhones,key={"phone-${it.key}"}) { group ->
-                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE) { row ->
-                                if(CallManager.uiState.value.state!=CallState.IDLE ||
-                                    !SystemDialer.open(context,row.number))
-                                    Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
-                            }
+                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE,onLink=::editLink,onDial=::dialPhone)
                         }
-                        if(shownPeers.isEmpty() && shownPhones.isEmpty()){
+                        if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
                             item(key="empty"){
                                 if(directoryQuery.isNotBlank())
                                     Text(stringResource(R.string.directory_no_matches),modifier=Modifier.padding(16.dp))
@@ -431,6 +465,23 @@ fun HomeScreen(
         }
     }
 
+
+    linkRow?.let{row->
+        PeerLinkDialog(row= row,peers=state.contacts,busy=linkBusy,error=linkError,
+            onDismiss={if(!linkBusy)linkRow=null},onSave={target->
+                if(!linkBusy){
+                    linkBusy=true;linkError=false
+                    linkScope.launch{
+                        try{
+                            phoneRepository.updatePeerLink(row,target)
+                            linkRow=null
+                        }catch(e:CancellationException){throw e}
+                        catch(_:Exception){linkError=true}
+                        finally{linkBusy=false}
+                    }
+                }
+            })
+    }
 
     if (state.showAddDialog) {
         AddContactDialog(
@@ -1041,7 +1092,9 @@ private fun shareAppLink(context: Context) {
 }
 
 @Composable
-private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
+    linkedRows:List<PhoneContactCandidate> = emptyList(),phoneEnabled:Boolean=false,
+    onDialPhone:(PhoneContactCandidate)->Unit={},onLink:(PhoneContactCandidate)->Unit={}) {
     var menuOpen by remember { mutableStateOf(false) }
     val legacy = !CodeValidator.isValid(contact.code)
     Card(
@@ -1105,6 +1158,12 @@ private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Un
                         onClick = { menuOpen = false; onDelete() }
                     )
                 }
+            }
+        }
+        if(linkedRows.isNotEmpty()){
+            Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp)){
+                Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.labelMedium)
+                for(row in linkedRows)DirectoryPhoneRow(row,phoneEnabled,onDialPhone,onLink)
             }
         }
     }

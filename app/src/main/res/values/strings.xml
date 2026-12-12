@@ -810,4 +810,11 @@
     <string name="phone_shortcut_error">Contact or slot changed. Reopen the phonebook and try again.</string>
     <string name="phone_speed_hold_action">Fill number for %1$s</string>
     <string name="phone_speed_hold_hint">Hold a marked key on the empty keypad, or select a shortcut below. Press Call separately.</string>
+    <string name="directory_combined">Linked contacts</string>
+    <string name="directory_link">Link to DP Call contact</string>
+    <string name="directory_unlink">Unlink DP Call contact</string>
+    <string name="directory_link_hint">Local display only. Phone and DP Call identities, calls and history stay separate.</string>
+    <string name="directory_link_missing">Linked DP Call contact is unavailable</string>
+    <string name="directory_link_selected">Selected: %1$s</string>
+    <string name="directory_link_error">Contact changed or unavailable. Close and reopen this dialog.</string>
 </resources>

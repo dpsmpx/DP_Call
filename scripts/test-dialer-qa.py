@@ -76,7 +76,8 @@ class QaTests(unittest.TestCase):
                          "dial_background_and_duplicate_dispatch","dial_t9_local_directory",
                          "dial_t9_prefill_only_and_stale_results","phone_shortcut_persistence_and_conflicts",
                          "phone_shortcut_prefill_only","phone_speed_hold_and_stale_gesture",
-                         "phone_speed_filter_and_accessibility"}.issubset(qa.MANUAL_CASES))
+                         "phone_speed_filter_and_accessibility","phone_peer_link_explicit_and_unlink",
+                         "phone_peer_link_stale_and_filters"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

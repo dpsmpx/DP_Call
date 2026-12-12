@@ -69,3 +69,6 @@ Verify save/clear, occupied slot refusal, slot 1 unavailable, renaming versus nu
 
 ## M48 — keypad hold (NOT_TESTED)
 Check tap vs long press on assigned keys 2–9, unassigned/reserved keys, nonempty input, canceled/dragged press, screen-off, permission UI, directory update during hold, and accessibility long-click action. Holding must only prefill, no appended digit or dispatch. Explicit shortcut buttons remain available. Verify speed-slot filter, occupied marking, editor scroll at large font and overlong contact input. M47 CI 48957528605 SUCCESS; physical results pending.
+
+## M49 — explicit contact links (NOT_TESTED)
+Select phone number, search existing peer, confirm, check All combined card and independent Phone/P2P filters, search by either name/number/code, call action separation, unlink and unchanged history. Check same-name unrelated contacts, multi-number group, peer delete/recreate, stale row, number edit, import, persistence and no link in vCard. No automatic associations.

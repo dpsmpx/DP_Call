@@ -809,4 +809,11 @@
     <string name="phone_shortcut_error">Контакт или позиция изменились. Откройте телефонную книгу заново.</string>
     <string name="phone_speed_hold_action">Подставить номер: %1$s</string>
     <string name="phone_speed_hold_hint">Удерживайте отмеченную клавишу при пустом поле или выберите позицию ниже. Для звонка нажмите кнопку вызова отдельно.</string>
+    <string name="directory_combined">Связанные контакты</string>
+    <string name="directory_link">Связать с контактом DP Call</string>
+    <string name="directory_unlink">Отвязать контакт DP Call</string>
+    <string name="directory_link_hint">Только локальное отображение. Номера, коды DP Call, звонки и история остаются раздельными.</string>
+    <string name="directory_link_missing">Связанный контакт DP Call недоступен</string>
+    <string name="directory_link_selected">Выбран: %1$s</string>
+    <string name="directory_link_error">Контакт изменился или недоступен. Откройте диалог заново.</string>
 </resources>

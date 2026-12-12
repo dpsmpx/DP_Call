@@ -3,7 +3,7 @@ package com.dpsmpx.dpcall.archive
 
 enum class PhoneContactSource { DEVICE, GOOGLE, OTHER_ACCOUNT, SIM, UNKNOWN, VCF, MANUAL }
 
-data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null,val groupId:String?=null,val favorite:Boolean=false,val speedSlot:Int?=null)
+data class PhoneContactCandidate(val name:String,val number:String,val source:PhoneContactSource,val simSlot:Int?=null,val groupId:String?=null,val favorite:Boolean=false,val speedSlot:Int?=null,val peerLink:PhonePeerLink?=null)
 
 object PhoneContactImport {
     const val MAX_CONTACTS=20_000
@@ -20,7 +20,7 @@ object PhoneContactImport {
     fun merge(existing:List<PhoneContactCandidate>,incoming:List<PhoneContactCandidate>):List<PhoneContactCandidate>{
         require(existing.size<=MAX_CONTACTS && incoming.size<=MAX_CONTACTS)
         val known=existing.mapTo(HashSet()){it.number}
-        val added=incoming.mapNotNull(::normalize).map{it.copy(favorite=false,speedSlot=null)}.filter{known.add(it.number)}
+        val added=incoming.mapNotNull(::normalize).map{it.copy(favorite=false,speedSlot=null,peerLink=null)}.filter{known.add(it.number)}
         require(existing.size+added.size<=MAX_CONTACTS){"Phonebook capacity exceeded"}
         return existing+added
     }
@@ -32,7 +32,7 @@ object PhoneContactImport {
         require(existing.none{it.number==next.number && it.number!=oldNumber}){"Duplicate phone number"}
         if(old==null){require(existing.size<MAX_CONTACTS);return existing+next}
         return existing.map{if(it.number==oldNumber) {
-            if(next.number==oldNumber)next else next.copy(favorite=false,speedSlot=null)
+            if(next.number==oldNumber)next else next.copy(favorite=false,speedSlot=null,peerLink=null)
         } else it}
     }
     fun remove(existing:List<PhoneContactCandidate>,number:String):List<PhoneContactCandidate>{
