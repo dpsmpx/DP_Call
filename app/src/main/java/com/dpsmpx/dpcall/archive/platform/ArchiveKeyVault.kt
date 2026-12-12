@@ -11,6 +11,8 @@ import android.util.AtomicFile
 import com.dpsmpx.dpcall.archive.PasswordKeyEnvelope
 import com.dpsmpx.dpcall.archive.ArchiveGenerationLayout
 import com.dpsmpx.dpcall.archive.ArchiveGenerationInventory
+import com.dpsmpx.dpcall.archive.ArchiveRecoveryInventory
+import com.dpsmpx.dpcall.archive.ArchiveStorageUsage
 import com.dpsmpx.dpcall.archive.StagedArchiveBackup
 import com.dpsmpx.dpcall.archive.ArchiveRestoreValidation
 import java.io.File
@@ -64,6 +66,23 @@ class ArchiveKeyVault(context: Context) {
 
     internal fun isCurrent():Boolean=layout.activeDirectory()==directory.toPath()
     internal fun generations(guard:()->Unit):ArchiveGenerationInventory=layout.inventory(guard)
+    internal fun recoveryGenerations(guard:()->Unit):ArchiveRecoveryInventory=layout.recoveryInventory(guard)
+    internal fun totalStorage(guard:()->Unit):ArchiveStorageUsage=layout.totalStorage(guard)
+    internal fun recoveryDeviceAllowed(confirmed:Boolean):Boolean=
+        if(deviceIsSecure())confirmed&&!keyguard.isDeviceLocked else !confirmed
+
+    @Synchronized
+    internal fun recoverGeneration(id:String,plan:ArchiveRecoveryInventory,password:CharArray?,
+                                   confirmed:Boolean,guard:()->Unit,beforeSwitch:()->Unit){
+        val check={guard();if(!recoveryDeviceAllowed(confirmed))throw SecurityException("Recovery authorization revoked")}
+        check()
+        layout.recoverTo(id,plan,check){target->
+            validateTarget(target,password,check)
+            check()
+            beforeSwitch()
+            check()
+        }
+    }
 
     /** Current foreground authentication and explicit target confirmation are required.
      * Target password is independent of the current archive password. */
@@ -71,6 +90,13 @@ class ArchiveKeyVault(context: Context) {
     internal fun switchGeneration(id:String,password:CharArray?,guard:()->Unit,beforeSwitch:()->Unit){
         guard()
         layout.switchTo(id,directory.toPath(),guard){target->
+            validateTarget(target,password,guard)
+            guard()
+            beforeSwitch()
+            guard()
+        }
+    }
+    private fun validateTarget(target:java.nio.file.Path,password:CharArray?,guard:()->Unit){
             val bytes=readEnvelope(AtomicFile(File(target.toFile(),"key-envelope")))
             val key=when(bytes[0].toInt()){
                 1->{
@@ -85,9 +111,6 @@ class ArchiveKeyVault(context: Context) {
             }
             ArchiveRestoreValidation.validate(target.resolve("records"),key,guard)
             guard()
-            beforeSwitch()
-            guard()
-        }
     }
 
     enum class Mode { NOT_INITIALIZED, DEVICE, PASSWORD }

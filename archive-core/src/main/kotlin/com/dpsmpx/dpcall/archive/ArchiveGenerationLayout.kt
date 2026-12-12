@@ -10,6 +10,8 @@ import java.util.UUID
 
 data class ArchiveGeneration(val id:String,val active:Boolean,val passwordProtected:Boolean)
 data class ArchiveGenerationInventory(val generations:List<ArchiveGeneration>,val incomplete:Int)
+class ArchiveRecoveryInventory internal constructor(val inventory:ArchiveGenerationInventory,
+    val pointerInvalid:Boolean,internal val pointerBytes:ByteArray?)
 
 /** A generation is a pair of records + wrapped key. Only the small pointer is replaced.
  * All callers must serialize activation and archive writers. Never delete previous generations. */
@@ -41,7 +43,27 @@ class ArchiveGenerationLayout(private val base:Path){
     }
     fun inventory(guard:()->Unit={}):ArchiveGenerationInventory=synchronized(LOCK){
         guard()
-        val active=activeDirectory()
+        inventoryFor(activeDirectory(),guard)
+    }
+    private fun pointerSnapshot():ByteArray?{
+        if(Files.notExists(pointer,NOFOLLOW_LINKS))return null
+        if(!Files.isRegularFile(pointer,NOFOLLOW_LINKS)||Files.size(pointer)>4096L)
+            throw IOException("Unsupported damaged generation pointer")
+        return Files.readAllBytes(pointer).also{if(it.size>4096)throw IOException("Pointer too large")}
+    }
+    private fun requireSnapshot(expected:ByteArray?){
+        val actual=pointerSnapshot()
+        check(if(expected==null)actual==null else actual!=null&&expected.contentEquals(actual)){"Archive pointer changed"}
+    }
+    fun recoveryInventory(guard:()->Unit={}):ArchiveRecoveryInventory=synchronized(LOCK){
+        guard()
+        val snapshot=pointerSnapshot()
+        val active=try{activeDirectory()}catch(_:IOException){null}
+        val result=inventoryFor(active,guard)
+        requireSnapshot(snapshot)
+        ArchiveRecoveryInventory(result,active==null,snapshot)
+    }
+    private fun inventoryFor(active:Path?,guard:()->Unit):ArchiveGenerationInventory{
         val rows=ArrayList<ArchiveGeneration>()
         var incomplete=0
         fun add(id:String,dir:Path){
@@ -51,7 +73,7 @@ class ArchiveGenerationLayout(private val base:Path){
         }
         if(Files.exists(base.resolve("records"),NOFOLLOW_LINKS)||Files.exists(base.resolve("key-envelope"),NOFOLLOW_LINKS))
             add(LEGACY,base)
-        Files.newDirectoryStream(base,"generation-*").use{dirs->
+        if(Files.isDirectory(base,NOFOLLOW_LINKS))Files.newDirectoryStream(base,"generation-*").use{dirs->
             for(dir in dirs){
                 guard()
                 if(rows.size+incomplete>=4096)throw IOException("Generation inventory limit")
@@ -61,7 +83,7 @@ class ArchiveGenerationLayout(private val base:Path){
             }
         }
         guard()
-        ArchiveGenerationInventory(rows.sortedWith(compareByDescending<ArchiveGeneration>{it.active}.thenBy{it.id}),incomplete)
+        return ArchiveGenerationInventory(rows.sortedWith(compareByDescending<ArchiveGeneration>{it.active}.thenBy{it.id}),incomplete)
     }
     /** Target is selected by canonical identifier only; no external paths or writes. */
     fun target(id:String):Path=directory(id).also{envelopeMode(it)}
@@ -76,12 +98,33 @@ class ArchiveGenerationLayout(private val base:Path){
         publish(id,expected,guard)
         target
     }
-    private fun publish(id:String,expected:Path,guard:()->Unit){
+    /** Explicit recovery; caller authenticates and validates target before publication. */
+    fun recoverTo(id:String,plan:ArchiveRecoveryInventory,guard:()->Unit={},validate:(Path)->Unit):Path=synchronized(LOCK){
+        guard()
+        requireSnapshot(plan.pointerBytes)
+        check(plan.inventory.generations.any{it.id==id&&!it.active}){"Target not in recovery inventory"}
+        val target=target(id)
+        validate(target)
+        guard()
+        requireSnapshot(plan.pointerBytes)
+        plan.pointerBytes?.let{bytes->
+            val evidence=Files.createTempFile(base,"active-pointer-recovery-",".bak")
+            FileOutputStream(evidence.toFile()).use{it.write(bytes);it.fd.sync()}
+        }
+        publishChecked(id,guard){requireSnapshot(plan.pointerBytes)}
+        target
+    }
+    fun totalStorage(guard:()->Unit={}):ArchiveStorageUsage=synchronized(LOCK){
+        ArchiveStorageScanner.scan(base,guard,maxEntries=1_000_000)
+    }
+    private fun publish(id:String,expected:Path,guard:()->Unit)=
+        publishChecked(id,guard){check(activeDirectory()==expected){"Archive generation changed"}}
+    private fun publishChecked(id:String,guard:()->Unit,checkExpected:()->Unit){
         val pending=Files.createTempFile(base,".active-",".part")
         try{
             FileOutputStream(pending.toFile()).use{it.write(id.toByteArray(Charsets.US_ASCII));it.fd.sync()}
             guard()
-            check(activeDirectory()==expected)
+            checkExpected()
             Files.move(pending,pointer,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
         }finally{Files.deleteIfExists(pending)}
     }

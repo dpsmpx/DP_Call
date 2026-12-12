@@ -563,7 +563,7 @@
     <string name="pending_recover">Verify and recover finalized recordings</string>
     <string name="pending_recovery_result">Recovered: %1$d · retained without changes: %2$d</string>
     <string name="storage_warning_title">Archive storage</string>
-    <string name="storage_warning_scope">Logical size of private archive files, including pending recordings. Not total app size. Checks run only while the archive is unlocked.</string>
+    <string name="storage_warning_scope">Logical size of all private archive generations, including inactive archives, pending recordings and restore staging. Not total app size. Checks run only while the archive is unlocked.</string>
     <string name="storage_warning_usage">Archive: %1$.1f MiB · free: %2$.1f MiB</string>
     <string name="storage_warning_off">Off</string>
     <string name="storage_warning_mib">%1$d MiB</string>
@@ -786,5 +786,8 @@
     <string name="archive_generation_device">Device credential protected</string>
     <string name="archive_generation_active">Active archive</string>
     <string name="archive_generation_switch">Switch archive</string>
-    <string name="archive_generation_switch_notice">Validate this archive and switch to it. The current archive remains saved. Use the selected archive's password if required. Automatic import and ASR will be disabled before activation.</string>
+    <string name="archive_generation_switch_notice">Validate this archive and switch to it. The current archive remains saved. Use the password of the selected archive if required. Automatic import and ASR will be disabled before activation.</string>
+    <string name="archive_emergency_recovery">Emergency archive recovery</string>
+    <string name="archive_emergency_notice">Select an inactive saved archive when the current one cannot be opened. The selected key and content must authenticate. Device credentials are required when configured. No records are deleted.</string>
+    <string name="archive_emergency_pointer_invalid">The active generation pointer is unreadable. Its original bytes will be retained before switching.</string>
 </resources>

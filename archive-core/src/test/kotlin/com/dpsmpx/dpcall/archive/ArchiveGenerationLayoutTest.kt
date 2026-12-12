@@ -103,6 +103,71 @@ class ArchiveGenerationLayoutTest{
         Files.createDirectories(root.resolve(".p2p-recordings/${java.util.UUID.randomUUID()}"))
         assertThrows(Exception::class.java){ArchiveRestoreValidation.validate(root,key)}
     }
+    @Test fun emergencyRecoveryPreservesInvalidPointerExactly(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val broken=byteArrayOf(1,2,3)
+        Files.write(base.resolve("active-generation"),broken)
+        val plan=layout.recoveryInventory()
+        assertTrue(plan.pointerInvalid)
+        assertFalse(plan.inventory.generations.single().active)
+        layout.recoverTo(ArchiveGenerationLayout.LEGACY,plan){assertEquals(base,it)}
+        assertEquals(base,layout.activeDirectory())
+        Files.newDirectoryStream(base,"active-pointer-recovery-*.bak").use{
+            assertArrayEquals(broken,Files.readAllBytes(it.single()))
+        }
+    }
+    @Test fun staleRecoveryInventoryCannotOverwritePointer(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val pointer=base.resolve("active-generation")
+        Files.write(pointer,byteArrayOf(1));val plan=layout.recoveryInventory()
+        Files.write(pointer,byteArrayOf(2))
+        assertThrows(IllegalStateException::class.java){layout.recoverTo(ArchiveGenerationLayout.LEGACY,plan){}}
+        assertArrayEquals(byteArrayOf(2),Files.readAllBytes(pointer))
+    }
+    @Test fun failedRecoveryAuthenticationNeverChangesPointer(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val p=base.resolve("active-generation");Files.write(p,byteArrayOf(7))
+        val plan=layout.recoveryInventory()
+        assertThrows(SecurityException::class.java){layout.recoverTo(ArchiveGenerationLayout.LEGACY,plan){throw SecurityException()}}
+        assertArrayEquals(byteArrayOf(7),Files.readAllBytes(p))
+    }
+    @Test fun emergencyRecoveryCanSelectInactiveLegacyWithValidPointer(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val next=layout.activate(stage(base),base,envelope())
+        val plan=layout.recoveryInventory();assertFalse(plan.pointerInvalid)
+        layout.recoverTo(ArchiveGenerationLayout.LEGACY,plan){}
+        assertEquals(base,layout.activeDirectory());assertTrue(Files.exists(next.resolve("records")))
+    }
+    @Test fun oversizedPointerIsNotSilentlyReplaced(){
+        val base=folder.newFolder().toPath()
+        val p=base.resolve("active-generation");Files.write(p,ByteArray(4097))
+        assertThrows(Exception::class.java){ArchiveGenerationLayout(base).recoveryInventory()}
+        assertEquals(4097L,Files.size(p))
+    }
+    @Test fun totalStorageCountsAllGenerationsAndStaging(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("records/audio.enc"),ByteArray(3))
+        Files.write(base.resolve("key-envelope"),envelope())
+        val s=stage(base);Files.write(s.resolve("fixture"),ByteArray(5))
+        layout.activate(s,base,envelope())
+        Files.write(stage(base).resolve("temporary"),ByteArray(7))
+        assertEquals(3L+61+5+61+36+7,layout.totalStorage().archiveBytes)
+    }
+    @Test fun recoveryCancellationNeverChangesPointer(){
+        val base=folder.newFolder().toPath();val layout=ArchiveGenerationLayout(base)
+        Files.createDirectory(base.resolve("records"));Files.write(base.resolve("key-envelope"),envelope())
+        val p=base.resolve("active-generation");Files.write(p,byteArrayOf(4))
+        val plan=layout.recoveryInventory()
+        var checks=0
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            layout.recoverTo(ArchiveGenerationLayout.LEGACY,plan,{if(++checks>=2)throw java.util.concurrent.CancellationException()}){}
+        }
+        assertArrayEquals(byteArrayOf(4),Files.readAllBytes(p))
+    }
     @Test fun validationRejectsDamagedAudio(){
         val root=folder.newFolder().toPath()
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()

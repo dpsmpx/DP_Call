@@ -562,7 +562,7 @@
     <string name="pending_recover">Проверить и восстановить завершённые записи</string>
     <string name="pending_recovery_result">Восстановлено: %1$d · оставлено без изменений: %2$d</string>
     <string name="storage_warning_title">Хранилище архива</string>
-    <string name="storage_warning_scope">Логический размер файлов защищённого архива, включая ожидающие записи. Не полный размер приложения. Проверка только в разблокированном архиве.</string>
+    <string name="storage_warning_scope">Логический размер всех поколений архива, включая неактивные архивы, ожидающие записи и промежуточные файлы восстановления. Не полный размер приложения. Проверка только в разблокированном архиве.</string>
     <string name="storage_warning_usage">Архив: %1$.1f МиБ · свободно: %2$.1f МиБ</string>
     <string name="storage_warning_off">Выкл.</string>
     <string name="storage_warning_mib">%1$d МиБ</string>
@@ -786,4 +786,7 @@
     <string name="archive_generation_active">Активный архив</string>
     <string name="archive_generation_switch">Переключить архив</string>
     <string name="archive_generation_switch_notice">Проверить выбранный архив и переключиться на него. Текущий архив останется сохранённым. При необходимости введите пароль выбранного архива. Перед активацией отключатся автоматический импорт и ASR.</string>
+    <string name="archive_emergency_recovery">Аварийное восстановление архива</string>
+    <string name="archive_emergency_notice">Если текущий архив не открывается, выберите сохранённый неактивный архив. Ключ и содержимое выбранного архива должны пройти проверку. При настроенной защите устройства требуется системная авторизация. Записи не удаляются.</string>
+    <string name="archive_emergency_pointer_invalid">Указатель активного поколения нечитаем. Его исходные байты будут сохранены перед переключением.</string>
 </resources>

@@ -121,3 +121,5 @@
 - M37: restore into a fresh private generation, authenticated committed audio/transcript/intent/queue and ledger checks, key rewrap via device Keystore or backup password, atomic active-generation pointer, old generation retained. Explicit confirmation and reauthentication; no merge/delete or rollback UI.
 
 - M38: authenticated generation inventory and confirmed non-destructive switching, target-specific key validation, strict finalized P2P journal validation, explicit legacy pointer, stale-vault/cancellation handling. Incomplete generations retained; no deletion.
+
+- M39: fix M38 AAPT string error; explicit emergency generation selection from locked screen, independent target authentication, bounded stale-pointer snapshot and preservation, all-generation storage accounting. No automatic deletion or recovery bypass.

@@ -106,6 +106,11 @@ class ArchiveActivity : ComponentActivity() {
     private var backupReport by mutableStateOf<ArchiveBackupReport?>(null)
     private var generationInventory by mutableStateOf<ArchiveGenerationInventory?>(null)
     private var generationTarget by mutableStateOf<ArchiveGeneration?>(null)
+    private var emergencyPlan by mutableStateOf<ArchiveRecoveryInventory?>(null)
+    private var recoveryAwaiting=false
+    private var recoveryPermit:java.util.concurrent.atomic.AtomicBoolean?=null
+    private var recoveryDeadline=0L
+    private var recoveryDeviceConfirmed=false
     private var rows by mutableStateOf(emptyList<ArchiveRecording>())
     private var showPendingRecordings by mutableStateOf(false)
     private var pendingRecordingIds by mutableStateOf(emptyList<UUID>())
@@ -188,6 +193,7 @@ class ArchiveActivity : ComponentActivity() {
             awaitingCredential = false
             pendingMode = null
             backupPicker=null
+            recoveryAwaiting=false
             lock()
         }
     }
@@ -211,6 +217,14 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
+    private val recoveryCredential=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        val expected=recoveryAwaiting
+        recoveryAwaiting=false
+        if(expected&&result.resultCode==Activity.RESULT_OK&&callsPermitArchive()&&!BackgroundAsrCoordinator.active.value){
+            issueRecoveryPermit(true)
+            if(resumed)loadEmergencyInventory()
+        }else{lock();status=R.string.archive_auth_error}
+    }
     private val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
     }
@@ -230,7 +244,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
     private fun chooseBackup(action:BackupAction){
-        if(busy||awaitingCredential||backupPicker!=null||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        if(busy||awaitingCredential||recoveryAwaiting||recoveryPermit!=null||backupPicker!=null||!resumed||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
         lock()
         backupPicker=action
         try{
@@ -286,6 +300,7 @@ class ArchiveActivity : ComponentActivity() {
             while (isActive) {
                 delay(500)
                 if (unlocked && archive?.isAuthorized() != true) lock()
+                if(recoveryPermit!=null&&SystemClock.elapsedRealtime()>=recoveryDeadline)lock()
                 if (ready) runCatching { player?.let { positionMs = it.currentPosition; playing = it.isPlaying } }
             }
         }
@@ -311,11 +326,13 @@ class ArchiveActivity : ComponentActivity() {
         asrReminderEnabled=asrReminder.enabled()
         // Clear generic notification when opening the archive, never unlock it.
         runCatching{asrReminder.dismissNotification()}
+        if(recoveryPermit!=null&&emergencyPlan==null&&!busy)loadEmergencyInventory()
     }
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning)operation?.cancel()
+        if(recoveryPermit!=null)lock()
         super.onPause()
     }
     override fun onStop() {
@@ -330,6 +347,7 @@ class ArchiveActivity : ComponentActivity() {
         awaitingCredential = false
         pendingMode = null
         backupPicker=null
+        recoveryAwaiting=false
         lock()
         unregisterReceiver(screenOff)
         super.onDestroy()
@@ -349,6 +367,11 @@ class ArchiveActivity : ComponentActivity() {
         backupReport=null
         generationInventory=null
         generationTarget=null
+        emergencyPlan=null
+        recoveryPermit?.set(false)
+        recoveryPermit=null
+        recoveryDeadline=0L
+        recoveryDeviceConfirmed=false
         archive?.revoke()
         closePlayer()
         archive = null
@@ -432,7 +455,7 @@ class ArchiveActivity : ComponentActivity() {
         CallManager.uiState.value.state.isActive,ManagedCallUiBridge.occupiesCallSession())
     private fun beginUnlock() {
         if(!callsPermitArchive()){lock();finish();return}
-        if (busy || awaitingCredential || !started || BackgroundAsrCoordinator.active.value) return
+        if (busy || awaitingCredential || recoveryAwaiting || recoveryPermit!=null || !started || BackgroundAsrCoordinator.active.value) return
         status = null
         try {
             vault=ArchiveKeyVault(this)
@@ -614,6 +637,104 @@ class ArchiveActivity : ComponentActivity() {
         settings.autoAsr=AutoAsrPolicy()
         asrReminder.configure(false,settings.autoAsr.hour)
     }
+    private fun issueRecoveryPermit(confirmed:Boolean){
+        recoveryPermit?.set(false)
+        recoveryPermit=java.util.concurrent.atomic.AtomicBoolean(true)
+        recoveryDeadline=SystemClock.elapsedRealtime()+15*60_000L
+        recoveryDeviceConfirmed=confirmed
+    }
+    private fun beginEmergencyRecovery(){
+        if(unlocked||busy||awaitingCredential||recoveryAwaiting||backupPicker!=null||!resumed||
+            !callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
+        lock()
+        try{
+            vault=ArchiveKeyVault(this)
+            if(vault.deviceIsSecure()){
+                val intent=vault.confirmationIntent(getString(R.string.archive_emergency_recovery))
+                    ?:throw SecurityException("Device confirmation unavailable")
+                recoveryAwaiting=true
+                recoveryCredential.launch(intent)
+            }else{
+                issueRecoveryPermit(false)
+                loadEmergencyInventory()
+            }
+        }catch(_:Exception){recoveryAwaiting=false;lock();status=R.string.archive_auth_error}
+    }
+    private fun loadEmergencyInventory(){
+        val permit=recoveryPermit?:return
+        if(busy||!resumed||unlocked)return
+        val deadline=recoveryDeadline
+        val confirmed=recoveryDeviceConfirmed
+        val selectedVault=vault
+        val stamp=generation
+        busy=true
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val result=withContext(Dispatchers.IO){WRITER.withLock{
+                    selectedVault.recoveryGenerations{
+                        if(!job.isActive||!permit.get()||SystemClock.elapsedRealtime()>=deadline||
+                            !callsPermitArchive()||!selectedVault.recoveryDeviceAllowed(confirmed))
+                            throw CancellationException("Recovery cancelled")
+                    }
+                }}
+                if(stamp==generation&&permit.get()){
+                    emergencyPlan=result
+                    generationInventory=result.inventory
+                }
+            }catch(e:CancellationException){if(stamp==generation)lock();throw e}
+            catch(_:Exception){if(stamp==generation){lock();status=R.string.archive_backup_restore_failed}}
+            finally{if(stamp==generation)busy=false}
+        }
+    }
+    private fun recoverSavedGeneration(target:ArchiveGeneration,password:CharArray?){
+        val plan=emergencyPlan
+        val permit=recoveryPermit
+        val confirmed=recoveryDeviceConfirmed
+        val deadline=recoveryDeadline
+        if(plan==null||permit==null||!permit.get()||busy||unlocked||!resumed||target.active||
+            SystemClock.elapsedRealtime()>=deadline||!callsPermitArchive()||BackgroundAsrCoordinator.active.value||
+            target !in plan.inventory.generations||(!confirmed&&!target.passwordProtected)||
+            (target.passwordProtected&&(password==null||password.size !in 8..256))){
+            password?.fill('\u0000');return
+        }
+        if(target.passwordProtected&&!settings.passwordAllowed()){
+            password?.fill('\u0000');status=R.string.archive_password_wait;return
+        }
+        if(target.passwordProtected)settings.passwordAttempt()
+        val selectedVault=vault
+        val stamp=generation
+        val switched=java.util.concurrent.atomic.AtomicBoolean(false)
+        generationTarget=null;generationInventory=null
+        busy=true;backupRunning=true;backupVerifying=true;backupProgress=0L
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            var failure=false
+            try{
+                withContext(Dispatchers.IO){WRITER.withLock{
+                    val guard={if(!job.isActive||!permit.get()||SystemClock.elapsedRealtime()>=deadline||
+                        !callsPermitArchive()||BackgroundAsrCoordinator.active.value)throw CancellationException("Recovery cancelled")}
+                    selectedVault.recoverGeneration(target.id,plan,password,confirmed,guard,::resetArchiveAutomation)
+                    switched.set(true)
+                    if(target.passwordProtected)settings.passwordSuccess()
+                }}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=true}
+            finally{
+                password?.fill('\u0000')
+                if(switched.get()){lock();finish()}
+                else if(stamp==generation){
+                    lock()
+                    autoAsr=settings.autoAsr;autoImportOnUnlock=settings.autoImportOnUnlock;asrReminderEnabled=asrReminder.enabled()
+                    if(failure)status=R.string.archive_backup_restore_failed
+                }
+            }
+        }
+        operation?.invokeOnCompletion{password?.fill('\u0000')}
+    }
+    private fun closeGenerationInventory(){
+        if(emergencyPlan!=null)lock() else generationInventory=null
+    }
     private fun listGenerations(){
         val active=archive?:return
         if(busy||!active.isAuthorized()||!callsPermitArchive()||BackgroundAsrCoordinator.active.value)return
@@ -675,21 +796,27 @@ class ArchiveActivity : ComponentActivity() {
     }
     @Composable private fun GenerationControls(){
         if(unlocked)TextButton(enabled=!busy,onClick=::listGenerations){Text(stringResource(R.string.archive_generations))}
+        else if(recoveryPermit==null&&backupSelection==null)TextButton(
+            enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&!passwordMode,onClick=::beginEmergencyRecovery){
+            Text(stringResource(R.string.archive_emergency_recovery))
+        }
         generationInventory?.let{inventory->
-            if(generationTarget==null)AlertDialog(onDismissRequest={generationInventory=null},
+            if(generationTarget==null)AlertDialog(onDismissRequest=::closeGenerationInventory,
                 title={Text(stringResource(R.string.archive_generations))},
                 text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
                     Text(stringResource(R.string.archive_generations_notice))
+                    if(emergencyPlan!=null)Text(stringResource(R.string.archive_emergency_notice))
+                    if(emergencyPlan?.pointerInvalid==true)Text(stringResource(R.string.archive_emergency_pointer_invalid),color=MaterialTheme.colorScheme.error)
                     if(inventory.incomplete>0)Text(stringResource(R.string.archive_generations_incomplete,inventory.incomplete))
                     for(row in inventory.generations){
                         val name=if(row.id==ArchiveGenerationLayout.LEGACY)stringResource(R.string.archive_generation_original) else row.id
                         Text(name,style=MaterialTheme.typography.bodySmall)
                         Text(stringResource(if(row.passwordProtected)R.string.archive_generation_password else R.string.archive_generation_device))
                         if(row.active)Text(stringResource(R.string.archive_generation_active))
-                        else TextButton(enabled=!busy,onClick={generationTarget=row}){Text(stringResource(R.string.archive_generation_switch))}
+                        else TextButton(enabled=!busy&&(emergencyPlan==null||recoveryDeviceConfirmed||row.passwordProtected),onClick={generationTarget=row}){Text(stringResource(R.string.archive_generation_switch))}
                     }
                 }},
-                confirmButton={TextButton(onClick={generationInventory=null}){Text(stringResource(R.string.close))}})
+                confirmButton={TextButton(onClick=::closeGenerationInventory){Text(stringResource(R.string.close))}})
         }
         generationTarget?.let{target->
             key(target.id){
@@ -709,7 +836,7 @@ class ArchiveActivity : ComponentActivity() {
                     }},
                     confirmButton={TextButton(enabled=consent&&(!target.passwordProtected||password.length>=8),onClick={
                         val chars=if(target.passwordProtected)password.toCharArray()else null
-                        password="";switchGeneration(target,chars)
+                        password="";if(emergencyPlan!=null)recoverSavedGeneration(target,chars) else switchGeneration(target,chars)
                     }){Text(stringResource(R.string.archive_generation_switch))}},
                     dismissButton={TextButton(onClick={generationTarget=null}){Text(stringResource(R.string.archive_cancel))}})
             }
@@ -720,14 +847,14 @@ class ArchiveActivity : ComponentActivity() {
         val selection=backupSelection
         if(selection==null&&!backupRunning){
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.EXPORT)}){
+                TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.EXPORT)}){
                     Text(stringResource(R.string.archive_backup_export))
                 }
-                TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.VERIFY)}){
+                TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.VERIFY)}){
                     Text(stringResource(R.string.archive_backup_verify))
                 }
             }
-            TextButton(enabled=!busy&&!awaitingCredential&&!passwordMode,onClick={chooseBackup(BackupAction.RESTORE)}){
+            TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.RESTORE)}){
                 Text(stringResource(R.string.archive_backup_restore))
             }
         }
@@ -1463,6 +1590,7 @@ class ArchiveActivity : ComponentActivity() {
         val active=archive ?: return
         if(busy||!active.isAuthorized())return
         val stamp=generation
+        val selectedVault=vault
         if(openDialog)storageDialog=true
         busy=true
         storageUsage=null
@@ -1470,7 +1598,7 @@ class ArchiveActivity : ComponentActivity() {
             val job=currentCoroutineContext().job
             try{
                 val usage=withContext(Dispatchers.IO){
-                    WRITER.withLock{active.storageUsage{!job.isActive || !active.isAuthorized()}}
+                    WRITER.withLock{selectedVault.totalStorage{if(!job.isActive||!active.isAuthorized()||!callsPermitArchive())throw CancellationException("Storage scan cancelled")}}
                 }
                 if(stamp==generation && active.isAuthorized()){
                     storageUsage=usage
@@ -2062,7 +2190,7 @@ class ArchiveActivity : ComponentActivity() {
                             onClick = { val value = password; password = ""; repeated = ""; submitPassword(value) }) {
                             Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
                         }
-                    } else Button(onClick = ::beginUnlock, enabled = !busy&&!backgroundRunning) { Text(stringResource(R.string.archive_unlock)) }
+                    } else Button(onClick = ::beginUnlock, enabled = !busy&&!backgroundRunning&&!recoveryAwaiting&&recoveryPermit==null) { Text(stringResource(R.string.archive_unlock)) }
                 } else {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
