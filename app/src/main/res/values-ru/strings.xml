@@ -890,4 +890,12 @@
     <string name="archive_notes_addresses">Упоминания адресов</string>
     <string name="archive_notes_keywords">Повторяющиеся слова</string>
     <string name="archive_notes_play_at">Воспроизвести с %1$d с</string>
+    <string name="archive_question_title">Вопрос к разговору</string>
+    <string name="archive_question_notice">Локальный поиск по словам и приблизительным словоформам, а не сгенерированный ответ. Совпадения — цитаты, не подтверждённые выводы. Сверяйте с исходным аудио.</string>
+    <string name="archive_question_input">Вопрос или ключевые слова</string>
+    <string name="archive_question_find">Найти цитаты</string>
+    <string name="archive_question_refine">Введите более конкретные ключевые слова (до 24 разных слов).</string>
+    <string name="archive_question_no_match">В проверенном тексте совпадений нет. Это не доказывает отсутствие ответа.</string>
+    <string name="archive_question_coverage">Совпало слов: %1$d / %2$d; точно: %3$d</string>
+    <string name="archive_question_failed">Не удалось выполнить поиск по текущей расшифровке.</string>
 </resources>

@@ -37,6 +37,7 @@ MANUAL_CASES = (
     "transcript_manual_correction_and_restore", "transcript_correction_auth_search_backup",
     "transcript_export_reauth_and_formats", "task_evidence_revision_review",
     "conversation_notes_exact_quotes", "conversation_notes_bounds_and_auth",
+    "conversation_question_rank_and_evidence", "conversation_question_cancel_and_auth",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

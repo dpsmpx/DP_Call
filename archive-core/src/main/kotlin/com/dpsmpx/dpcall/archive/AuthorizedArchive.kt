@@ -238,6 +238,16 @@ class AuthorizedArchive(
         return RussianConversationNotes.analyze(id,current,check)
     }
 
+    fun questionConversation(id:UUID,question:String,cancelled:()->Boolean={false}):QuestionReport{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Question cancelled")}
+        check()
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        val report=RussianQuestionRetriever.retrieve(id,current,question,check)
+        require(report.recordingId==id&&report.matches.all{check();QuestionEvidence.matches(current,it.evidence)})
+        check()
+        return report
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

@@ -105,3 +105,6 @@ Export current text to TXT/Markdown/JSON after picker and reauthentication; canc
 
 ## M60 — extractive conversation notes (NOT_TESTED)
 Open a Russian transcript and generate local notes. Review all categories and exact quotations against audio, including uncertain or negated statements, date/time/money/address mentions, duplicate quotes and long input limits. Verify correction refresh, cancellation, pause/lock and no automatic task creation. This is a lexical/extractive baseline, not LLM acceptance.
+
+## M61 — question retrieval (NOT_TESTED)
+Ask a Russian question about a transcript; inspect exact vs approximate matches, partial coverage and no-result messages, play the quoted source. Edit text and rerun, cancel, pause/lock, verify no retained query/result and no external network. M60 CI 48987667921 SUCCESS. Lexical retrieval is not generative answer acceptance.

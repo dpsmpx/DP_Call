@@ -891,4 +891,12 @@
     <string name="archive_notes_addresses">Address mentions</string>
     <string name="archive_notes_keywords">Repeated words</string>
     <string name="archive_notes_play_at">Play from %1$d s</string>
+    <string name="archive_question_title">Question about this conversation</string>
+    <string name="archive_question_notice">Local keyword and approximate word-form retrieval, not a generated answer. Matches are quotations, not verified conclusions. Check the original audio.</string>
+    <string name="archive_question_input">Question or keywords</string>
+    <string name="archive_question_find">Find quotations</string>
+    <string name="archive_question_refine">Enter more specific keywords (up to 24 distinct terms).</string>
+    <string name="archive_question_no_match">No matching quotations in the scanned text. This does not prove the answer is absent.</string>
+    <string name="archive_question_coverage">Terms matched: %1$d / %2$d; exact: %3$d</string>
+    <string name="archive_question_failed">Unable to search the current transcript.</string>
 </resources>

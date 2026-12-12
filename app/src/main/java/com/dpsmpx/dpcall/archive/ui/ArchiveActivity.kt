@@ -110,6 +110,9 @@ class ArchiveActivity : ComponentActivity() {
     private var evidenceReview by mutableStateOf<TaskEvidenceReview?>(null)
     private var conversationNotes by mutableStateOf<ConversationNotes?>(null)
     private var analysisRunning by mutableStateOf(false)
+    private var questionOpen by mutableStateOf(false)
+    private var questionReport by mutableStateOf<QuestionReport?>(null)
+    private var questionFailed by mutableStateOf(false)
     private var backupRunning by mutableStateOf(false)
     private var backupProgress by mutableStateOf(0L)
     private var backupVerifying by mutableStateOf(false)
@@ -427,6 +430,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
         conversationNotes=null
+        clearQuestion()
         if(recoveryPermit!=null)lock()
         super.onPause()
     }
@@ -462,6 +466,7 @@ class ArchiveActivity : ComponentActivity() {
         textExportRunning=false
         evidenceReview=null
         conversationNotes=null;analysisRunning=false
+        clearQuestion()
         backupRunning=false
         backupProgress=0L
         backupVerifying=false
@@ -1161,6 +1166,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun loadTranscript(record: ArchiveRecording) {
+        clearQuestion()
         conversationNotes=null
         signalQuality=null
         asrPerformance=null
@@ -1189,6 +1195,7 @@ class ArchiveActivity : ComponentActivity() {
     }
 
     private fun transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false) {
+        clearQuestion()
         conversationNotes=null
         suggestionBatch=null
         suggestionRecord=null
@@ -1350,7 +1357,7 @@ class ArchiveActivity : ComponentActivity() {
         if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
             busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
                 confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-                conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+                questionOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
             callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
         runBatch(automatic=true)
     }
@@ -1518,6 +1525,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id){
                     selectedTranscript=record to updated
+                    clearQuestion()
                     conversationNotes=null
                     suggestionBatch=null;suggestionRecord=null;taskProposal=null
                     hits=emptyList();searched=false
@@ -1541,6 +1549,7 @@ class ArchiveActivity : ComponentActivity() {
                 }}
                 if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
                     selectedTranscript=record to updated
+                    clearQuestion()
                     conversationNotes=null
                     suggestionBatch=null
                     suggestionRecord=null
@@ -1548,6 +1557,27 @@ class ArchiveActivity : ComponentActivity() {
             } catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
             finally{if(stamp==generation)busy=false}
+        }
+    }
+
+    private fun clearQuestion(){
+        questionOpen=false;questionReport=null;questionFailed=false
+    }
+    private fun askConversation(record:ArchiveRecording,query:String){
+        val active=archive?:return
+        if(busy||!resumed||!questionOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+        val stamp=generation
+        busy=true;analysisRunning=true;questionFailed=false;questionReport=null
+        operation=lifecycleScope.launch{
+            val job=currentCoroutineContext().job
+            try{
+                val report=withContext(Dispatchers.IO){WRITER.withLock{
+                    active.questionConversation(record.id,query){!job.isActive||!callsPermitArchive()}
+                }}
+                if(stamp==generation&&resumed&&questionOpen&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)questionReport=report
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(stamp==generation&&questionOpen)questionFailed=true}
+            finally{if(stamp==generation){busy=false;analysisRunning=false}}
         }
     }
 
@@ -1648,6 +1678,7 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
     private fun showTasks() {
+        clearQuestion()
         conversationNotes=null
         searchMode=false
         selectedTranscript=null
@@ -2935,6 +2966,10 @@ class ArchiveActivity : ComponentActivity() {
                                     } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
                             }
                             TextButton(enabled=!busy,onClick={analyzeConversation(record)}){Text(stringResource(R.string.archive_notes_title))}
+                            TextButton(enabled=!busy,onClick={clearQuestion();questionOpen=true}){Text(stringResource(R.string.archive_question_title))}
+                            if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
+                                onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
+                                onCancel={operation?.cancel()},onPlay={ms->clearQuestion();playAt(record,ms)},onDismiss=::clearQuestion)
                             if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
                             conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
                                 ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})
