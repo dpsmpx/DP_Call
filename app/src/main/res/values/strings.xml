@@ -831,4 +831,5 @@
     <string name="peer_history_local">Local P2P audio</string>
     <string name="peer_history_remote">Remote P2P audio</string>
     <string name="peer_history_transcript">Open transcript</string>
+    <string name="unified_history_recordings_only">Only calls with recording links</string>
 </resources>

@@ -499,6 +499,7 @@ class EncryptedArchiveStore(
         guard()
         val calls=readSystemHistory(guard)
         ensureIndex()
+        require(catalog!![recordingId]?.p2pOrigin==null){"P2P provenance cannot be linked to system history"}
         val next=CallRecordingAssociations.add(systemCallLinks(guard),calls,catalog!!.keys,callKey,recordingId,linkedAtMs,guard)
         writeSystemCallLinks(next,guard)
         return next

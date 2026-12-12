@@ -22,7 +22,7 @@ sealed class UnifiedHistoryRow{
 }
 class UnifiedCallHistory(system:List<SystemCallEntry>,peer:List<PeerHistoryEntry>,
                          private val directory:SystemHistoryDirectory,
-                         links:Map<SystemCallKey,Int>){
+                         links:Map<SystemCallKey,Int>,private val peerRecordings:PeerRecordingIndex?=null){
     private val rows:List<UnifiedHistoryRow>
     init{
         require(system.size<=SystemCallHistory.MAX_ENTRIES&&peer.size<=100)
@@ -41,7 +41,7 @@ class UnifiedCallHistory(system:List<SystemCallEntry>,peer:List<PeerHistoryEntry
             is UnifiedHistoryRow.System->source!=HistorySource.P2P&&(!linkedOnly||row.links>0)&&
                 (type==HistoryType.ALL||type==systemType(row.entry.kind))&&
                 SystemCallHistory.key(row.entry) in systemMatches
-            is UnifiedHistoryRow.Peer->source!=HistorySource.SYSTEM&&!linkedOnly&&
+            is UnifiedHistoryRow.Peer->source!=HistorySource.SYSTEM&&(!linkedOnly||peerRecordings?.hasRecordings(row.entry)==true)&&
                 (type==HistoryType.ALL||type==peerType(row.entry))&&
                 ContactDirectorySearch.matchesPeer(row.entry.name,row.entry.code,q)
         }}

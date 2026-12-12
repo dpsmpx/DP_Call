@@ -1816,7 +1816,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(result.first)
                     rows=result.second
                     val used=result.first.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=result.second.filter{it.id !in used}
+                    historyLinkCandidates=result.second.filter{it.id !in used&&it.p2pOrigin==null}
                     historyLinkTarget=entry
                 }
             }catch(e:CancellationException){throw e}
@@ -1839,7 +1839,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinks=next
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=rows.filter{it.id !in used}
+                    historyLinkCandidates=rows.filter{it.id !in used&&it.p2pOrigin==null}
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
@@ -1861,7 +1861,7 @@ class ArchiveActivity : ComponentActivity() {
                     historyLinks=next
                     historyLinkCounts=SystemHistoryDirectory.linkCounts(next)
                     val used=next.mapTo(HashSet()){it.recordingId}
-                    historyLinkCandidates=rows.filter{it.id !in used}
+                    historyLinkCandidates=rows.filter{it.id !in used&&it.p2pOrigin==null}
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}

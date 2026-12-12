@@ -51,7 +51,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     var sourceMenu by remember{mutableStateOf(false)}
     var typeMenu by remember{mutableStateOf(false)}
     val peerRecordings=remember(peers,records){PeerRecordingIndex(peers,records)}
-    val timeline=remember(system,peers,directory,links){UnifiedCallHistory(system,peers,directory,links)}
+    val timeline=remember(system,peers,directory,links,peerRecordings){UnifiedCallHistory(system,peers,directory,links,peerRecordings)}
     val visible=remember(timeline,source,type,query,linkedOnly,scope){timeline.filter(source,type,query,linkedOnly,scope)}
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
         text={
@@ -71,7 +71,6 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                         HistorySource.values().forEach{item->
                             DropdownMenuItem(text={Text(stringResource(sourceLabel(item)))},onClick={
                                 source=item;sourceMenu=false
-                                if(item==HistorySource.P2P)linkedOnly=false
                             })
                         }
                     }
@@ -84,9 +83,9 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                         }
                     }
                 }
-                if(source!=HistorySource.P2P)Row{
+                Row{
                     Checkbox(checked=linkedOnly,onCheckedChange={linkedOnly=it},enabled=!busy)
-                    Text(stringResource(R.string.system_history_linked_only),modifier=Modifier.padding(top=10.dp))
+                    Text(stringResource(R.string.unified_history_recordings_only),modifier=Modifier.padding(top=10.dp))
                 }
                 Text(stringResource(R.string.system_history_count,visible.size))
                 if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
@@ -117,7 +116,9 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                                         PeerHistoryOutcome.NOT_CONNECTED->R.string.log_not_connected
                                     }
                                     Text(stringResource(R.string.system_history_row,stringResource(outcome),entry.durationSec))
-                                    for(record in peerRecordings.recordings(entry)){
+                                    val matched=peerRecordings.recordings(entry)
+                                    if(matched.isNotEmpty())Text(stringResource(R.string.system_history_linked,matched.size),style=MaterialTheme.typography.bodySmall)
+                                    for(record in matched){
                                         Text(stringResource(if(record.p2pOrigin?.direction==PcmDirection.LOCAL)R.string.peer_history_local else R.string.peer_history_remote),style=MaterialTheme.typography.labelMedium)
                                         TextButton(enabled=!busy,onClick={onPeerPlayback(record)}){Text(stringResource(R.string.system_history_open_recording))}
                                         TextButton(enabled=!busy,onClick={onPeerTranscript(record)}){Text(stringResource(R.string.peer_history_transcript))}

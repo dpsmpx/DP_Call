@@ -830,4 +830,5 @@
     <string name="peer_history_local">Локальный канал P2P</string>
     <string name="peer_history_remote">Удалённый канал P2P</string>
     <string name="peer_history_transcript">Открыть расшифровку</string>
+    <string name="unified_history_recordings_only">Только звонки со связанными записями</string>
 </resources>

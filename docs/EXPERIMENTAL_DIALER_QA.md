@@ -81,3 +81,6 @@ Open from phone row/group, P2P menu and combined card; authenticate then tap Con
 
 ## M52 — P2P provenance (NOT_TESTED)
 Record two separate consented sessions, end call, import finalized pending lanes, open authenticated history and verify exact local/remote playback/transcript. Check multiple calls, stop/revoke, interrupted capture, dedup without provenance, spoofed filename, old metadata, missing journal, archive lock and backup/restore. No automatic matching older rows. M51 CI 48967093032 SUCCESS.
+
+## M53 — recording filter and restore (NOT_TESTED)
+Filter linked recordings in All, DP Call and Android source modes, intersect with contact scope/type/search. Verify new system association picker excludes authenticated P2P lanes and old links remain removable. Backup/restore metadata and recording playback; separate P2P event journal is not part of portable archive backup. Device capture/restore remains unverified. M52 CI 48973305894 SUCCESS.
