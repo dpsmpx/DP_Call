@@ -33,6 +33,8 @@ class DialContactIndex(rows:List<PhoneContactCandidate>){
             }
     }
     val shortcuts:List<PhoneContactCandidate> = PhoneContactShortcuts.assigned(entries.map{it.contact})
+    fun shortcut(key:Char):PhoneContactCandidate? =
+        if(key in '2'..'9')shortcuts.singleOrNull{it.speedSlot==key-'0'}else null
     val favorites:List<PhoneContactCandidate> = entries.asSequence().map{it.contact}.filter{it.favorite}.take(MAX_RESULTS).toList()
     /** Exact number, number prefix, whole-name prefix, word prefix, number substring.
      * Formatted/+ input searches numbers only. No matches for service codes or single digits. */

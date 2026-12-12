@@ -24,6 +24,7 @@ MANUAL_CASES = (
     "dial_background_and_duplicate_dispatch",
     "dial_t9_local_directory", "dial_t9_prefill_only_and_stale_results",
     "phone_shortcut_persistence_and_conflicts", "phone_shortcut_prefill_only",
+    "phone_speed_hold_and_stale_gesture", "phone_speed_filter_and_accessibility",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

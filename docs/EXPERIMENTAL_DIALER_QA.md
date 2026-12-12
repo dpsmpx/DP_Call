@@ -66,3 +66,6 @@ Import consenting fixture contacts, search Russian and English names, exact/form
 
 ## M47 — favorites and speed slots (NOT_TESTED)
 Verify save/clear, occupied slot refusal, slot 1 unavailable, renaming versus number edit, deletion and reimport, restart persistence, favorite filter and tie ranking. Check empty keypad assigned/favorite buttons fill only, separate call tap, pause/reopen and stale index invalidation. Test ordinary and experimental APKs; no physical results claimed.
+
+## M48 — keypad hold (NOT_TESTED)
+Check tap vs long press on assigned keys 2–9, unassigned/reserved keys, nonempty input, canceled/dragged press, screen-off, permission UI, directory update during hold, and accessibility long-click action. Holding must only prefill, no appended digit or dispatch. Explicit shortcut buttons remain available. Verify speed-slot filter, occupied marking, editor scroll at large font and overlong contact input. M47 CI 48957528605 SUCCESS; physical results pending.

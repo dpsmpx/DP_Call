@@ -807,4 +807,6 @@
     <string name="phone_speed_clear">Снять назначение</string>
     <string name="phone_speed_hint">Клавиши 2–9 подставляют номер. Для звонка нажмите кнопку вызова отдельно. Занятые позиции сначала освободите.</string>
     <string name="phone_shortcut_error">Контакт или позиция изменились. Откройте телефонную книгу заново.</string>
+    <string name="phone_speed_hold_action">Подставить номер: %1$s</string>
+    <string name="phone_speed_hold_hint">Удерживайте отмеченную клавишу при пустом поле или выберите позицию ниже. Для звонка нажмите кнопку вызова отдельно.</string>
 </resources>

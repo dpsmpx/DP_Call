@@ -808,4 +808,6 @@
     <string name="phone_speed_clear">Clear assignment</string>
     <string name="phone_speed_hint">Slots 2–9 fill the keypad; calling requires a separate tap. Occupied slots must be cleared first.</string>
     <string name="phone_shortcut_error">Contact or slot changed. Reopen the phonebook and try again.</string>
+    <string name="phone_speed_hold_action">Fill number for %1$s</string>
+    <string name="phone_speed_hold_hint">Hold a marked key on the empty keypad, or select a shortcut below. Press Call separately.</string>
 </resources>

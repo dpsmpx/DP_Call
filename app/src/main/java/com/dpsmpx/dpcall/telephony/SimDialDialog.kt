@@ -2,6 +2,13 @@
 package com.dpsmpx.dpcall.telephony
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import android.Manifest
 import android.app.KeyguardManager
 import android.os.PowerManager
@@ -22,6 +29,7 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.DialInput
 import com.dpsmpx.dpcall.archive.DialActionPolicy
 import com.dpsmpx.dpcall.archive.DialContactIndex
+import com.dpsmpx.dpcall.archive.DialKeyPolicy
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -34,6 +42,7 @@ import com.dpsmpx.dpcall.webrtc.CallState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Deliberately local transient state; system dialer asks for the final call action. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val context=LocalContext.current
@@ -109,6 +118,16 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
             input=row.number;confirmedCode=null;failed=false
         }
     }
+    fun digit(key:Char){
+        val next=DialKeyPolicy.digit(input,key,foreground(),!permissionPending&&!dispatched)?:return
+        input=next;failed=false;confirmedCode=null
+    }
+    fun longPress(key:Char,expected:DialContactIndex?,expectedGeneration:Long){
+        if(!active||foregroundGeneration!=expectedGeneration)return
+        val row=DialKeyPolicy.shortcut(expected,directory?.getOrNull(),key,input,
+            foreground(),!permissionPending&&!dispatched)?:return
+        prefill(row,expected,"")
+    }
     fun open() {
         val liveManaged=ExperimentalDialer.isHeld(context)
         val action=DialActionPolicy.action(input,confirmedCode,managed,liveManaged,
@@ -148,14 +167,32 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                     enabled=editing,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                     label={Text(stringResource(R.string.sim_dial_number))},isError=input.isNotBlank()&&destination==null)
                 for(row in listOf("123","456","789","*0#")) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    for(c in row) OutlinedButton(onClick={
-                        if(input.length<DialInput.MAX_LENGTH)input+=c
-                        failed=false;confirmedCode=null
-                    },modifier=Modifier.weight(1f),enabled=editing,contentPadding=PaddingValues(horizontal=2.dp,vertical=4.dp)){
-                        Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally){
-                            Text(c.toString())
-                            val letters=DialContactIndex.keyLetters(c,russian)
-                            if(letters.isNotEmpty())Text(letters,style=MaterialTheme.typography.labelSmall,maxLines=1)
+                    for(c in row){
+                        val assigned=if(input.isEmpty())index?.shortcut(c)else null
+                        val holdLabel=if(assigned!=null)stringResource(R.string.phone_speed_hold_action,assigned.name)else null
+                        val canHold=assigned!=null&&editing&&active
+                        val shape=RoundedCornerShape(24.dp)
+                        // Replacing the index or leaving the empty keypad disposes the gesture node.
+                        // A press begun on an old assignment must not resolve a new assignment.
+                        key(c,index,generation,input.isEmpty()){
+                            Surface(
+                                modifier=Modifier.weight(1f).heightIn(min=48.dp).clip(shape).combinedClickable(
+                                    enabled=editing&&active,role=Role.Button,onClick={digit(c)},
+                                    onLongClickLabel=holdLabel,
+                                    onLongClick=if(canHold){{longPress(c,index,generation)}}else null),
+                                shape=shape,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline),
+                                color=MaterialTheme.colorScheme.surface
+                            ){
+                                Column(Modifier.padding(horizontal=2.dp,vertical=5.dp),
+                                    horizontalAlignment=Alignment.CenterHorizontally,
+                                    verticalArrangement=Arrangement.Center){
+                                    Text(c.toString()+(if(assigned!=null)" ·" else ""),
+                                        color=if(editing&&active)MaterialTheme.colorScheme.onSurface else
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha=0.38f))
+                                    val letters=DialContactIndex.keyLetters(c,russian)
+                                    if(letters.isNotEmpty())Text(letters,style=MaterialTheme.typography.labelSmall,maxLines=1)
+                                }
+                            }
                         }
                     }
                 }
@@ -168,6 +205,7 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 if(input.isEmpty()&&editing&&index!=null){
                     if(index.shortcuts.isNotEmpty()){
                         Text(stringResource(R.string.phone_speed_dial),style=MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.phone_speed_hold_hint),style=MaterialTheme.typography.bodySmall)
                         for(row in index.shortcuts)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
                             Text("${row.speedSlot} · ${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }

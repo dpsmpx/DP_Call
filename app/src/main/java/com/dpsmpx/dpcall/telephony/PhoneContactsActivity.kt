@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -179,9 +181,10 @@ class PhoneContactsActivity:ComponentActivity(){
         var query by remember{mutableStateOf("")}
         var filter by remember{mutableStateOf<PhoneContactSource?>(null)}
         var favoritesOnly by remember{mutableStateOf(false)}
+        var assignedOnly by remember{mutableStateOf(false)}
         val current=preview
-        val rows=remember(current,saved,filter,query,favoritesOnly){
-            (current?.contacts?:saved).filter{(current!=null||!favoritesOnly||it.favorite)&&(filter==null||it.source==filter) &&
+        val rows=remember(current,saved,filter,query,favoritesOnly,assignedOnly){
+            (current?.contacts?:saved).filter{(current!=null||!favoritesOnly||it.favorite)&&(current!=null||!assignedOnly||it.speedSlot in 2..9)&&(filter==null||it.source==filter) &&
                 ContactDirectorySearch.matchesPhone(it,query)}.sortedWith(compareBy<PhoneContactCandidate>({!it.favorite},{it.name.lowercase()},{it.number}))
         }
         val groups=remember(rows){PhoneContactImport.groups(rows)}
@@ -197,7 +200,7 @@ class PhoneContactsActivity:ComponentActivity(){
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedTextField(name,{name=it.take(256)},singleLine=true,
                             label={Text(stringResource(R.string.phone_contacts_name))},enabled=!busy&&anchor==null)
-                        OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH)},singleLine=true,
+                        OutlinedTextField(number,{number=it.take(DialInput.MAX_LENGTH+1)},singleLine=true,
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                             label={Text(stringResource(R.string.sim_dial_number))},enabled=!busy,
                             isError=number.isNotBlank()&&!valid)
@@ -215,7 +218,7 @@ class PhoneContactsActivity:ComponentActivity(){
             AlertDialog(onDismissRequest={if(!busy)shortcutRow=null},
                 title={Text(stringResource(R.string.phone_shortcuts))},
                 text={
-                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(row.name)
                         Text(row.number)
                         Row{
@@ -227,7 +230,7 @@ class PhoneContactsActivity:ComponentActivity(){
                             for(key in keys){
                                 val occupied=saved.any{it.number!=row.number&&it.speedSlot==key}
                                 FilterChip(selected=slot==key,enabled=!busy&&!occupied,onClick={slot=if(slot==key)null else key},
-                                    label={Text(key.toString())})
+                                    label={Text(key.toString()+(if(occupied)" ·" else ""))})
                             }
                         }
                         TextButton(enabled=!busy&&slot!=null,onClick={slot=null}){Text(stringResource(R.string.phone_speed_clear))}
@@ -288,7 +291,12 @@ class PhoneContactsActivity:ComponentActivity(){
                         }
                     }
                 }
-                if(current==null)FilterChip(selected=favoritesOnly,onClick={favoritesOnly=!favoritesOnly},label={Text(stringResource(R.string.phone_favorites))})
+                if(current==null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    FilterChip(selected=favoritesOnly,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
+                        label={Text(stringResource(R.string.phone_favorites))})
+                    FilterChip(selected=assignedOnly,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
+                        label={Text(stringResource(R.string.phone_speed_dial))})
+                }
                 OutlinedTextField(query,{query=it.take(256)},singleLine=true,modifier=Modifier.fillMaxWidth(),
                     label={Text(stringResource(R.string.phone_contacts_search))})
                 if(current!=null){
