@@ -72,6 +72,8 @@ class QaTests(unittest.TestCase):
     def test_manual_case_ids_unique_and_unverified(self):
         self.assertEqual(len(qa.MANUAL_CASES),len(set(qa.MANUAL_CASES)))
         self.assertIn("screen_off_and_stale_scoped_entry",qa.MANUAL_CASES)
+        self.assertTrue({"dial_entry_replacement_and_malformed_uri","dial_permission_consent_reset",
+                         "dial_background_and_duplicate_dispatch"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")

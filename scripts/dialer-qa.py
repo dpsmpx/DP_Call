@@ -20,6 +20,8 @@ MANUAL_CASES = (
     "mute_route_timeout_and_call_switch", "callback_failure_and_service_rebind",
     "conference_root_notification", "pending_incoming_screen_wake",
     "screen_off_and_stale_scoped_entry", "audio_during_lifecycle_transition",
+    "dial_entry_replacement_and_malformed_uri", "dial_permission_consent_reset",
+    "dial_background_and_duplicate_dispatch",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

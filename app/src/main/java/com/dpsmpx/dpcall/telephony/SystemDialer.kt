@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.telecom.TelecomManager
-import android.content.ActivityNotFoundException
 import com.dpsmpx.dpcall.archive.DialInput
 
 /** Interim handoff; the selected system dialer owns final call placement.
@@ -15,7 +14,7 @@ internal object SystemDialer {
     fun open(context:Context,raw:String):Boolean{
         val dest=DialInput.parse(raw)?:return false
         val telecom=context.getSystemService(TelecomManager::class.java)
-        val current=try{telecom?.defaultDialerPackage}catch(_:SecurityException){return false}
+        val current=try{telecom?.defaultDialerPackage}catch(_:RuntimeException){return false}
         if(current==context.packageName && ExperimentalDialer.isHeld(context)){
             return launch(context,Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",dest.value,null))
                 .setClass(context,DialEntryActivity::class.java))
@@ -25,9 +24,11 @@ internal object SystemDialer {
     fun handoff(context:Context,raw:String):Boolean{
         val dest=DialInput.parse(raw)?:return false
         val telecom=context.getSystemService(TelecomManager::class.java)
-        val current=try{telecom?.defaultDialerPackage}catch(_:SecurityException){return false}
+        val current=try{telecom?.defaultDialerPackage}catch(_:RuntimeException){return false}
+        // Unknown role in an exported experimental dialer must not recurse via an implicit intent.
+        if(current.isNullOrBlank()&&ExperimentalDialer.enabled)return false
         val target=if(current==context.packageName){
-            if(Build.VERSION.SDK_INT>=29)try{telecom.systemDialerPackage}catch(_:SecurityException){null}
+            if(Build.VERSION.SDK_INT>=29)try{telecom.systemDialerPackage}catch(_:RuntimeException){null}
             else null
         }else current
         // Never send an unpinned ACTION_DIAL if our own package holds the role.
@@ -37,5 +38,5 @@ internal object SystemDialer {
         return launch(context,intent)
     }
     private fun launch(context:Context,intent:Intent):Boolean=try{context.startActivity(intent);true}
-        catch(_:ActivityNotFoundException){false}catch(_:SecurityException){false}
+        catch(_:RuntimeException){false}
 }
