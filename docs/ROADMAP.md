@@ -105,3 +105,5 @@
 - M29: throttled fail-closed background conditions, event revocation, guarded stale callbacks, private coarse progress, capability cleanup. Verify on physical device before relying on background ASR.
 
 - M30: optional SAF import on authenticated foreground unlock; cancellation and bounded scanning, incremental encrypted ASR queue checkpoints, no change to originals. M24–M29 integrated at f5a981f.
+
+- M31: durable per-record encrypted ASR import intent with replay recovery and safe marker cleanup; exact-content duplicate preflight avoids redundant encrypted writes for known-size duplicates. Device performance and power-loss QA pending.

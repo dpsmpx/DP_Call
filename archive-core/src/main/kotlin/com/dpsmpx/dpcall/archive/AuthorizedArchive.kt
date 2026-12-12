@@ -30,7 +30,14 @@ class AuthorizedArchive(
 
     fun import(source: AudioSource): ImportResult = importGuarded(source,::guard)
 
-    private fun importGuarded(source:AudioSource,check:()->Unit):ImportResult {
+    fun importWithAsrIntent(source:AudioSource,modelHash:String?,cancelled:()->Boolean={false}):ImportResult{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Import cancelled")}
+        return importGuarded(source,check,modelHash)
+    }
+    fun recoverImportAsr(policy:AutoAsrPolicy,modelHash:String):AutoAsrPolicy.Decision=
+        store.recoverImportAsr(policy,modelHash,::guard)
+
+    private fun importGuarded(source:AudioSource,check:()->Unit,modelHash:String?=null):ImportResult {
         check()
         val guarded = source.copy(open = {
             check()
@@ -42,7 +49,7 @@ class AuthorizedArchive(
                 }
             }
         })
-        return store.importChecked(guarded, check).also { check() }
+        return store.importCheckedWithAsr(guarded,modelHash,check).also { check() }
     }
 
     /** Trusted platform adapter only: journalRoot is private app storage, never an IPC/user path.

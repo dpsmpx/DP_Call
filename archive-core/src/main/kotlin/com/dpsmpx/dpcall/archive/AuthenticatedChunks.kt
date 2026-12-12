@@ -40,6 +40,24 @@ internal object AuthenticatedChunks {
         size, md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     )
 
+    fun hash(input:InputStream,guard:()->Unit):Digest{
+        val md=MessageDigest.getInstance("SHA-256")
+        val buffer=ByteArray(BLOCK)
+        var size=0L
+        try{
+            while(true){
+                guard()
+                var n=input.read(buffer)
+                if(n==0){val one=input.read();if(one<0)n=-1 else{buffer[0]=one.toByte();n=1}}
+                if(n<0)break
+                md.update(buffer,0,n)
+                size=Math.addExact(size,n.toLong())
+            }
+            guard()
+            return digest(size,md)
+        }finally{buffer.fill(0)}
+    }
+
     fun encrypt(input: InputStream, output: OutputStream, key: SecretKey, context: ByteArray): Digest {
         val out = DataOutputStream(output)
         val md = MessageDigest.getInstance("SHA-256")

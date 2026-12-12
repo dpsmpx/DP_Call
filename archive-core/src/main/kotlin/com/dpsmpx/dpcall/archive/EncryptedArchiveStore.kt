@@ -26,6 +26,7 @@ class EncryptedArchiveStore(
     // In-memory index lives only for an authorized store instance. Disk remains the source of truth.
     private var catalog: MutableMap<UUID, ArchiveRecording>? = null
     private var byDigest: MutableMap<String, ArchiveRecording>? = null
+    private val knownSizes=HashSet<Long>()
     init { Files.createDirectories(root) }
 
     private fun ensureIndex() {
@@ -33,6 +34,7 @@ class EncryptedArchiveStore(
         val rows = loadCatalog()
         byDigest = rows.associateBy { it.sha256 }.toMutableMap()
         catalog = rows.associateBy { it.id }.toMutableMap()
+        knownSizes.addAll(rows.map{it.byteCount})
     }
 
     internal fun pendingRecordings()=PendingRecordings(root.resolve(".p2p-recordings"),key)
@@ -45,9 +47,22 @@ class EncryptedArchiveStore(
     override fun import(source: AudioSource): ImportResult = importChecked(source) {}
 
     @Synchronized
-    internal fun importChecked(source: AudioSource, guard: () -> Unit): ImportResult {
+    internal fun importChecked(source: AudioSource, guard: () -> Unit): ImportResult =
+        importCheckedWithAsr(source,null,guard)
+
+    @Synchronized
+    internal fun importCheckedWithAsr(source:AudioSource,modelHash:String?,guard:()->Unit):ImportResult{
         guard()
         ImportPolicy.rejection(source.displayName)?.let { return ImportResult.Rejected(it) }
+        require(modelHash==null||modelHash.matches(Regex("[0-9a-f]{64}")))
+        ensureIndex()
+        // Size is an optimization hint ONLY. A duplicate requires full content SHA-256 and length.
+        if(source.sizeHint in knownSizes){
+            val digest=source.open().use{AuthenticatedChunks.hash(it,guard)}
+            guard()
+            byDigest!![digest.sha256]?.takeIf{it.byteCount==digest.size}?.let{return ImportResult.Duplicate(it)}
+            if(digest.size==0L)return ImportResult.Rejected(ImportResult.Reason.EMPTY)
+        }
         val id = UUID.randomUUID()
         val staging = Files.createTempDirectory(root, ".stage-")
         try {
@@ -80,16 +95,28 @@ class EncryptedArchiveStore(
                     out.fd.sync()
                 }
             } finally { metadata.fill(0) }
+            // Publish the encrypted ASR intent together with the audio and metadata.
+            if(modelHash!=null){
+                val bytes=modelHash.toByteArray(Charsets.US_ASCII)
+                try{
+                    FileOutputStream(staging.resolve("asr-intent.enc").toFile()).use{out->
+                        AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,context(id,"asr-intent:"+record.sha256))
+                        out.fd.sync()
+                    }
+                }finally{bytes.fill(0)}
+            }
             // No non-atomic fallback: failed commit leaves no visible partial record.
             guard()
             Files.move(staging, path(id), StandardCopyOption.ATOMIC_MOVE)
             catalog!![id] = record
             byDigest!![record.sha256] = record
+            knownSizes.add(record.byteCount)
             return ImportResult.Added(record)
         } finally {
             if (Files.exists(staging)) {
                 Files.deleteIfExists(staging.resolve("audio.enc"))
                 Files.deleteIfExists(staging.resolve("meta.enc"))
+                Files.deleteIfExists(staging.resolve("asr-intent.enc"))
                 Files.deleteIfExists(staging)
             }
         }
@@ -213,7 +240,55 @@ class EncryptedArchiveStore(
         } finally { clear.wipe() }
     }
     @Synchronized
-    internal fun clearAsrQueue(guard: () -> Unit) { guard(); Files.deleteIfExists(root.resolve("asr-queue.enc")) }
+    internal fun clearAsrQueue(guard: () -> Unit) {
+        guard()
+        // A crash between queue commit and marker cleanup must not resurrect cleared work.
+        pendingAsrQueue(guard)?.ids?.forEach{id->
+            guard()
+            Files.deleteIfExists(path(id).resolve("asr-intent.enc"))
+        }
+        guard()
+        Files.deleteIfExists(root.resolve("asr-queue.enc"))
+    }
+
+    /** Recover only explicit durable import intents, never infer consent from existing audio.
+     * Save queue before deleting markers: interruption is replay-safe. */
+    @Synchronized
+    internal fun recoverImportAsr(policy:AutoAsrPolicy,hash:String,guard:()->Unit):AutoAsrPolicy.Decision{
+        guard()
+        val current=pendingAsrQueue(guard)
+        if(policy.mode==AutoAsrPolicy.Mode.MANUAL)return AutoAsrPolicy.Decision(current)
+        require(hash.matches(Regex("[0-9a-f]{64}")))
+        ensureIndex()
+        val enrolled=current?.takeIf{it.modelHash==hash}?.ids.orEmpty().toHashSet()
+        val accepted=ArrayList<UUID>()
+        val already=ArrayList<UUID>()
+        val capacity=if(current==null)PendingAsrQueue.MAX_RECORDS
+            else if(current.automatic&&current.modelHash==hash)PendingAsrQueue.MAX_RECORDS-current.ids.size else 0
+        var deferred=false
+        for(record in catalog!!.values){
+            guard()
+            val marker=path(record.id).resolve("asr-intent.enc")
+            if(Files.notExists(marker))continue
+            val clear=BoundedBytes(64)
+            val actual=try{
+                Files.newInputStream(marker).use{
+                    AuthenticatedChunks.decrypt(it,clear,key,context(record.id,"asr-intent:"+record.sha256),64)
+                }
+                val bytes=clear.toByteArray()
+                try{String(bytes,Charsets.US_ASCII)}finally{bytes.fill(0)}
+            }finally{clear.wipe()}
+            if(!actual.matches(Regex("[0-9a-f]{64}")))throw IOException("Invalid ASR import intent")
+            if(actual!=hash){deferred=true;continue}
+            if(record.id in enrolled){already.add(record.id);continue}
+            if(accepted.size<capacity)accepted.add(record.id) else deferred=true
+        }
+        val decision=AutoAsrPolicy.enqueue(policy,current,hash,accepted)
+        val next=decision.queue
+        if(next!=null&&next!=current)saveAsrQueue(next,guard)
+        for(id in already+accepted){guard();Files.deleteIfExists(path(id).resolve("asr-intent.enc"))}
+        return AutoAsrPolicy.Decision(next,deferred||decision.deferred)
+    }
 
     private val taskContext = "dp-call-archive-v1:private-tasks".toByteArray(Charsets.UTF_8)
     @Synchronized
@@ -384,6 +459,7 @@ class EncryptedArchiveStore(
                 if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue
                 Files.deleteIfExists(dir.resolve("audio.enc"))
                 Files.deleteIfExists(dir.resolve("meta.enc"))
+                Files.deleteIfExists(dir.resolve("asr-intent.enc"))
                 // Unexpected content is not recursively deleted.
                 Files.deleteIfExists(dir)
                 count++

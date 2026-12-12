@@ -726,7 +726,7 @@
     <string name="archive_auto_asr_scheduled">At selected local hour</string>
     <string name="archive_auto_asr_hour">Hour: %1$02d:00</string>
     <string name="archive_auto_asr_charging">Only start while charging</string>
-    <string name="archive_auto_asr_deferred">New recordings were not added to the automatic queue: another queue or its size limit prevents it. You can queue them manually.</string>
+    <string name="archive_auto_asr_deferred">Some automatic import intents are waiting for a compatible queue or free queue capacity. They remain encrypted; retry on the next unlock.</string>
     <string name="archive_auto_asr_min_battery">Minimum battery</string>
     <string name="archive_auto_asr_wait_charging">Automatic ASR waits for charging.</string>
     <string name="archive_auto_asr_wait_battery">Automatic ASR waits for sufficient battery.</string>

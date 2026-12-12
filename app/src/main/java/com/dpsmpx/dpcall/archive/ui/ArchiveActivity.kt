@@ -402,6 +402,7 @@ class ArchiveActivity : ComponentActivity() {
         val stamp = generation
         val policy = ArchiveSessionPolicy(SystemClock::elapsedRealtime, timeout * 60_000L)
         val credentialConfirmed = deviceConfirmed
+        val asrPolicy=autoAsr
         busy = true
         status = null
         operation = lifecycleScope.launch {
@@ -420,7 +421,8 @@ class ArchiveActivity : ComponentActivity() {
                             store.discardInterruptedImports()
                             policy.authenticated()
                             val opened = AuthorizedArchive(store, policy)
-                            Triple(opened,opened.list(),opened.pendingAsrQueue())
+                            val recovered=opened.recoverImportAsr(asrPolicy,VoskModelRepository.SMALL_RU.sha256)
+                            Triple(opened,opened.list(),recovered)
                         } finally { password?.fill('\u0000') }
                     }
                 }
@@ -428,7 +430,8 @@ class ArchiveActivity : ComponentActivity() {
                     session = policy
                     archive = pair.first
                     rows = pair.second
-                    pendingQueue = pair.third
+                    pendingQueue = pair.third.queue
+                    autoQueueWarning=pair.third.deferred
                     unlocked = true
                     passwordMode = false
                 } else pair.first.revoke()
@@ -991,28 +994,31 @@ class ArchiveActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     WRITER.withLock {
-                        val enqueuer=ImportAsrEnqueuer(policy,VoskModelRepository.SMALL_RU.sha256,
-                            active::pendingAsrQueue,active::saveAsrQueue)
+                        val hash=VoskModelRepository.SMALL_RU.sha256
+                        val intent=hash.takeIf{policy.mode!=AutoAsrPolicy.Mode.MANUAL}
+                        val cancelled={ !workerJob.isActive || !active.isAuthorized() || !callsPermitArchive() }
                         var failed:Throwable?=null
+                        var decision=AutoAsrPolicy.Decision(active.pendingAsrQueue())
                         val result=try{
-                            BatchImport.run(sources,{source->active.import(source).also{enqueuer.record(it)}},
-                                cancelled = { !workerJob.isActive || !active.isAuthorized() || !callsPermitArchive() },
-                                progress = { update ->
-                                    runOnUiThread { if (stamp == generation && importing) progress = update }
+                            BatchImport.run(sources,{source->active.importWithAsrIntent(source,intent,cancelled)},
+                                cancelled=cancelled,
+                                progress={update->
+                                    runOnUiThread{if(stamp==generation&&importing)progress=update}
                                 })
                         }catch(e:Throwable){failed=e;throw e}
                         finally{
                             if(active.isAuthorized()&&callsPermitArchive()){
-                                try{enqueuer.flush()}catch(e:Exception){
+                                try{
+                                    decision=active.recoverImportAsr(policy,hash)
+                                    val deferred=decision.deferred
+                                    runOnUiThread{if(stamp==generation&&active.isAuthorized())autoQueueWarning=deferred}
+                                }catch(e:Exception){
                                     val original=failed
                                     if(original!=null)original.addSuppressed(e) else throw e
                                 }
                             }
-                            if(enqueuer.deferred)runOnUiThread{
-                                if(stamp==generation&&active.isAuthorized())autoQueueWarning=true
-                            }
                         }
-                        Triple(result,active.pendingAsrQueue(),enqueuer.deferred)
+                        Triple(result,decision.queue,decision.deferred)
                     }
                 }
                 if(stamp==generation&&active.isAuthorized()){
