@@ -1,0 +1,14 @@
+<resources>
+    <string name="system_block_title">Системная блокировка номеров Android</string>
+    <string name="system_block_notice">Отдельно от локального фильтра. Android может блокировать вызовы и сообщения во всех приложениях. Локальное разрешение не отменяет системную блокировку. Автосинхронизации нет.</string>
+    <string name="system_block_unavailable">Недоступно: необходима роль системной звонилки, поддерживаемый пользователь и доступ к системной базе.</string>
+    <string name="system_block_unknown">Состояние Android: неизвестно</string>
+    <string name="system_block_blocked">Состояние Android: заблокирован</string>
+    <string name="system_block_not_blocked">Состояние Android: не заблокирован</string>
+    <string name="system_block_check">Проверить системное состояние</string>
+    <string name="system_block_add">Заблокировать в Android</string>
+    <string name="system_block_manage">Управление и разблокировка в Android</string>
+    <string name="system_block_confirm">Добавить %1$s в системный список Android? Вызовы и сообщения могут блокироваться во всех приложениях.</string>
+    <string name="system_block_added">Системная блокировка подтверждена.</string>
+    <string name="system_block_unconfirmed">Результат системной операции не подтверждён. Проверьте состояние или настройки Android перед повтором.</string>
+</resources>

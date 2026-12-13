@@ -117,6 +117,7 @@ class LocalScreeningActivity : ComponentActivity() {
                         Text(stringResource(if (action == Action.BLOCK) R.string.screening_block else R.string.screening_allow))
                     }
                 }
+                SystemBlockAction(!busy)
                 ScreeningImportAction(snapshot, !busy) { plan, done ->
                     change({ com.dpsmpx.dpcall.archive.ScreeningRuleImport.apply(it, plan) }, done)
                 }
