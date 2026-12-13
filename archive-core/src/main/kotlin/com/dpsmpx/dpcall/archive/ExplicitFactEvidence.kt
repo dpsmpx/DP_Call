@@ -131,6 +131,16 @@ object ExplicitFactEvidence{
         return found
     }
 
+    /** Ranking only, not entailment or a filter. Unknown/compound questions retain
+     * lexical retrieval order. A competing explicit value ranks after neutral text. */
+    internal fun priority(quote:String,required:Set<ExplicitFactKind>,targets:Map<ExplicitFactKind,String>):Int{
+        val kind=required.singleOrNull()?:return 1
+        if(kind !in targets)return 1
+        val raw=markers(quote)
+        if(kind !in raw)return 1
+        return if(kind in targetMarkers(quote,targets,raw))2 else 0
+    }
+
     internal fun assess(required:Set<ExplicitFactKind>,selection:EvidenceSelectionResult,
                         guard:()->Unit={},
                         targets:Map<ExplicitFactKind,String> = emptyMap()):ExplicitFactGateResult{
