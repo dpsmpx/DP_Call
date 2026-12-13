@@ -30,15 +30,6 @@ private fun typeLabel(type:HistoryType)=when(type){
     HistoryType.ELSEWHERE->R.string.system_history_elsewhere
     HistoryType.OTHER->R.string.sim_audio_unknown
 }
-private fun systemLabel(kind:SystemCallKind)=when(kind){
-    SystemCallKind.INCOMING->R.string.system_history_incoming
-    SystemCallKind.OUTGOING->R.string.system_history_outgoing
-    SystemCallKind.MISSED->R.string.system_history_missed
-    SystemCallKind.REJECTED->R.string.system_history_rejected
-    SystemCallKind.BLOCKED->R.string.system_history_blocked
-    SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
-    SystemCallKind.OTHER->R.string.sim_audio_unknown
-}
 @Composable
 internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
@@ -114,7 +105,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                                     Text(stringResource(R.string.unified_history_system),style=MaterialTheme.typography.labelMedium)
                                     row.name?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
                                     Text(row.entry.number?:stringResource(R.string.managed_call_private))
-                                    Text(stringResource(R.string.system_history_row,stringResource(systemLabel(row.entry.kind)),row.entry.durationSec))
+                                    Text(stringResource(R.string.system_history_row,stringResource(systemHistoryKindLabel(row.entry.kind)),row.entry.durationSec))
                                     TextButton(enabled=!busy,onClick={onLinks(row.entry)}){
                                         Text(if(row.links>0)stringResource(R.string.system_history_linked,row.links)
                                             else stringResource(R.string.system_history_link_recording))

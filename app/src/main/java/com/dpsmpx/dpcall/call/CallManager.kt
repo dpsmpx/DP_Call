@@ -173,9 +173,7 @@ object CallManager {
     private var connectionEpoch = 0
 
     // Маршруты собеседника: до установки его описания копятся, потом применяются.
-    private var remoteDescriptionSet = false
-    private val pendingRemoteCandidates = LinkedHashSet<String>()
-    private val appliedRemoteCandidates = HashSet<String>()
+    private val remoteIceCandidates = RemoteIceCandidates()
     private var candidateFlushScheduled = false
     private var sentCandidateCount = 0
     private var setupGraceScheduled = false
@@ -973,31 +971,16 @@ object CallManager {
     }
 
     private fun onRemoteDescriptionSet(candidates: List<String>) {
-        remoteDescriptionSet = true
-        val all = candidates + pendingRemoteCandidates
-        pendingRemoteCandidates.clear()
-        all.forEach { addRemoteCandidate(it) }
+        remoteIceCandidates.onDescriptionSet(candidates,::addRemoteCandidate)
     }
 
     private fun addRemoteCandidate(candidateSdp: String) {
-        if (candidateSdp in appliedRemoteCandidates) return
-        // Предел на звонок: собеседник не должен заставить нас перебирать тысячи адресов.
-        if (appliedRemoteCandidates.size + pendingRemoteCandidates.size >= SignalCodec.MAX_CANDIDATES * 2) return
-        if (!remoteDescriptionSet) {
-            pendingRemoteCandidates += candidateSdp
-            return
-        }
-        appliedRemoteCandidates += candidateSdp
+        if(!remoteIceCandidates.accept(candidateSdp))return
         try {
-            val parts = candidateSdp.split('|', limit = 3)
-            val candidate = if (parts.size == 3) {
-                IceCandidate(parts[0], parts[1].toIntOrNull() ?: 0, parts[2])
-            } else {
-                IceCandidate("0", 0, candidateSdp)
-            }
-            pcm?.addIceCandidate(candidate)
-            val type = Regex(" typ (\\w+)").find(candidateSdp)?.groupValues?.get(1) ?: "?"
-            AppLog.add(TAG, "remote candidate added: $type (total ${appliedRemoteCandidates.size})")
+            val fields=RemoteIceCandidateFields.parse(candidateSdp)
+            pcm?.addIceCandidate(IceCandidate(fields.mid,fields.index,fields.sdp))
+            val type=RemoteIceCandidateFields.type(candidateSdp)
+            AppLog.add(TAG, "remote candidate added: $type (total ${remoteIceCandidates.appliedCount})")
         } catch (e: Exception) {
             AppLog.add(TAG, "remote candidate rejected: $e")
         }
@@ -1479,9 +1462,7 @@ object CallManager {
         resendJob = null
         candidateResendJob?.cancel()
         candidateResendJob = null
-        remoteDescriptionSet = false
-        pendingRemoteCandidates.clear()
-        appliedRemoteCandidates.clear()
+        remoteIceCandidates.reset()
         candidateFlushScheduled = false
         sentCandidateCount = 0
         setupGraceScheduled = false
