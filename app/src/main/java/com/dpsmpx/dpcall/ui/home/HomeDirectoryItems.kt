@@ -180,8 +180,8 @@ internal fun LazyListScope.homeDirectoryItems(
         ContactItem(
             contact = contact,
             onCall = { onCall(contact) },
-            onRename = { contactToRename = contact },
-            onDelete = { contactToDelete = contact },
+            onRename = { onRename(contact) },
+            onDelete = { onDelete(contact) },
             onHistory = { onHistory(contact.code,emptyList()) }
         )
     }

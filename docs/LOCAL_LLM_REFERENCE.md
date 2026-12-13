@@ -79,3 +79,7 @@ Acceptance: compile exact source and run both weights on host, record real resul
 ## M80 — physical LLM acceptance records
 
 [Открыть раздел](LOCAL_LLM_REFERENCE_M77_M80.md#m80--physical-llm-acceptance-records)
+
+### M73 — integrated Lint and PR coverage
+
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m73--integrated-lint-and-pr-coverage)

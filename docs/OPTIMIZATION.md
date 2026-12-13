@@ -84,3 +84,5 @@ Source: https://github.com/dpsmpx/DP_Call/actions/runs/49121531945 and https://g
 ## Закрытие отдельного этапа оптимизации
 
 O11 CI 49126199454 SUCCESS. По решению владельца 13.12.2026 дальнейшие алгоритмические и ресурсные оптимизации отложены до полной функциональности. Следующий пакет ограничен структурным разбиением и документацией. Все измерения выше исторические; не считать их приёмкой устройства. После структурного CI вернуться к реализации ТЗ.
+
+Structural check: all 78 ArchiveActivity and 38 CallManager moved method bodies exactly match the original after normalizing receiver qualification, indentation and four public forwarding method names; owner bodies otherwise unchanged except same-module visibility. Initial structural CI 49130387579 failed Standard/Tor Kotlin compilation on two missed directory rename/delete captures; replace with the already passed callbacks, preserving original state assignments. Restore two nested documentation anchors at original paths. No checks disabled. Follow-up CI pending.
