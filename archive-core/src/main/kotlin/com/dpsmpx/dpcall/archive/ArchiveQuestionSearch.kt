@@ -44,8 +44,9 @@ object ArchiveQuestionSearch{
             guard()
             if(current==null){missing++;continue}
             searched++
+            val remaining=MAX_SCAN_CHARS-chars
             val report=RussianQuestionRetriever.retrieveBounded(record.id,current,query,
-                minOf(MAX_SCAN_CHARS-chars,RussianConversationNotes.MAX_SCAN_CHARS),guard)
+                minOf(remaining,RussianConversationNotes.MAX_SCAN_CHARS),guard)
             chars+=report.scannedChars;scanned+=report.scannedSegments;skipped+=report.skippedLong
             limited=limited||report.limited
             for(match in report.matches){
@@ -58,6 +59,9 @@ object ArchiveQuestionSearch{
                     if(order.compare(candidate,best.peek())<0){best.poll();best.add(candidate)}
                 }
             }
+            // Top-K truncation is not a scan-budget failure. Stop only when the
+            // global remaining character budget cannot fit the next utterance.
+            if(report.scanTruncated&&remaining<=RussianConversationNotes.MAX_SCAN_CHARS)break
         }
         guard()
         return ArchiveQuestionReport(best.sortedWith(order),eligible.size,visited,searched,missing,failures,

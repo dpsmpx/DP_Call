@@ -265,6 +265,29 @@ class AuthorizedArchive(
             read={other->store.readTranscript(other,check)},guard=check).also{check()}
     }
 
+    /** Prepare only from current authenticated sources. No model invocation, storage or transport. */
+    fun prepareEvidenceSelection(question:String,candidates:List<EvidenceCandidate>,
+        cancelled:()->Boolean={false}):EvidenceSelectionRequest{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Selection cancelled")}
+        check()
+        val request=LocalEvidenceSelection.prepare(question,candidates,check)
+        for((id,items) in request.sources.groupBy{it.candidate.recordingId}){
+            check()
+            val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing source")
+            require(items.all{check();QuestionEvidence.matches(current,it.candidate.evidence)}){"Source changed"}
+        }
+        check()
+        return request
+    }
+
+    /** No unverified generated prose crosses this result boundary. */
+    fun resolveEvidenceSelection(request:EvidenceSelectionRequest,answer:String,complete:Boolean,
+        cancelled:()->Boolean={false}):EvidenceSelectionResult{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Selection cancelled")}
+        return LocalEvidenceSelection.resolve(request,answer,complete,
+            current={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

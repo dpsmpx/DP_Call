@@ -65,6 +65,20 @@ class ArchiveQuestionSearchTest{
         assertEquals(2000L,result.scannedSegments)
         assertTrue(result.limited)
     }
+    @Test fun remainderTooSmallStopsAtGlobalBudget(){
+        val records=(1..7).map{record(it)}
+        val value=transcript(*Array(501){"я".repeat(3999)})
+        val result=ArchiveQuestionSearch.search(records,0,"договор",read={value})
+        assertEquals(5,result.visitedRecords)
+        assertTrue(result.limited)
+        assertEquals(2000L,result.scannedSegments)
+    }
+    @Test fun resultCapDoesNotStopRemainingRecords(){
+        val records=(1..3).map{record(it)}
+        val result=ArchiveQuestionSearch.search(records,0,"договор",read={transcript(*Array(20){"Договор готов"})})
+        assertEquals(3,result.visitedRecords)
+        assertEquals(12,result.matches.size)
+    }
     @Test fun oversizedAndEmptyAreExplicit(){
         val result=ArchiveQuestionSearch.search(listOf(record(1)),0,"договор",read={transcript("я".repeat(4097))})
         assertEquals(1L,result.skippedLong);assertTrue(result.matches.isEmpty())

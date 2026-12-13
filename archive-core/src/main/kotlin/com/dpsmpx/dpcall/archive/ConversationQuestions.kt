@@ -8,7 +8,7 @@ import java.util.PriorityQueue
 
 data class QuestionMatch(val evidence:NoteEvidence,val matchedTerms:Int,val exactTerms:Int,val totalTerms:Int,val phrase:Boolean=false)
 data class QuestionReport(val recordingId:UUID,val matches:List<QuestionMatch>,val totalSegments:Int,
-    val scannedSegments:Int,val skippedLong:Int,val limited:Boolean,val usableQuery:Boolean,val scannedChars:Int=0)
+    val scannedSegments:Int,val skippedLong:Int,val limited:Boolean,val usableQuery:Boolean,val scannedChars:Int=0,val scanTruncated:Boolean=false)
 
 /** A local evidence retrieval boundary, not a generative model or remote client.
  * Consumers may display only verified source quotations, not generated answers. */
@@ -89,6 +89,6 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
             QuestionMatch(NoteEvidence(ranked.index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)),ranked.matched,ranked.exact,query.size,ranked.phrase)
         }
         guard()
-        return QuestionReport(id,result,rows.size,scanned,skipped,limited||matches>MAX_RESULTS,true,chars)
+        return QuestionReport(id,result,rows.size,scanned,skipped,limited||matches>MAX_RESULTS,true,chars,limited)
     }
 }
