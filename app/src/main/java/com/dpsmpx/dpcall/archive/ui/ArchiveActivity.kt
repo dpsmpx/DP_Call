@@ -2101,30 +2101,15 @@ class ArchiveActivity : ComponentActivity() {
         historyLinkCandidates=emptyList()
     }
 
-    private fun historyKindLabel(kind:SystemCallKind)=when(kind){
-        SystemCallKind.INCOMING->R.string.system_history_incoming
-        SystemCallKind.OUTGOING->R.string.system_history_outgoing
-        SystemCallKind.MISSED->R.string.system_history_missed
-        SystemCallKind.REJECTED->R.string.system_history_rejected
-        SystemCallKind.BLOCKED->R.string.system_history_blocked
-        SystemCallKind.ANSWERED_ELSEWHERE->R.string.system_history_elsewhere
-        SystemCallKind.OTHER->R.string.sim_audio_unknown
-    }
-
     @Composable private fun SystemHistoryDialog(){
-        var query by remember{mutableStateOf("")}
-        var kind by remember{mutableStateOf<SystemCallKind?>(null)}
-        var privateOnly by remember{mutableStateOf(false)}
-        var showKinds by remember{mutableStateOf(false)}
-        var linkedOnly by remember{mutableStateOf(false)}
-        val preview=historyPreview
-        val source=preview?.entries?:systemHistory
-        val visible=remember(source,query,kind,privateOnly,linkedOnly,preview,historyDirectory,historyLinkCounts){
-            historyDirectory.filter(source,query,kind,privateOnly,
-                linkedOnly&&preview==null,historyLinkCounts)
-        }
-        if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()
-        if(unifiedHistory&&preview==null){
+        ArchiveSystemHistoryDialog(historyPreview,systemHistory,historyDirectory,historyLinkCounts,
+            unifiedHistory,historyContactsUnavailable,historyAdded,busy,
+            canScan={ExperimentalDialer.isHeld(this@ArchiveActivity)},onScan=::scanSystemHistory,
+            onImport=::importSystemHistory,onDiscardPreview={historyPreview=null},
+            onUnified={unifiedHistory=true},onLinks=::openSystemCallLinks,
+            onDismiss=::closeSystemHistory,onCancel={operation?.cancel()},
+            linksContent={if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()},
+            unifiedContent={
             UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
                 peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
                 peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
@@ -2135,78 +2120,7 @@ class ArchiveActivity : ComponentActivity() {
                 onManage={activeHistoryScope=null;unifiedHistory=false},
                 onLinks={entry->openSystemCallLinks(entry)},
                 onDismiss={if(!busy)closeSystemHistory()})
-            return
-        }
-        AlertDialog(onDismissRequest={if(!busy){closeSystemHistory()}},
-            title={Text(stringResource(R.string.system_history_title))},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Text(stringResource(R.string.system_history_notice),style=MaterialTheme.typography.bodySmall)
-                    if(preview==null)TextButton(enabled=!busy,onClick={unifiedHistory=true}){Text(stringResource(R.string.unified_history_title))}
-                    if(historyContactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
-                    historyAdded?.let{Text(stringResource(R.string.system_history_added,it))}
-                    if(preview!=null){
-                        Text(stringResource(R.string.system_history_preview,preview.entries.size,preview.skipped))
-                        if(preview.truncated)Text(stringResource(R.string.system_history_truncated))
-                        TextButton(enabled=!busy&&preview.entries.isNotEmpty(),onClick={importSystemHistory()}){
-                            Text(stringResource(R.string.system_history_save))
-                        }
-                        if(visible.isNotEmpty()&&visible.size<source.size){
-                            TextButton(enabled=!busy,onClick={importSystemHistory(visible)}){
-                                Text(stringResource(R.string.system_history_save_filtered,visible.size))
-                            }
-                        }
-                        TextButton(enabled=!busy,onClick={historyPreview=null}){Text(stringResource(R.string.archive_cancel))}
-                    }else if(ExperimentalDialer.isHeld(this@ArchiveActivity)){
-                        TextButton(enabled=!busy,onClick=::scanSystemHistory){Text(stringResource(R.string.system_history_scan))}
-                    }
-                    OutlinedTextField(query,{query=it.take(80)},singleLine=true,
-                        label={Text(stringResource(R.string.system_history_contact_search))},modifier=Modifier.fillMaxWidth())
-                    Box{
-                        OutlinedButton(enabled=!busy,onClick={showKinds=true}){
-                            Text(stringResource(kind?.let(::historyKindLabel)?:R.string.system_history_all_kinds))
-                        }
-                        DropdownMenu(expanded=showKinds,onDismissRequest={showKinds=false}){
-                            DropdownMenuItem(text={Text(stringResource(R.string.system_history_all_kinds))},
-                                onClick={kind=null;showKinds=false})
-                            SystemCallKind.values().forEach{item->
-                                DropdownMenuItem(text={Text(stringResource(historyKindLabel(item)))},
-                                    onClick={kind=item;showKinds=false})
-                            }
-                        }
-                    }
-                    Row{
-                        Checkbox(checked=privateOnly,onCheckedChange={privateOnly=it},enabled=!busy)
-                        Text(stringResource(R.string.system_history_private_only),modifier=Modifier.padding(top=12.dp))
-                    }
-                    if(preview==null)Row{
-                        Checkbox(checked=linkedOnly,onCheckedChange={linkedOnly=it},enabled=!busy)
-                        Text(stringResource(R.string.system_history_linked_only),modifier=Modifier.padding(top=12.dp))
-                    }
-                    Text(stringResource(R.string.system_history_count,visible.size))
-                    if(visible.isEmpty())Text(stringResource(R.string.system_history_no_matches))
-                    LazyColumn(Modifier.heightIn(max=260.dp)){
-                        items(visible,key={"${it.providerId}:${it.startedAtMs}"}){entry->
-                            Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
-                                historyDirectory.name(entry)?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
-                                Text(entry.number?:stringResource(R.string.managed_call_private))
-                                Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
-                                Text(stringResource(R.string.system_history_row,stringResource(historyKindLabel(entry.kind)),entry.durationSec),style=MaterialTheme.typography.bodySmall)
-                                if(preview==null){
-                                    val count=historyLinkCounts[SystemCallHistory.key(entry)]?:0
-                                    TextButton(enabled=!busy,onClick={openSystemCallLinks(entry)}){
-                                        Text(if(count>0)stringResource(R.string.system_history_linked,count)
-                                            else stringResource(R.string.system_history_link_recording))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton={TextButton(enabled=!busy,onClick={closeSystemHistory()}){Text(stringResource(R.string.close))}},
-            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+            })
     }
 
     private fun showPending() {

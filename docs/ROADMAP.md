@@ -24,3 +24,5 @@ M77 интеграционный CI 49100008963, M78 49098514732, M79 4910019604
 O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI pending. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
 
 O3: modular HomeScreen/CallManager/ArchiveActivity UI, navigation dependency cleanup and screenshot compile gate. O2 passed offline tooling, unit/lint and ordinary APK at O3 start; full CI pending. See TODO and optimization audit.
+
+O4: O2 complete SUCCESS, integrated 5b2a1e7; O3 ordinary/experimental SIM APK, unit/lint and screenshot compile step passed at O4 start. O4 modularizes call screen, remote ICE bookkeeping and system history dialog; see TODO and optimization audit.

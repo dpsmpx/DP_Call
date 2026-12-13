@@ -1,6 +1,6 @@
 # TODO — DP Call
 
-## Активно: оптимизация (O3, 13.12.2026)
+## Активно: оптимизация (O4, 13.12.2026)
 
 - [x] Проверить последние CI: M77 integration, M78–M80 SUCCESS.
 - [x] Инвентаризировать размер исходников по дереву последнего M80 (611 объектов, дерево не усечено).
@@ -10,15 +10,18 @@
 - [x] Потоковая проверка SHA-256 native LLM при конфигурации Gradle.
 - [x] Вынести историческую дорожную карту, сохранить ТЗ и результаты.
 - [x] CI O1 49106102874 SUCCESS, включая обе сборки, unit/lint и экспериментальные QA.
-- [ ] Отдельно проверить компиляцию -Pscreenshots.
+- [x] O3 CI 49110151303: шаг opt-in screenshot compilation SUCCESS (снимки не создавались).
 - [x] O1 и PR #26–28 интегрированы через #29, merge e83cfa9; проверена ancestry, дублирующие PR закрыты без удаления веток.
 - [x] O2: выделить EncryptedSidecar и ArchiveLedgers, убрать копии plaintext при чтении/записи 6 типов sidecar, сохранить монитор/форматы/AAD/fsync/атомарность.
 - [x] O2: разделить RU/EN строки по 5 доменам, точная сверка исходных XML-элементов (934/933), добавить проверку перевода в CI.
-- [x] O2 CI 49108719231: offline tooling, unit/lint, обычные APK и их изоляция SUCCESS; полный CI ещё выполняется на момент начала O3.
+- [x] O2 CI 49108719231 SUCCESS; PR #30 интегрирован в рабочую ветку merge 5b2a1e7.
 - [x] O3: выделить CallUiState, SignalResult и чистую классификацию качества связи; 5 регрессий порогов.
 - [x] O3: вынести readiness/settings/onboarding/contact UI из HomeScreen и backup/generation UI из ArchiveActivity, оставив авторизацию и операции в activity.
 - [x] O3: удалить прямую зависимость Navigation Compose (нет известных использований); добавить выборочную компиляцию -Pscreenshots.
-- [ ] Подтвердить полный CI O2/O3, интеграцию и фактическую экономию RAM/APK.
+- [x] O3 CI 49110151303: offline tooling, unit/lint, screenshot compile, ordinary/experimental SIM APK SUCCESS; native LLM still running at O4 start.
+- [x] O4: выделить RemoteIceCandidates и совместимый parser; сохранить лимиты/порядок/dedup/сброс generation; 8 регрессий.
+- [x] O4: выделить 4 компонента CallScreen и диалог системной истории, объединить дублирующий mapping SystemCallKind.
+- [ ] Подтвердить полный CI O3/O4, интеграцию и фактическую экономию RAM/APK.
 - [ ] Следующие блоки: разделить ArchiveActivity (193370 байт), CallManager (85080), HomeScreen (66215), CallScreen (39164), EncryptedArchiveStore (32034), AuthorizedArchive (23710); разделять UI от IO и состояния, не ослаблять блокировки или проверку свежести.
 - [ ] Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
