@@ -36,3 +36,11 @@ O7: extract unlock/ASR presentation and defer queue lookup map until needed. O6 
 O8: seven archive UI components and primitive hearing-statistics window; 3120 local Kotlin reference comparisons PASS, Android CI pending. Combined O5 CI 49117049859 SUCCESS. No change to release workflow or functionality. See TODO and optimization audit.
 
 O9: O6/O7 full CI SUCCESS, O8 unit/lint SUCCESS at start. Extract search/catalog UI, bound recording lookup to hit IDs, reuse filter regex, expose exact APK size summary in logs. See TODO and optimization audit. No release.
+
+O10: O8 full CI SUCCESS; O9 unit/lint, APK and size report SUCCESS at start. Extract signaling history, streaming legacy hash and retry budget; 10 JVM regressions pending. Integrate main's RuStore documentation as historical reference only.
+
+## Справочное исследование RuStore (из main, 13.12.2026)
+
+**Решение владельца от 13.12.2026 (приоритет над предложениями ниже):** сначала полностью реализовать основную версию DP Call по общей дорожной карте и ТЗ. До её завершения не ограничивать функции требованиями RuStore, не создавать отдельную сборку, ветку разработки, flavor или параллельный план реализации RuStore. Адаптация и повторная проверка правил магазина — отдельный последующий этап. Исследование ниже сохраняется как справочный материал, а не требования к текущей реализации.
+
+[Исследование и план выпуска RuStore](RUSTORE_RELEASE_PLAN.md) · [Риски и правила](RUSTORE_REVIEW.md).

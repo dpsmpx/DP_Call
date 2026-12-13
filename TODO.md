@@ -1,6 +1,6 @@
 # TODO — DP Call
 
-## Активно: оптимизация (O9, 13.12.2026)
+## Активно: оптимизация (O10, 13.12.2026)
 
 - [x] Проверить последние CI: M77 integration, M78–M80 SUCCESS.
 - [x] Инвентаризировать размер исходников по дереву последнего M80 (611 объектов, дерево не усечено).
@@ -39,7 +39,11 @@
 - [x] O9: вынести поиск транскриптов и список записей с batch confirmation; сохранить query state, guards, callbacks и R.string.
 - [x] O9: ограничить lookup записей найденными UUID, не создавать карту всего архива, сохранить last-wins; переиспользовать regex фильтра метаданных; 5 JVM регрессий.
 - [x] O9: выводить реальные APK/DEX числа и в CI log, и в step summary, JSON остаётся артефактом; проверить прямое использование serialization и icons в SignalCodec/HomeScreen.
-- [ ] Завершить CI O8–O9, интеграцию и сравнение APK size reports; RAM/CPU/батарея отдельно.
+- [x] O8 CI 49120277379 SUCCESS; O9 CI 49121531945 unit/lint, standard/Tor APK, size report SUCCESS; native LLM still running at O10 start.
+- [x] O10: выделить CallSignalHistory, сохранить finished/rejected/handled retention; потоковый UTF-16 hash без промежуточной строки; выделить RelayRetryBudget без изменения таймеров, reconnect или generation guards; 10 JVM регрессий.
+- [x] O10: интегрировать документацию main d0722fe и пустое по дереву расхождение M46; текущая дорожная карта сохраняет приоритет основного проекта, RuStore исследование только справочное.
+- [ ] Завершить CI O9–O10, консолидацию рабочих PR и сравнение APK size reports; RAM/CPU/батарея отдельно.
+- [ ] Отдельно оценить ограничение памяти process-lifetime handled signal hashes с учётом replay/security и legacy compatibility; не менять retention без специальных тестов.
 - [ ] Следующие блоки: разделить ArchiveActivity (193370 байт), CallManager (85080), HomeScreen (66215), CallScreen (39164), EncryptedArchiveStore (32034), AuthorizedArchive (23710); разделять UI от IO и состояния, не ослаблять блокировки или проверку свежести.
 - [ ] Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.

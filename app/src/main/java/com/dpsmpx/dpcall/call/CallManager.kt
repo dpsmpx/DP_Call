@@ -186,13 +186,9 @@ object CallManager {
 
     /** Идентификатор текущего звонка в сигнальном канале. */
     private var callId = ""
-    /** Завершённые звонки: повторно пришедшие сообщения по ним игнорируются. */
-    private val finishedCallIds = LinkedHashSet<String>()
-    /** Звонки, которые пользователь отклонил: на повтор приглашения отвечаем отказом ещё раз. */
-    private val rejectedCallIds = HashSet<String>()
+    private val signalHistory = CallSignalHistory()
     /** Система не дала запустить CallService из фона — уведомление показываем сами. */
     private var serviceFallback = false
-    private val handledSignals = HashSet<Int>()
 
     private val _uiState = MutableStateFlow(CallUiState())
     val uiState: StateFlow<CallUiState> = _uiState.asStateFlow()
@@ -342,7 +338,7 @@ object CallManager {
         val decoded = SignalCodec.decode(text).getOrElse {
             return SignalResult.Invalid(app.getString(R.string.error_bad_signal))
         }
-        val key = text.filterNot { it.isWhitespace() }.hashCode()
+        val key = manualSignalKey(text)
         val remoteId = decoded.payload.identity
         if (com.dpsmpx.dpcall.carrier.CarrierTransport.active &&
             (!com.dpsmpx.dpcall.carrier.CarrierTransport.ready ||
@@ -361,7 +357,7 @@ object CallManager {
         return when (decoded.type) {
             SignalType.OFFER -> {
                 val age = abs(System.currentTimeMillis() - decoded.payload.ts)
-                if (auto && (key in handledSignals || age > AUTO_OFFER_MAX_AGE_MS)) return SignalResult.Ignored
+                if (auto && (signalHistory.wasHandled(key) || age > AUTO_OFFER_MAX_AGE_MS)) return SignalResult.Ignored
                 // Старое приглашение бесполезно (звонящий уже не ждёт) и может быть повтором.
                 if (age > AUTO_OFFER_MAX_AGE_MS) {
                     return SignalResult.Invalid(app.getString(R.string.error_signal_expired))
@@ -369,13 +365,13 @@ object CallManager {
                 if (state.isActive) {
                     // То же приглашение могло уже прийти через релеи.
                     val sameCall = decoded.payload.callId != null && decoded.payload.callId == callId
-                    return if (sameCall || key in handledSignals) SignalResult.Ignored else SignalResult.Busy
+                    return if (sameCall || signalHistory.wasHandled(key)) SignalResult.Ignored else SignalResult.Busy
                 }
                 if(ManagedCallUiBridge.occupiesCallSession())
                     return if(auto)SignalResult.Ignored else SignalResult.Busy
-                handledSignals += key
+                signalHistory.markHandled(key)
                 val id = decoded.payload.callId ?: UUID.randomUUID().toString()
-                if (id in finishedCallIds) return SignalResult.Ignored
+                if (signalHistory.wasFinished(id)) return SignalResult.Ignored
                 ring(decoded, code = remoteId, id = id, viaRelay = false)
                 if (autoAccept) acceptIncoming()
                 SignalResult.Ringing
@@ -384,14 +380,14 @@ object CallManager {
                 if (state != CallState.WAITING_FOR_ANSWER) {
                     return if (auto) SignalResult.Ignored else SignalResult.Unexpected
                 }
-                if (auto && key in handledSignals) return SignalResult.Ignored
+                if (auto && signalHistory.wasHandled(key)) return SignalResult.Ignored
                 // Ответ принимается только от того, кому мы звоним.
                 if (!remoteId.equals(_uiState.value.contactCode, ignoreCase = true)) {
                     AppLog.add(TAG, "manual answer rejected: signed by someone else")
                     return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.error_answer_wrong_sender))
                 }
                 if (decoded.payload.callId != callId) return SignalResult.Invalid(app.getString(R.string.answer_not_expected))
-                handledSignals += key
+                signalHistory.markHandled(key)
                 applyRemoteAnswer(decoded)
                 SignalResult.AnswerApplied
             }
@@ -494,9 +490,9 @@ object CallManager {
 
     private fun onRelayOffer(fromCode: String, message: CallMessage) {
         val signal = message.signal ?: return
-        if (message.id in finishedCallIds) {
+        if (signalHistory.wasFinished(message.id)) {
             // Наш отказ мог потеряться — вызывающий всё ещё повторяет приглашение.
-            if (message.id in rejectedCallIds) {
+            if (signalHistory.wasRejected(message.id)) {
                 RelaySignaling.send(fromCode, CallMessage(CallMessage.REJECT, message.id))
             }
             return
@@ -606,20 +602,15 @@ object CallManager {
         if (!CodeValidator.isValid(_uiState.value.contactCode)) return
         val gen = generation
         resendJob = scope.launch {
-            var budget = delays.sum()
-            var index = 0
-            while (budget > 0) {
+            val retry = RelayRetryBudget(delays, NO_RELAY_RETRY_MS)
+            while (retry.hasTime) {
                 if (gen != generation || done()) return@launch
                 // Каждый повтор собирается заново — с маршрутами, найденными к этому моменту.
                 val accepted = signal()?.let { sendToPeer(type, it) } ?: 0
-                val pause = if (accepted == 0) {
-                    RelaySignaling.reconnectNow()
-                    NO_RELAY_RETRY_MS
-                } else {
-                    delays.getOrElse(index++) { delays.last() }
-                }.coerceAtMost(budget)
+                if (accepted == 0) RelaySignaling.reconnectNow()
+                val pause = retry.nextPause(accepted != 0)
                 delay(pause)
-                budget -= pause
+                retry.consume(pause)
             }
             if (gen == generation && !done()) onExhausted()
         }
@@ -692,8 +683,7 @@ object CallManager {
 
     fun declineIncoming() {
         if (state != CallState.RINGING) return
-        if (rejectedCallIds.size > 200) rejectedCallIds.clear()
-        rejectedCallIds += callId
+        signalHistory.reject(callId)
         sendToPeer(CallMessage.REJECT)
         finish(DisconnectCause.REJECTED, app.getString(R.string.call_declined), graceful = false, showEnded = false, outcome = CallOutcome.DECLINED)
     }
@@ -858,7 +848,7 @@ object CallManager {
             SignalingHelper.createAnswer(sdp.description, candidates, myIdentity, callId, mySecret)
         }
         // Свой сигнал не должен «позвонить» нам же из буфера обмена.
-        handledSignals += signal.hashCode()
+        signalHistory.markHandled(signal.hashCode())
         return if (peerSignalVersion >= 2) SignalCodec.compact(signal) else signal
     }
 
@@ -1470,8 +1460,7 @@ object CallManager {
         lastReAnswer = null
         stopRingback()
         if (callId.isNotBlank()) {
-            finishedCallIds += callId
-            if (finishedCallIds.size > 200) finishedCallIds.iterator().let { it.next(); it.remove() }
+            signalHistory.finish(callId)
             callId = ""
         }
         val manager = pcm
