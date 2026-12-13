@@ -2485,7 +2485,7 @@ class ArchiveActivity : ComponentActivity() {
                                 onValueChange = { dragging = it },
                                 onValueChangeFinished = { dragging?.let { seekPlayback(it.toInt()) }; dragging = null },
                                 valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
-                            Text(stringResource(R.string.archive_position, formatTime(positionMs),formatTime(durationMs)))
+                            Text(stringResource(R.string.archive_position, archiveFormatTime(positionMs),archiveFormatTime(durationMs)))
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Button(onClick = ::togglePlayback) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
                                 TextButton(onClick = { seekPlayback(positionMs-15_000) }) { Text("−15s") }
@@ -2514,81 +2514,13 @@ class ArchiveActivity : ComponentActivity() {
                         })
                     val selected = selectedTranscript
                     if (taskMode) {
-                        var taskQuery by remember { mutableStateOf("") }
-                        var includeDone by remember { mutableStateOf(false) }
-                        var taskSort by remember { mutableStateOf(TaskSort.DUE) }
-                        Row {
-                            Checkbox(checked=remindersEnabled,enabled=!busy,onCheckedChange={if(it) confirmReminders=true else toggleReminders(false)})
-                            Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
-                        }
-                        if(confirmReminders) AlertDialog(onDismissRequest={confirmReminders=false},
-                            title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
-                            confirmButton={TextButton(onClick={confirmReminders=false;toggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
-                            dismissButton={TextButton(onClick={confirmReminders=false}){Text(stringResource(R.string.close))}})
-                        OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
-                            label={ Text(stringResource(R.string.archive_search)) })
-                        FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
-                        Button(enabled=!busy,onClick={
-                            privateEditor=PrivateEditorRequest(Task(UUID.randomUUID().toString(),""),CallTaskKind.TASK)
-                        }) { Text(stringResource(R.string.archive_task_new)) }
-                        PrivateChoice(stringResource(R.string.archive_task_sort),taskSort,TaskSort.entries.toList(),
-                            {stringResource(taskSortRes(it))}) {taskSort=it}
-                        val visible=remember(taskLedger,taskQuery,includeDone,taskSort) { taskLedger.search(taskQuery,includeDone,taskSort) }
-                        val markCounts=remember(taskLedger) { taskLedger.marks.groupingBy { it.taskId }.eachCount() }
-                        if (visible.isEmpty()) Text(stringResource(R.string.archive_tasks_empty))
-                        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            items(visible,key={it.task.id}) { row ->
-                                Card(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(row.task.title)
-                                        Text(stringResource(kindLabel(row.kind)),style=MaterialTheme.typography.bodySmall)
-                                        if(row.task.note.isNotBlank()) Text(row.task.note,maxLines=3)
-                                        row.task.date?.let { date -> Text(date.toString()+(row.task.time?.let { " · " + it.toString() } ?: ""),
-                                            color=if(!row.task.done && date<LocalDate.now()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
-                                        if(row.task.permanent) Text(stringResource(R.string.archive_task_marks,markCounts[row.task.id] ?: 0))
-                                        taskLedger.plannedReminder(row,java.time.ZoneId.systemDefault(),java.time.Instant.now())?.let {
-                                            Text(stringResource(R.string.archive_task_planned,java.text.DateFormat.getDateTimeInstance().format(Date(it.at.toEpochMilli()))),style=MaterialTheme.typography.bodySmall)
-                                        }
-                                        Row {
-                                            TextButton(enabled=!busy,onClick={
-                                                taskWork { if (row.task.done) it.reopenTask(row.task.id) else it.completeTask(row.task.id,LocalDate.now(),System.currentTimeMillis()) }
-                                            }) { Text(stringResource(if (row.task.done) R.string.archive_task_reopen else R.string.archive_task_complete)) }
-                                            TextButton(enabled=!busy,onClick={privateEditor=PrivateEditorRequest(row.task,row.kind,existing=true)}) { Text(stringResource(R.string.archive_task_edit)) }
-                                            TextButton(enabled=!busy,onClick={removeTaskId=row.task.id}) { Text(stringResource(R.string.archive_task_remove)) }
-                                        }
-                                        row.evidence?.let { evidence ->
-                                            TextButton(enabled=!busy,onClick={checkTaskEvidence(row.task.id)}){Text(stringResource(R.string.archive_evidence_check))}
-                                            rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
-                                                TextButton(enabled=!busy,onClick={playAt(record,evidence.startMs)}) {
-                                                    Text(formatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        evidenceReview?.let{review->
-                            AlertDialog(onDismissRequest={evidenceReview=null},title={Text(stringResource(R.string.archive_evidence_check))},
-                                text={Column(Modifier.verticalScroll(rememberScrollState())){
-                                    Text(stringResource(when(review.status){
-                                        TaskEvidenceStatus.CURRENT->R.string.archive_evidence_current
-                                        TaskEvidenceStatus.CHANGED->R.string.archive_evidence_changed
-                                        TaskEvidenceStatus.MISSING->R.string.archive_evidence_missing
-                                        TaskEvidenceStatus.LEGACY->R.string.archive_evidence_legacy
-                                        TaskEvidenceStatus.AMBIGUOUS->R.string.archive_evidence_ambiguous
-                                        TaskEvidenceStatus.UNAVAILABLE->R.string.archive_evidence_unavailable
-                                    }))
-                                    review.quote?.let{Text(it)}
-                                }},confirmButton={TextButton(onClick={evidenceReview=null}){Text(stringResource(R.string.close))}})
-                        }
-                        removeTaskId?.let { id ->
-                            AlertDialog(onDismissRequest={removeTaskId=null},
-                                title={Text(stringResource(R.string.archive_task_remove))},
-                                text={Text(stringResource(R.string.archive_task_remove_confirm))},
-                                confirmButton={TextButton(onClick={removeTaskId=null;taskWork { it.removeTask(id) }}) {Text(stringResource(R.string.archive_task_remove))}},
-                                dismissButton={TextButton(onClick={removeTaskId=null}) {Text(stringResource(R.string.close))}})
-                        }
+                        ArchiveTaskPanel(taskLedger,rows,busy,remindersEnabled,confirmReminders,evidenceReview,removeTaskId,
+                            onConfirmReminders={confirmReminders=it},onToggleReminders=::toggleReminders,
+                            onNewTask={privateEditor=PrivateEditorRequest(Task(UUID.randomUUID().toString(),""),CallTaskKind.TASK)},
+                            onEdit={privateEditor=it},
+                            onToggleDone={id,done->taskWork{if(done)it.reopenTask(id) else it.completeTask(id,LocalDate.now(),System.currentTimeMillis())}},
+                            onRemoveTarget={removeTaskId=it},onRemove={id->taskWork{it.removeTask(id)}},
+                            onCheckEvidence=::checkTaskEvidence,onCloseReview={evidenceReview=null},onPlay=::playAt)
                     } else if (selected != null) {
                         val (record, transcript) = selected
                         Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -2713,10 +2645,10 @@ class ArchiveActivity : ComponentActivity() {
                                 if(suggestions!=null) items(suggestions.items,key={it.proposal.id.toString()}) { candidate ->
                                     Card(Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(10.dp)) {
-                                            Text(stringResource(kindLabel(candidate.proposal.kind)),style=MaterialTheme.typography.titleSmall)
+                                            Text(stringResource(archiveTaskKindLabel(candidate.proposal.kind)),style=MaterialTheme.typography.titleSmall)
                                             Text(candidate.quote)
                                             TextButton(enabled=!busy,onClick={playAt(record,candidate.proposal.evidence.startMs)}) {
-                                                Text(formatTime(candidate.proposal.evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
+                                                Text(archiveFormatTime(candidate.proposal.evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
                                             }
                                             Row {
                                                 TextButton(enabled=!busy,onClick={taskProposal=candidate.proposal}) { Text(stringResource(R.string.archive_suggestion_review)) }
@@ -2729,7 +2661,7 @@ class ArchiveActivity : ComponentActivity() {
                                     val segment=transcript.segments[index]
                                     Column {
                                         TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
-                                            Text(formatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                            Text(archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
                                         }
                                         if(index in transcript.originalTexts)Text(stringResource(R.string.archive_text_corrected),style=MaterialTheme.typography.bodySmall)
                                         TextButton(enabled=!busy,onClick={textEdit=index to segment}){Text(stringResource(R.string.archive_text_edit))}
@@ -2792,7 +2724,7 @@ class ArchiveActivity : ComponentActivity() {
                                         SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
                                         Text(hit.text)
                                         TextButton(enabled = !busy && record != null,onClick = { record?.let { playAt(it,hit.startMs) } }) {
-                                            Text(formatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))
+                                            Text(archiveFormatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))
                                         }
                                     }
                                 }
@@ -2836,17 +2768,6 @@ class ArchiveActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    private fun kindLabel(kind: CallTaskKind): Int = when(kind) {
-        CallTaskKind.TASK -> R.string.archive_task_kind_task
-        CallTaskKind.PROMISE -> R.string.archive_task_kind_promise
-        CallTaskKind.AGREEMENT -> R.string.archive_task_kind_agreement
-    }
-
-    private fun formatTime(ms: Int): String {
-        val seconds = ms.coerceAtLeast(0) / 1000
-        return "%d:%02d".format(java.util.Locale.ROOT,seconds/60,seconds%60)
     }
 
     companion object { internal val WRITER = Mutex() }
