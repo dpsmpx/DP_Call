@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Lint analyzes this debug overlay independently. Keep the main service
+             declarations visible here; packaging checks enforce exact parity. -->
+        <service android:name=".archive.platform.BackgroundAsrService"
+            android:exported="false" android:stopWithTask="true" android:foregroundServiceType="dataSync"/>
+        <service android:name=".call.CallService" android:exported="false"
+            android:foregroundServiceType="microphone|phoneCall"/>
+        <service android:name=".call.ListenService" android:exported="false"
+            android:foregroundServiceType="remoteMessaging"/>
         <activity android:name="com.dpsmpx.dpcall.llmqa.QaActivity" android:exported="false"/>
         <service android:name="com.dpsmpx.dpcall.llmqa.GenerationService"
             android:exported="false" android:isolatedProcess="true" android:process=":llm_worker"/>

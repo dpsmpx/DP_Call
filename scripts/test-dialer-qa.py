@@ -112,5 +112,122 @@ class QaTests(unittest.TestCase):
         for field in ("sdk","api_band","android_release","telephony","experimental_package_present","default_dialer"):
             self.assertIsNone(result[field])
 
+
+acceptance_spec = importlib.util.spec_from_file_location(
+    "acceptance", Path(__file__).with_name("device-acceptance.py"))
+acceptance = importlib.util.module_from_spec(acceptance_spec)
+acceptance_spec.loader.exec_module(acceptance)
+
+class ManualAcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.apk = Path(directory.name) / qa.APK_NAME
+        self.apk.write_bytes(b"fixture")
+        sums = self.apk.with_name("SHA256SUMS.txt")
+        sums.write_text(qa.digest(self.apk) + "  " + self.apk.name + "\n")
+        self.source = qa.report(self.apk, sums, "a"*40, "analyzer", "signer",
+                                execute=lambda args: "<manifest/>" if args[0]=="analyzer" else "")
+        self.record = acceptance.template(self.source, self.apk, 35)
+        self.record["device"]["oem_version"] = "Test OEM / Android 15"
+
+    def summary(self):
+        return acceptance.summarize(self.source, self.apk, self.record)
+
+    def test_initial_template_not_tested_and_excludes_llm(self):
+        self.assertTrue(self.record["cases"])
+        self.assertFalse(any(c.startswith("local_llm_") for c in self.record["cases"]))
+        self.assertEqual(len(self.record["cases"]), self.summary()["counts"]["NOT_TESTED"])
+        self.assertFalse(self.summary()["production_eligible"])
+
+    def test_actual_outcomes_preserved_and_notes_not_echoed(self):
+        self.record["cases"]["stock_dialer_restoration"] = {
+            "outcome": "PASS", "observation": "Restored"}
+        self.record["cases"]["p2p_overlap"] = {
+            "outcome": "BLOCKED", "observation": "No second test device"}
+        result = self.summary()
+        self.assertEqual(1, result["counts"]["PASS"])
+        self.assertEqual(1, result["counts"]["BLOCKED"])
+        self.assertIn("p2p_overlap", result["unresolved"])
+        self.assertNotIn("Restored", str(result))
+        self.assertNotIn("Test OEM", str(result))
+
+    def test_tampered_apk_rejected(self):
+        self.apk.write_bytes(b"altered")
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_mismatched_commit_rejected(self):
+        self.record["artifact"]["checkout_commit"] = "b"*40
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_incomplete_preflight_rejected(self):
+        self.source["artifact_checks"]["signature"] = "FAIL"
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_missing_case_rejected(self):
+        self.record["cases"].pop("stock_dialer_restoration")
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_observation_required(self):
+        self.record["cases"]["p2p_overlap"]["outcome"] = "FAIL"
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_emergency_requires_approved_lab(self):
+        self.record["cases"]["emergency_routing_approved_lab_only"] = {
+            "outcome": "PASS", "observation": "Lab observation"}
+        with self.assertRaises(ValueError):
+            self.summary()
+        self.record["approved_emergency_lab"] = True
+        self.assertEqual(1, self.summary()["counts"]["PASS"])
+
+    def test_no_production_promotion_even_if_all_pass(self):
+        for row in self.record["cases"].values():
+            row.update(outcome="PASS", observation="Synthetic fixture only")
+        self.record["approved_emergency_lab"] = True
+        self.assertEqual([], self.summary()["unresolved"])
+        self.assertFalse(self.summary()["production_eligible"])
+        self.record["production_eligible"] = True
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_invalid_sdk_or_unexpected_device_fields(self):
+        self.record["device"]["api_band"] = "26-28"
+        with self.assertRaises(ValueError):
+            self.summary()
+        self.record["device"]["api_band"] = "34-35"
+        self.record["device"]["serial"] = "not allowed"
+        with self.assertRaises(ValueError):
+            self.summary()
+        self.assertEqual("outside_planned_matrix", acceptance.api_band(36))
+        with self.assertRaises(ValueError):
+            acceptance.api_band(True)
+
+    def test_duplicate_json_and_size_limits(self):
+        path = self.apk.with_name("test.json")
+        for raw in (b'{"x":1,"x":2}', b" " * (acceptance.MAX_JSON + 1)):
+            path.write_bytes(raw)
+            with self.assertRaises(ValueError):
+                acceptance.read_json(path)
+
+    def test_artifact_cannot_claim_manual_pass(self):
+        self.source["manual_acceptance"]["p2p_overlap"] = "PASS"
+        with self.assertRaises(ValueError):
+            self.summary()
+
+    def test_unrecognized_case_outcome_and_control_character(self):
+        row = self.record["cases"]["p2p_overlap"]
+        row.update(outcome="SKIPPED", observation="No fixture")
+        with self.assertRaises(ValueError):
+            self.summary()
+        row.update(outcome="BLOCKED", observation="Not available\n")
+        with self.assertRaises(ValueError):
+            self.summary()
+
+
 if __name__ == "__main__":
     unittest.main()
