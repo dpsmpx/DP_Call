@@ -263,6 +263,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                     ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
                 }
                 ContactRouteGlobalSettings()
+                PeerBlockSettings()
                 AdvancedSettings(onManualInvite = onManualInvite)
             }
         },

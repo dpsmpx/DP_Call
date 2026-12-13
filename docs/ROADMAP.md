@@ -56,3 +56,5 @@ M81: структурный CI 49130614945 SUCCESS, интеграция #40 e9e
 M82: M81 unit/lint SUCCESS, full CI pending at start. Extend chooser to saved peer cards and known history redial. Optional explicit SIM proposal after terminal pre-connect ICE/DTLS failure only, fresh identity/link/session and foreground guards; no automatic call. See [TEL-05](CONTACT_ROUTING.md).
 
 M83: M81/M82 and structural integration full CI SUCCESS. Explicit optional pre-call SIM account selection in experimental dialer API29+, scoped one-use choice, unchanged account list and exact input recheck; emergency/service/system routes unchanged. CI pending. [Details](CONTACT_ROUTING.md).
+
+M84: M83 Android unit/lint, APK and experimental dialer SUCCESS; native QA pending at start. Local P2P incoming block rules and settings, silent relay offer/missed suppression and explicit manual rejection after signature validation. [TEL-06](CALL_BLOCKING.md). SIM screening remains separate. CI M84 pending.

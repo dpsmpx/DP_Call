@@ -1,0 +1,13 @@
+<resources>
+    <string name="peer_block_title">Заблокированные P2P-абоненты</string>
+    <string name="peer_block_count">Заблокированные P2P-абоненты (%1$d)</string>
+    <string name="peer_block_hint">Блокирует новые входящие приглашения DP Call и релейные уведомления о пропущенных по точным публичным ключам. Не блокирует SIM-звонки и не завершает текущий разговор. Правила хранятся на устройстве.</string>
+    <string name="peer_block_code">Код собеседника DP Call</string>
+    <string name="peer_block_add">Заблокировать входящие</string>
+    <string name="peer_block_choose">Выбрать контакт</string>
+    <string name="peer_block_error">Неверный код или достигнут лимит списка блокировки.</string>
+    <string name="peer_block_empty">Нет заблокированных абонентов</string>
+    <string name="peer_block_remove">Разблокировать</string>
+    <string name="peer_block_confirm">Заблокировать новые входящие P2P-приглашения от %1$s?</string>
+    <string name="peer_blocked_invite">Входящие P2P-приглашения от этого абонента заблокированы.</string>
+</resources>

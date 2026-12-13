@@ -90,6 +90,8 @@ internal fun CallManager.handleSignalImpl(raw: String, auto: Boolean = false, au
 
     return when (decoded.type) {
         SignalType.OFFER -> {
+            if (PeerBlockStore.get(app).blocks(remoteId))
+                return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.peer_blocked_invite))
             val age = abs(System.currentTimeMillis() - decoded.payload.ts)
             if (auto && (signalHistory.wasHandled(key) || age > AUTO_OFFER_MAX_AGE_MS)) return SignalResult.Ignored
             // Старое приглашение бесполезно (звонящий уже не ждёт) и может быть повтором.
