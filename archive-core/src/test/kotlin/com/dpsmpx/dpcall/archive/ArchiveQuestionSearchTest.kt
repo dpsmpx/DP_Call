@@ -97,6 +97,46 @@ class ArchiveQuestionSearchTest{
             ArchiveQuestionSearch.search(listOf(record(1)),0,"договор",read={throw SecurityException()})
         }
     }
+
+    @Test fun directEvidenceSurvivesGlobalTopKAndRecordOrder(){
+        val records=(1..20).map{record(it)}
+        val result=ArchiveQuestionSearch.search(records,0,"Сколько стоит ремонт?",read={id->
+            if(id==records.last().id)transcript("Ремонт стоит 500 рублей.")
+            else transcript("Доставка стоит 400 рублей. Ремонт обсуждали.")
+        })
+        assertEquals(records.last().id,result.matches.first().recordingId)
+        assertEquals(2,result.matches.first().match.factPriority)
+        assertEquals(12,result.matches.size)
+        assertEquals(20,result.visitedRecords)
+        assertTrue(result.limited)
+    }
+    @Test fun explicitPriorityDoesNotBypassFilenameFilter(){
+        val a=record(1,"Склад.wav");val b=record(2,"Офис.wav")
+        val reads=mutableListOf<UUID>()
+        val result=ArchiveQuestionSearch.search(listOf(a,b),0,"Какой адрес склада?","офис",read={id->
+            reads.add(id);transcript("Адрес офиса: улица Мира, дом 15.")
+        })
+        assertEquals(listOf(b.id),reads)
+        assertEquals(1,result.eligibleRecords)
+        assertTrue(result.matches.none{it.match.factPriority==2})
+    }
+    @Test fun explicitSearchStillHonorsMissingTranscriptAndCancellation(){
+        val a=record(1);val b=record(2)
+        val result=ArchiveQuestionSearch.search(listOf(a,b),0,"Какова длина моста?",read={id->
+            if(id==a.id)null else transcript("Мост длиной 120 метров.")
+        })
+        assertEquals(1,result.missingTranscripts)
+        assertEquals(2,result.matches.single().match.factPriority)
+        assertThrows(CancellationException::class.java){
+            ArchiveQuestionSearch.search(listOf(a,b),0,"Какова длина моста?",read={throw CancellationException()})
+        }
+    }
+    @Test fun unsupportedQuestionsPreserveGlobalLexicalOrder(){
+        val a=record(1);val b=record(2)
+        val result=ArchiveQuestionSearch.search(listOf(b,a),0,"договор оплата",read={transcript("Договор оплата")})
+        assertEquals(listOf(a.id,b.id),result.matches.map{it.recordingId})
+        assertTrue(result.matches.all{it.match.factPriority==1})
+    }
     @Test fun realArchiveReadsCurrentCorrectionsAndRevokes(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
         val archive=AuthorizedArchive(EncryptedArchiveStore(folder.newFolder().toPath(),key),ArchiveSessionPolicy({0L}).apply{authenticated()})

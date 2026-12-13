@@ -72,6 +72,59 @@ class ConversationQuestionsTest{
             }
         }
     }
+
+    @Test fun explicitAmountSurvivesLocalTopK(){
+        val result=search("Сколько стоит ремонт?",*Array(20){ "Доставка стоит 400 рублей. Ремонт обсуждали." },"Ремонт стоит 500 рублей.")
+        assertEquals(20,result.matches.first().evidence.index)
+        assertEquals(2,result.matches.first().factPriority)
+        assertEquals(12,result.matches.size)
+        assertTrue(result.limited)
+    }
+    @Test fun directShortNounInflectionCanBridgeZeroLexicalMatches(){
+        val result=search("Какова длина моста?","Мост длиной 120 метров.")
+        assertEquals(2,result.matches.single().factPriority)
+        assertEquals(0,result.matches.single().matchedTerms)
+        assertEquals("Мост длиной 120 метров.",result.matches.single().evidence.quote)
+    }
+    @Test fun explicitAddressAndEnglishAmountRankBeforeDistractors(){
+        val address=search("Какой адрес склада?","Адрес офиса: улица Мира, дом 15.","Адрес склада: улица Ленина, дом 12.")
+        assertEquals(1,address.matches.first().evidence.index)
+        assertEquals(2,address.matches.first().factPriority)
+        val amount=search("How much does repair cost?","Delivery costs 40 USD.","Repair costs 120 USD.")
+        assertEquals(1,amount.matches.first().evidence.index)
+        assertEquals(2,amount.matches.first().factPriority)
+    }
+    @Test fun competingAndNeutralQuotesRemainSearchResults(){
+        val result=search("Сколько стоит ремонт?","Доставка стоит 400 рублей.","Ремонт обсуждали утром.","Ремонт стоит 500 рублей.")
+        assertEquals(listOf(2,1,0),result.matches.map{it.evidence.index})
+        assertEquals(listOf(2,1,0),result.matches.map{it.factPriority})
+    }
+    @Test fun unsupportedAndCompoundQueriesKeepLexicalPriority(){
+        for(question in listOf("Когда ремонт?","Какая цена и какая длина?")){
+            val result=search(question,"Цена ремонта 400 рублей.","Ремонт обсуждали утром.","Длина моста 120 метров.")
+            assertTrue(result.matches.isNotEmpty())
+            assertTrue(result.matches.all{it.factPriority==1})
+        }
+    }
+    @Test fun uncertainValueNotPromotedAndConflictsNotResolved(){
+        val result=search("Сколько стоит ремонт?","Ремонт стоит примерно 400 рублей.","Ремонт стоит 500 рублей.","Ремонт стоит 700 рублей.")
+        assertEquals(listOf(1,2,0),result.matches.map{it.evidence.index})
+        assertEquals(listOf(2,2,1),result.matches.map{it.factPriority})
+    }
+    @Test fun unrelatedNoLexicalMatchNotReturned(){
+        assertTrue(search("Какова длина моста?","Ширина дороги 120 метров.","Погода хорошая.").matches.isEmpty())
+    }
+    @Test fun retrievalScorerConsistentWithExistingPromptRank(){
+        val questions=listOf("Сколько стоит ремонт?","Какова длина моста?","What is the address of the warehouse?")
+        val quotes=listOf("Ремонт стоит 500 рублей.","Доставка стоит 400 рублей.","Ремонт обсуждали.",
+            "Длина моста 120 метров.","Длина дороги 100 метров.","Address of the warehouse is 12 Oak Street.",
+            "Address of the office is 15 Elm Street.","Цена примерно 500 рублей.","я".repeat(4097))
+        for(question in questions){
+            val score=ExplicitFactEvidence.retrievalPriority(question)!!
+            for(quote in quotes)assertEquals(ExplicitFactEvidence.priority(quote,
+                ExplicitFactEvidence.requirements(question),ExplicitFactEvidence.targets(question)),score(quote))
+        }
+    }
     @Test fun authorizedCurrentTranscriptAndRevocation(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
         val archive=AuthorizedArchive(EncryptedArchiveStore(folder.newFolder().toPath(),key),ArchiveSessionPolicy({0L}).apply{authenticated()})

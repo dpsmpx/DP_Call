@@ -6,7 +6,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.PriorityQueue
 
-data class QuestionMatch(val evidence:NoteEvidence,val matchedTerms:Int,val exactTerms:Int,val totalTerms:Int,val phrase:Boolean=false)
+data class QuestionMatch(val evidence:NoteEvidence,val matchedTerms:Int,val exactTerms:Int,val totalTerms:Int,val phrase:Boolean=false,val factPriority:Int=1)
 data class QuestionReport(val recordingId:UUID,val matches:List<QuestionMatch>,val totalSegments:Int,
     val scannedSegments:Int,val skippedLong:Int,val limited:Boolean,val usableQuery:Boolean,val scannedChars:Int=0,val scanTruncated:Boolean=false)
 
@@ -41,8 +41,8 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
         val suffix=suffixes.firstOrNull{token.endsWith(it)&&token.length-it.length>=5}?:return token
         return token.dropLast(suffix.length)
     }
-    private data class Ranked(val index:Int,val matched:Int,val exact:Int,val phrase:Boolean)
-    private val order=compareByDescending<Ranked>{it.matched}.thenByDescending{it.exact}
+    private data class Ranked(val index:Int,val matched:Int,val exact:Int,val phrase:Boolean,val factPriority:Int)
+    private val order=compareByDescending<Ranked>{it.factPriority}.thenByDescending{it.matched}.thenByDescending{it.exact}
         .thenByDescending{it.phrase}.thenBy{it.index}
 
     internal fun contentTerms(text:String):Sequence<String> = tokens(text).filter{it.length in 4..64&&it !in stops&&it.any{ch->ch.isLetter()}}
@@ -53,9 +53,14 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
     }
 
     override fun retrieve(id:UUID,transcript:LocalTranscript,question:String,guard:()->Unit):QuestionReport=
-        retrieveBounded(id,transcript,queryTerms(question),RussianConversationNotes.MAX_SCAN_CHARS,guard)
+        retrieveBounded(id,transcript,queryTerms(question),RussianConversationNotes.MAX_SCAN_CHARS,guard,
+            ExplicitFactEvidence.retrievalPriority(question))
 
-    internal fun retrieveBounded(id:UUID,transcript:LocalTranscript,query:List<String>,budget:Int,guard:()->Unit):QuestionReport{
+    internal fun retrieveBounded(id:UUID,transcript:LocalTranscript,query:List<String>,budget:Int,guard:()->Unit):QuestionReport=
+        retrieveBounded(id,transcript,query,budget,guard,null)
+
+    internal fun retrieveBounded(id:UUID,transcript:LocalTranscript,query:List<String>,budget:Int,guard:()->Unit,
+        priority:((String)->Int)?):QuestionReport{
         guard()
         require(budget in 0..RussianConversationNotes.MAX_SCAN_CHARS)
         val rows=transcript.segments
@@ -76,9 +81,12 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
                 if(query[i] in exact){found++;literal++}
                 else if(roots[i].length>=5&&roots[i] in forms)found++
             }
-            if(found==0)continue
+            val factPriority=priority?.invoke(row.text)?:1
+            // Explicit subject/value matches may bridge a short Russian noun's
+            // inflection that the generic lexical stemmer deliberately ignores.
+            if(found==0&&factPriority!=2)continue
             val phrase=query.size>1&&terms.size>=query.size&&(0..terms.size-query.size).any{start->query.indices.all{terms[start+it]==query[it]}}
-            val candidate=Ranked(index,found,literal,phrase)
+            val candidate=Ranked(index,found,literal,phrase,factPriority)
             matches++
             if(best.size<MAX_RESULTS)best.add(candidate)
             else if(order.compare(candidate,best.peek())<0){best.poll();best.add(candidate)}
@@ -86,7 +94,7 @@ object RussianQuestionRetriever:LocalQuestionRetriever{
         val result=best.sortedWith(order).map{ranked->
             guard()
             val row=rows[ranked.index]
-            QuestionMatch(NoteEvidence(ranked.index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)),ranked.matched,ranked.exact,query.size,ranked.phrase)
+            QuestionMatch(NoteEvidence(ranked.index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)),ranked.matched,ranked.exact,query.size,ranked.phrase,ranked.factPriority)
         }
         guard()
         return QuestionReport(id,result,rows.size,scanned,skipped,limited||matches>MAX_RESULTS,true,chars,limited)

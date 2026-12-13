@@ -98,37 +98,63 @@ object ExplicitFactEvidence{
         return Collections.unmodifiableMap(result)
     }
 
+    private fun valuePattern(kind:ExplicitFactKind)=when(kind){
+        ExplicitFactKind.AMOUNT->amount
+        ExplicitFactKind.LENGTH->length
+        ExplicitFactKind.ADDRESS->address
+    }
+    private fun relationPattern(kind:ExplicitFactKind,target:String):Regex{
+        val label=when(kind){
+            ExplicitFactKind.AMOUNT->"(?:цена|стоимость|сумма|price|cost|amount)"
+            ExplicitFactKind.LENGTH->"(?:длина|length)"
+            ExplicitFactKind.ADDRESS->"(?:адрес|address)"
+        }
+        val verb=when(kind){
+            ExplicitFactKind.AMOUNT->"(?:стоит|стоят|стоил|стоила|costs?|costed)"
+            ExplicitFactKind.LENGTH->"(?:имеет\\s+длину|длиной|is|measures?)"
+            ExplicitFactKind.ADDRESS->"(?:находится\\s+по\\s+адресу|address\\s+is)"
+        }
+        val connector="(?:\\s+(?:составляет|составила|равна|равен|is|was))?"
+        return Regex("(?:"+target+"\\s+"+verb+"|"+label+"\\s+(?:of\\s+(?:the\\s+)?)?"+target+connector+")")
+    }
+    private fun relationMatches(q:String,values:List<MatchResult>,relation:Regex):Boolean{
+        if(values.size!=1)return false
+        val prefix=q.substring(0,values.single().range.first)
+            .split(Regex("[.!?;\\n\\r]")).last().trim()
+            .trimEnd(':','—','–','-','=').trim()
+        return relation.matches(prefix)
+    }
     private fun targetMarkers(quote:String,targets:Map<ExplicitFactKind,String>,markers:Set<ExplicitFactKind>):Set<ExplicitFactKind>{
         val found=markers.toMutableSet()
         val q=normal(quote)
         for((kind,target) in targets){
             if(kind !in found)continue
-            val valuePattern=when(kind){
-                ExplicitFactKind.AMOUNT->amount
-                ExplicitFactKind.LENGTH->length
-                ExplicitFactKind.ADDRESS->address
-            }
-            val values=valuePattern.findAll(q).take(2).toList()
-            // Multiple value mentions are deliberately ambiguous even if one looks relevant.
-            if(values.size!=1){found.remove(kind);continue}
-            val prefix=q.substring(0,values.single().range.first)
-                .split(Regex("[.!?;\\n\\r]")).last().trim()
-                .trimEnd(':','—','–','-','=').trim()
-            val label=when(kind){
-                ExplicitFactKind.AMOUNT->"(?:цена|стоимость|сумма|price|cost|amount)"
-                ExplicitFactKind.LENGTH->"(?:длина|length)"
-                ExplicitFactKind.ADDRESS->"(?:адрес|address)"
-            }
-            val verb=when(kind){
-                ExplicitFactKind.AMOUNT->"(?:стоит|стоят|стоил|стоила|costs?|costed)"
-                ExplicitFactKind.LENGTH->"(?:имеет\\s+длину|длиной|is|measures?)"
-                ExplicitFactKind.ADDRESS->"(?:находится\\s+по\\s+адресу|address\\s+is)"
-            }
-            val connector="(?:\\s+(?:составляет|составила|равна|равен|is|was))?"
-            val relation=Regex("(?:"+target+"\\s+"+verb+"|"+label+"\\s+(?:of\\s+(?:the\\s+)?)?"+target+connector+")")
-            if(!relation.matches(prefix))found.remove(kind)
+            val values=valuePattern(kind).findAll(q).take(2).toList()
+            if(!relationMatches(q,values,relationPattern(kind,target)))found.remove(kind)
         }
         return found
+    }
+
+    /** Per-query scorer for bounded retrieval. Compile one relation once, scan
+     * only the requested value type. No model, persistent text or new index. */
+    internal fun retrievalPriority(question:String):((String)->Int)?{
+        val kind=requirements(question).singleOrNull()?:return null
+        val target=targets(question)[kind]?:return null
+        val pattern=valuePattern(kind)
+        val relation=relationPattern(kind,target)
+        return {quote->
+            if(quote.length>RussianConversationNotes.MAX_QUOTE_CHARS||
+                !TranscriptCorrections.validText(quote))1
+            else{
+                val q=normal(quote)
+                if(q.contains('?')||uncertainty.containsMatchIn(q))1
+                else{
+                    val values=pattern.findAll(q).take(2).toList()
+                    if(values.isEmpty())1
+                    else if(relationMatches(q,values,relation))2 else 0
+                }
+            }
+        }
     }
 
     /** Ranking only, not entailment or a filter. Unknown/compound questions retain
