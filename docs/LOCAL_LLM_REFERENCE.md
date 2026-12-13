@@ -76,3 +76,14 @@ M73 CI 49087001791 SUCCESS, including integrated experimental APK. PR #24 merged
 M74 CI 49091964231 passed code tests/lint and APKs but stopped before native benchmarks: checked-out merge first parent d0722fe differed from stale event base a89877e. Compare actual two-parent merge to its first parent; unexpected head/checkout/diff failures conservatively run all native QA, never silently skip. Nine Git-history regression tests. Physical Android acceptance and production archive inference remain NOT RUN. New host results pending.
 
 M75 also adds narrow Russian/English address subject relations and vetoes conflicting textual values for one explicit subject across selected quotes. No semantic equivalence, unit/currency conversion or resolution of chronology. Keep prior 16 synthetic cases unchanged, add eight holdouts (24 per model), five JVM regression tests. No production inference.
+
+## M76 — measured host quality and machine-checked report
+
+M75 CI [49093389778](https://github.com/dpsmpx/DP_Call/actions/runs/49093389778) SUCCESS; actual artifact 16668395183 inspected. All 48 executions succeeded.
+
+| Model | raw 8/12/16/24 | guarded 8/12/16/24 | absent raw / guarded | peak native RSS |
+|---|---|---|---|---|
+| Q4 | 5/8; 7/12; 9/16; 11/24 | 6/8; 10/12; 13/16; 20/24 | 0/9; 9/9 | 769064 KiB |
+| Q8 | 7/8; 9/12; 12/16; 14/24 | 8/8; 12/12; 16/16; 23/24 | 0/9; 9/9 | 798368 KiB |
+
+Q4 guarded misses ru_two, ru_negation, gate_address_positive, m75_amount_en_positive. Q8 guarded miss m75_amount_en_positive: both models selected unrelated delivery cost alongside correct repair cost, correctly triggering conservative veto. This is loss of recall, not a correct answer. Do not relax the veto or claim general factual reliability. Host RSS is not Android memory. New summary script cross-validates exact fixture/model inventory, pinned runtime/weight digest, native execution completeness, selected IDs, guard retention and recomputed raw/safe flags; emits SUMMARY.json with fixed comparison groups, false negatives, raw absent errors, guarded absent residuals and resource metrics. 16 offline regression tests. Failed executions remain failed; report inconsistency fails CI. Quality is measured, not an automatic production gate. No model or private-data runtime change. Physical device acceptance NOT RUN.

@@ -123,6 +123,7 @@ jobs:
           python3 scripts/test-local-llm-benchmark.py
           python3 scripts/test-local-llm-qa.py
           python3 scripts/test-select-native-qa.py
+          python3 scripts/test-summarize-llm-evidence.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
@@ -371,6 +372,7 @@ jobs:
         run: |
           bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :archive-core:evaluateEvidenceFixtures
           cp archive-core/build/evidence-evaluation.tsv experimental-llm-evidence/EVALUATION.tsv
+          python3 scripts/summarize-llm-evidence.py --report experimental-llm-evidence/REPORT.json --evaluation experimental-llm-evidence/EVALUATION.tsv --output experimental-llm-evidence/SUMMARY.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.llm-scope.outputs.run == 'true'
