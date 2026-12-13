@@ -1,0 +1,5 @@
+<resources>
+    <string name="reverse_fallback_setting">Suggest P2P after a confirmed SIM setup error (experimental)</string>
+    <string name="reverse_fallback_notice">A linked outgoing SIM attempt ended with a technical error before connection. You can select a route again; no call is automatic.</string>
+    <string name="reverse_fallback_choose">Choose route after SIM failure</string>
+</resources>

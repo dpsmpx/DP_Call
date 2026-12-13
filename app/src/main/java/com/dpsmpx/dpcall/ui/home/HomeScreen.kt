@@ -269,6 +269,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     homePhoneActions(context)
+                    item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {

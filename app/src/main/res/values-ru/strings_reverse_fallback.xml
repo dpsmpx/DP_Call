@@ -1,0 +1,5 @@
+<resources>
+    <string name="reverse_fallback_setting">Предлагать P2P после подтверждённой ошибки установки SIM-вызова (экспериментально)</string>
+    <string name="reverse_fallback_notice">Связанный исходящий SIM-вызов завершился технической ошибкой до соединения. Можно повторно выбрать маршрут; автоматического звонка нет.</string>
+    <string name="reverse_fallback_choose">Выбрать маршрут после ошибки SIM</string>
+</resources>

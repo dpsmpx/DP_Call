@@ -167,7 +167,8 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 val code=confirmedCode
                 confirmedCode=null
                 val chosen = selectedAccount
-                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSelection,chosen))onDismiss()
+                val peer=if(active&&foregroundGeneration==generation)directory?.getOrNull()?.exactPeer(input) else null
+                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSelection,chosen,peer))onDismiss()
                 else {
                     dispatched=false;failed=true
                     if(chosen!=null){accountOptions=emptyList();accountsChecked=true}

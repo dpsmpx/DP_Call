@@ -86,7 +86,7 @@ class ManagedInCallService:InCallService() {
     private var lastNotification:NotificationKey?=null
     internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
         runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
-    }) }
+    },onObserved={call,row,alone->SimFallbackBridge.observe(this,call,row,alone)}) }
     private fun hasRole():Boolean=ExperimentalDialer.isHeld(this)
     private fun changed(){
         val token=owner?:return
@@ -256,6 +256,7 @@ class ManagedInCallService:InCallService() {
         return ManagedDispatch.SENT
     }
     private fun release(){
+        if(!hasRole())SimFallbackBridge.clear()
         val token=owner
         owner=null
         if(token!=null && ManagedCallUiBridge.owns(token)){

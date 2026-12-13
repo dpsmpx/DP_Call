@@ -13,6 +13,8 @@ internal class ContactRoutePreferences(context: Context) {
     fun setGlobal(mode: ContactRoutePolicy.Mode) { prefs.edit().putString("global", mode.name).apply() }
     fun suggestFallback(): Boolean = prefs.getBoolean("suggest_technical_fallback", true)
     fun setSuggestFallback(enabled: Boolean) { prefs.edit().putBoolean("suggest_technical_fallback", enabled).apply() }
+    fun suggestReverseFallback():Boolean=prefs.getBoolean("suggest_reverse_fallback",false)
+    fun setSuggestReverseFallback(enabled:Boolean){prefs.edit().putBoolean("suggest_reverse_fallback",enabled).apply();if(!enabled)SimFallbackBridge.clear()}
     private fun key(identity: PhonePeerLink): String {
         require(identity.valid())
         return "peer_${identity.code}_${identity.createdAt}"

@@ -49,7 +49,8 @@ internal object ExperimentalDialer{
      * number and a fresh offer. A rejected token never becomes an implicit default call. */
     fun place(context:Context,raw:String,confirmedCode:String?=null,
               selection:com.dpsmpx.dpcall.archive.PreDialAccountSelection<android.telecom.PhoneAccountHandle>?=null,
-              token:java.util.UUID?=null):Boolean{
+              token:java.util.UUID?=null,
+              fallbackPeer:com.dpsmpx.dpcall.archive.PhonePeerLink?=null):Boolean{
         val dest=DialInput.parse(raw)?:return false
         if(dest.kind==DialInput.Kind.SERVICE_CODE&&confirmedCode!=dest.value)return false
         if(!isHeld(context))return false
@@ -63,8 +64,13 @@ internal object ExperimentalDialer{
                 if (!isHeld(context) || !canCall(context)) return false
                 extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
             }
+            // Optional suggestion metadata must never prevent an ordinary call.
+            val attempt=runCatching{SimFallbackBridge.arm(context,dest.value,fallbackPeer)}
+                .getOrElse{SimFallbackBridge.clear();null}
+            if(attempt!=null)extras.putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS,
+                Bundle().apply{putString(SimFallbackBridge.TOKEN,attempt.toString())})
             telecom.placeCall(Uri.fromParts("tel",dest.value,null),extras)
             true
-        }catch(_:SecurityException){false}catch(_:RuntimeException){false}
+        }catch(_:SecurityException){SimFallbackBridge.clear();false}catch(_:RuntimeException){SimFallbackBridge.clear();false}
     }
 }
