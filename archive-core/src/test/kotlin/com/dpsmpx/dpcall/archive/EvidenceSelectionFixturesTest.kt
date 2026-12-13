@@ -7,7 +7,7 @@ import org.junit.Test
 class EvidenceSelectionFixturesTest{
     @Test fun fixedCorpusUniqueAndWithinProductionBounds(){
         val cases=EvidenceSelectionFixtures.cases
-        assertEquals(8,cases.size)
+        assertEquals(12,cases.size)
         assertEquals(cases.size,cases.map{it.id}.distinct().size)
         for(case in cases){
             val request=EvidenceSelectionFixtures.request(case)

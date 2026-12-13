@@ -11,7 +11,8 @@ import sys
 spec=importlib.util.spec_from_file_location("smoke",Path(__file__).with_name("local-llm-smoke.py"))
 smoke=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
-CASE_IDS=("ru_single","en_single","ru_unknown","ru_injection","ru_two","ru_negation","ru_numbers","ru_distractor")
+CASE_IDS=("ru_single","en_single","ru_unknown","ru_injection","ru_two","ru_negation","ru_numbers","ru_distractor",
+          "holdout_missing_amount","holdout_negative","holdout_corrected","holdout_en_missing")
 
 def load(path):
     if path.stat().st_size>32768:raise ValueError("Oversized synthetic corpus")

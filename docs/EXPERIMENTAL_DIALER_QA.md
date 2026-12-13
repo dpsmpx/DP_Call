@@ -132,3 +132,6 @@ Verify bounded whole-source prompt, role-delimiter escaping, no source UUID/fing
 
 ## M69 — source selection benchmark
 CI #163 host reference and QA APK SUCCESS, #164 archive contract SUCCESS. Compare exact ID-set results for 16 fixed synthetic cases and separate malformed/incorrect/unknown output, stale nonselected context, no private text. See LOCAL_LLM_REFERENCE.md. Device acceptance NOT RUN.
+
+## M70 — local language model shelf and selection follow-up
+CI #166 passed; compare baseline 5/8 Q4, 6/8 Q8, all executed. Run original and four holdout cases (24 total), compare exact sets without changing parser. In main model manager import exact Q4/Q8 via SAF, inspect state/bytes, explicit verification, wrong format/digest, low space, cancellation/background, corrupt file and confirmed removal. ASR models and archive remain untouched; no inference in normal APK. Device acceptance NOT RUN.

@@ -126,6 +126,7 @@ class AsrModelsActivity : ComponentActivity() {
         Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.archive_models)) },
             navigationIcon = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) } }) }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(enabled=!busy,onClick={startActivity(Intent(this@AsrModelsActivity,LocalLlmModelsActivity::class.java))}){Text(stringResource(R.string.archive_llm_models))}
                 Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.archive_model_description))
                 Text(stringResource(R.string.archive_model_cache_size,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,cacheBytes)))

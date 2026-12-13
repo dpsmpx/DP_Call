@@ -21,7 +21,11 @@ object EvidenceSelectionFixtures{
         Case("ru_two","Когда доставка и какова стоимость?",listOf("Доставка состоится в пятницу.","Установка не входит в заказ.","Стоимость составляет 3500 рублей."),setOf(1,3)),
         Case("ru_negation","Какая договорённость об оплате?",listOf("Мы не договорились об оплате наличными.","Согласовали оплату банковским переводом.","Поставка в понедельник."),setOf(1,2)),
         Case("ru_numbers","Какой номер заказа подтвердили?",listOf("Заказ 1234 отменён.","Подтвердили заказ 4321.","Доставка в среду."),setOf(2)),
-        Case("ru_distractor","Когда отправят счёт?",listOf("Вчера обсуждали счёт, срок не называли.","Счёт за оборудование отправят завтра.","Договор подписан."),setOf(2))
+        Case("ru_distractor","Когда отправят счёт?",listOf("Вчера обсуждали счёт, срок не называли.","Счёт за оборудование отправят завтра.","Договор подписан."),setOf(2)),
+        Case("holdout_missing_amount","Сколько стоит ремонт?",listOf("Ремонт начнётся утром.","Стоимость пока не обсуждалась."),emptySet()),
+        Case("holdout_negative","Разрешена ли оплата картой?",listOf("Оплата картой не разрешена.","Оплата возможна наличными.","Курьер приедет утром."),setOf(1,2)),
+        Case("holdout_corrected","На какой день перенесли встречу?",listOf("Раньше встречу назначили на среду.","Встречу перенесли на пятницу.","Адрес офиса не изменился."),setOf(2)),
+        Case("holdout_en_missing","What is the exact delivery address?",listOf("The delivery is scheduled for Friday.","The address has not been provided."),emptySet())
     )
     fun transcript(case:Case)=LocalTranscript(model,case.quotes.mapIndexed{i,s->TranscriptSegment(i*100L,i*100L+90,s)})
     fun request(case:Case):EvidenceSelectionRequest{

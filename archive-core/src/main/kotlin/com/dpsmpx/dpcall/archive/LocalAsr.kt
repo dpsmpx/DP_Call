@@ -10,10 +10,10 @@ data class AsrModel(
     val revision: String,
     val backend: String,
     val license: String,
-    val sha256: String,
-    val bytes: Long,
+    override val sha256: String,
+    override val bytes: Long,
     val language: String = "ru"
-) {
+) : ModelWeight {
     init {
         require(id.isNotBlank() && revision.isNotBlank() && backend.isNotBlank() && license.isNotBlank())
         require(sha256.matches(Regex("[0-9a-f]{64}")) && bytes > 0 && language == "ru")
@@ -46,7 +46,7 @@ interface LocalAsrEngine : Closeable {
 
 /** Validates exact model file bytes before installation. Caller owns the stream. */
 object ModelIntegrity {
-    fun verify(input: InputStream, model: AsrModel, cancelled: () -> Boolean = { false }): Boolean {
+    fun verify(input: InputStream, model: ModelWeight, cancelled: () -> Boolean = { false }): Boolean {
         val md = java.security.MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var size = 0L
@@ -59,6 +59,7 @@ object ModelIntegrity {
             size += n
             md.update(buffer,0,n)
         }
+        if (cancelled()) throw java.util.concurrent.CancellationException("Model verification canceled")
         return size == model.bytes && md.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == model.sha256
     }
 }

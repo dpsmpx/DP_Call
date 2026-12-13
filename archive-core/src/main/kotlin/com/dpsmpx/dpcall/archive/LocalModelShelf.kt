@@ -16,13 +16,14 @@ import java.util.concurrent.CancellationException
  * A verified file is NOT necessarily executable; runtime validation is separate. */
 class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 16L * 1024 * 1024) {
     init { require(reserveBytes >= 0); Files.createDirectories(root) }
-    private fun target(model: AsrModel): Path = root.resolve(model.sha256 + ".weights")
+    private fun target(model: ModelWeight): Path = root.resolve(model.sha256 + ".weights")
 
     @Synchronized
-    fun install(model: AsrModel, open: () -> InputStream, cancelled: () -> Boolean = { false },
+    fun install(model: ModelWeight, open: () -> InputStream, cancelled: () -> Boolean = { false },
                 progress: (Long) -> Unit = {}): Path {
+        if (cancelled()) throw CancellationException("Model install cancelled")
         val dest = target(model)
-        if (Files.exists(dest)) {
+        if (Files.exists(dest,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             if (!verified(model,cancelled)) throw IOException("Existing model is corrupt; remove it explicitly")
             return dest
         }
@@ -58,9 +59,9 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
             return dest
         } finally { Files.deleteIfExists(pending) }
     }
-    private fun partial(model: AsrModel): Path = root.resolve("resume-" + model.sha256 + ".part")
+    private fun partial(model: ModelWeight): Path = root.resolve("resume-" + model.sha256 + ".part")
     @Synchronized
-    fun partialBytes(model: AsrModel): Long {
+    fun partialBytes(model: ModelWeight): Long {
         val file = partial(model)
         if (Files.notExists(file)) return 0
         if (!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw IOException("Invalid checkpoint")
@@ -69,14 +70,14 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
         return size
     }
     @Synchronized
-    fun discardPartial(model: AsrModel): Boolean = Files.deleteIfExists(partial(model))
+    fun discardPartial(model: ModelWeight): Boolean = Files.deleteIfExists(partial(model))
 
     /** A checkpoint belongs to a trusted model digest, not a mutable URL. */
     @Synchronized
-    fun download(model: AsrModel, transport: ModelTransport, cancelled: () -> Boolean = { false },
+    fun download(model: ModelWeight, transport: ModelTransport, cancelled: () -> Boolean = { false },
                  progress: (Long) -> Unit = {}): Path {
         val dest = target(model)
-        if (Files.exists(dest)) {
+        if (Files.exists(dest,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             if (!verified(model,cancelled)) throw IOException("Existing model is corrupt; remove it explicitly")
             discardPartial(model)
             return dest
@@ -123,20 +124,35 @@ class LocalModelShelf(private val root: Path, private val reserveBytes: Long = 1
     }
     private class InvalidModelBytes : IOException("Model response exceeds expected length")
 
+    /** Metadata-only inspection by default; a matching size is not a digest check. */
     @Synchronized
-    fun verified(model: AsrModel, cancelled: () -> Boolean = { false }): Boolean {
+    fun inspect(model:ModelWeight,verify:Boolean=false,cancelled:()->Boolean={false}):ModelFileInfo{
+        if(cancelled())throw CancellationException("Model inspection cancelled")
+        val path=target(model)
+        val noFollow=java.nio.file.LinkOption.NOFOLLOW_LINKS
+        if(Files.notExists(path,noFollow))return ModelFileInfo(ModelFileState.MISSING,0L)
+        if(!Files.isRegularFile(path,noFollow))return ModelFileInfo(ModelFileState.DAMAGED,0L)
+        val size=Files.size(path)
+        val state=if(size!=model.bytes)ModelFileState.DAMAGED else if(!verify)ModelFileState.PRESENT_UNVERIFIED
+            else if(verified(model,cancelled))ModelFileState.VERIFIED else ModelFileState.DAMAGED
+        if(cancelled())throw CancellationException("Model inspection cancelled")
+        return ModelFileInfo(state,size)
+    }
+
+    @Synchronized
+    fun verified(model: ModelWeight, cancelled: () -> Boolean = { false }): Boolean {
         val path = target(model)
         if (!Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.size(path) != model.bytes) return false
         return Files.newInputStream(path).use { ModelIntegrity.verify(it,model,cancelled) }
     }
     @Synchronized
-    fun openVerified(model: AsrModel, cancelled: () -> Boolean = { false }): InputStream {
+    fun openVerified(model: ModelWeight, cancelled: () -> Boolean = { false }): InputStream {
         if (!verified(model,cancelled)) throw IOException("Model is missing or damaged")
         return Files.newInputStream(target(model))
     }
 
     @Synchronized
-    fun remove(model: AsrModel): Boolean {
+    fun remove(model: ModelWeight): Boolean {
         val removed = Files.deleteIfExists(target(model))
         val discarded = discardPartial(model)
         return removed || discarded

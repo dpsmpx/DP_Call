@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.Formatter
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.platform.LocalLlmModelRepository
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+
+/** Model storage only; verified weights are not an enabled inference backend. */
+class LocalLlmModelsActivity:ComponentActivity(){
+    private lateinit var repository:LocalLlmModelRepository
+    private var operation:Job?=null
+    private var busy by mutableStateOf(false)
+    private var picking by mutableStateOf(false)
+    private var states by mutableStateOf<Map<LocalLanguageModel,ModelFileInfo>>(emptyMap())
+    private var active by mutableStateOf<LocalLanguageModel?>(null)
+    private var copied by mutableLongStateOf(0L)
+    private var failure by mutableStateOf(false)
+    private var confirm by mutableStateOf<LocalLanguageModel?>(null)
+    private val q4Picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        picking=false;if(uri!=null&&!busy)install(LocalLanguageModel.Q4,uri)
+    }
+    private val q8Picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        picking=false;if(uri!=null&&!busy)install(LocalLanguageModel.Q8,uri)
+    }
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        repository=LocalLlmModelRepository(this)
+        setContent{DPCallTheme{Content()}}
+        refresh()
+    }
+    override fun onStop(){operation?.cancel();confirm=null;super.onStop()}
+    private fun work(model:LocalLanguageModel?=null,
+        action:(Job)->Map<LocalLanguageModel,ModelFileInfo>){
+        if(busy)return
+        busy=true;failure=false;active=model;copied=0
+        operation=lifecycleScope.launch{
+            val worker=currentCoroutineContext().job
+            try{
+                states=withContext(Dispatchers.IO){action(worker)}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=true}
+            finally{
+                // A failed/cancelled operation may have changed a file. Show fresh
+                // metadata, never keep a stale verified badge for that model.
+                if(!worker.isActive||failure){
+                    val inspected=withContext(NonCancellable+Dispatchers.IO){runCatching{repository.inspect()}.getOrNull()}
+                    states=inspected?:emptyMap()
+                }
+                busy=false;active=null
+            }
+        }
+    }
+    private fun refresh()=work{repository.inspect(cancelled={!it.isActive})}
+    private fun verify(model:LocalLanguageModel)=work(model){repository.inspect(model){!it.isActive}}
+    private fun remove(model:LocalLanguageModel)=work(model){worker->
+        worker.ensureActive();repository.remove(model)
+    }
+    private fun install(model:LocalLanguageModel,uri:Uri)=work(model){worker->
+        require(uri.scheme=="content")
+        var reported=0L
+        repository.install(model,{contentResolver.openInputStream(uri)?:error("Model unavailable")},
+            {!worker.isActive}){bytes->
+            if(bytes-reported>=4*1024*1024||bytes==model.bytes){
+                reported=bytes
+                runOnUiThread{if(worker.isActive)copied=bytes}
+            }
+        }
+    }
+    private fun pick(model:LocalLanguageModel){
+        if(busy||picking)return
+        picking=true
+        try{
+            when(model){
+                LocalLanguageModel.Q4->q4Picker.launch(arrayOf("*/*"))
+                LocalLanguageModel.Q8->q8Picker.launch(arrayOf("*/*"))
+            }
+        }catch(_:Exception){picking=false;failure=true}
+    }
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun Content(){
+        Scaffold(topBar={TopAppBar(title={Text(stringResource(R.string.archive_llm_models))},
+            navigationIcon={TextButton(onClick={finish()}){Text(stringResource(R.string.close))}})}){pad->
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text(stringResource(R.string.archive_llm_notice))
+                Text(stringResource(R.string.archive_llm_storage,
+                    Formatter.formatShortFileSize(this@LocalLlmModelsActivity,states.values.sumOf{it.storedBytes})))
+                if(busy){
+                    val model=active
+                    if(model!=null&&copied>0)LinearProgressIndicator(progress={(copied.toFloat()/model.bytes).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel_asr))}
+                }
+                if(failure)Text(stringResource(R.string.archive_llm_error),color=MaterialTheme.colorScheme.error)
+                TextButton(enabled=!busy&&!picking,onClick=::refresh){Text(stringResource(R.string.archive_llm_refresh))}
+                for(model in LocalLanguageModel.entries){
+                    HorizontalDivider()
+                    Text(model.title,style=MaterialTheme.typography.titleMedium)
+                    Text(Formatter.formatShortFileSize(this@LocalLlmModelsActivity,model.bytes)+" · "+model.license)
+                    val state=states[model]?.state
+                    Text(stringResource(when(state){
+                        ModelFileState.MISSING->R.string.archive_llm_missing
+                        ModelFileState.PRESENT_UNVERIFIED->R.string.archive_llm_unverified
+                        ModelFileState.VERIFIED->R.string.archive_model_installed
+                        ModelFileState.DAMAGED->R.string.archive_llm_damaged
+                        null->R.string.archive_llm_unavailable
+                    }))
+                    OutlinedButton(enabled=!busy&&!picking,onClick={
+                        try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=true}
+                    }){Text(stringResource(R.string.archive_llm_source))}
+                    Button(enabled=!busy&&!picking&&state==ModelFileState.MISSING,onClick={pick(model)}){
+                        Text(stringResource(R.string.archive_llm_import))
+                    }
+                    TextButton(enabled=!busy&&!picking&&state!=null&&state!=ModelFileState.MISSING,onClick={verify(model)}){
+                        Text(stringResource(R.string.archive_model_verify))
+                    }
+                    TextButton(enabled=!busy&&!picking&&state!=null&&state!=ModelFileState.MISSING,onClick={confirm=model}){
+                        Text(stringResource(R.string.archive_model_remove))
+                    }
+                }
+                confirm?.let{model->AlertDialog(onDismissRequest={confirm=null},title={Text(model.title)},
+                    text={Text(stringResource(R.string.archive_model_remove_confirm))},
+                    confirmButton={TextButton(onClick={confirm=null;remove(model)}){Text(stringResource(R.string.archive_model_remove))}},
+                    dismissButton={TextButton(onClick={confirm=null}){Text(stringResource(R.string.close))}})}
+            }
+        }
+    }
+}

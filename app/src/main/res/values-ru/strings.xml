@@ -924,4 +924,15 @@
     <string name="archive_related_evidence">Показать пары цитат</string>
     <string name="archive_related_source">Исходный разговор</string>
     <string name="archive_related_candidate">Связанный кандидат</string>
+    <string name="archive_llm_models">Локальные AI-модели</string>
+    <string name="archive_llm_notice">Экспериментальное хранилище весов. В этой сборке модели ещё не анализируют звонки. Нет автоматического скачивания и облачного inference. Скачайте точный GGUF отдельно и импортируйте вручную.</string>
+    <string name="archive_llm_storage">Файлы моделей: %1$s</string>
+    <string name="archive_llm_missing">Не установлена</string>
+    <string name="archive_llm_unverified">Файл есть, контрольная сумма в этой сессии не проверена</string>
+    <string name="archive_llm_damaged">Файл повреждён или недействителен. Удалите его перед повторной установкой.</string>
+    <string name="archive_llm_unavailable">Состояние файла недоступно</string>
+    <string name="archive_llm_error">Ошибка операции с моделью. Проверьте формат GGUF, контрольную сумму и свободное место.</string>
+    <string name="archive_llm_source">Открыть закреплённый источник модели</string>
+    <string name="archive_llm_import">Импортировать точный GGUF</string>
+    <string name="archive_llm_refresh">Обновить состояние файлов</string>
 </resources>
