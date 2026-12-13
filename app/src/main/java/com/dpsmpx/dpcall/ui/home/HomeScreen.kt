@@ -232,29 +232,8 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("DP Call", fontWeight = FontWeight.SemiBold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                actions = {
-                    IconButton(onClick = {
-                        context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
-                    }) {
-                        Icon(Icons.Default.MoreVert, stringResource(R.string.archive_open))
-                    }
-                    // Без приложения собеседнику не дозвониться — ссылка на него всегда под рукой.
-                    FilledTonalButton(
-                        onClick = { showInvite = true },
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                    ) {
-                        Icon(Icons.Default.GroupAdd, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.invite))
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, stringResource(R.string.settings))
-                    }
-                }
-            )
+            HomeTopBar(onArchive={context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))},
+                onInvite={showInvite=true},onSettings={showSettings=true})
         },
         floatingActionButton = {
             if (!state.isLoading && state.error == null) {
@@ -287,23 +266,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item(key = "sim-dial") {
-                        FilledTonalButton(onClick={context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))},modifier=Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Call,null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.sim_dial_title))
-                        }
-                    }
-                    item(key = "sim-capabilities") {
-                        OutlinedButton(onClick={
-                            context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.ManagedCallsActivity::class.java))
-                        },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.managed_calls_title))}
-                    }
-                    item(key = "phone-contacts") {
-                        OutlinedButton(onClick={
-                            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
-                        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.phone_contacts_title)) }
-                    }
+                    homePhoneActions(context)
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {
@@ -374,119 +337,14 @@ fun HomeScreen(
                         }
                     }
                     if (tab == 1) {
-                        item(key="protected-history"){
-                            OutlinedButton(onClick={
-                                context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
-                            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
-                        }
-                        if(callLogState !is CallLogState.Ready){
-                            item(key="log-state"){
-                                Text(stringResource(if(callLogState==CallLogState.Loading)R.string.peer_history_recent_loading else R.string.peer_history_recent_unavailable),
-                                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier=Modifier.fillMaxWidth().padding(vertical=24.dp))
-                            }
-                        }else if (callLog.isEmpty()) {
-                            item(key = "log-empty") {
-                                Text(
-                                    stringResource(R.string.call_log_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
-                                )
-                            }
-                        } else {
-                            itemsIndexed(callLog, key = { index, _ -> "log-${callLogKeys[index]}" }) { _, entry ->
-                                // Имя берём из контактов, если он ещё есть; иначе — сохранённое в журнале.
-                                val contact = state.contacts.firstOrNull { it.code.equals(entry.code, ignoreCase = true) }
-                                val name = contact?.name ?: entry.name
-                                CallLogRow(
-                                    entry = entry,
-                                    displayName = name,
-                                    onCall = if (CodeValidator.isValid(entry.code)) {
-                                        { onCall(Contact(code = entry.code, name = name.ifBlank { entry.code.take(5) })) }
-                                    } else {
-                                        null
-                                    },
-                                    // Незнакомого абонента можно сохранить прямо из журнала.
-                                    onAdd = if (contact == null && CodeValidator.isValid(entry.code)) {
-                                        { viewModel.openAddDialog(entry.code) }
-                                    } else {
-                                        null
-                                    }
-                                )
-                            }
-                            item(key = "log-clear") {
-                                TextButton(onClick = { clearLogSnapshot=callLog.toList() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.call_log_clear))
-                                }
-                            }
-                        }
+                        homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,
+                            onAdd={viewModel.openAddDialog(it)},onClear={clearLogSnapshot=it})
                     } else {
-                        item(key = "directory-search") {
-                            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                OutlinedTextField(directoryQuery,{directoryQuery=it.take(256)},singleLine=true,
-                                    modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.phone_contacts_search))})
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                    for(filter in ContactDirectorySearch.Filter.values()) {
-                                        val label=when(filter){
-                                            ContactDirectorySearch.Filter.ALL->R.string.phone_contacts_all
-                                            ContactDirectorySearch.Filter.P2P->R.string.directory_p2p
-                                            ContactDirectorySearch.Filter.PHONE->R.string.directory_phone
-                                        }
-                                        androidx.compose.material3.FilterChip(
-                                            selected=directoryFilter==filter,onClick={directoryFilter=filter},
-                                            label={Text(stringResource(label))})
-                                    }
-                                }
-                                if(directoryFilter!=ContactDirectorySearch.Filter.P2P && phoneDirectory?.isFailure==true)
-                                    Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        if(combined.isNotEmpty()) item(key="directory-combined-heading"){
-                            Text(stringResource(R.string.directory_combined),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(combined,key={"combined-${it.peer.identity.code}-${it.peer.identity.createdAt}"}){entry->
-                            val contact=peerByIdentity[entry.peer.identity]
-                            if(contact!=null)ContactItem(contact=contact,onCall={onCall(contact)},
-                                onRename={contactToRename=contact},onDelete={contactToDelete=contact},
-                                linkedRows=entry.rows,phoneEnabled=liveCall.state==CallState.IDLE,
-                                onDialPhone=::dialPhone,onLink=::editLink,
-                                onHistory={contactHistory(contact.code,entry.rows.map{it.number})},
-                                onPhoneHistory={contactHistory(null,listOf(it.number))})
-                        }
-                        if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
-                            Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(shownPeers, key = { "p2p-${it.code}" }) { contact ->
-                            ContactItem(
-                                contact = contact,
-                                onCall = { onCall(contact) },
-                                onRename = { contactToRename = contact },
-                                onDelete = { contactToDelete = contact },
-                                onHistory = { contactHistory(contact.code,emptyList()) }
-                            )
-                        }
-                        if(shownPhones.isNotEmpty()) item(key="directory-phone-heading"){
-                            Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(shownPhones,key={"phone-${it.key}"}) { group ->
-                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE,onLink=::editLink,onDial=::dialPhone,
-                                onHistory={contactHistory(null,listOf(it.number))},
-                                onGroupHistory={contactHistory(null,group.rows.map{it.number})})
-                        }
-                        if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
-                            item(key="empty"){
-                                if(directoryQuery.isNotBlank())
-                                    Text(stringResource(R.string.directory_no_matches),modifier=Modifier.padding(16.dp))
-                                else if(directoryFilter==ContactDirectorySearch.Filter.PHONE)
-                                    TextButton(onClick={
-                                        context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
-                                    }){Text(stringResource(R.string.phone_contacts_title))}
-                                else if(phoneDirectory!=null || directoryFilter==ContactDirectorySearch.Filter.P2P)
-                                    EmptyContacts(onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
-                            }
-                        }
+                        homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
+                            shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
+                            onFilter={directoryFilter=it},onCall=onCall,onRename={contactToRename=it},onDelete={contactToDelete=it},
+                            onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
+                            onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
                     }
                 }
             }

@@ -1,0 +1,19 @@
+# Ранжирование и приёмка M77–M80
+
+[К оглавлению: LOCAL_LLM_REFERENCE.md](LOCAL_LLM_REFERENCE.md)
+
+## M77 — experimental candidate ranking before prompt construction
+
+M76 evidence artifact 16669440797 reproduced 48/48 executions, raw Q4 11/24 and Q8 14/24; guarded 20/24 and 23/24. Both models have 0/9 raw absent-fact abstention, 9/9 guarded. Opt-in `preparePrioritized` stably orders explicit subject/value candidates ahead of neutral and competing subject values. Unsupported or compound questions use the byte-identical legacy preparation; existing source/byte caps, whole quotes, dedup and result validation unchanged. No deliberate removal of competing or contradictory evidence, though ordinary caps may omit candidates; ranking is not proof and conflicting selected values are still vetoed. Authenticated entry point validates every candidate before sorting, including those omitted by prompt limits. Eleven JVM tests, no model prompt change to historical corpus, no production inference. Actual ranking quality requires a separate controlled native comparison using original source identities; not yet measured. Physical acceptance NOT RUN.
+
+## M78 — paired ranked-vs-original inference comparison
+
+M76 CI 49095796747 SUCCESS including integrated LLM. M77 CI 49097354564 still running at start. Historical baseline remains the same 24 prompts per model. Ranked export includes original quote permutation; all quotes and prompt framing must remain identical except for order and display IDs. Kotlin resolves actual ranked display IDs and expected IDs, Python verifies the map back to original identities and cross-checks both raw reports and evaluation flags. Only changed prompt bytes cause fresh native runs; identical prompts reuse exact baseline execution and are tagged accordingly, not treated as fresh timing measurements. COMPARISON.json lists per-model original and ranked accuracy, improvements/regressions and per-case original source identities; separate ranked artifact. 3 JVM plus 11 Python tests; actual results pending. Host-only synthetic QA, no production or physical Android acceptance.
+
+## M79 — explicit evidence retrieval before truncation
+
+M78 actual comparison artifact 16669849544: 7 changed prompts/model, 14 fresh executions and 34 exact baseline reuses. Q4 raw 11/24 guarded 20/24; Q8 raw 14/24 guarded 23/24 for both orders. No quality improvements/regressions. Ranking alone does not solve model abstention. M79 moves the same bounded lexical subject/value relation into single-record and global top-K retrieval, compiling it once per supported query and scanning only the required value kind. Direct lexical evidence can outrank generic matches before caps; neutral/competing evidence remains eligible under existing caps, and no inferred answer is generated. A direct subject match can bridge a conservative generic stemmer's short-noun mismatch. Existing unsupported/compound query behavior, one-transcript memory policy, cancellation and scan limits preserved. Twelve JVM regressions. Real-device acceptance remains NOT RUN; no production LLM inference. CI pending.
+
+## M80 — physical LLM acceptance records
+
+M78 CI 49098514732 SUCCESS. Re-read actual COMPARISON.json in artifact 16669849544: 7 changed prompts per model, no raw or guarded transitions. M79 unit/lint passed at start; full CI pending. Each experimental LLM artifact now gets a QA_REPORT.json after checksum, actual manifest/native library verification and apksigner verification. Standalone and integrated inventories differ. Manual template/summary records all eight model/fixture executions with separate narrow match, EOS, observed timings and memory (unavailable remains null), checks lifecycle and isolation; requires exact APK and checkout. Sixteen offline tests. No physical execution, production promotion or private archive inference. See LLM_DEVICE_ACCEPTANCE.md.

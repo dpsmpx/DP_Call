@@ -6,12 +6,14 @@ import com.dpsmpx.dpcall.archive.tasks.TaskSourceFingerprint
 /** Anonymous labels scoped to one conversation. No name or cross-call identity inferred. */
 object SpeakerLabels {
     const val MAX_SPEAKERS=8
+    private val codes = List(MAX_SPEAKERS) { "speaker-"+(it+1) }
+    private val numbers = codes.withIndex().associate { it.value to (it.index+1) }
+
     fun code(number:Int):String {
         require(number in 1..MAX_SPEAKERS)
-        return "speaker-"+number
+        return codes[number-1]
     }
-    fun number(code:String?):Int? = code?.removePrefix("speaker-")?.toIntOrNull()
-        ?.takeIf{it in 1..MAX_SPEAKERS && code=="speaker-"+it}
+    fun number(code:String?):Int? = if(code==null)null else numbers[code]
     fun relabel(transcript:LocalTranscript,index:Int,fingerprint:String,number:Int?):LocalTranscript {
         require(index in transcript.segments.indices)
         val old=transcript.segments[index]

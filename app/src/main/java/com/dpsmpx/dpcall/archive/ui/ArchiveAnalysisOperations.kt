@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import android.app.Activity
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.Bundle
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.tasks.*
+import java.time.LocalDate
+import java.util.UUID
+import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
+import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
+import com.dpsmpx.dpcall.archive.platform.ArchiveBackupFiles
+import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
+import com.dpsmpx.dpcall.archive.platform.AsrScheduleReminder
+import com.dpsmpx.dpcall.archive.platform.BackgroundAsrService
+import com.dpsmpx.dpcall.archive.platform.BackgroundAsrCoordinator
+import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
+import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
+import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
+import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
+import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.data.CallLogRepository
+import com.dpsmpx.dpcall.data.toPeerHistory
+import com.dpsmpx.dpcall.telephony.ExperimentalDialer
+import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
+import com.dpsmpx.dpcall.telephony.SystemCallLogSource
+import com.dpsmpx.dpcall.telephony.SystemCallLogScan
+import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
+import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal fun ArchiveActivity.clearQuestion(){
+    questionOpen=false;questionReport=null;questionFailed=false
+    archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
+    relatedOpen=false;relatedReport=null;relatedFailed=false
+}
+internal fun ArchiveActivity.findRelated(record:ArchiveRecording,fileQuery:String){
+    val active=archive?:return
+    if(busy||!resumed||!relatedOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+    val stamp=generation
+    busy=true;analysisRunning=true;relatedFailed=false;relatedReport=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.relatedConversations(record.id,fileQuery){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&relatedOpen&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)relatedReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&relatedOpen)relatedFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.navigateRelated(id:UUID,ms:Long?){
+    val record=rows.firstOrNull{it.id==id}
+    clearQuestion()
+    if(record==null||busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()){
+        status=R.string.archive_io_error;return
+    }
+    if(ms==null)loadTranscript(record)else playAt(record,ms)
+}
+
+internal fun ArchiveActivity.askArchive(query:String,fileQuery:String){
+    val active=archive?:return
+    if(busy||!resumed||!archiveQuestionOpen||!searchMode||!active.isAuthorized()||!callsPermitArchive())return
+    val stamp=generation
+    busy=true;analysisRunning=true;archiveQuestionFailed=false;archiveQuestionReport=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.questionArchive(query,fileQuery){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&archiveQuestionOpen&&searchMode&&active.isAuthorized())archiveQuestionReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&archiveQuestionOpen)archiveQuestionFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.askConversation(record:ArchiveRecording,query:String){
+    val active=archive?:return
+    if(busy||!resumed||!questionOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+    val stamp=generation
+    busy=true;analysisRunning=true;questionFailed=false;questionReport=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.questionConversation(record.id,query){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&questionOpen&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)questionReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&questionOpen)questionFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.analyzeConversation(record:ArchiveRecording){
+    val active=archive?:return
+    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+    val stamp=generation
+    busy=true;analysisRunning=true;status=null;conversationNotes=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.analyzeConversation(record.id){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)conversationNotes=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}

@@ -1,6 +1,6 @@
 # Roadmap — DP Call
 
-**Приоритет владельца (13.12.2026):** сначала завершить полное ТЗ основной версии. Адаптация RuStore — только после этого, без ограничений текущей функциональности и без параллельного flavor. **Текущий этап: оптимизация и модульность; развитие функций временно приостановлено.**
+**Приоритет владельца (13.12.2026):** сначала завершить полное ТЗ основной версии. Адаптация RuStore — только после этого, без ограничений текущей функциональности и без параллельного flavor. **Текущий этап: завершающее структурное разбиение. После проверки CI — реализация полного ТЗ; оптимизация производительности только после завершения функциональности.**
 
 - [Активный TODO и очередность работ](../TODO.md)
 - [Полное ТЗ архива и SIM](CALL_ARCHIVE_TZ.md), [статус MVP](CALL_ARCHIVE_MVP.md)
@@ -12,19 +12,41 @@
 
 M77 интеграционный CI 49100008963, M78 49098514732, M79 49100196042, M80 49101303452 — SUCCESS. Все изменения сохранены в ветках; физическая приёмка Android не проводилась. Основной APK не активирует экспериментальный SIM role или LLM-воркер. Локальный анализ сохраняет исходные цитаты, защитные ограничения и локальность данных. Ранжирование prompts не улучшило измеренный результат Q4/Q8. См. историю и фактические CI.
 
-## Очередность после оптимизации
+## Очередность после структурной реорганизации
 
-1. Интеграция проверенных изменений и устранение регрессий, измеримые бюджетные проверки.
+1. Интеграция проверенных изменений и устранение структурных регрессий без отдельного этапа оптимизации производительности.
 2. Завершение требований SIM, записи разговоров, ASR, архива, локального анализа и физической матрицы приёмки.
-3. Подготовка полного стабильного выпуска по согласованному процессу.
+3. После полной функциональности — измерения и оптимизация производительности, затем подготовка стабильного выпуска по согласованному процессу.
 4. Только после завершения основного проекта — отдельное исследование и адаптация RuStore.
 
 Не считать зелёный CI подтверждением работы на реальном телефоне; не ослаблять защитные проверки.
 
-O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI pending. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
+O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI 49108719231 SUCCESS. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
 
 O3: modular HomeScreen/CallManager/ArchiveActivity UI, navigation dependency cleanup and screenshot compile gate. O2 passed offline tooling, unit/lint and ordinary APK at O3 start; full CI pending. See TODO and optimization audit.
 
 O4: O2 complete SUCCESS, integrated 5b2a1e7; O3 ordinary/experimental SIM APK, unit/lint and screenshot compile step passed at O4 start. O4 modularizes call screen, remote ICE bookkeeping and system history dialog; see TODO and optimization audit.
 
 O5: O3/O4 CI SUCCESS; O4 integrated in O3 (56bd766), combined CI running. Split authorized archive analysis/search and private task UI; see TODO and optimization audit.
+
+O6: O3/O4 integration and O5 CI SUCCESS; O5 integrated into O3 at c08455d. Optimize transcript top-K, extract call rate-limit and playback UI, add actual APK size measurements in CI. See TODO and optimization audit.
+
+O7: extract unlock/ASR presentation and defer queue lookup map until needed. O6 ordinary checks and size report succeeded; full LLM CI still running at start. See TODO and optimization audit. No release.
+
+O8: seven archive UI components and primitive hearing-statistics window; 3120 local Kotlin reference comparisons PASS, Android CI pending. Combined O5 CI 49117049859 SUCCESS. No change to release workflow or functionality. See TODO and optimization audit.
+
+O9: O6/O7 full CI SUCCESS, O8 unit/lint SUCCESS at start. Extract search/catalog UI, bound recording lookup to hit IDs, reuse filter regex, expose exact APK size summary in logs. See TODO and optimization audit. No release.
+
+O10: O8 full CI SUCCESS; O9 unit/lint, APK and size report SUCCESS at start. Extract signaling history, streaming legacy hash and retry budget; 10 JVM regressions pending. Integrate main's RuStore documentation as historical reference only.
+
+## Справочное исследование RuStore (из main, 13.12.2026)
+
+**Решение владельца от 13.12.2026 (приоритет над предложениями ниже):** сначала полностью реализовать основную версию DP Call по общей дорожной карте и ТЗ. До её завершения не ограничивать функции требованиями RuStore, не создавать отдельную сборку, ветку разработки, flavor или параллельный план реализации RuStore. Адаптация и повторная проверка правил магазина — отдельный последующий этап. Исследование ниже сохраняется как справочный материал, а не требования к текущей реализации.
+
+[Исследование и план выпуска RuStore](RUSTORE_RELEASE_PLAN.md) · [Риски и правила](RUSTORE_REVIEW.md).
+
+O11: O9/O10 full CI SUCCESS. Inline singleton posting and canonical speaker lookup; eight regression methods pending. Exact O9/O10 APK/DEX comparison in OPTIMIZATION.md. Consolidated PR targets O3 integration branch, not main.
+
+## Завершение структурной реорганизации
+
+O11 CI 49126199454 SUCCESS. Разделены ArchiveActivity, CallManager, HomeScreen, HomeExtras и семь документов. Состояние, Android lifecycle, ключ подписи, логика и защитные проверки сохранены. Дальнейшая оптимизация производительности отложена по решению владельца. Новые функции — после проверки этого пакета.
