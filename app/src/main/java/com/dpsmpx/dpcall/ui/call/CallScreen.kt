@@ -257,10 +257,12 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
 
             when {
                 state.state == CallState.RINGING -> IncomingControls(onAccept)
-                state.state == CallState.FAILED ->
+                state.state == CallState.FAILED -> {
+                    RouteFallbackPanel(state)
                     Button(onClick = { CallManager.dismiss() }, modifier = Modifier.widthIn(min = 200.dp)) {
                         Text(stringResource(R.string.close))
                     }
+                }
                 state.state == CallState.ENDED -> {}
                 else -> InCallControls(state)
             }

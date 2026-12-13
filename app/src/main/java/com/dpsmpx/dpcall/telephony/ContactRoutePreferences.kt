@@ -11,6 +11,8 @@ internal class ContactRoutePreferences(context: Context) {
     fun global(): ContactRoutePolicy.Mode = ContactRoutePolicy.parseMode(prefs.getString("global", null))
         ?: ContactRoutePolicy.defaultMode
     fun setGlobal(mode: ContactRoutePolicy.Mode) { prefs.edit().putString("global", mode.name).apply() }
+    fun suggestFallback(): Boolean = prefs.getBoolean("suggest_technical_fallback", true)
+    fun setSuggestFallback(enabled: Boolean) { prefs.edit().putBoolean("suggest_technical_fallback", enabled).apply() }
     private fun key(identity: PhonePeerLink): String {
         require(identity.valid())
         return "peer_${identity.code}_${identity.createdAt}"

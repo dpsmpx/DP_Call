@@ -5,8 +5,8 @@
     <string name="route_prefer_p2p">Предпочитать P2P</string>
     <string name="route_prefer_sim">Предпочитать SIM</string>
     <string name="route_automatic">Автоматическая рекомендация</string>
-    <string name="route_global_title">Маршрут по умолчанию для связанных контактов</string>
-    <string name="route_scope">Для основной кнопки вызова объединённого контакта. Отдельные кнопки номеров и системная звонилка остаются явными действиями.</string>
+    <string name="route_global_title">Маршрут по умолчанию для сохранённых контактов</string>
+    <string name="route_scope">Для кнопок вызова сохранённых контактов и известных контактов в журнале. Отдельные кнопки номеров и системная звонилка остаются явными действиями.</string>
     <string name="route_contact_title">Вызов: %1$s</string>
     <string name="route_contact_mode">Предпочтение маршрута контакта</string>
     <string name="route_effective">Текущий режим: %1$s</string>
@@ -16,4 +16,7 @@
     <string name="route_call_sim">Открыть звонилку: %1$s</string>
     <string name="route_recommended">%1$s (предпочтительно)</string>
     <string name="route_changed">Контакт, маршрут или состояние звонка изменились либо не удалось открыть звонилку. Другой вызов не запущен.</string>
+    <string name="route_fallback_setting">Предлагать SIM после технического сбоя P2P</string>
+    <string name="route_fallback_offer">Попробовать через SIM</string>
+    <string name="route_fallback_notice">Попытка P2P завершилась без соединения. Выберите подтверждённый номер для открытия звонилки. Возможна тарификация и роуминг; автоматически звонок не запускается.</string>
 </resources>

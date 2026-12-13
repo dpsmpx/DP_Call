@@ -52,3 +52,5 @@ O11: O9/O10 full CI SUCCESS. Inline singleton posting and canonical speaker look
 O11 CI 49126199454 SUCCESS. Разделены ArchiveActivity, CallManager, HomeScreen, HomeExtras и семь документов. Состояние, Android lifecycle, ключ подписи, логика и защитные проверки сохранены. Дальнейшая оптимизация производительности отложена по решению владельца. Новые функции — после проверки этого пакета.
 
 M81: структурный CI 49130614945 SUCCESS, интеграция #40 e9e1237 с идентичным деревом. Реализован явный выбор маршрута объединённого контакта с глобальным и индивидуальным режимом. Автоповтор не реализован; [статус TEL-05](CONTACT_ROUTING.md). CI M81 pending.
+
+M82: M81 unit/lint SUCCESS, full CI pending at start. Extend chooser to saved peer cards and known history redial. Optional explicit SIM proposal after terminal pre-connect ICE/DTLS failure only, fresh identity/link/session and foreground guards; no automatic call. See [TEL-05](CONTACT_ROUTING.md).

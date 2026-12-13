@@ -179,7 +179,7 @@ internal fun LazyListScope.homeDirectoryItems(
     items(shownPeers, key = { "p2p-${it.code}" }) { contact ->
         ContactItem(
             contact = contact,
-            onCall = { onCall(contact) },
+            onCall = { onCombinedCall(contact) },
             onRename = { onRename(contact) },
             onDelete = { onDelete(contact) },
             onHistory = { onHistory(contact.code,emptyList()) }

@@ -5,8 +5,8 @@
     <string name="route_prefer_p2p">Prefer P2P</string>
     <string name="route_prefer_sim">Prefer SIM</string>
     <string name="route_automatic">Automatic recommendation</string>
-    <string name="route_global_title">Default route for linked contacts</string>
-    <string name="route_scope">Applies to the main call button on combined contacts. Direct number buttons and the system dialer remain explicit actions.</string>
+    <string name="route_global_title">Default route for saved contacts</string>
+    <string name="route_scope">Applies to saved contact call buttons and known history entries. Direct number buttons and the system dialer remain explicit actions.</string>
     <string name="route_contact_title">Call %1$s</string>
     <string name="route_contact_mode">Contact route preference</string>
     <string name="route_effective">Current mode: %1$s</string>
@@ -16,4 +16,7 @@
     <string name="route_call_sim">Open dialer: %1$s</string>
     <string name="route_recommended">%1$s (preferred)</string>
     <string name="route_changed">The contact, route or call state changed, or the dialer could not open. No alternate call was started.</string>
+    <string name="route_fallback_setting">Suggest SIM after a technical P2P failure</string>
+    <string name="route_fallback_offer">Try SIM instead</string>
+    <string name="route_fallback_notice">The P2P attempt has ended without connecting. Choose an approved number to open the dialer. Carrier charges and roaming may apply; no call is placed automatically.</string>
 </resources>

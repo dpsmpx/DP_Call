@@ -48,5 +48,8 @@ data class CallUiState(
     val incomingConsent: IncomingConsentState = IncomingConsentState(),
     val localRecording: LocalRecordingPhase = LocalRecordingPhase.IDLE,
     val recordingAvailable: Boolean = false,
-    val recordingDiagnostics: RecordingDiagnostics? = null
+    val recordingDiagnostics: RecordingDiagnostics? = null,
+    /** Local identity snapshot; never serialized in signaling. Only terminal technical failure enables a suggestion. */
+    val routePeerCreatedAt: Long? = null,
+    val fallbackPeerCreatedAt: Long? = null
 )

@@ -134,7 +134,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 
 internal fun LazyListScope.homeHistoryItems(
     context: Context, contacts: List<Contact>, callLogState: CallLogState, callLog: List<CallLogEntry>,
-    callLogKeys: List<String>, onCall: (Contact) -> Unit, onAdd: (String) -> Unit,
+    callLogKeys: List<String>, onCall: (Contact) -> Unit, onKnownCall: (Contact) -> Unit, onAdd: (String) -> Unit,
     onClear: (List<CallLogEntry>) -> Unit
 ) {
     item(key="protected-history"){
@@ -167,7 +167,7 @@ internal fun LazyListScope.homeHistoryItems(
                 entry = entry,
                 displayName = name,
                 onCall = if (CodeValidator.isValid(entry.code)) {
-                    { onCall(Contact(code = entry.code, name = name.ifBlank { entry.code.take(5) })) }
+                    { if (contact != null) onKnownCall(contact) else onCall(Contact(code = entry.code, name = name.ifBlank { entry.code.take(5) })) }
                 } else {
                     null
                 },

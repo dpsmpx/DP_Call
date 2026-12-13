@@ -119,7 +119,7 @@ internal fun CallManager.onConnectionChange(newState: PeerConnection.PeerConnect
                         // его режут по «отпечатку»); иначе не нашёлся сам путь (STUN/TURN).
                         val dtls = pcm?.iceConnected == true
                         AppLog.add(TAG, if (dtls) "failed: DTLS after ICE connected" else "failed: no ICE path")
-                        fail(app.getString(if (dtls) R.string.error_dtls_blocked else R.string.error_no_path))
+                        fail(app.getString(if (dtls) R.string.error_dtls_blocked else R.string.error_no_path), technicalRouteFailure = true)
                     }
                 }, grace)
             }

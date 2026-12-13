@@ -93,6 +93,7 @@ internal fun CallManager.startOutgoingImpl(contactName: String, contactCode: Str
             isIncoming = false,
             contactName = contactName,
             contactCode = contactCode,
+            routePeerCreatedAt = contacts.singleOrNull { it.code == contactCode }?.createdAt,
             viaRelay = reachable,
             statusMessage = if (reachable) app.getString(R.string.status_calling) else app.getString(R.string.status_preparing_invite)
         )

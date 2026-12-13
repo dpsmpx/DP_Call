@@ -60,10 +60,15 @@ internal fun ContactRouteGlobalSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { ContactRoutePreferences(context) }
     var mode by remember(prefs) { mutableStateOf(prefs.global()) }
+    var suggestFallback by remember(prefs) { mutableStateOf(prefs.suggestFallback()) }
     Text(stringResource(R.string.route_global_title), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.route_scope), style = MaterialTheme.typography.bodySmall)
     RouteModeMenu(mode, inherit = false, enabled = true) { next ->
         if (next != null) { prefs.setGlobal(next); mode = next }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.route_fallback_setting), modifier = Modifier.weight(1f))
+        Switch(checked = suggestFallback, onCheckedChange = { prefs.setSuggestFallback(it); suggestFallback = it })
     }
 }
 
@@ -89,13 +94,15 @@ internal fun ContactRouteDialog(
     val scope = rememberCoroutineScope()
     var busy by remember(identity) { mutableStateOf(false) }
     var failed by remember(identity) { mutableStateOf(false) }
+    val managed by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val call by CallManager.uiState.collectAsStateWithLifecycle()
     val relay by RelaySignaling.status.collectAsStateWithLifecycle()
     val carrier by CarrierTransport.status.collectAsStateWithLifecycle()
     val p2pEligible = CodeValidator.isValid(contact.code) &&
         (carrier.phase == "off" || (CarrierTransport.ready && contact.code.equals(carrier.peerCode, ignoreCase = true)))
     val choices = ContactRoutePolicy.choices(identity, mode, rows,
-        call.state == CallState.IDLE && !ManagedCallUiBridge.occupiesCallSession(), p2pEligible,
+        call.state == CallState.IDLE && managed.owner == null, p2pEligible,
         relay.online || (CarrierTransport.active && CarrierTransport.ready))
     fun dispatch(choice: ContactRoutePolicy.Choice) {
         if (busy) return
@@ -108,7 +115,7 @@ internal fun ContactRouteDialog(
                 val allowed = peer != null && choice in ContactRoutePolicy.choices(identity, prefs.effective(identity),
                     freshRows, freeSession(), eligible(peer), RelaySignaling.status.value.online ||
                         (CarrierTransport.active && CarrierTransport.ready))
-                if (!allowed || peer == null) { failed = true; return@launch }
+                if (!allowed || peer == null || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context, lifecycle)) { failed = true; return@launch }
                 when (choice.transport) {
                     Transport.P2P -> { onDismiss(); onP2p(peer) }
                     Transport.SIM -> {

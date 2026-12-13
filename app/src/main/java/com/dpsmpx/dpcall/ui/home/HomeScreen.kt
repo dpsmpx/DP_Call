@@ -338,7 +338,7 @@ fun HomeScreen(
                         }
                     }
                     if (tab == 1) {
-                        homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,
+                        homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
                             onAdd={viewModel.openAddDialog(it)},onClear={clearLogSnapshot=it})
                     } else {
                         homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,

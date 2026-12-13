@@ -136,22 +136,25 @@ private fun CallManager.recordCall(prev: CallUiState, outcome: CallOutcome?) {
     scope.launch { runCatching { callLog.add(entry) } }
 }
 
-internal fun CallManager.fail(message: String) {
+internal fun CallManager.fail(message: String, technicalRouteFailure: Boolean = false) {
     AppLog.add(TAG, "FAIL: $message")
     val prev = _uiState.value
     if (prev.state.isActive) sendToPeer(CallMessage.BYE)
     recordCall(prev, null)
     releaseResources(DisconnectCause.LOCAL, graceful = false)
-    showFailure(prev.contactName, prev.contactCode, message)
+    val fallback = com.dpsmpx.dpcall.archive.RouteFallbackPolicy.failedPeer(
+        !prev.isIncoming, prev.state.isActive, prev.connectedAt, technicalRouteFailure, prev.routePeerCreatedAt)
+    showFailure(prev.contactName, prev.contactCode, message, fallback)
 }
 
-internal fun CallManager.showFailure(name: String, code: String, message: String) {
+internal fun CallManager.showFailure(name: String, code: String, message: String, fallbackCreatedAt: Long? = null) {
     _uiState.update {
         freshState().copy(
             state = CallState.FAILED,
             contactName = name,
             contactCode = code,
             errorMessage = message,
+            fallbackPeerCreatedAt = fallbackCreatedAt,
             statusMessage = app.getString(R.string.status_failed)
         )
     }
