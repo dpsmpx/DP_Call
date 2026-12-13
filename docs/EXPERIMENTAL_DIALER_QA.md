@@ -120,3 +120,6 @@ Open a transcript, find related recordings, verify exclusion of self, filename n
 
 ## M65 — local LLM reference (NOT RUN)
 See LOCAL_LLM_REFERENCE.md. Fix M64 global search budget regression without relaxing the original test. Manually compile pinned CPU reference and verify both known GGUF weights, Russian/English/unknown/injection fixtures, actual token output/timings, wrong digest, RAM refusal, timeout. Ordinary APK remains without native LLM; host reference is not Android acceptance.
+
+## M66 — separate LLM QA APK (NOT RUN)
+See LOCAL_LLM_REFERENCE.md. Check debug-only separate application ID, no permissions, isolated service, exact native artifact, known read-only model FD, wrong digest and insufficient RAM, actual RU/EN/UNKNOWN/INJECTION output, cancel/background/death/watchdog/repeated run. Ordinary APK excludes native LLM and weights. M65 CI 49007484569 SUCCESS.

@@ -16,6 +16,10 @@ on:
         description: Build isolated experimental SIM dialer for device QA
         type: boolean
         default: false
+      experimental_llm:
+        description: Build separate local LLM QA harness (no weights)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -215,6 +219,7 @@ jobs:
           for variant in standard tor; do
             "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
             python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml"
+            python3 scripts/verify-local-llm-qa.py --ordinary "app/build/outputs/apk/$variant/release/app-$variant-release.apk"
           done
 
       - name: Validate experimental dialer debug APK
@@ -253,8 +258,62 @@ jobs:
           path: app/build/outputs/mapping/*Release/mapping.txt
           if-no-files-found: ignore
 
+      - name: Select native QA smoke
+        id: llm-scope
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_llm)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ "$MANUAL" = true ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --no-tags --depth=2 origin "$HEAD_SHA"
+          if ! git diff --quiet "$HEAD_SHA^" "$HEAD_SHA" -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py settings.gradle.kts .github/workflows/build.yml; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache pinned llama.cpp source
+        if: steps.llm-scope.outputs.run == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llama-source
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+
+      - name: Build native reference and isolated ARM64 QA APK
+        if: steps.llm-scope.outputs.run == 'true'
+        run: |
+          src="$RUNNER_TEMP/dpcall-llama-source"
+          pin=d3146f2b56c2db4711ac8391871c9e529d1946d7
+          if [ ! -d "$src/.git" ]; then
+            git init "$src"
+            git -C "$src" fetch --no-tags --depth=1 https://github.com/ggml-org/llama.cpp "$pin"
+            git -C "$src" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$src" rev-parse HEAD)" = "$pin"
+          test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+          bash scripts/build-local-llm-reference.sh "$src"
+          ndk="$ANDROID_HOME/ndk/29.0.14206865"
+          if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          fi
+          bash scripts/build-local-llm-android.sh "$src" "$ndk"
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PlocalLlmQa=true :llm-qa:assembleDebug
+          apk=llm-qa/build/outputs/apk/debug/llm-qa-debug.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/llm-qa-manifest.xml"
+          python3 scripts/verify-local-llm-qa.py --apk "$apk" --manifest "$RUNNER_TEMP/llm-qa-manifest.xml" --elf build/llm-qa/jniLibs/arm64-v8a/libdpcall_llm_qa.so
+          mkdir -p experimental-llm
+          cp "$apk" experimental-llm/DP_Call-LLM-QA.apk
+          cp build/llm-qa/assets/* experimental-llm/
+          (cd experimental-llm && sha256sum *.apk > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.llm-scope.outputs.run == 'true'
+        with:
+          name: experimental-llm-qa
+          path: experimental-llm/*
+          if-no-files-found: error
+
       - name: Publish GitHub release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && (inputs.experimental_dialer || inputs.experimental_llm))
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.apks.outputs.tag }}

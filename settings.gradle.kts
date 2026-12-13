@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "DP_Call"
 include(":app")
 include(":archive-core")
+// Separate application ID and manifest, never linked into the ordinary app.
+if (providers.gradleProperty("localLlmQa").orNull == "true") include(":llm-qa")

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Verify native experiment only; never treat compile/packaging as inference."""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+
+PIN="d3146f2b56c2db4711ac8391871c9e529d1946d7"
+LIB="lib/arm64-v8a/libdpcall_llm_qa.so"
+NS="{http://schemas.android.com/apk/res/android}"
+
+def require(value,message):
+    if not value: raise ValueError(message)
+
+def elf(path,readelf):
+    def read(*args):
+        return subprocess.check_output([readelf,*args,str(path)],text=True)
+    header=read("-h")
+    require("ELF64" in header and "AArch64" in header,"Wrong ABI")
+    loads=[line.split() for line in read("-lW").splitlines() if line.strip().startswith("LOAD ")]
+    require(loads and all(int(row[-1],16)>=16384 and int(row[1],16)%16384==int(row[2],16)%16384 for row in loads),"16 KiB alignment")
+    needed=set(re.findall(r"Shared library: \[([^\]]+)\]",read("-d")))
+    require(needed<={"libc.so","libm.so","libdl.so","liblog.so","libandroid.so"},"Unexpected native dependencies: "+str(needed))
+    require("Java_com_dpsmpx_dpcall_llmqa_GenerationService_generate" in read("--dyn-syms","--wide"),"Missing JNI")
+    require(0<path.stat().st_size<=64*1024*1024,"Unexpected size")
+
+def apk(path,library,manifest):
+    root=ET.parse(manifest).getroot()
+    require(root.get("package")=="com.dpsmpx.dpcall.llmqa","Wrong app id")
+    require(not any(n.tag.startswith("uses-permission") for n in root),"Unexpected permissions")
+    services=list(root.iter("service"))
+    require(len(services)==1 and services[0].get(NS+"isolatedProcess")=="true" and services[0].get(NS+"exported")=="false","Isolation missing")
+    require(services[0].get(NS+"name","").endswith("GenerationService") and services[0].get(NS+"process")==":llm_worker","Wrong worker")
+    with zipfile.ZipFile(path) as z:
+        names=z.namelist()
+        require([n for n in names if n.startswith("lib/") and n.endswith(".so")]==[LIB],"Unexpected libraries")
+        digest=hashlib.sha256(library.read_bytes()).hexdigest()
+        require(hashlib.sha256(z.read(LIB)).hexdigest()==digest,"Packaged ELF changed")
+        require(z.read("assets/llama-sha256.txt").decode().strip()==digest,"Digest notice mismatch")
+        require(z.read("assets/llama-revision.txt").decode().strip()==PIN,"Revision mismatch")
+        require(0<len(z.read("assets/llama-LICENSE.txt"))<=65536,"Missing license")
+        require(not any(n.lower().endswith(".gguf") for n in names),"Bundled weights")
+
+def ordinary(path):
+    with zipfile.ZipFile(path) as z:
+        require(not any("dpcall_llm_qa" in n or n.startswith("assets/llama-") or n.lower().endswith(".gguf") for n in z.namelist()),"LLM leaked into ordinary APK")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--elf",type=Path)
+    p.add_argument("--readelf")
+    p.add_argument("--apk",type=Path)
+    p.add_argument("--manifest",type=Path)
+    p.add_argument("--ordinary",type=Path)
+    a=p.parse_args()
+    if a.ordinary: ordinary(a.ordinary)
+    elif a.apk: apk(a.apk,a.elf,a.manifest)
+    else: elf(a.elf,a.readelf)
+    print("LLM QA packaging check passed (no inference)")
