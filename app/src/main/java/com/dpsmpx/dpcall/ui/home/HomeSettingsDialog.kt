@@ -263,6 +263,11 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                     ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
                 }
                 ContactRouteGlobalSettings()
+                if (com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_DIALER && android.os.Build.VERSION.SDK_INT >= 29) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.LocalScreeningActivity::class.java))
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.screening_title)) }
+                }
                 AdvancedSettings(onManualInvite = onManualInvite)
             }
         },

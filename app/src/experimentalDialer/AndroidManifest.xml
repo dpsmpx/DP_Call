@@ -21,6 +21,11 @@
                 <data android:scheme="tel"/>
             </intent-filter>
         </activity>
+        <activity android:name=".telephony.LocalScreeningActivity" android:exported="false"/>
+        <service android:name=".telephony.LocalCallScreeningService" android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
+        </service>
         <service android:name=".telephony.ManagedInCallService" android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
