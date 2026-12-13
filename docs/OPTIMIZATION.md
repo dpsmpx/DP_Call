@@ -80,3 +80,7 @@ Exact APK bytes and uncompressed DEX bytes from the completed workflow job logs 
 | Tor DEX | 4720400 | 4720668 | +268 |
 
 Source: https://github.com/dpsmpx/DP_Call/actions/runs/49121531945 and https://github.com/dpsmpx/DP_Call/actions/runs/49123490171, step Measure APK and DEX sizes. Earlier exact baseline still inside JSON artifacts; no claim of overall APK reduction. Consolidated PR targets feature/optimization-o3 (ancestor, zero unique changes); includes all O6–O11 and main/M46 documentation ancestry. Do not merge main or publish release. Device acceptance NOT RUN.
+
+## Закрытие отдельного этапа оптимизации
+
+O11 CI 49126199454 SUCCESS. По решению владельца 13.12.2026 дальнейшие алгоритмические и ресурсные оптимизации отложены до полной функциональности. Следующий пакет ограничен структурным разбиением и документацией. Все измерения выше исторические; не считать их приёмкой устройства. После структурного CI вернуться к реализации ТЗ.

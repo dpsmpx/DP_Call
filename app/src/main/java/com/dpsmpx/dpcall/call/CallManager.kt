@@ -76,61 +76,61 @@ import kotlin.math.abs
  */
 @SuppressLint("StaticFieldLeak") // хранится только applicationContext
 object CallManager {
-    private const val TAG = "CallManager"
+    internal const val TAG = "CallManager"
     /** Ручной обмен: ждём все маршруты, досылать их потом нечем. */
-    private const val ICE_GATHER_TIMEOUT_MS = 8_000L
+    internal const val ICE_GATHER_TIMEOUT_MS = 8_000L
     /** Через релеи: отправляем сразу, остальные маршруты досылаем по мере нахождения. */
-    private const val ICE_FAST_GATHER_MS = 1_000L
-    private const val CANDIDATE_FLUSH_MS = 300L
+    internal const val ICE_FAST_GATHER_MS = 1_000L
+    internal const val CANDIDATE_FLUSH_MS = 300L
     /** Сколько ждать соединения после первого отказа ICE, прежде чем сдаться. */
-    private const val SETUP_GRACE_RELAY_MS = 20_000L
-    private const val SETUP_GRACE_MANUAL_MS = 180_000L
-    private const val RING_TIMEOUT_MS = 60_000L
-    private const val RECONNECT_TIMEOUT_MS = 30_000L
+    internal const val SETUP_GRACE_RELAY_MS = 20_000L
+    internal const val SETUP_GRACE_MANUAL_MS = 180_000L
+    internal const val RING_TIMEOUT_MS = 60_000L
+    internal const val RECONNECT_TIMEOUT_MS = 30_000L
     private const val UNKNOWN_CALL_LIMIT = 3
     private const val UNKNOWN_CALL_WINDOW_MS = 10 * 60_000L
-    private const val RESTART_MIN_INTERVAL_MS = 4_000L
-    private const val RESTART_GATHER_TIMEOUT_MS = 4_000L
-    private const val ENDED_SCREEN_MS = 1_800L
-    private const val AUTO_OFFER_MAX_AGE_MS = 30 * 60_000L
+    internal const val RESTART_MIN_INTERVAL_MS = 4_000L
+    internal const val RESTART_GATHER_TIMEOUT_MS = 4_000L
+    internal const val ENDED_SCREEN_MS = 1_800L
+    internal const val AUTO_OFFER_MAX_AGE_MS = 30 * 60_000L
     /**
      * Паузы между повторами приглашения: чаще в первые секунды, когда собеседник,
      * скорее всего, на связи и потерялось одно сообщение; всего около 45 секунд.
      */
-    private val OFFER_RESEND_DELAYS = listOf(1_500L, 2_500L, 4_000L) + List(7) { 5_000L }
-    private val ANSWER_RESEND_DELAYS = listOf(1_000L, 1_500L, 2_500L, 3_000L, 3_000L, 3_000L)
+    internal val OFFER_RESEND_DELAYS = listOf(1_500L, 2_500L, 4_000L) + List(7) { 5_000L }
+    internal val ANSWER_RESEND_DELAYS = listOf(1_000L, 1_500L, 2_500L, 3_000L, 3_000L, 3_000L)
     /** Повторы списка маршрутов: каждое сообщение может потеряться по пути. */
-    private val CANDIDATE_RESEND_DELAYS = listOf(1_500L, 3_000L)
+    internal val CANDIDATE_RESEND_DELAYS = listOf(1_500L, 3_000L)
     /** Нет ни одного релея: проверяем связь чаще, но не дольше общего срока повторов. */
-    private const val NO_RELAY_RETRY_MS = 1_000L
-    private const val NO_ANSWER_TIMEOUT_MS = 65_000L
+    internal const val NO_RELAY_RETRY_MS = 1_000L
+    internal const val NO_ANSWER_TIMEOUT_MS = 65_000L
     /** С запасом на неточные часы устройств; повторы отсекаются по идентификатору звонка. */
-    private const val RELAY_MESSAGE_MAX_AGE_MS = 5 * 60_000L
+    internal const val RELAY_MESSAGE_MAX_AGE_MS = 5 * 60_000L
     /** Через сколько без подтверждения «звонит» честно говорим, что собеседник пока не отвечает. */
-    private const val SLOW_REACH_MS = 12_000L
+    internal const val SLOW_REACH_MS = 12_000L
     /** Отметка о пропущенном старше срока хранения на релеях — повтор или сбитые часы. */
-    private const val MISSED_MAX_AGE_MS = 49 * 3600_000L
+    internal const val MISSED_MAX_AGE_MS = 49 * 3600_000L
     /** Сколько замеров (по 2 с) усредняет индикатор слышимости. */
     private const val HEARING_WINDOW = 3
     private const val MSG_BYE = "bye"
     private const val MSG_MUTE = "mute:"
 
-    private lateinit var app: Context
-    private val main = Handler(Looper.getMainLooper())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal lateinit var app: Context
+    internal val main = Handler(Looper.getMainLooper())
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private lateinit var audio: AudioCallManager
-    private lateinit var telecom: TelecomBridge
-    private var pcm: PeerConnectionManager? = null
-    private val remoteRecordingTracker = RecordingPresenceTracker(SystemClock::elapsedRealtime)
-    private val incomingConsent = IncomingCallConsent(SystemClock::elapsedRealtime) { pcm?.sendControl(it) == true }
+    internal lateinit var audio: AudioCallManager
+    internal lateinit var telecom: TelecomBridge
+    internal var pcm: PeerConnectionManager? = null
+    internal val remoteRecordingTracker = RecordingPresenceTracker(SystemClock::elapsedRealtime)
+    internal val incomingConsent = IncomingCallConsent(SystemClock::elapsedRealtime) { pcm?.sendControl(it) == true }
     // Only the worker may promote presence after real PCM has been written.
     private var localRecordingPresence = RecordingPresence.INACTIVE
     private var recordingPermit: RecordingStartPermit? = null
     private var recordingWorker: CallRecordingWorker? = null
     private var preparingRecording = false
 
-    private var myIdentity: String? = null
+    internal var myIdentity: String? = null
     /** Секретный ключ — для подписи приглашений и ответов. */
     private var mySecret: ByteArray? = null
 
@@ -142,58 +142,58 @@ object CallManager {
     val answerToken: String = UUID.randomUUID().toString()
 
     /** Время последних вызовов с незнакомых кодов — для ограничения частоты. */
-    private val unknownCalls = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
-    private val unknownNotices = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
-    private var contacts: List<Contact> = emptyList()
+    internal val unknownCalls = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
+    internal val unknownNotices = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
+    internal var contacts: List<Contact> = emptyList()
     /** Контакты прочитаны с диска: до этого нельзя судить, знаком ли нам звонивший. */
-    private val contactsLoaded = CompletableDeferred<Unit>()
+    internal val contactsLoaded = CompletableDeferred<Unit>()
     /** Отметка о пропущенном для текущего исходящего звонка уже оставлена. */
-    private var missedNoticeSent = false
+    internal var missedNoticeSent = false
 
     /** Увеличивается при каждом новом звонке и при завершении — отсекает устаревшие колбэки. */
-    private var generation = 0
-    private var pendingOffer: DecodedSignal? = null
-    private var pendingLocalSdp: SessionDescription? = null
-    private var signalFinalized = false
-    private var peerSignalVersion = 1
-    private var useFallbackRouting = false
-    private var statsJob: Job? = null
-    private var resendJob: Job? = null
-    private var candidateResendJob: Job? = null
+    internal var generation = 0
+    internal var pendingOffer: DecodedSignal? = null
+    internal var pendingLocalSdp: SessionDescription? = null
+    internal var signalFinalized = false
+    internal var peerSignalVersion = 1
+    internal var useFallbackRouting = false
+    internal var statsJob: Job? = null
+    internal var resendJob: Job? = null
+    internal var candidateResendJob: Job? = null
 
     // Пересогласование соединения (ICE restart) при смене сети или обрыве.
-    private enum class Restart { NONE, OFFERING, ANSWERING }
-    private var restart = Restart.NONE
-    private var restartSent = false
-    private var restartJob: Job? = null
-    private var lastRestartAt = 0L
-    private var lastReOfferKey = 0
-    private var lastReAnswer: String? = null
+    internal enum class Restart { NONE, OFFERING, ANSWERING }
+    internal var restart = Restart.NONE
+    internal var restartSent = false
+    internal var restartJob: Job? = null
+    internal var lastRestartAt = 0L
+    internal var lastReOfferKey = 0
+    internal var lastReAnswer: String? = null
     /** Растёт при каждом восстановлении связи — чтобы старый таймер обрыва не завершил звонок. */
-    private var connectionEpoch = 0
+    internal var connectionEpoch = 0
 
     // Маршруты собеседника: до установки его описания копятся, потом применяются.
-    private val remoteIceCandidates = RemoteIceCandidates()
-    private var candidateFlushScheduled = false
-    private var sentCandidateCount = 0
-    private var setupGraceScheduled = false
+    internal val remoteIceCandidates = RemoteIceCandidates()
+    internal var candidateFlushScheduled = false
+    internal var sentCandidateCount = 0
+    internal var setupGraceScheduled = false
 
-    private lateinit var callLog: CallLogRepository
-    private var callStartedAt = 0L
-    private val callJournalIds=LinkedHashSet<String>()
-    private var ringback: ToneGenerator? = null
-    private lateinit var settings: AppSettings
+    internal lateinit var callLog: CallLogRepository
+    internal var callStartedAt = 0L
+    internal val callJournalIds=LinkedHashSet<String>()
+    internal var ringback: ToneGenerator? = null
+    internal lateinit var settings: AppSettings
 
     /** Идентификатор текущего звонка в сигнальном канале. */
-    private var callId = ""
-    private val signalHistory = CallSignalHistory()
+    internal var callId = ""
+    internal val signalHistory = CallSignalHistory()
     /** Система не дала запустить CallService из фона — уведомление показываем сами. */
-    private var serviceFallback = false
+    internal var serviceFallback = false
 
-    private val _uiState = MutableStateFlow(CallUiState())
+    internal val _uiState = MutableStateFlow(CallUiState())
     val uiState: StateFlow<CallUiState> = _uiState.asStateFlow()
 
-    private val state: CallState get() = _uiState.value.state
+    internal val state: CallState get() = _uiState.value.state
 
     fun init(context: Context) {
         if (::app.isInitialized) return
@@ -283,48 +283,7 @@ object CallManager {
 
     // ---------------------------------------------------------------- исходящий
 
-    fun startOutgoing(contactName: String, contactCode: String) {
-        if (state.isActive) return
-        if(ManagedCallUiBridge.occupiesCallSession()){
-            showFailure(contactName,contactCode,app.getString(R.string.managed_call_peer_busy))
-            return
-        }
-        if (com.dpsmpx.dpcall.carrier.CarrierTransport.active &&
-            (!com.dpsmpx.dpcall.carrier.CarrierTransport.ready ||
-                !contactCode.equals(com.dpsmpx.dpcall.carrier.CarrierTransport.status.value.peerCode, ignoreCase = true))) {
-            showFailure(contactName, contactCode, app.getString(R.string.carrier_join_first))
-            return
-        }
-        if (!hasMicPermission()) {
-            showFailure(contactName, contactCode, app.getString(R.string.error_mic_permission))
-            return
-        }
-        val gen = beginCall()
-        callId = UUID.randomUUID().toString()
-        callStartedAt = System.currentTimeMillis()
-        val reachable = CodeValidator.isValid(contactCode)
-        _uiState.update {
-            freshState().copy(
-                state = CallState.CREATING_OFFER,
-                isIncoming = false,
-                contactName = contactName,
-                contactCode = contactCode,
-                viaRelay = reachable,
-                statusMessage = if (reachable) app.getString(R.string.status_calling) else app.getString(R.string.status_preparing_invite)
-            )
-        }
-        ensureService()
-        startTelecom(contactName, contactCode, incoming = false)
-        startAudio()
-
-        val manager = createPeer(gen) ?: return
-        manager.createOffer(
-            onSuccess = { sdp -> main.post { if (gen == generation) onLocalSdpReady(sdp) } },
-            onError = { err -> main.post { if (gen == generation) fail(humanizeError(err, app.getString(R.string.error_create_invite))) } }
-        )
-    }
-
-    // ----------------------------------------------------------------- входящий
+    fun startOutgoing(contactName: String, contactCode: String) = startOutgoingImpl(contactName, contactCode)
 
     /**
      * Обрабатывает строку DPCALL1 (из «Поделиться», буфера обмена или ручной вставки).
@@ -333,353 +292,12 @@ object CallManager {
      *   обработанные строки тихо пропускаются.
      * @param autoAccept сразу принять Offer без «звонка» — пользователь сам его вставил.
      */
-    fun handleSignal(raw: String, auto: Boolean = false, autoAccept: Boolean = false): SignalResult {
-        val text = SignalCodec.extract(raw) ?: raw
-        val decoded = SignalCodec.decode(text).getOrElse {
-            return SignalResult.Invalid(app.getString(R.string.error_bad_signal))
-        }
-        val key = manualSignalKey(text)
-        val remoteId = decoded.payload.identity
-        if (com.dpsmpx.dpcall.carrier.CarrierTransport.active &&
-            (!com.dpsmpx.dpcall.carrier.CarrierTransport.ready ||
-                !remoteId.equals(com.dpsmpx.dpcall.carrier.CarrierTransport.status.value.peerCode, ignoreCase = true))) {
-            return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.carrier_join_first))
-        }
-        if (remoteId != null && remoteId.equals(myIdentity, ignoreCase = true)) return SignalResult.Own
-        // Ручная передача идёт через чужие приложения и буфер обмена: единственное, что
-        // доказывает автора сигнала, — подпись его ключом. Без неё имя звонящего можно
-        // было бы подделать, а чужой «ответ» — подставить в исходящий звонок.
-        if (!decoded.verified || remoteId == null) {
-            AppLog.add(TAG, "manual signal rejected: signature missing or invalid")
-            return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.error_unsigned_signal))
-        }
-
-        return when (decoded.type) {
-            SignalType.OFFER -> {
-                val age = abs(System.currentTimeMillis() - decoded.payload.ts)
-                if (auto && (signalHistory.wasHandled(key) || age > AUTO_OFFER_MAX_AGE_MS)) return SignalResult.Ignored
-                // Старое приглашение бесполезно (звонящий уже не ждёт) и может быть повтором.
-                if (age > AUTO_OFFER_MAX_AGE_MS) {
-                    return SignalResult.Invalid(app.getString(R.string.error_signal_expired))
-                }
-                if (state.isActive) {
-                    // То же приглашение могло уже прийти через релеи.
-                    val sameCall = decoded.payload.callId != null && decoded.payload.callId == callId
-                    return if (sameCall || signalHistory.wasHandled(key)) SignalResult.Ignored else SignalResult.Busy
-                }
-                if(ManagedCallUiBridge.occupiesCallSession())
-                    return if(auto)SignalResult.Ignored else SignalResult.Busy
-                signalHistory.markHandled(key)
-                val id = decoded.payload.callId ?: UUID.randomUUID().toString()
-                if (signalHistory.wasFinished(id)) return SignalResult.Ignored
-                ring(decoded, code = remoteId, id = id, viaRelay = false)
-                if (autoAccept) acceptIncoming()
-                SignalResult.Ringing
-            }
-            SignalType.ANSWER -> {
-                if (state != CallState.WAITING_FOR_ANSWER) {
-                    return if (auto) SignalResult.Ignored else SignalResult.Unexpected
-                }
-                if (auto && signalHistory.wasHandled(key)) return SignalResult.Ignored
-                // Ответ принимается только от того, кому мы звоним.
-                if (!remoteId.equals(_uiState.value.contactCode, ignoreCase = true)) {
-                    AppLog.add(TAG, "manual answer rejected: signed by someone else")
-                    return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.error_answer_wrong_sender))
-                }
-                if (decoded.payload.callId != callId) return SignalResult.Invalid(app.getString(R.string.answer_not_expected))
-                signalHistory.markHandled(key)
-                applyRemoteAnswer(decoded)
-                SignalResult.AnswerApplied
-            }
-        }
-    }
-
-    private fun ring(offer: DecodedSignal, code: String, id: String, viaRelay: Boolean) {
-        val gen = beginCall()
-        callId = id
-        // Телефон звонит — отметка о пропущенном для этого же звонка уже не нужна.
-        settings.markCallSeen(id)
-        callStartedAt = System.currentTimeMillis()
-        val contact = contacts.firstOrNull { it.code.equals(code, ignoreCase = true) }
-        val name = contact?.name ?: app.getString(R.string.unknown_caller)
-        pendingOffer = offer
-        _uiState.update {
-            freshState().copy(
-                state = CallState.RINGING,
-                isIncoming = true,
-                contactName = name,
-                contactCode = code,
-                isKnownContact = contact != null,
-                viaRelay = viaRelay,
-                statusMessage = app.getString(R.string.incoming_call)
-            )
-        }
-        ensureService()
-        startTelecom(name, code, incoming = true)
-        main.postDelayed({
-            if (gen == generation && state == CallState.RINGING) {
-                CallNotifications.showMissedCall(app, name, code)
-                finish(DisconnectCause.MISSED, app.getString(R.string.missed_call), graceful = false)
-            }
-        }, RING_TIMEOUT_MS)
-    }
-
-    // ------------------------------------------------------- сигналы через релеи
+    fun handleSignal(raw: String, auto: Boolean = false, autoAccept: Boolean = false): SignalResult = handleSignalImpl(raw, auto, autoAccept)
 
     /** Сообщение сигнального канала. Отправитель уже проверен криптографически. */
-    fun onRelayMessage(fromCode: String, message: CallMessage) {
-        AppLog.add(
-            TAG,
-            "relay in: ${message.t} call=${message.id.take(6)} mine=${callId.take(6)} " +
-                "fromPeer=${fromCode.equals(_uiState.value.contactCode, ignoreCase = true)} " +
-                "signal=${message.signal?.length ?: 0} ageMs=${System.currentTimeMillis() - message.ts}"
-        )
-        if (message.t == CallMessage.MISSED) {
-            onMissedNotice(fromCode, message)
-            return
-        }
-        if (abs(System.currentTimeMillis() - message.ts) > RELAY_MESSAGE_MAX_AGE_MS) return
-        if (message.t == CallMessage.OFFER) {
-            onRelayOffer(fromCode, message)
-            return
-        }
-        val current = _uiState.value
-        if (message.id != callId || !current.state.isActive ||
-            !fromCode.equals(current.contactCode, ignoreCase = true)
-        ) {
-            return
-        }
-        peerSignalVersion = maxOf(peerSignalVersion, message.signalVersion.coerceIn(1, 2))
-        when (message.t) {
-            CallMessage.RINGING -> if (current.state == CallState.WAITING_FOR_ANSWER && !current.remoteRinging) {
-                _uiState.update { it.copy(remoteRinging = true, peerUnreachable = false, slowToReach = false, statusMessage = app.getString(R.string.status_ringing)) }
-                startRingback()
-                val gen = generation
-                main.postDelayed({
-                    if (gen == generation && state == CallState.WAITING_FOR_ANSWER) {
-                        sendToPeer(CallMessage.CANCEL)
-                        finish(DisconnectCause.LOCAL, app.getString(R.string.no_answer), graceful = false)
-                    }
-                }, NO_ANSWER_TIMEOUT_MS)
-            }
-            CallMessage.ANSWER -> if (current.state == CallState.WAITING_FOR_ANSWER) {
-                val decoded = message.signal?.let { SignalCodec.decode(it).getOrNull() }
-                if (decoded != null && decoded.type == SignalType.ANSWER) applyRemoteAnswer(decoded)
-            }
-            CallMessage.REJECT -> if (current.state == CallState.WAITING_FOR_ANSWER) {
-                finish(DisconnectCause.REMOTE, app.getString(R.string.call_declined), graceful = false)
-            }
-            CallMessage.BUSY -> if (current.state == CallState.WAITING_FOR_ANSWER) {
-                finish(DisconnectCause.REMOTE, app.getString(R.string.peer_busy), graceful = false)
-            }
-            CallMessage.CANDIDATES -> message.signal?.lineSequence()?.filter { it.isNotBlank() }
-                ?.take(SignalCodec.MAX_CANDIDATES)?.forEach { addRemoteCandidate(it) }
-            CallMessage.RESTART -> if (!current.isIncoming) requestIceRestart()
-            CallMessage.RE_OFFER -> message.signal?.let { onRestartOffer(it) }
-            CallMessage.RE_ANSWER -> message.signal?.let { onRestartAnswer(it) }
-            CallMessage.CANCEL, CallMessage.BYE -> {
-                if (current.state == CallState.RINGING) {
-                    CallNotifications.showMissedCall(app, current.contactName, current.contactCode)
-                    finish(DisconnectCause.MISSED, "", graceful = false, showEnded = false)
-                } else {
-                    finish(DisconnectCause.REMOTE, app.getString(R.string.peer_ended), graceful = false)
-                }
-            }
-        }
-    }
-
-    private fun onRelayOffer(fromCode: String, message: CallMessage) {
-        val signal = message.signal ?: return
-        if (signalHistory.wasFinished(message.id)) {
-            // Наш отказ мог потеряться — вызывающий всё ещё повторяет приглашение.
-            if (signalHistory.wasRejected(message.id)) {
-                RelaySignaling.send(fromCode, CallMessage(CallMessage.REJECT, message.id))
-            }
-            return
-        }
-        if (message.id == callId && state.isActive && fromCode.equals(_uiState.value.contactCode, ignoreCase = true)) {
-            // Вызывающий повторяет приглашение, пока не получит подтверждение.
-            if (state == CallState.RINGING) sendToPeer(CallMessage.RINGING)
-            return
-        }
-        val known = contacts.any { it.code.equals(fromCode, ignoreCase = true) }
-        val selectedCarrierPeer = com.dpsmpx.dpcall.carrier.CarrierTransport.active &&
-            fromCode.equals(com.dpsmpx.dpcall.carrier.CarrierTransport.status.value.peerCode, ignoreCase = true)
-        if (!known && settings.contactsOnly.value && !selectedCarrierPeer) {
-            AppLog.add(TAG, "call from unknown code ignored (contacts only)")
-            return
-        }
-        if (!known && !selectedCarrierPeer && state.isActive.not()) {
-            // Не даём незнакомым кодам названивать: не больше нескольких звонков за интервал.
-            val now = SystemClock.elapsedRealtime()
-            if (!unknownCalls.canAccept(now)) {
-                AppLog.add(TAG, "call from unknown code dropped (rate limit)")
-                return
-            }
-            unknownCalls.record(now)
-        }
-        val decoded = SignalCodec.decode(signal).getOrNull() ?: return
-        if (decoded.type != SignalType.OFFER) return
-        if (!CallCoexistencePolicy.allowNewPeer(state.isActive,ManagedCallUiBridge.occupiesCallSession())) {
-            RelaySignaling.send(fromCode, CallMessage(CallMessage.BUSY, message.id))
-            return
-        }
-        ring(decoded, code = fromCode, id = message.id, viaRelay = true)
-        peerSignalVersion = message.signalVersion.coerceIn(1, 2)
-        sendToPeer(CallMessage.RINGING)
-    }
-
-    /**
-     * «Вам звонили»: вызов не дошёл, потому что мы были не в сети. Отметка хранится на
-     * релеях и приходит при каждом подключении, поэтому уже учтённые отсекаются по
-     * идентификатору звонка, сохранённому на диске.
-     */
-    private fun onMissedNotice(fromCode: String, message: CallMessage) {
-        if (!settings.missedNotices.value) return
-        val now = System.currentTimeMillis()
-        if (now - message.ts > MISSED_MAX_AGE_MS || message.ts - now > RELAY_MESSAGE_MAX_AGE_MS) return
-        scope.launch {
-            contactsLoaded.await()
-            val contact = contacts.firstOrNull { it.code.equals(fromCode, ignoreCase = true) }
-            if (contact == null) {
-                if (settings.contactsOnly.value) return@launch
-                // Незнакомые коды не должны заваливать журнал: тот же предел, что и для звонков.
-                val tick = SystemClock.elapsedRealtime()
-                if (!unknownNotices.canAccept(tick)) return@launch
-            }
-            if (!settings.markCallSeen(message.id)) return@launch
-            if (contact == null) unknownNotices.record(SystemClock.elapsedRealtime())
-            val name = contact?.name ?: app.getString(R.string.unknown_caller)
-            AppLog.add(TAG, "missed call notice: call=${message.id.take(6)} known=${contact != null}")
-            runCatching {
-                callLog.add(
-                    CallLogEntry(
-                        code = fromCode, name = name, incoming = true,
-                        outcome = CallOutcome.MISSED, startedAt = message.ts.coerceAtMost(now)
-                    )
-                )
-            }
-            settings.addUnseenMissed()
-            CallNotifications.showMissedCall(app, name, fromCode, at = message.ts.coerceAtMost(now))
-        }
-    }
-
-    /**
-     * Оставляет собеседнику отметку о звонке, который до него не дошёл. Нужна только
-     * если его телефон не звонил: иначе он увидит пропущенный и так.
-     */
-    private fun leaveMissedNotice() {
-        val current = _uiState.value
-        if (missedNoticeSent || !settings.missedNotices.value) return
-        if (current.isIncoming || !current.viaRelay || current.remoteRinging || !signalFinalized) return
-        if (current.state != CallState.WAITING_FOR_ANSWER) return
-        missedNoticeSent = true
-        sendToPeer(CallMessage.MISSED)
-    }
-
-    /**
-     * Отправляет служебное сообщение собеседнику текущего звонка.
-     * @return сколько релеев его приняли.
-     */
-    private fun sendToPeer(type: String, signal: String? = null): Int {
-        val code = _uiState.value.contactCode
-        if (callId.isBlank() || !CodeValidator.isValid(code)) {
-            AppLog.add(TAG, "relay out: $type SKIPPED (callId blank=${callId.isBlank()}, code valid=${CodeValidator.isValid(code)})")
-            return 0
-        }
-        val accepted = RelaySignaling.send(code, CallMessage(type, callId, signal, signalVersion = 2))
-        AppLog.add(TAG, "relay out: $type call=${callId.take(6)} signal=${signal?.length ?: 0} relays=$accepted")
-        return accepted
-    }
-
-    /**
-     * Повторяет сообщение: события эфемерны, а собеседник мог быть не на связи.
-     * Пока не подключён ни один релей, отправка пробуется каждую секунду, но общий
-     * срок повторов от этого не растёт.
-     */
-    private fun startResend(type: String, signal: () -> String?, delays: List<Long>, done: () -> Boolean, onExhausted: () -> Unit = {}) {
-        resendJob?.cancel()
-        if (!CodeValidator.isValid(_uiState.value.contactCode)) return
-        val gen = generation
-        resendJob = scope.launch {
-            val retry = RelayRetryBudget(delays, NO_RELAY_RETRY_MS)
-            while (retry.hasTime) {
-                if (gen != generation || done()) return@launch
-                // Каждый повтор собирается заново — с маршрутами, найденными к этому моменту.
-                val accepted = signal()?.let { sendToPeer(type, it) } ?: 0
-                if (accepted == 0) RelaySignaling.reconnectNow()
-                val pause = retry.nextPause(accepted != 0)
-                delay(pause)
-                retry.consume(pause)
-            }
-            if (gen == generation && !done()) onExhausted()
-        }
-    }
-
-    private fun startRingback() {
-        stopRingback()
-        try {
-            ringback = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 50).also {
-                it.startTone(ToneGenerator.TONE_SUP_RINGTONE)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Ringback tone unavailable", e)
-        }
-    }
-
-    private fun stopRingback() {
-        try {
-            ringback?.let {
-                it.stopTone()
-                it.release()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Ringback release failed", e)
-        }
-        ringback = null
-    }
-
-    private fun ensureService() {
-        if (CallService.start(app)) {
-            serviceFallback = false
-        } else {
-            serviceFallback = true
-            CallNotifications.notifyDirect(app, _uiState.value)
-        }
-    }
-
+    fun onRelayMessage(fromCode: String, message: CallMessage) = onRelayMessageImpl(fromCode, message)
     /** @return false, если принять нельзя (нет звонка или нет доступа к микрофону). */
-    fun acceptIncoming(): Boolean {
-        if (state != CallState.RINGING) return false
-        if(ManagedCallUiBridge.occupiesCallSession())return false
-        val offer = pendingOffer ?: return false
-        if (!hasMicPermission()) return false
-        val gen = generation
-        pendingOffer = null
-
-        _uiState.update { it.copy(state = CallState.CREATING_ANSWER, statusMessage = app.getString(R.string.status_connecting)) }
-        // Приложение сейчас на экране — сервис с доступом к микрофону точно запустится.
-        ensureService()
-        telecom.answer()
-        startAudio()
-
-        val manager = createPeer(gen) ?: return true
-        manager.setRemoteDescription(
-            sdp = SessionDescription(SessionDescription.Type.OFFER, offer.payload.sdp),
-            onSuccess = {
-                main.post {
-                    if (gen != generation) return@post
-                    onRemoteDescriptionSet(offer.payload.candidates)
-                    manager.createAnswer(
-                        onSuccess = { sdp -> main.post { if (gen == generation) onLocalSdpReady(sdp) } },
-                        onError = { err -> main.post { if (gen == generation) fail(humanizeError(err, app.getString(R.string.error_create_answer))) } }
-                    )
-                }
-            },
-            onError = { err -> main.post { if (gen == generation) fail(humanizeError(err, app.getString(R.string.error_apply_invite))) } }
-        )
-        return true
-    }
+    fun acceptIncoming(): Boolean = acceptIncomingImpl()
 
     fun declineIncoming() {
         if (state != CallState.RINGING) return
@@ -687,32 +305,6 @@ object CallManager {
         sendToPeer(CallMessage.REJECT)
         finish(DisconnectCause.REJECTED, app.getString(R.string.call_declined), graceful = false, showEnded = false, outcome = CallOutcome.DECLINED)
     }
-
-    private fun applyRemoteAnswer(answer: DecodedSignal) {
-        val gen = generation
-        stopRingback()
-        resendJob?.cancel()
-        _uiState.update {
-            it.copy(
-                state = CallState.CONNECTING,
-                signalToCopy = null,
-                remoteRinging = false,
-                peerUnreachable = false,
-                slowToReach = false,
-                statusMessage = app.getString(R.string.status_connecting),
-                errorMessage = null
-            )
-        }
-        pcm?.setRemoteDescription(
-            sdp = SessionDescription(SessionDescription.Type.ANSWER, answer.payload.sdp),
-            onSuccess = {
-                main.post { if (gen == generation) onRemoteDescriptionSet(answer.payload.candidates) }
-            },
-            onError = { err -> main.post { if (gen == generation) fail(humanizeError(err, app.getString(R.string.error_apply_answer))) } }
-        )
-    }
-
-    // --------------------------------------------------------- управление звонком
 
     fun toggleMute() = setMuted(!_uiState.value.isMuted)
 
@@ -729,11 +321,6 @@ object CallManager {
         _uiState.update { it.copy(isMuted = muted) }
         applyMicState()
         pcm?.sendControl(MSG_MUTE + if (muted) "1" else "0")
-    }
-
-    private fun applyMicState() {
-        val s = _uiState.value
-        pcm?.setMicrophoneEnabled(!s.isMuted && !s.isOnHold)
     }
 
     fun setAudioRoute(route: AudioRoute) {
@@ -785,36 +372,17 @@ object CallManager {
 
     // ------------------------------------------------------------------ внутреннее
 
-    private fun freshState() = CallUiState(noiseSuppression = _uiState.value.noiseSuppression)
+    internal fun freshState() = CallUiState(noiseSuppression = _uiState.value.noiseSuppression)
 
     /** Сбрасывает всё от предыдущего звонка и возвращает номер нового поколения. */
-    private fun beginCall(): Int {
+    internal fun beginCall(): Int {
         releaseResources(DisconnectCause.LOCAL, graceful = false)
         incomingConsent.newCall()
         useFallbackRouting = false
         return generation
     }
 
-    private fun startTelecom(name: String, code: String, incoming: Boolean) {
-        if (!telecom.start(name, code, incoming)) {
-            useFallbackRouting = true
-        }
-    }
-
-    private fun startAudio() {
-        audio.start()
-        ensureFallbackRouting()
-    }
-
-    private fun ensureFallbackRouting() {
-        if (!useFallbackRouting || telecom.isReady) return
-        audio.startRouting { current, available ->
-            if(current != _uiState.value.audioRoute) stopLocalRecording()
-            _uiState.update { it.copy(audioRoute = current, availableRoutes = available) }
-        }
-    }
-
-    private fun createPeer(gen: Int): PeerConnectionManager? {
+    internal fun createPeer(gen: Int): PeerConnectionManager? {
         return try {
             val manager = PeerConnectionManager(app, useTurn = true)
             pcm = manager
@@ -827,18 +395,7 @@ object CallManager {
         }
     }
 
-    private fun onLocalSdpReady(sdp: SessionDescription) {
-        pendingLocalSdp = sdp
-        if (!_uiState.value.viaRelay) _uiState.update { it.copy(statusMessage = app.getString(R.string.status_gathering)) }
-        val gen = generation
-        val canTrickle = CodeValidator.isValid(_uiState.value.contactCode) && _uiState.value.viaRelay
-        main.postDelayed({
-            if (gen == generation) finalizeLocalSignal(if (canTrickle) "fast" else "timeout")
-        }, if (canTrickle) ICE_FAST_GATHER_MS else ICE_GATHER_TIMEOUT_MS)
-    }
-
-    /** Текущий offer/answer со всеми найденными на этот момент маршрутами. */
-    private fun buildLocalSignal(): String? {
+    internal fun buildLocalSignal(): String? {
         val sdp = pendingLocalSdp ?: return null
         val manager = pcm ?: return null
         val candidates = manager.getCollectedCandidates().map { "${it.sdpMid}|${it.sdpMLineIndex}|${it.sdp}" }
@@ -858,203 +415,6 @@ object CallManager {
         return if (compact) SignalCodec.compact(signal) else signal
     }
 
-    private fun finalizeLocalSignal(reason: String) {
-        if (signalFinalized) return
-        val sdp = pendingLocalSdp ?: return
-        val manager = pcm ?: return
-        val signal = buildLocalSignal() ?: return
-        signalFinalized = true
-        sentCandidateCount = manager.getCollectedCandidates().size
-        AppLog.add(TAG, "local ${sdp.type} ready ($reason), candidates: ${manager.localCandidateSummary()}")
-
-        val isOffer = sdp.type == SessionDescription.Type.OFFER
-
-        _uiState.update {
-            // Соединение могло установиться раньше, чем сработал таймер ICE.
-            if (it.state == CallState.CONNECTED) return@update it
-            it.copy(
-                state = if (isOffer) CallState.WAITING_FOR_ANSWER else CallState.CONNECTING,
-                signalToCopy = signal,
-                statusMessage = when {
-                    !isOffer && it.viaRelay -> app.getString(R.string.status_connecting)
-                    !isOffer -> app.getString(R.string.status_send_answer)
-                    it.viaRelay -> app.getString(R.string.status_calling)
-                    else -> app.getString(R.string.status_send_invite)
-                }
-            )
-        }
-
-        // Автоматическая доставка через релеи; ручная отправка остаётся запасным путём.
-        if (isOffer) {
-            startResend(
-                CallMessage.OFFER, ::buildLocalSignal, OFFER_RESEND_DELAYS,
-                done = { state != CallState.WAITING_FOR_ANSWER || _uiState.value.remoteRinging },
-                onExhausted = {
-                    // Отметку оставляем сразу: звонящий может просто закрыть приложение.
-                    leaveMissedNotice()
-                    _uiState.update {
-                        it.copy(peerUnreachable = true, statusMessage = app.getString(R.string.peer_offline))
-                    }
-                }
-            )
-            val gen = generation
-            main.postDelayed({
-                val current = _uiState.value
-                if (gen == generation && current.state == CallState.WAITING_FOR_ANSWER && current.viaRelay &&
-                    !current.remoteRinging && !current.peerUnreachable
-                ) {
-                    _uiState.update { it.copy(slowToReach = true, statusMessage = app.getString(R.string.status_slow_to_reach)) }
-                }
-            }, SLOW_REACH_MS)
-        } else {
-            startResend(
-                CallMessage.ANSWER, ::buildLocalSignal, ANSWER_RESEND_DELAYS,
-                done = { state != CallState.CONNECTING }
-            )
-        }
-    }
-
-    /** Найден новый локальный маршрут: если offer/answer уже ушёл, досылаем отдельно. */
-    private fun onLocalCandidate() {
-        if (!signalFinalized || candidateFlushScheduled || restart != Restart.NONE) return
-        if (state == CallState.CONNECTED) return
-        candidateFlushScheduled = true
-        val gen = generation
-        main.postDelayed({
-            if (gen == generation) {
-                candidateFlushScheduled = false
-                flushLocalCandidates()
-            }
-        }, CANDIDATE_FLUSH_MS)
-    }
-
-    private fun flushLocalCandidates() {
-        val manager = pcm ?: return
-        if (!signalFinalized || state == CallState.CONNECTED || !state.isActive) return
-        val candidates = manager.getCollectedCandidates()
-        if (candidates.size == sentCandidateCount) return
-        sentCandidateCount = candidates.size
-        AppLog.add(TAG, "local candidates now: ${manager.localCandidateSummary()}")
-        // Отправляем весь список, а не только новые: сообщения эфемерны и могут теряться.
-        val list = candidates.joinToString("\n") { "${it.sdpMid}|${it.sdpMLineIndex}|${it.sdp}" }
-        sendToPeer(CallMessage.CANDIDATES, list)
-        // Тот же список ещё пару раз, пока соединения нет; новый список заменяет повторы.
-        candidateResendJob?.cancel()
-        val gen = generation
-        candidateResendJob = scope.launch {
-            for (pause in CANDIDATE_RESEND_DELAYS) {
-                delay(pause)
-                if (gen != generation || state == CallState.CONNECTED || !state.isActive || restart != Restart.NONE) return@launch
-                sendToPeer(CallMessage.CANDIDATES, list)
-            }
-        }
-        // Приглашение для ручной отправки тоже должно содержать все маршруты.
-        if (_uiState.value.signalToCopy != null) {
-            buildLocalSignal()?.let { fresh -> _uiState.update { it.copy(signalToCopy = fresh) } }
-        }
-    }
-
-    private fun onRemoteDescriptionSet(candidates: List<String>) {
-        remoteIceCandidates.onDescriptionSet(candidates,::addRemoteCandidate)
-    }
-
-    private fun addRemoteCandidate(candidateSdp: String) {
-        if(!remoteIceCandidates.accept(candidateSdp))return
-        try {
-            val fields=RemoteIceCandidateFields.parse(candidateSdp)
-            pcm?.addIceCandidate(IceCandidate(fields.mid,fields.index,fields.sdp))
-            val type=RemoteIceCandidateFields.type(candidateSdp)
-            AppLog.add(TAG, "remote candidate added: $type (total ${remoteIceCandidates.appliedCount})")
-        } catch (e: Exception) {
-            AppLog.add(TAG, "remote candidate rejected: $e")
-        }
-    }
-
-    private fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
-        when (newState) {
-            PeerConnection.PeerConnectionState.CONNECTED -> {
-                val first = _uiState.value.connectedAt == 0L
-                connectionEpoch++
-                stopRingback()
-                resendJob?.cancel()
-                _uiState.update {
-                    it.copy(
-                        state = CallState.CONNECTED,
-                        signalToCopy = null,
-                        isReconnecting = false,
-                        connectedAt = if (first) SystemClock.elapsedRealtime() else it.connectedAt,
-                        statusMessage = app.getString(R.string.status_connected),
-                        errorMessage = null
-                    )
-                }
-                refreshIncomingConsent()
-                publishRecordingPresence()
-                if (first) {
-                    telecom.setActive()
-                    startStatsPolling()
-                }
-            }
-            PeerConnection.PeerConnectionState.DISCONNECTED -> {
-                if (state != CallState.CONNECTED) return
-                markReconnecting()
-                // Короткие провалы WebRTC чинит сам; если не вышло — ищем маршруты заново.
-                val gen = generation
-                val epoch = connectionEpoch
-                main.postDelayed({
-                    if (gen == generation && epoch == connectionEpoch) requestIceRestart()
-                }, 2_500)
-            }
-            PeerConnection.PeerConnectionState.FAILED -> {
-                if (_uiState.value.connectedAt != 0L) {
-                    markReconnecting()
-                    requestIceRestart()
-                } else if (!setupGraceScheduled) {
-                    // Собеседник мог ещё не получить наш ответ или не дослать маршруты:
-                    // первый отказ ICE — не приговор, соединение может подняться позже.
-                    setupGraceScheduled = true
-                    val gen = generation
-                    val grace = if (_uiState.value.viaRelay) SETUP_GRACE_RELAY_MS else SETUP_GRACE_MANUAL_MS
-                    AppLog.add(TAG, "ICE failed before connect, waiting ${grace / 1000}s for late candidates")
-                    main.postDelayed({
-                        if (gen == generation && state.isActive && _uiState.value.connectedAt == 0L) {
-                            // Путь найден, а соединения нет — сорвалось рукопожатие DTLS (в России
-                            // его режут по «отпечатку»); иначе не нашёлся сам путь (STUN/TURN).
-                            val dtls = pcm?.iceConnected == true
-                            AppLog.add(TAG, if (dtls) "failed: DTLS after ICE connected" else "failed: no ICE path")
-                            fail(app.getString(if (dtls) R.string.error_dtls_blocked else R.string.error_no_path))
-                        }
-                    }, grace)
-                }
-            }
-            PeerConnection.PeerConnectionState.CLOSED -> interruptIncomingConsent()
-            PeerConnection.PeerConnectionState.CONNECTING -> {
-                if (state == CallState.CONNECTING && _uiState.value.signalToCopy == null) {
-                    _uiState.update { it.copy(statusMessage = app.getString(R.string.status_connecting)) }
-                }
-            }
-            else -> {}
-        }
-    }
-
-    private fun markReconnecting() {
-        interruptIncomingConsent()
-        if (_uiState.value.isReconnecting) return
-        remoteRecordingTracker.reset()
-        _uiState.update {
-            it.copy(remoteRecording = RecordingPresence.UNKNOWN, isReconnecting = true, quality = LinkQuality.POOR, statusMessage = app.getString(R.string.status_reconnecting))
-        }
-        val gen = generation
-        val epoch = connectionEpoch
-        main.postDelayed({
-            if (gen == generation && epoch == connectionEpoch && _uiState.value.isReconnecting) {
-                sendToPeer(CallMessage.BYE)
-                finish(DisconnectCause.REMOTE, app.getString(R.string.connection_lost), graceful = false)
-            }
-        }, RECONNECT_TIMEOUT_MS)
-    }
-
-    // ------------------------------------------------- пересогласование соединения
-
     /** У телефона сменилась сеть (Wi-Fi ↔ мобильная): старые маршруты больше не работают. */
     fun onNetworkChanged() {
         if (state != CallState.CONNECTED) return
@@ -1062,118 +422,6 @@ object CallManager {
         AppLog.add(TAG, "default network changed during call")
         val gen = generation
         main.postDelayed({ if (gen == generation) requestIceRestart() }, 1_500)
-    }
-
-    /**
-     * Запускает поиск маршрутов заново. Новый Offer всегда создаёт вызывавшая
-     * сторона (чтобы обе не начали одновременно); вызванная просит её об этом.
-     */
-    private fun requestIceRestart() {
-        if (state != CallState.CONNECTED || restart != Restart.NONE) return
-        AppLog.add(TAG, "ice restart requested (incoming=${_uiState.value.isIncoming})")
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastRestartAt < RESTART_MIN_INTERVAL_MS) return
-        lastRestartAt = now
-        interruptIncomingConsent()
-        val gen = generation
-        // Если связь так и не вернулась — пробуем ещё раз.
-        main.postDelayed({
-            if (gen == generation && _uiState.value.isReconnecting) requestIceRestart()
-        }, 10_000)
-
-        if (_uiState.value.isIncoming) {
-            sendToPeer(CallMessage.RESTART)
-            return
-        }
-        val manager = pcm ?: return
-        restart = Restart.OFFERING
-        restartSent = false
-        manager.createRestartOffer(
-            onSuccess = { main.post { if (gen == generation) awaitRestartCandidates(gen) } },
-            onError = { main.post { if (gen == generation) restart = Restart.NONE } }
-        )
-    }
-
-    private fun awaitRestartCandidates(gen: Int) {
-        main.postDelayed({ if (gen == generation) onRestartGathered() }, RESTART_GATHER_TIMEOUT_MS)
-    }
-
-    /** Кандидаты собраны: локальное описание готово к отправке собеседнику. */
-    private fun onRestartGathered() {
-        if (restart == Restart.NONE || restartSent) return
-        val sdp = pcm?.localSdp() ?: return
-        restartSent = true
-        val gen = generation
-        restartJob?.cancel()
-        if (restart == Restart.OFFERING) {
-            val signal = SignalCodec.encode(SignalType.OFFER, SdpPayload(sdp = sdp, identity = myIdentity, callId = callId))
-            restartJob = scope.launch {
-                repeat(8) {
-                    if (gen != generation || restart != Restart.OFFERING) return@launch
-                    sendToPeer(CallMessage.RE_OFFER, signal)
-                    delay(2_500)
-                }
-                if (gen == generation && restart == Restart.OFFERING) restart = Restart.NONE
-            }
-        } else {
-            val signal = SignalCodec.encode(SignalType.ANSWER, SdpPayload(sdp = sdp, identity = myIdentity, callId = callId))
-            lastReAnswer = signal
-            restart = Restart.NONE
-            restartJob = scope.launch {
-                repeat(3) {
-                    if (gen != generation) return@launch
-                    sendToPeer(CallMessage.RE_ANSWER, signal)
-                    delay(2_000)
-                }
-            }
-        }
-    }
-
-    private fun onRestartOffer(signal: String) {
-        if (state != CallState.CONNECTED || !_uiState.value.isIncoming) return
-        val key = signal.hashCode()
-        if (key == lastReOfferKey) {
-            // Повтор уже обработанного предложения — наш ответ, видимо, потерялся.
-            lastReAnswer?.let { sendToPeer(CallMessage.RE_ANSWER, it) }
-            return
-        }
-        if (restart != Restart.NONE) return
-        val decoded = SignalCodec.decode(signal).getOrNull() ?: return
-        if (decoded.type != SignalType.OFFER) return
-        val manager = pcm ?: return
-        interruptIncomingConsent()
-        lastReOfferKey = key
-        lastReAnswer = null
-        restart = Restart.ANSWERING
-        restartSent = false
-        val gen = generation
-        val onError: (String) -> Unit = { main.post { if (gen == generation) restart = Restart.NONE } }
-        manager.setRemoteDescription(
-            sdp = SessionDescription(SessionDescription.Type.OFFER, decoded.payload.sdp),
-            onSuccess = {
-                main.post {
-                    if (gen != generation) return@post
-                    manager.createAnswer(
-                        onSuccess = { main.post { if (gen == generation) awaitRestartCandidates(gen) } },
-                        onError = onError
-                    )
-                }
-            },
-            onError = onError
-        )
-    }
-
-    private fun onRestartAnswer(signal: String) {
-        if (restart != Restart.OFFERING || !restartSent) return
-        val decoded = SignalCodec.decode(signal).getOrNull() ?: return
-        if (decoded.type != SignalType.ANSWER) return
-        restart = Restart.NONE
-        restartJob?.cancel()
-        pcm?.setRemoteDescription(
-            sdp = SessionDescription(SessionDescription.Type.ANSWER, decoded.payload.sdp),
-            onSuccess = {},
-            onError = { Log.w(TAG, "Restart answer rejected: $it") }
-        )
     }
 
     private fun onControlMessage(message: String) {
@@ -1208,7 +456,7 @@ object CallManager {
             recordingEligible() && incomingConsent.isReady() && recordingPermit==null && recordingWorker==null && !preparingRecording) }
     }
 
-    private fun refreshIncomingConsent() {
+    internal fun refreshIncomingConsent() {
         val s = _uiState.value
         // Initial remote SDP is signed in manual mode or carried by the authenticated
         // relay envelope. Only the current connected peer's ordered channel is used.
@@ -1217,7 +465,7 @@ object CallManager {
         updateIncomingConsent()
     }
 
-    private fun interruptIncomingConsent() {
+    internal fun interruptIncomingConsent() {
         stopLocalRecording()
         incomingConsent.interrupt()
         updateIncomingConsent()
@@ -1255,7 +503,7 @@ object CallManager {
         }
     }
 
-    private fun refreshLocalRecordingGrant() {
+    internal fun refreshLocalRecordingGrant() {
         val permit = recordingPermit ?: return
         if (!recordingEligible() || incomingConsent.outgoingPhase() == ConsentPhase.NONE ||
             (!preparingRecording && recordingWorker==null && !permit.claimWindowOpen())) {
@@ -1368,72 +616,17 @@ object CallManager {
         publishRecordingPresence()
     }
 
-    private fun publishRecordingPresence() {
+    internal fun publishRecordingPresence() {
         RecordingPresenceTracker.encode(localRecordingPresence)?.let { pcm?.sendControl(it) }
     }
 
-    private fun startStatsPolling() {
-        statsJob?.cancel()
-        bitrate = BitrateController()
-        recentConcealment.clear()
-        val gen = generation
-        statsJob = scope.launch {
-            while (isActive) {
-                delay(2_000)
-                val manager = pcm ?: break
-                refreshIncomingConsent()
-                incomingConsent.tick()
-                refreshLocalRecordingGrant()
-                if (!_uiState.value.isReconnecting) publishRecordingPresence()
-                val presence = remoteRecordingTracker.current()
-                _uiState.update { it.copy(remoteRecording = presence) }
-                manager.pollStats { stats -> main.post { if (gen == generation) onStats(stats) } }
-            }
-        }
-    }
-
-    private var loggedRoute: String? = null
-    private var bitrate = BitrateController()
+    internal var loggedRoute: String? = null
+    internal var bitrate = BitrateController()
     /** Последние замеры доли восполненного звука — для сглаживания индикатора слышимости. */
-    private val recentConcealment = RecentConcealment(HEARING_WINDOW)
-
-    private fun onStats(stats: LinkStats) {
-        if (stats.route != null && stats.route != loggedRoute) {
-            loggedRoute = stats.route
-            AppLog.add(TAG, "media route: ${stats.route}, rtt=${stats.rttMs?.toInt()}ms loss=${stats.lossPercent.toInt()}%")
-        }
-        if (state != CallState.CONNECTED || _uiState.value.isReconnecting) return
-        val quality = CallLinkQuality.classify(stats.lossPercent, stats.rttMs)
-        if (quality != _uiState.value.quality) _uiState.update { it.copy(quality = quality) }
-
-        // Битрейт подстраивается под потери наших пакетов у собеседника; если он
-        // их не сообщает, ориентируемся на потери в обратную сторону.
-        bitrate.onSample(stats.sendLossPercent ?: stats.lossPercent, stats.rttMs)?.let { bps ->
-            pcm?.setMaxAudioBitrate(bps)
-            AppLog.add(TAG, "audio bitrate -> ${bps / 1000} kbit/s (send loss=${stats.sendLossPercent?.toInt()}%, rtt=${stats.rttMs?.toInt()}ms)")
-        }
-
-        stats.concealedPercent?.let {
-            recentConcealment.add(it)
-        }
-        val hearing = HearingEstimate.of(recentConcealment.averageOrNull(), stats.audioArrived)
-        if (hearing != _uiState.value.hearing) _uiState.update { it.copy(hearing = hearing) }
-    }
-
-    private fun humanizeError(raw: String, fallback: String): String {
-        val lower = raw.lowercase()
-        return when {
-            "permission" in lower || "record" in lower ->
-                app.getString(R.string.error_mic_permission)
-            "network" in lower || "ice" in lower ->
-                app.getString(R.string.error_network)
-            raw.isBlank() -> fallback
-            else -> "$fallback ($raw)"
-        }
-    }
+    internal val recentConcealment = RecentConcealment(HEARING_WINDOW)
 
     /** Освобождает ресурсы звонка и делает все отложенные колбэки недействительными. */
-    private fun releaseResources(telecomCause: Int, graceful: Boolean) {
+    internal fun releaseResources(telecomCause: Int, graceful: Boolean) {
         generation++
         callJournalIds.clear()
         interruptIncomingConsent()
@@ -1480,83 +673,6 @@ object CallManager {
         pendingLocalSdp = null
         signalFinalized = false
         peerSignalVersion = 1
-    }
-
-    private fun finish(
-        telecomCause: Int,
-        message: String,
-        graceful: Boolean,
-        showEnded: Boolean = true,
-        outcome: CallOutcome? = null
-    ) {
-        val prev = _uiState.value
-        AppLog.add(TAG, "finish: \"$message\" in state=${prev.state} telecomCause=$telecomCause")
-        recordCall(prev, outcome)
-        releaseResources(telecomCause, graceful)
-        if (!showEnded) {
-            _uiState.update { freshState() }
-            return
-        }
-        val duration = if (prev.connectedAt != 0L) (SystemClock.elapsedRealtime() - prev.connectedAt) / 1000 else 0L
-        _uiState.update {
-            freshState().copy(
-                state = CallState.ENDED,
-                isIncoming = prev.isIncoming,
-                contactName = prev.contactName,
-                contactCode = prev.contactCode,
-                durationSec = duration,
-                localRecording = _uiState.value.localRecording,
-                recordingDiagnostics = _uiState.value.recordingDiagnostics,
-                statusMessage = message
-            )
-        }
-        val gen = generation
-        main.postDelayed({
-            if (gen == generation && state == CallState.ENDED) _uiState.update { freshState() }
-        }, ENDED_SCREEN_MS)
-    }
-
-    /** Записывает завершившийся звонок в журнал. */
-    private fun recordCall(prev: CallUiState, outcome: CallOutcome?) {
-        if (!prev.state.isActive || prev.contactCode.isBlank()) return
-        val connected = prev.connectedAt != 0L
-        val entry = CallLogEntry(
-            code = prev.contactCode,
-            name = prev.contactName,
-            incoming = prev.isIncoming,
-            outcome = when {
-                connected -> CallOutcome.ANSWERED
-                outcome != null -> outcome
-                prev.isIncoming -> CallOutcome.MISSED
-                else -> CallOutcome.NOT_CONNECTED
-            },
-            startedAt = if (callStartedAt != 0L) callStartedAt else System.currentTimeMillis(),
-            durationSec = if (connected) (SystemClock.elapsedRealtime() - prev.connectedAt) / 1000 else 0L,
-            journalIds=if(connected)callJournalIds.toList()else emptyList()
-        )
-        if (entry.outcome == CallOutcome.MISSED) settings.addUnseenMissed()
-        scope.launch { runCatching { callLog.add(entry) } }
-    }
-
-    private fun fail(message: String) {
-        AppLog.add(TAG, "FAIL: $message")
-        val prev = _uiState.value
-        if (prev.state.isActive) sendToPeer(CallMessage.BYE)
-        recordCall(prev, null)
-        releaseResources(DisconnectCause.LOCAL, graceful = false)
-        showFailure(prev.contactName, prev.contactCode, message)
-    }
-
-    private fun showFailure(name: String, code: String, message: String) {
-        _uiState.update {
-            freshState().copy(
-                state = CallState.FAILED,
-                contactName = name,
-                contactCode = code,
-                errorMessage = message,
-                statusMessage = app.getString(R.string.status_failed)
-            )
-        }
     }
 
     private class PeerListener(private val gen: Int) : PeerConnectionManager.Listener {
