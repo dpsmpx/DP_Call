@@ -1,6 +1,6 @@
 # TODO — DP Call
 
-## Активно: оптимизация (O4, 13.12.2026)
+## Активно: оптимизация (O5, 13.12.2026)
 
 - [x] Проверить последние CI: M77 integration, M78–M80 SUCCESS.
 - [x] Инвентаризировать размер исходников по дереву последнего M80 (611 объектов, дерево не усечено).
@@ -21,7 +21,10 @@
 - [x] O3 CI 49110151303: offline tooling, unit/lint, screenshot compile, ordinary/experimental SIM APK SUCCESS; native LLM still running at O4 start.
 - [x] O4: выделить RemoteIceCandidates и совместимый parser; сохранить лимиты/порядок/dedup/сброс generation; 8 регрессий.
 - [x] O4: выделить 4 компонента CallScreen и диалог системной истории, объединить дублирующий mapping SystemCallKind.
-- [ ] Подтвердить полный CI O3/O4, интеграцию и фактическую экономию RAM/APK.
+- [x] O3 CI 49110151303 и O4 CI 49111725333 SUCCESS; O4 влит в O3 через #32, merge 56bd766, повторный интеграционный CI 49113269123 запущен.
+- [x] O5: разделить AuthorizedArchive на guarded analysis и session-only transcript search; общий cancellation check; сохранить API, cache lock/revocation и свежесть источников.
+- [x] O5: выделить ArchiveTaskPanel и общие UI labels; оставить операции и авторизацию в activity.
+- [ ] Подтвердить 5 JVM регрессий O5, интеграционный CI и фактическую экономию RAM/APK.
 - [ ] Следующие блоки: разделить ArchiveActivity (193370 байт), CallManager (85080), HomeScreen (66215), CallScreen (39164), EncryptedArchiveStore (32034), AuthorizedArchive (23710); разделять UI от IO и состояния, не ослаблять блокировки или проверку свежести.
 - [ ] Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
