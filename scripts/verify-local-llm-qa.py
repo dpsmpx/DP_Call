@@ -60,7 +60,15 @@ def verify_foreground_services(root):
         require(len(matches)==1,"Missing or duplicate foreground service: "+name)
         service=matches[0]
         require(service.get(NS+"exported")=="false","Foreground service exported: "+name)
-        actual=service.get(NS+"foregroundServiceType","").split("|")
+        value=service.get(NS+"foregroundServiceType","")
+        # Binary manifest decoders may emit integer masks rather than symbolic flags.
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+|[0-9]+",value):
+            mask=int(value,16 if value.lower().startswith("0x") else 10)
+            flags={1:"dataSync",4:"phoneCall",128:"microphone",512:"remoteMessaging"}
+            actual=[label for bit,label in flags.items() if mask&bit]
+            require(not mask&~sum(flags),"Unknown foreground service mask: "+name)
+        else:
+            actual=[part.strip() for part in value.split("|")]
         require(set(actual)==types and len(actual)==len(types),"Incorrect foreground service types: "+name)
         if name.endswith(".BackgroundAsrService"):
             require(service.get(NS+"stopWithTask")=="true","ASR must stop with task")

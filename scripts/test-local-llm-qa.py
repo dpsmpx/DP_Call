@@ -90,6 +90,21 @@ class PackagingTest(unittest.TestCase):
         self.manifest.write_text(xml)
         verify.integrated(self.apk,self.lib,self.manifest)
 
+    def test_foreground_binary_mask_variants(self):
+        for values in (("0x1","0x84","0x200"),("1","132","512")):
+            self.write()
+            xml=self.xml
+            for symbolic,mask in zip(("dataSync","microphone|phoneCall","remoteMessaging"),values):
+                xml=xml.replace('foregroundServiceType="'+symbolic+'"','foregroundServiceType="'+mask+'"')
+            self.manifest.write_text(xml)
+            verify.integrated(self.apk,self.lib,self.manifest)
+
+    def test_foreground_binary_mask_rejects_extra_missing_bits(self):
+        for mask in ("0x85","0x80","0x484","0","0xnothex"):
+            self.write()
+            self.manifest.write_text(self.xml.replace("microphone|phoneCall",mask))
+            with self.assertRaises(ValueError):verify.integrated(self.apk,self.lib,self.manifest)
+
     def test_overlay_matches_main_manifest(self):
         import xml.etree.ElementTree as ET
         repo=Path(__file__).resolve().parent.parent
