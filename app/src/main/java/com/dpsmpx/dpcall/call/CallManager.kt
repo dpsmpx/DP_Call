@@ -142,8 +142,8 @@ object CallManager {
     val answerToken: String = UUID.randomUUID().toString()
 
     /** Время последних вызовов с незнакомых кодов — для ограничения частоты. */
-    private val unknownCallTimes = ArrayDeque<Long>()
-    private val unknownNoticeTimes = ArrayDeque<Long>()
+    private val unknownCalls = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
+    private val unknownNotices = UnknownCallerWindow(UNKNOWN_CALL_LIMIT,UNKNOWN_CALL_WINDOW_MS)
     private var contacts: List<Contact> = emptyList()
     /** Контакты прочитаны с диска: до этого нельзя судить, знаком ли нам звонивший. */
     private val contactsLoaded = CompletableDeferred<Unit>()
@@ -516,14 +516,11 @@ object CallManager {
         if (!known && !selectedCarrierPeer && state.isActive.not()) {
             // Не даём незнакомым кодам названивать: не больше нескольких звонков за интервал.
             val now = SystemClock.elapsedRealtime()
-            while (unknownCallTimes.isNotEmpty() && now - unknownCallTimes.first() > UNKNOWN_CALL_WINDOW_MS) {
-                unknownCallTimes.removeFirst()
-            }
-            if (unknownCallTimes.size >= UNKNOWN_CALL_LIMIT) {
+            if (!unknownCalls.canAccept(now)) {
                 AppLog.add(TAG, "call from unknown code dropped (rate limit)")
                 return
             }
-            unknownCallTimes.addLast(now)
+            unknownCalls.record(now)
         }
         val decoded = SignalCodec.decode(signal).getOrNull() ?: return
         if (decoded.type != SignalType.OFFER) return
@@ -552,13 +549,10 @@ object CallManager {
                 if (settings.contactsOnly.value) return@launch
                 // Незнакомые коды не должны заваливать журнал: тот же предел, что и для звонков.
                 val tick = SystemClock.elapsedRealtime()
-                while (unknownNoticeTimes.isNotEmpty() && tick - unknownNoticeTimes.first() > UNKNOWN_CALL_WINDOW_MS) {
-                    unknownNoticeTimes.removeFirst()
-                }
-                if (unknownNoticeTimes.size >= UNKNOWN_CALL_LIMIT) return@launch
+                if (!unknownNotices.canAccept(tick)) return@launch
             }
             if (!settings.markCallSeen(message.id)) return@launch
-            if (contact == null) unknownNoticeTimes.addLast(SystemClock.elapsedRealtime())
+            if (contact == null) unknownNotices.record(SystemClock.elapsedRealtime())
             val name = contact?.name ?: app.getString(R.string.unknown_caller)
             AppLog.add(TAG, "missed call notice: call=${message.id.take(6)} known=${contact != null}")
             runCatching {

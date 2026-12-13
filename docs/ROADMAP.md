@@ -28,3 +28,5 @@ O3: modular HomeScreen/CallManager/ArchiveActivity UI, navigation dependency cle
 O4: O2 complete SUCCESS, integrated 5b2a1e7; O3 ordinary/experimental SIM APK, unit/lint and screenshot compile step passed at O4 start. O4 modularizes call screen, remote ICE bookkeeping and system history dialog; see TODO and optimization audit.
 
 O5: O3/O4 CI SUCCESS; O4 integrated in O3 (56bd766), combined CI running. Split authorized archive analysis/search and private task UI; see TODO and optimization audit.
+
+O6: O3/O4 integration and O5 CI SUCCESS; O5 integrated into O3 at c08455d. Optimize transcript top-K, extract call rate-limit and playback UI, add actual APK size measurements in CI. See TODO and optimization audit.

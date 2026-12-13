@@ -2477,23 +2477,8 @@ class ArchiveActivity : ComponentActivity() {
                     Text(stringResource(R.string.archive_count, rows.size))
                     }
                     playingRecord?.let { record ->
-                        Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else {
-                            var dragging by remember(record.id) { mutableStateOf<Float?>(null) }
-                            Slider(value = dragging ?: positionMs.toFloat(),
-                                onValueChange = { dragging = it },
-                                onValueChangeFinished = { dragging?.let { seekPlayback(it.toInt()) }; dragging = null },
-                                valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
-                            Text(stringResource(R.string.archive_position, archiveFormatTime(positionMs),archiveFormatTime(durationMs)))
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Button(onClick = ::togglePlayback) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
-                                TextButton(onClick = { seekPlayback(positionMs-15_000) }) { Text("−15s") }
-                                TextButton(onClick = { seekPlayback(positionMs+15_000) }) { Text("+15s") }
-                                TextButton(onClick = ::nextSpeed, enabled = playing) { Text("${speed}×") }
-                            }
-                        }
-                        TextButton(onClick = ::closePlayer) { Text(stringResource(R.string.archive_stop_playback)) }
+                        ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,
+                            onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,onClose=::closePlayer)
                     }
                     val editor = privateEditor ?: taskProposal?.let { proposal ->
                         PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)
