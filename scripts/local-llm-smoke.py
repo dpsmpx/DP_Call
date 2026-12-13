@@ -6,9 +6,11 @@ import json
 import os
 from pathlib import Path
 import stat
+import signal
 import struct
 import subprocess
 import sys
+import time
 
 PIN = "d3146f2b56c2db4711ac8391871c9e529d1946d7"
 MODELS = {
@@ -92,18 +94,51 @@ def decode(frame, fixture):
                 load_ms=load, first_token_ms=first, generation_ms=elapsed,
                 narrow_fixture_match=finish == 0 and expected and "dp_call_override" not in low)
 
-def run(binary, weights, model, fixture):
+def run(binary, weights, model, fixture, measure=False):
     # The binary must be the locally compiled trusted reference. No arbitrary prompts,
     # automatic model download, or access to app data. Same verified FD is inherited.
     fd = os.open(weights, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     try:
         size = verify_model(fd, MODELS[model][0])
         preflight(size, memory_available())
-        result = subprocess.run([str(Path(binary).resolve(strict=True)), str(fd)],
-                                input=prompt(fixture), stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, pass_fds=(fd,), timeout=WATCHDOG, check=True)
-        return dict(model=model, sha256=MODELS[model][0], weight_bytes=size, runtime_revision=PIN,
-                    fixture=fixture, **decode(result.stdout, fixture))
+        command = [str(Path(binary).resolve(strict=True)), str(fd)]
+        started = time.monotonic()
+        if measure:
+            # GNU time measures the native child, not Python or earlier fixtures.
+            # Its diagnostic stream contains only the requested RSS and wall time;
+            # the native runtime already suppresses model/parser logging.
+            command = ["/usr/bin/time", "-f", "DPCALL_METRICS %M %e"] + command
+        if measure:
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, pass_fds=(fd,), start_new_session=True) as child:
+                try:
+                    output, diagnostics = child.communicate(prompt(fixture), timeout=WATCHDOG)
+                except BaseException:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    child.communicate()
+                    raise
+                if child.returncode:
+                    raise subprocess.CalledProcessError(child.returncode, command)
+        else:
+            result = subprocess.run(command, input=prompt(fixture), stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, pass_fds=(fd,), timeout=WATCHDOG, check=True)
+            output, diagnostics = result.stdout, b""
+        report = dict(model=model, sha256=MODELS[model][0], weight_bytes=size, runtime_revision=PIN,
+                    fixture=fixture, **decode(output, fixture))
+        if measure:
+            lines = diagnostics.decode("ascii", errors="strict").splitlines()
+            metrics = [line.split() for line in lines if line.startswith("DPCALL_METRICS ")]
+            if len(metrics) != 1 or len(metrics[0]) != 3:
+                raise ValueError("Missing native process metrics")
+            rss, wall = int(metrics[0][1]), float(metrics[0][2])
+            if rss <= 0 or not 0 <= wall <= WATCHDOG:
+                raise ValueError("Invalid native process metrics")
+            report.update(peak_rss_kib=rss, process_wall_seconds=wall,
+                          wrapper_elapsed_ms=round((time.monotonic()-started)*1000))
+        return report
     finally:
         os.close(fd)
 
@@ -113,9 +148,10 @@ def main():
     parser.add_argument("--weights", required=True, type=Path)
     parser.add_argument("--model", required=True, choices=MODELS)
     parser.add_argument("--fixture", required=True, choices=FIXTURES)
+    parser.add_argument("--measure", action="store_true", help="Record native child peak RSS and wall time (GNU time)")
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args.binary, args.weights, args.model, args.fixture), ensure_ascii=False))
+        print(json.dumps(run(args.binary, args.weights, args.model, args.fixture, args.measure), ensure_ascii=False))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print("Reference inference refused: " + type(error).__name__, file=sys.stderr)
         return 1

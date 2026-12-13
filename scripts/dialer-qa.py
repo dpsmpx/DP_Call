@@ -43,6 +43,7 @@ MANUAL_CASES = (
     "related_conversation_paired_evidence", "related_conversation_bounds_and_auth",
     "local_llm_reference_real_weights", "local_llm_reference_privacy_and_limits",
     "local_llm_android_isolated_fixture", "local_llm_android_cancel_and_integrity",
+    "local_llm_host_real_benchmark", "local_llm_host_resource_measurement",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

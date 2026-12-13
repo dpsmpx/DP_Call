@@ -123,3 +123,6 @@ See LOCAL_LLM_REFERENCE.md. Fix M64 global search budget regression without rela
 
 ## M66 — separate LLM QA APK (NOT RUN)
 See LOCAL_LLM_REFERENCE.md. Check debug-only separate application ID, no permissions, isolated service, exact native artifact, known read-only model FD, wrong digest and insufficient RAM, actual RU/EN/UNKNOWN/INJECTION output, cancel/background/death/watchdog/repeated run. Ordinary APK excludes native LLM and weights. M65 CI 49007484569 SUCCESS.
+
+## M67 — real host benchmark (pending CI)
+M66 native host/ARM64 compiled and ELF audit passed; QA APK configuration failed at MessageDigest import. Verify eight host synthetic cases and separate execution/quality outcomes, actual native peak RSS and timings, source/weight cache reuse, digest refusal and no weight packaging. Host report not Android acceptance.

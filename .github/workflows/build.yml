@@ -118,6 +118,7 @@ jobs:
           python3 scripts/test-dialer-qa.py
           python3 scripts/test-score-asr.py
           python3 scripts/test-local-llm-smoke.py
+          python3 scripts/test-local-llm-benchmark.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
@@ -267,18 +268,19 @@ jobs:
         run: |
           if [ "$MANUAL" = true ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git fetch --no-tags --depth=2 origin "$HEAD_SHA"
-          if ! git diff --quiet "$HEAD_SHA^" "$HEAD_SHA" -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py settings.gradle.kts .github/workflows/build.yml; then
+          if ! git diff --quiet "$HEAD_SHA^" "$HEAD_SHA" -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py scripts/local-llm-smoke.py scripts/local-llm-benchmark.py settings.gradle.kts .github/workflows/build.yml; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Cache pinned llama.cpp source
+      - name: Restore pinned llama.cpp source
+        id: llm-source
         if: steps.llm-scope.outputs.run == 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dpcall-llama-source
           key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
 
-      - name: Build native reference and isolated ARM64 QA APK
+      - name: Prepare pinned llama.cpp source
         if: steps.llm-scope.outputs.run == 'true'
         run: |
           src="$RUNNER_TEMP/dpcall-llama-source"
@@ -290,12 +292,62 @@ jobs:
           fi
           test "$(git -C "$src" rev-parse HEAD)" = "$pin"
           test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+
+      - name: Save pinned llama.cpp before compilation
+        if: steps.llm-scope.outputs.run == 'true' && steps.llm-source.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llama-source
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+
+      - name: Compile host reference and ARM64 JNI
+        if: steps.llm-scope.outputs.run == 'true'
+        run: |
+          src="$RUNNER_TEMP/dpcall-llama-source"
           bash scripts/build-local-llm-reference.sh "$src"
           ndk="$ANDROID_HOME/ndk/29.0.14206865"
           if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
           fi
           bash scripts/build-local-llm-android.sh "$src" "$ndk"
+
+      - name: Restore pinned QA weights
+        id: llm-weights
+        if: steps.llm-scope.outputs.run == 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llm-weights
+          key: dpcall-llm-weights-v1-ac2d9771-9465e63a
+
+      - name: Verify or fetch exact QA weights
+        if: steps.llm-scope.outputs.run == 'true'
+        run: python3 scripts/local-llm-benchmark.py --weights-dir "$RUNNER_TEMP/dpcall-llm-weights" --prepare-only --download
+
+      - name: Save pinned QA weights before inference
+        if: steps.llm-scope.outputs.run == 'true' && steps.llm-weights.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llm-weights
+          key: dpcall-llm-weights-v1-ac2d9771-9465e63a
+
+      - name: Real host CPU inference (Q4/Q8, eight synthetic fixtures)
+        if: steps.llm-scope.outputs.run == 'true'
+        run: |
+          python3 scripts/local-llm-benchmark.py \
+            --weights-dir "$RUNNER_TEMP/dpcall-llm-weights" \
+            --binary build/local-llm-reference-d3146f2b56c2db4711ac8391871c9e529d1946d7/bin/dpcall_llm_reference \
+            --output experimental-llm-host/REPORT.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.llm-scope.outputs.run == 'true'
+        with:
+          name: experimental-llm-host-report
+          path: experimental-llm-host/REPORT.json
+          if-no-files-found: warn
+
+      - name: Assemble and verify isolated ARM64 QA APK
+        if: steps.llm-scope.outputs.run == 'true'
+        run: |
           bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PlocalLlmQa=true :llm-qa:assembleDebug
           apk=llm-qa/build/outputs/apk/debug/llm-qa-debug.apk
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/llm-qa-manifest.xml"
