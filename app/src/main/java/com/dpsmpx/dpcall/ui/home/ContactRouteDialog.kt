@@ -96,6 +96,8 @@ internal fun ContactRouteDialog(
     var failed by remember(identity) { mutableStateOf(false) }
     val managed by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val epoch = com.dpsmpx.dpcall.telephony.rememberRouteEpoch(lifecycle)
+    val contactsRepository = remember(context) { com.dpsmpx.dpcall.data.ContactsRepository(context.applicationContext) }
     val call by CallManager.uiState.collectAsStateWithLifecycle()
     val relay by RelaySignaling.status.collectAsStateWithLifecycle()
     val carrier by CarrierTransport.status.collectAsStateWithLifecycle()
@@ -105,17 +107,21 @@ internal fun ContactRouteDialog(
         call.state == CallState.IDLE && managed.owner == null, p2pEligible,
         relay.online || (CarrierTransport.active && CarrierTransport.ready))
     fun dispatch(choice: ContactRoutePolicy.Choice) {
-        if (busy) return
+        if (busy || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context,lifecycle)) return
+        val expectedEpoch = epoch.capture()
+        val expectedGeneration = CallManager.generation
         busy = true
         failed = false
         scope.launch {
             try {
                 val freshRows = repository.list()
-                val peer = latestContacts().singleOrNull { it.code == identity.code && it.createdAt == identity.createdAt }
+                val freshPeers = contactsRepository.getAllStrict()
+                val peer = freshPeers.filter { it.code.equals(identity.code,ignoreCase=true) }.singleOrNull()
+                    ?.takeIf { it.code == identity.code && it.createdAt == identity.createdAt && latestContacts().any { row -> row.code == it.code && row.createdAt == it.createdAt } }
                 val allowed = peer != null && choice in ContactRoutePolicy.choices(identity, prefs.effective(identity),
                     freshRows, freeSession(), eligible(peer), RelaySignaling.status.value.online ||
                         (CarrierTransport.active && CarrierTransport.ready))
-                if (!allowed || peer == null || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context, lifecycle)) { failed = true; return@launch }
+                if (!allowed || peer == null || !epoch.valid(expectedEpoch) || CallManager.generation != expectedGeneration || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context, lifecycle)) { failed = true; return@launch }
                 when (choice.transport) {
                     Transport.P2P -> { onDismiss(); onP2p(peer) }
                     Transport.SIM -> {

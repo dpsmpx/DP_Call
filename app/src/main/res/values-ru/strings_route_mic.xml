@@ -1,0 +1,3 @@
+<resources>
+    <string name="route_mic_retry">Доступ к микрофону разрешён. Выберите маршрут звонка повторно.</string>
+</resources>

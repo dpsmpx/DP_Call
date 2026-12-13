@@ -136,7 +136,8 @@ fun HomeScreen(
     onOnboardingDone: () -> Unit,
     onCall: (Contact) -> Unit,
     onAnswerOffer: (raw: String, onResult: (SignalResult) -> Unit) -> Unit,
-    viewModel: HomeViewModel = viewModel()
+    viewModel: HomeViewModel = viewModel(),
+    onRoutedCall: (Contact) -> Unit = onCall
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -283,7 +284,9 @@ fun HomeScreen(
                         }
                         if (roomActive || showCarrier) {
                             com.dpsmpx.dpcall.carrier.CarrierPanel { code ->
-                                onCall(state.contacts.firstOrNull { it.code == code } ?: Contact(name = code.take(5), code = code))
+                                val known = viewModel.uiState.value.contacts.singleOrNull { it.code.equals(code,ignoreCase=true) }
+                                if (known != null) routeContact = known
+                                else onCall(Contact(name = code.take(5),code = code))
                             }
                         }
                         if (!roomActive) TextButton(onClick = { showCarrier = !showCarrier }) {
@@ -356,7 +359,7 @@ fun HomeScreen(
 
     routeContact?.let { contact ->
         ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
-            onP2p = onCall, onDismiss = { routeContact = null })
+            onP2p = onRoutedCall, onDismiss = { routeContact = null })
     }
     clearLogSnapshot?.let{expected->
         AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},
@@ -439,7 +442,8 @@ fun HomeScreen(
             own = code == state.identity?.value,
             onCall = { contact ->
                 viewModel.dismissFoundCode()
-                onCall(contact)
+                val known = viewModel.uiState.value.contacts.singleOrNull { it.code.equals(contact.code,ignoreCase=true) }
+                if (known != null) routeContact = known else onCall(contact)
             },
             onSave = viewModel::saveFoundCode,
             onDismiss = viewModel::dismissFoundCode

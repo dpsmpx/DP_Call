@@ -37,6 +37,7 @@ internal fun RouteFallbackPanel(state: CallUiState) {
     if (!identity.valid()) return
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val epoch = com.dpsmpx.dpcall.telephony.rememberRouteEpoch(lifecycle)
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val prefs = remember(context) { ContactRoutePreferences(context) }
     val peers = remember(context) { ContactsRepository(context.applicationContext) }
@@ -72,18 +73,20 @@ internal fun RouteFallbackPanel(state: CallUiState) {
                     Text(stringResource(R.string.route_fallback_notice))
                     for (choice in options) {
                         OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
-                            if (!busy) {
+                            if (!busy && RouteForeground.isAllowed(context,lifecycle)) {
+                                val expectedEpoch = epoch.capture()
                                 busy = true; failed = false
                                 scope.launch {
                                     try {
                                         val freshRows = phones.list()
-                                        val freshKnown = peers.getAll().count { it.code == identity.code && it.createdAt == identity.createdAt } == 1
+                                        val freshKnown = peers.getAllStrict().filter { it.code.equals(identity.code,ignoreCase=true) }
+                                            .singleOrNull()?.let { it.code == identity.code && it.createdAt == identity.createdAt } == true
                                         val current = CallManager.uiState.value
                                         val allowed = freshKnown && choice in RouteFallbackPolicy.simChoices(identity, prefs.effective(identity), freshRows,
                                             prefs.suggestFallback(), current === state && CallManager.generation == expectedGeneration && current.state == CallState.FAILED,
                                             !ManagedCallUiBridge.occupiesCallSession(), RouteForeground.isAllowed(context, lifecycle), CarrierTransport.active)
                                         val number = choice.number
-                                        if (allowed && number != null && SystemDialer.open(context, number)) {
+                                        if (allowed && epoch.valid(expectedEpoch) && number != null && SystemDialer.open(context, number)) {
                                             open = false
                                             CallManager.dismiss()
                                         } else failed = true

@@ -56,6 +56,9 @@ class ContactsRepository(private val context: Context) {
 
     suspend fun getAll(): List<Contact> = contactsFlow.first()
 
+    /** Route authorization must distinguish a corrupt directory from an empty directory. */
+    internal suspend fun getAllStrict(): List<Contact> = decode(context.contactsDataStore.data.first()[keyContacts])
+
     suspend fun add(contact: Contact): Result<Unit> = update { current ->
         if (current.any { it.code.equals(contact.code, ignoreCase = true) }) throw DuplicateContactException()
         current + contact
