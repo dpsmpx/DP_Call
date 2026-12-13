@@ -1,0 +1,14 @@
+<resources>
+    <string name="screening_title">Unwanted incoming calls</string>
+    <string name="screening_notice">Experimental local screening. Rules match exact numbers only, without country-prefix guessing or online lookup. Android may omit calls from saved system contacts unless contact permission is already granted. Hidden callers, service and emergency numbers, and unknown emergency status are allowed.</string>
+    <string name="screening_role_held">Android screening role held</string>
+    <string name="screening_role_missing">Android screening role not held; rules are inactive</string>
+    <string name="screening_request_role">Choose DP Call for call screening</string>
+    <string name="screening_enabled">Enable local screening</string>
+    <string name="screening_disable_saved">Disable saved screening setting</string>
+    <string name="screening_number">Ordinary phone number (at least 7 digits)</string>
+    <string name="screening_block">Block</string>
+    <string name="screening_allow">Allow</string>
+    <string name="screening_confirm">Save this exact-number rule for %1$s?</string>
+    <string name="screening_error">Unable to read or save local rules. Existing data was not replaced.</string>
+</resources>

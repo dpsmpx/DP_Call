@@ -59,6 +59,8 @@ def check(root, experimental):
     dial = component("activity", ".telephony.DialEntryActivity")
     service = component("service", ".telephony.ManagedInCallService")
     receiver = component("receiver", ".telephony.ManagedCallActionReceiver")
+    screening = component("service", ".telephony.LocalCallScreeningService")
+    screening_ui = component("activity", ".telephony.LocalScreeningActivity")
     require(dial is not None and receiver is not None, "missing dialer components")
     require(receiver.get(A+"exported") == "false", "exported action receiver")
     for permission in ("android.permission.CALL_PHONE", "android.permission.READ_CALL_LOG"):
@@ -68,8 +70,13 @@ def check(root, experimental):
     filters = [f for f in dial.findall("intent-filter")
                if any(a.get(A+"name")=="android.intent.action.DIAL" for a in f.findall("action"))]
     if not experimental:
+        require(screening is None and screening_ui is None, "normal APK advertises screening")
         require(service is None and not filters and dial.get(A+"exported")=="false", "normal APK advertises dialer")
         return
+    require(screening_ui is not None and screening_ui.get(A+"exported")=="false", "screening UI must be private")
+    require(screening is not None and screening.get(A+"exported")=="true", "missing screening service")
+    require(screening.get(A+"permission")=="android.permission.BIND_SCREENING_SERVICE", "unprotected screening service")
+    require(any(a.get(A+"name")=="android.telecom.CallScreeningService" for a in screening.findall("intent-filter/action")), "missing screening binding intent")
     require(dial.get(A+"exported")=="true", "dial entry not exported")
     require(any(not f.findall("data") for f in filters), "missing empty ACTION_DIAL")
     require(any(any(d.get(A+"scheme")=="tel" for d in f.findall("data")) for f in filters), "missing tel ACTION_DIAL")

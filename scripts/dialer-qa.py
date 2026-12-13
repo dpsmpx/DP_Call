@@ -51,6 +51,9 @@ MANUAL_CASES = (
     "local_llm_explicit_fact_veto", "local_llm_raw_vs_guarded_quality",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
+    "screening_role_opt_in_and_revocation",
+    "screening_exact_block_allow_and_system_log",
+    "screening_hidden_emergency_timeout_fail_open",
 )
 
 def digest(path):

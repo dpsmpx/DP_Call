@@ -65,9 +65,12 @@
 - [x] M82: маршрут для сохранённых P2P контактов и повторного вызова из истории; глобальный OFF/предложить для технического fallback; фиксированная идентичность попытки, только терминальный ICE/DTLS до соединения; точные привязки и повторная проверка перед открытием звонилки; foreground/lock/room/session guards; 12 JVM регрессий, RU/EN.
 - [x] M81 CI 49133663764, M82 CI 49135109350, structural integration CI 49133296537 SUCCESS. Рабочая ветка fast-forward до f17363b, без изменения дерева.
 - [x] M83: явный предварительный выбор SIM/PhoneAccount в experimental default dialer API29+, временный одноразовый токен, проверка полного актуального списка аккаунтов и номера при вызове, исключение emergency/service/unknown, без дополнительных разрешений; 14 JVM регрессий, RU/EN.
-- [ ] CI M83 и физическая приёмка SIM/eSIM на двух устройствах.
+- [x] M83 CI 49138227417: offline tooling, unit/lint, standard/Tor APK, experimental dialer SUCCESS; native LLM still running at M84 start.
+- [ ] Полный CI M83 и физическая приёмка SIM/eSIM на двух устройствах.
 - [ ] TEL-05: остальные точки входа (уведомления, прямые SIM/P2P действия), фактические сведения тарификации/роуминга; отдельные opt-in режимы busy/reject и обратное SIM→P2P предложение; auto только после доказанной безопасности.
-- [ ] TEL-06: локальные правила блокировки, screening, system contacts write и импорт лицензированных баз.
+- [x] M84 TEL-06: локальные точные BLOCK/ALLOW правила, отдельная роль screening и отдельный opt-in OFF by default, UI управления, fail-open при ошибке/тайм-ауте/неизвестном emergency, входящие only, приватное хранилище, проверка изоляции APK, 15 JVM регрессий, RU/EN.
+- [ ] CI M84; физическая приёмка screening role, блокировки/разрешения, revoke, hidden/emergency lab, системного журнала.
+- [ ] TEL-06: системная блокировка/интеграция BlockedNumberContract, system contacts write и лицензированные импортируемые базы с provenance/rollback.
  
 ## Следующие функциональные этапы
 
