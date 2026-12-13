@@ -22,7 +22,7 @@ public final class GenerationService extends Service {
     private Handler handler;
     private Messenger endpoint;
     private boolean isolated(){
-        if(Build.VERSION.SDK_INT<28)return false;
+        if(Build.VERSION.SDK_INT<30)return false;
         return Process.myUid()%100000>=90000&&Process.myUid()%100000<=99999&&
             (getPackageName()+":llm_worker").equals(Application.getProcessName());
     }
@@ -74,6 +74,7 @@ public final class GenerationService extends Service {
         return true;
     }
     private static long verify(ParcelFileDescriptor fd,String expected,long expectedBytes)throws Exception{
+        if(Build.VERSION.SDK_INT<30)throw new IOException("Android API 30 required");
         StructStat before=Os.fstat(fd.getFileDescriptor());
         if(!OsConstants.S_ISREG(before.st_mode)||before.st_size!=expectedBytes||before.st_size<24||before.st_size>FixtureContract.MAX_BYTES)
             throw new IOException();

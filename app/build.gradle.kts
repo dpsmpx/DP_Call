@@ -56,7 +56,8 @@ android {
 
     defaultConfig {
         applicationId = "com.dpsmpx.dpcall"
-        minSdk = 26
+        // Os.fcntlInt is public from API 30. Only the opt-in QA build raises minSdk.
+        minSdk = if (experimentalLlm) 30 else 26
         targetSdk = 35
         versionCode = 12
         versionName = "2.0.0"
@@ -272,6 +273,7 @@ tasks.configureEach {
 
 // Go-библиотеки комнат и мостов храним сжатыми в обеих сборках.
 androidComponents {
+    if (experimentalLlm) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants(selector().all()) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }

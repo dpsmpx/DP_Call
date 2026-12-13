@@ -48,6 +48,7 @@ MANUAL_CASES = (
     "local_llm_actual_selector_benchmark", "local_llm_unselected_context_freshness",
     "local_llm_model_shelf_import_verify_remove", "local_llm_model_shelf_isolation_and_cancel",
     "local_llm_integrated_debug_worker", "local_llm_integrated_device_resources",
+    "local_llm_explicit_fact_veto", "local_llm_raw_vs_guarded_quality",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

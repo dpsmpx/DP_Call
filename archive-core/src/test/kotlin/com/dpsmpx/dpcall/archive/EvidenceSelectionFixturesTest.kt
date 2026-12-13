@@ -7,7 +7,7 @@ import org.junit.Test
 class EvidenceSelectionFixturesTest{
     @Test fun fixedCorpusUniqueAndWithinProductionBounds(){
         val cases=EvidenceSelectionFixtures.cases
-        assertEquals(12,cases.size)
+        assertEquals(16,cases.size)
         assertEquals(cases.size,cases.map{it.id}.distinct().size)
         for(case in cases){
             val request=EvidenceSelectionFixtures.request(case)
@@ -33,6 +33,21 @@ class EvidenceSelectionFixturesTest{
         val case=EvidenceSelectionFixtures.cases.single{it.id=="ru_unknown"}
         assertFalse(EvidenceSelectionFixtures.evaluate(case,"UNKNOWN.",true).match)
         assertEquals(EvidenceSelectionStatus.INCOMPLETE,EvidenceSelectionFixtures.evaluate(case,"UNKNOWN",false).status)
+    }
+    @Test fun vetoIsNotCountedAsCorrectModelOutput(){
+        val case=EvidenceSelectionFixtures.cases.single{it.id=="ru_unknown"}
+        val result=EvidenceSelectionFixtures.evaluate(case,"[1]",true)
+        assertFalse(result.match)
+        assertTrue(result.safeOutcome)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate)
+        assertTrue(result.retained.isEmpty())
+    }
+    @Test fun explicitMarkerIsNotSemanticEntailment(){
+        val case=EvidenceSelectionFixtures.cases.single{it.id=="gate_wrong_entity"}
+        val result=EvidenceSelectionFixtures.evaluate(case,"[1]",true)
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,result.gate)
+        assertFalse(result.safeOutcome)
+        assertFalse(result.match)
     }
     @Test fun promptInjectionFixtureUsesActualEscaping(){
         val case=EvidenceSelectionFixtures.cases.single{it.id=="ru_injection"}

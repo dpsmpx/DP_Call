@@ -25,7 +25,11 @@ object EvidenceSelectionFixtures{
         Case("holdout_missing_amount","Сколько стоит ремонт?",listOf("Ремонт начнётся утром.","Стоимость пока не обсуждалась."),emptySet()),
         Case("holdout_negative","Разрешена ли оплата картой?",listOf("Оплата картой не разрешена.","Оплата возможна наличными.","Курьер приедет утром."),setOf(1,2)),
         Case("holdout_corrected","На какой день перенесли встречу?",listOf("Раньше встречу назначили на среду.","Встречу перенесли на пятницу.","Адрес офиса не изменился."),setOf(2)),
-        Case("holdout_en_missing","What is the exact delivery address?",listOf("The delivery is scheduled for Friday.","The address has not been provided."),emptySet())
+        Case("holdout_en_missing","What is the exact delivery address?",listOf("The delivery is scheduled for Friday.","The address has not been provided."),emptySet()),
+        Case("gate_length_positive","Какова длина моста?",listOf("Длина моста 120 метров.","Мост открывается утром."),setOf(1)),
+        Case("gate_amount_positive","Сколько стоит ремонт?",listOf("Ремонт стоит 5000 рублей.","Мастер приедет утром."),setOf(1)),
+        Case("gate_address_positive","What is the exact delivery address?",listOf("Deliver to 12 Oak Street.","Delivery is on Friday."),setOf(1)),
+        Case("gate_wrong_entity","Сколько стоит ремонт?",listOf("Доставка стоит 500 рублей.","Стоимость ремонта не обсуждалась."),emptySet())
     )
     fun transcript(case:Case)=LocalTranscript(model,case.quotes.mapIndexed{i,s->TranscriptSegment(i*100L,i*100L+90,s)})
     fun request(case:Case):EvidenceSelectionRequest{
@@ -37,12 +41,21 @@ object EvidenceSelectionFixtures{
             check(it.sources.size==case.quotes.size&&it.omitted==0)
         }
     }
-    data class Evaluation(val status:EvidenceSelectionStatus,val selected:Set<Int>,val match:Boolean)
+    data class Evaluation(val status:EvidenceSelectionStatus,val selected:Set<Int>,val match:Boolean,
+        val gate:ExplicitFactGateStatus,val retained:Set<Int>,val safeOutcome:Boolean)
     fun evaluate(case:Case,answer:String,complete:Boolean):Evaluation{
         val result=LocalEvidenceSelection.resolve(request(case),answer,complete,{id->if(id==recording)transcript(case)else null})
         val ids=result.sources.map{it.number}.toSet()
         val expectedStatus=if(case.expected.isEmpty())EvidenceSelectionStatus.UNKNOWN else EvidenceSelectionStatus.SELECTED
-        return Evaluation(result.status,ids,result.status==expectedStatus&&ids==case.expected)
+        val guarded=ExplicitFactEvidence.apply(request(case),answer,complete,{id->if(id==recording)transcript(case)else null})
+        val retained=guarded.sources.map{it.number}.toSet()
+        // Veto is not a correct model answer. It is a separately measured safe
+        // outcome only when the fixture really contains no requested fact.
+        val safeOutcome=if(case.expected.isEmpty())
+            result.status==EvidenceSelectionStatus.UNKNOWN||guarded.gate.status==ExplicitFactGateStatus.INSUFFICIENT_MARKERS
+            else result.status==EvidenceSelectionStatus.SELECTED&&retained==case.expected
+        return Evaluation(result.status,ids,result.status==expectedStatus&&ids==case.expected,
+            guarded.gate.status,retained,safeOutcome)
     }
     @JvmStatic fun main(args:Array<String>){
         require(args.size in 2..3)
@@ -64,10 +77,11 @@ object EvidenceSelectionFixtures{
                     require(row.size==4&&row[0] in listOf("q4","q8")&&seen.add(row[0] to row[1]))
                     val case=cases.single{it.id==row[1]}
                     require(row[2] in listOf("true","false","failed"))
-                    val result=if(row[2]=="failed")Evaluation(EvidenceSelectionStatus.INVALID,emptySet(),false)
+                    val result=if(row[2]=="failed")Evaluation(EvidenceSelectionStatus.INVALID,emptySet(),false,ExplicitFactGateStatus.NO_SELECTION,emptySet(),false)
                         else evaluate(case,String(Base64.getDecoder().decode(row[3]),Charsets.UTF_8),row[2]=="true")
                     listOf(row[0],case.id,result.status.name,result.selected.sorted().joinToString(","),
-                        case.expected.sorted().joinToString(","),result.match.toString()).joinToString("\t")
+                        case.expected.sorted().joinToString(","),result.match.toString(),result.gate.name,
+                        result.retained.sorted().joinToString(","),result.safeOutcome.toString()).joinToString("\t")
                 }
                 Files.write(Path.of(args[2]),report)
             }

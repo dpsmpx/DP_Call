@@ -104,7 +104,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                 verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text(stringResource(R.string.archive_llm_notice))
                 if(com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_LLM &&
-                    android.os.Build.VERSION.SDK_INT>=28 && android.os.Process.is64Bit() &&
+                    android.os.Build.VERSION.SDK_INT>=30 && android.os.Process.is64Bit() &&
                     android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")){
                     OutlinedButton(enabled=!busy&&!picking&&states.values.any{
                         it.state==ModelFileState.PRESENT_UNVERIFIED||it.state==ModelFileState.VERIFIED

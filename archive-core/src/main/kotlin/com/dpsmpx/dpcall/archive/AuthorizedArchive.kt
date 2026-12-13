@@ -288,6 +288,14 @@ class AuthorizedArchive(
             current={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
 
+    /** Independent lexical veto; no model prose or inferred factual values. */
+    fun resolveGuardedEvidenceSelection(request:EvidenceSelectionRequest,answer:String,complete:Boolean,
+        cancelled:()->Boolean={false}):GuardedEvidenceSelection{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Selection cancelled")}
+        return ExplicitFactEvidence.apply(request,answer,complete,
+            current={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()

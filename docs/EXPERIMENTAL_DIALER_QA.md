@@ -138,3 +138,8 @@ CI #166 passed; compare baseline 5/8 Q4, 6/8 Q8, all executed. Run original and 
 
 ## M71 — integrated DP Call debug local model QA (NOT RUN on device)
 CI #167 passed. Build separately with -PexperimentalLlm=true (not experimentalDialer). Open models screen, import exact Q4/Q8, run synthetic QA from shelf, confirm actual isolated PID/UID, no archive, no signaling initialization in worker, verify RAM/refusal/timings/VmHWM, cancel/background and restart. Ordinary and SIM dialer builds exclude QA components. No private transcript inference. Report absent-fact quality separately.
+
+## M72 — independent abstention QA
+Preserve raw model exact-match results and separately test lexical veto for missing explicit amount/length/address, paired positives, uncertainty, compound question, stale evidence and wrong-entity marker counterexample. Marker presence does not establish semantic relevance. No actual private archive inference. Physical acceptance NOT RUN.
+
+CI #168 integrated Lint failure, standalone build successful. Experimental QA now requires ARM64 Android 11+ (API 30), ordinary app unchanged (API 26). Experimental Lint report retained on failure. Verify full build and physical device.

@@ -43,9 +43,9 @@ public final class QaActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(layout);setContentView(scroll);
         start.setOnClickListener(v->{
             if(active||picking)return;
-            if(Build.VERSION.SDK_INT<28||!android.os.Process.is64Bit()||
+            if(Build.VERSION.SDK_INT<30||!android.os.Process.is64Bit()||
                 !java.util.Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a")){
-                status.setText("ARM64 Android 9+ required / Требуется ARM64 Android 9+");return;
+                status.setText("ARM64 Android 11+ required / Требуется ARM64 Android 11+");return;
             }
             selectedModel=model.getSelectedItemPosition();selectedFixture=fixture.getSelectedItemPosition();
             if(installedMode()){openInstalled();return;}
