@@ -11,6 +11,8 @@ PATHS = (
     "scripts/local-llm-benchmark.py", "scripts/local-llm-evidence-benchmark.py",
     "scripts/select-native-qa.py", "scripts/test-select-native-qa.py",
     "scripts/summarize-llm-evidence.py", "scripts/test-summarize-llm-evidence.py",
+    "scripts/compare-ranked-evidence.py", "scripts/test-compare-ranked-evidence.py",
+    "scripts/llm-device-acceptance.py", "scripts/test-llm-device-acceptance.py", "scripts/device-acceptance.py",
     "app/src/experimentalLlm", "app/src/main/AndroidManifest.xml",
     "app/src/main/java/com/dpsmpx/dpcall/DpCallApplication.kt",
     "app/src/main/java/com/dpsmpx/dpcall/archive/ui/LocalLlmModelsActivity.kt",

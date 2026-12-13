@@ -17,7 +17,8 @@ object ArchiveQuestionSearch{
     const val MAX_RECORDS=256
     const val MAX_SCAN_CHARS=8_000_000
     const val MAX_FILE_QUERY=256
-    private val order=compareByDescending<ArchiveQuestionMatch>{it.match.matchedTerms}
+    private val order=compareByDescending<ArchiveQuestionMatch>{it.match.factPriority}
+        .thenByDescending{it.match.matchedTerms}
         .thenByDescending{it.match.exactTerms}.thenByDescending{it.match.phrase}
         .thenBy{it.recordingId}.thenBy{it.match.evidence.index}
 
@@ -26,6 +27,7 @@ object ArchiveQuestionSearch{
         guard()
         require(fileQuery.length<=MAX_FILE_QUERY&&metadataFailures>=0)
         val query=RussianQuestionRetriever.queryTerms(question)
+        val priority=ExplicitFactEvidence.retrievalPriority(question)
         val eligible=ArchiveCatalog.filter(records,fileQuery)
             .sortedWith(compareByDescending<ArchiveRecording>{it.importedAtMs}.thenBy{it.id})
         val usable=query.isNotEmpty()&&query.size<=RussianQuestionRetriever.MAX_TERMS
@@ -46,7 +48,7 @@ object ArchiveQuestionSearch{
             searched++
             val remaining=MAX_SCAN_CHARS-chars
             val report=RussianQuestionRetriever.retrieveBounded(record.id,current,query,
-                minOf(remaining,RussianConversationNotes.MAX_SCAN_CHARS),guard)
+                minOf(remaining,RussianConversationNotes.MAX_SCAN_CHARS),guard,priority)
             chars+=report.scannedChars;scanned+=report.scannedSegments;skipped+=report.skippedLong
             limited=limited||report.limited
             for(match in report.matches){

@@ -45,7 +45,16 @@ if (experimentalLlm) {
     val notices = llmQaOutput.resolve("assets")
     require(library.isFile && notices.resolve("llama-revision.txt").readText().trim() ==
         "d3146f2b56c2db4711ac8391871c9e529d1946d7")
-    val digest = MessageDigest.getInstance("SHA-256").digest(library.readBytes())
+    val digest = library.inputStream().buffered().use { input ->
+        val hash = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            hash.update(buffer, 0, count)
+        }
+        hash.digest()
+    }
         .joinToString("") { "%02x".format(it.toInt() and 255) }
     require(digest == notices.resolve("llama-sha256.txt").readText().trim())
     require(notices.resolve("llama-LICENSE.txt").length() > 0)
@@ -170,6 +179,11 @@ android {
         includeInBundle = false
     }
 
+    // Screenshot capture is opt-in; its source and dependencies are not resolved
+    // for ordinary compilation or unit tests.
+    if (project.hasProperty("screenshots")) {
+        sourceSets.getByName("test").java.srcDir("src/screenshots/java")
+    }
     testOptions {
         unitTests {
             // Ресурсы нужны только съёмке скриншотов для каталога (StoreScreenshotsTest).
@@ -227,7 +241,6 @@ dependencies {
     // нативная libtor.so из AAR (см. extractTorNative), обёртка TorService — в src/tor/java.
     torNative("info.guardianproject:tor-android:$TOR_ANDROID_VERSION@aar")
     "torImplementation"("info.guardianproject:jtorctl:0.4.5.7")
-    "torImplementation"("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     // Мосты Tor (obfs4, webtunnel, snowflake, meek): Lyrebird и Snowflake от Guardian Project.
     // One Go runtime per APK: Tor binds room transport and IPtProxy into the same AAR.
     "standardImplementation"(files("../carrier/mobile.aar"))
@@ -246,8 +259,10 @@ dependencies {
     robolectricSdk("org.robolectric:android-all-instrumented:11-robolectric-6757853-i7")
     // Robolectric may load the target platform resources in addition to the test SDK.
     robolectricTargetSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
+    if (project.hasProperty("screenshots")) {
+        testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
+    }
     testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test.ext:junit:1.2.1")

@@ -39,7 +39,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
 import androidx.annotation.Nullable;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 /**
  * A {@link Service} that runs Tor.  To control Tor via the {@code ControlPort},
@@ -501,13 +500,12 @@ public class TorService extends Service implements TorControlCommands {
     }
 
     /**
-     * Sends the current status both internally and for any apps that need to
-     * follow the status of TorService.
+     * Sends the existing package-scoped status broadcast. DP Call reads readiness
+     * through the bound service; no in-process broadcast listeners are used.
      */
     private static void broadcastStatus(Context context, String currentStatus) {
         TorService.currentStatus = currentStatus;
         var intent = getBroadcastIntent(context, currentStatus);
-        LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
         context.sendBroadcast(intent);
     }
 
@@ -522,7 +520,6 @@ public class TorService extends Service implements TorControlCommands {
         }
         intent.setPackage(getBroadcastPackageName(context));
         intent.putExtra(EXTRA_SERVICE_PACKAGE_NAME, context.getPackageName());
-        LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
         context.sendBroadcast(intent);
     }
 

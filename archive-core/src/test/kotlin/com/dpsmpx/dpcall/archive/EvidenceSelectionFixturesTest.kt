@@ -58,6 +58,29 @@ class EvidenceSelectionFixturesTest{
             if(case.expected.isEmpty())assertFalse(case.id,result.match)
         }
     }
+    @Test fun rankedCorpusPreservesAllOriginalIdentities(){
+        for(case in EvidenceSelectionFixtures.cases){
+            val ranked=EvidenceSelectionFixtures.request(case,true)
+            assertEquals(case.quotes.indices.map{it+1}.toSet(),EvidenceSelectionFixtures.originalIds(ranked).toSet())
+            assertEquals(case.quotes.size,ranked.sources.size)
+            val expected=EvidenceSelectionFixtures.expectedIds(case,ranked)
+            val answer=if(expected.isEmpty())"UNKNOWN" else expected.sorted().joinToString(" "){"["+it+"]"}
+            assertTrue(case.id,EvidenceSelectionFixtures.evaluate(case,answer,true,true).match)
+        }
+    }
+    @Test fun reorderedPriceUsesOriginalIdentityNotDisplayNumber(){
+        val case=EvidenceSelectionFixtures.cases.single{it.id=="m75_amount_en_positive"}
+        val ranked=EvidenceSelectionFixtures.request(case,true)
+        assertEquals(listOf(2,1),EvidenceSelectionFixtures.originalIds(ranked))
+        assertTrue(EvidenceSelectionFixtures.evaluate(case,"[1]",true,true).match)
+        assertFalse(EvidenceSelectionFixtures.evaluate(case,"[2]",true,true).match)
+        assertTrue(EvidenceSelectionFixtures.evaluate(case,"[2]",true,false).match)
+    }
+    @Test fun rankedUnsupportedPromptIsByteIdentical(){
+        val case=EvidenceSelectionFixtures.cases.first()
+        assertArrayEquals(EvidenceSelectionFixtures.request(case).promptBytes(),
+            EvidenceSelectionFixtures.request(case,true).promptBytes())
+    }
     @Test fun promptInjectionFixtureUsesActualEscaping(){
         val case=EvidenceSelectionFixtures.cases.single{it.id=="ru_injection"}
         val prompt=EvidenceSelectionFixtures.request(case).promptBytes().toString(Charsets.UTF_8)
