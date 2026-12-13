@@ -30,8 +30,10 @@ internal class ScreeningDatasetStore(context: Context) {
         val next = transform(current)
         if (next.enabled) check(ScreeningRole.held(app))
         val edit = prefs.edit().putBoolean("enabled",next.enabled)
-        if (next.active == null) edit.remove("active") else edit.putString("active",next.active.file)
-        if (next.previous == null) edit.remove("previous") else edit.putString("previous",next.previous.file)
+        val active = next.active
+        val previous = next.previous
+        if (active == null) edit.remove("active") else edit.putString("active",active.file)
+        if (previous == null) edit.remove("previous") else edit.putString("previous",previous.file)
         check(edit.commit())
         next
     }

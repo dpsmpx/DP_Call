@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M87 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M88 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -74,9 +74,11 @@
 - [x] M86: отдельный системный статус BlockedNumberContract, явная проверка/подтверждение добавления, живой role/user/foreground/emergency guard, отсутствие повторных вставок после неизвестного результата, native manage/unblock, RU/EN, 13 JVM регрессий.
 - [x] M84 P2P CI 49140066334 и SIM CI 49140169296 SUCCESS. M85 Android checks SUCCESS, native pending; M86 unit/lint SUCCESS at M87 start.
 - [x] M87: локальный dataset file с manifest/source/HTTPS/license/version/coverage/attribution/SHA-256; строгий UTF-8 и exact international numbers, отдельный current/previous snapshot, preview + explicit rights acknowledgement, activation OFF, rollback/remove, manual ALLOW/BLOCK priority, fail-open. 15 JVM методов, RU/EN.
-- [ ] Полный CI M85–M87 и физическая приёмка.
+- [x] M85 CI 49141732381 и M86 CI 49142859273 SUCCESS. M87 CI 49143978330 FAILURE: cross-module nullable smart cast in ScreeningDatasetStore; исправлено локальными val без изменения проверок.
+- [x] M88: reviewed compiled catalog, immutable GitHub commit path, full-file pinned digest + size/metadata verification, explicit download preview, bounded HTTPS GET/no redirects, local install confirmation. 12 JVM методов, RU/EN. Источники FTC/FCC оценены, каталог пуст: нет подтверждённого пригодного набора.
+- [ ] Полный CI исправленного M87/M88 и физическая приёмка.
 - [ ] TEL-05: остальные точки входа (уведомления, прямые SIM/P2P действия), фактические сведения тарификации/роуминга; отдельные opt-in режимы busy/reject и обратное SIM→P2P предложение; auto только после доказанной безопасности.
-- [ ] TEL-06: system contacts write; подтверждённые законные источники, pinned manifest/digest и opt-in загрузка GitHub снимков (без выдуманной базы). Локальный формат/откат/исключения M87. Системная блокировка M86.
+- [ ] TEL-06: system contacts write; юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  
 ## Следующие функциональные этапы
 

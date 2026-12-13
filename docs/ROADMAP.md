@@ -64,3 +64,5 @@ M85: M83 full CI 49138227417 SUCCESS. Both parallel M84 branches consolidated wi
 M86: both M84 Android checks and M85 unit/lint SUCCESS. Add separate Android system blocked-number status, explicit confirmed single insert through BlockedNumberContract, fail-closed writes and native management/unblocking. No implicit sync with local rules, no public datasets. CI pending. [Details](LOCAL_CALL_SCREENING.md).
 
 M87: both M84 full CI SUCCESS, M85 Android checks and M86 unit/lint SUCCESS at start. Local dataset import with bounded exact-number payload, metadata and digest verification, explicit rights acknowledgement, separate inactive snapshots and rollback/remove; manual rule priority. No bundled data or remote download. CI pending. [Format](SCREENING_DATASET.md).
+
+M88: M85/M86 full CI SUCCESS. Fix M87 Kotlin cross-module nullable property smart casts using local immutable references. Add source-reviewed pinned catalog and bounded explicit HTTPS GitHub snapshot download for preview; no approved datasets after FTC/FCC source assessment. [Source review](SCREENING_DATASET_SOURCES.md). CI pending.

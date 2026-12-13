@@ -99,6 +99,21 @@ private fun DatasetDialog(onDismiss:()->Unit) {
                     preview=null;rights=false;error=false
                     runCatching{picker.launch(arrayOf("text/plain","application/octet-stream"))}.onFailure{error=true}
                 }){Text(stringResource(R.string.dataset_import))}
+                ScreeningCatalogAction(!busy && current!=null) { entry ->
+                    val expected = state
+                    if (expected!=null && !busy && RouteForeground.isAllowed(context,lifecycle)) {
+                        busy=true; error=false; preview=null; rights=false
+                        scope.launch {
+                            try {
+                                val candidate = ScreeningDatasetDownload.fetch(entry)
+                                if (state==expected && RouteForeground.isAllowed(context,lifecycle))
+                                    preview=expected to candidate
+                            } catch(e:CancellationException){throw e}
+                            catch(_:Exception){error=true}
+                            finally{busy=false}
+                        }
+                    }
+                }
                 OutlinedButton(enabled=!busy&&current?.previous!=null,onClick={
                     change{store.update{live->require(live==current);ScreeningDataset.rollback(live)}}
                 }){Text(stringResource(R.string.dataset_rollback))}

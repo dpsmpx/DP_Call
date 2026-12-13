@@ -1,0 +1,7 @@
+<resources>
+    <string name="dataset_catalog_empty">No approved downloadable datasets. Local import and manual rules are available.</string>
+    <string name="dataset_catalog_title">Reviewed GitHub snapshots</string>
+    <string name="dataset_catalog_item">%1$s · %2$s · %3$s</string>
+    <string name="dataset_catalog_confirm">Download this pinned snapshot (%1$d bytes) from the project repository? No caller numbers or local rules are uploaded. Installation requires a separate confirmation.</string>
+    <string name="dataset_catalog_download">Download for preview</string>
+</resources>
