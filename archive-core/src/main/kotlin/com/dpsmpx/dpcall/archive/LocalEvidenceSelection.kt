@@ -17,7 +17,8 @@ class EvidenceSelectionRequest internal constructor(
     private val prompt:String,
     sources:List<NumberedEvidence>,
     val omitted:Int,
-    internal val requiredFacts:Set<ExplicitFactKind>
+    internal val requiredFacts:Set<ExplicitFactKind>,
+    internal val factTargets:Map<ExplicitFactKind,String>
 ){
     val sources:List<NumberedEvidence> = Collections.unmodifiableList(ArrayList(sources))
     fun promptBytes():ByteArray=prompt.toByteArray(StandardCharsets.UTF_8)
@@ -71,7 +72,7 @@ object LocalEvidenceSelection{
         }
         guard()
         return EvidenceSelectionRequest(text.append(end).toString(),selected,candidates.size-selected.size,
-            ExplicitFactEvidence.requirements(question))
+            ExplicitFactEvidence.requirements(question),ExplicitFactEvidence.targets(question))
     }
 
     fun resolve(request:EvidenceSelectionRequest,answer:String,complete:Boolean,

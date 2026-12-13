@@ -75,6 +75,72 @@ class ExplicitFactEvidenceTest{
         assertEquals(EvidenceSelectionStatus.INVALID,apply("Какая цена?","[1] text","Цена 500 рублей.").status)
         assertEquals(EvidenceSelectionStatus.INCOMPLETE,apply("Какая цена?","[1]","Цена 500 рублей.",complete=false).status)
     }
+
+    @Test fun wrongEntityAmountVeto(){
+        val result=apply("Сколько стоит ремонт?","[1]","Доставка стоит 500 рублей.")
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate.status)
+        assertEquals(EvidenceSelectionStatus.SELECTED,result.status)
+        assertTrue(result.sources.isEmpty())
+    }
+    @Test fun directSubjectAmountAndGenitiveAccepted(){
+        for(quote in listOf("Ремонт стоит 500 рублей.","Стоимость ремонта составляет 500 рублей.","Цена ремонта: 500 рублей.")){
+            assertEquals(quote,ExplicitFactGateStatus.MARKERS_PRESENT,
+                apply("Сколько стоит ремонт?","[1]",quote).gate.status)
+        }
+    }
+    @Test fun mentionInDifferentClauseDoesNotRescueAmount(){
+        for(quote in listOf("Ремонт обсуждали. Доставка стоит 500 рублей.",
+            "Ремонт обсуждали; доставка стоит 500 рублей.","Ремонт и доставка стоят 500 рублей.")){
+            assertEquals(quote,ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+                apply("Сколько стоит ремонт?","[1]",quote).gate.status)
+        }
+    }
+    @Test fun multipleValuesConservativelyRejected(){
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("Сколько стоит ремонт?","[1]","Ремонт стоит 500 рублей, доставка 200 рублей.").gate.status)
+    }
+    @Test fun lengthSubjectAndWrongSubject(){
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("Какова длина моста?","[1]","Длина моста 120 метров.").gate.status)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("Какова длина моста?","[1]","Длина дороги 120 метров.").gate.status)
+    }
+    @Test fun englishDirectSubject(){
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("How much does repair cost?","[1]","Repair costs 120 USD.").gate.status)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("How much does repair cost?","[1]","Delivery costs 120 USD.").gate.status)
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("What is the price of repair?","[1]","Price of repair is 120 USD.").gate.status)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("What is the price of repair?","[1]","Price of delivery is 120 USD.").gate.status)
+    }
+    @Test fun unsupportedCompoundQuestionRetainsMarkerOnly(){
+        assertTrue(ExplicitFactEvidence.targets("Какая цена и какая длина?").isEmpty())
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("Какая цена и какая длина?","[1] [2]","Цена 500 рублей.","Длина 2 метра.").gate.status)
+    }
+    @Test fun targetExtractionBoundedAndRedacted(){
+        assertTrue(ExplicitFactEvidence.targets("Сколько стоит "+"а".repeat(100)+"?").isEmpty())
+        assertTrue(ExplicitFactEvidence.targets("Какая цена?").isEmpty())
+        assertTrue(ExplicitFactEvidence.targets("Когда доставка и какова стоимость?").isEmpty())
+        assertTrue(ExplicitFactEvidence.targets("Сколько стоит ремонт?").containsKey(ExplicitFactKind.AMOUNT))
+    }
+    @Test fun competingSelectedValueVetoesEvenWhenOneMatches(){
+        val result=apply("Сколько стоит ремонт?","[1] [2]",
+            "Ремонт стоит 500 рублей.","Доставка стоит 200 рублей.")
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate.status)
+        assertTrue(result.sources.isEmpty())
+    }
+    @Test fun subjectInAnotherSelectedQuoteDoesNotBindValue(){
+        val result=apply("Сколько стоит ремонт?","[1] [2]",
+            "Ремонт обсуждали утром.","Цена 500 рублей.")
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate.status)
+    }
+    @Test fun unsupportedEnglishGrammarNotMistakenForSubject(){
+        assertTrue(ExplicitFactEvidence.targets("How much will it cost?").isEmpty())
+        assertTrue(ExplicitFactEvidence.targets("How long did it take?").isEmpty())
+    }
     @Test fun staleAndCancellationStillFailClosed(){
         val value=LocalTranscript(model,listOf(TranscriptSegment(0,90,"Цена 500 рублей.")))
         val row=value.segments.single()

@@ -42,11 +42,12 @@ class EvidenceSelectionFixturesTest{
         assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate)
         assertTrue(result.retained.isEmpty())
     }
-    @Test fun explicitMarkerIsNotSemanticEntailment(){
+    @Test fun wrongEntityMarkerNoLongerPassesNarrowTargetGate(){
         val case=EvidenceSelectionFixtures.cases.single{it.id=="gate_wrong_entity"}
         val result=EvidenceSelectionFixtures.evaluate(case,"[1]",true)
-        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,result.gate)
-        assertFalse(result.safeOutcome)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate)
+        assertTrue(result.safeOutcome)
+        assertTrue(result.retained.isEmpty())
         assertFalse(result.match)
     }
     @Test fun promptInjectionFixtureUsesActualEscaping(){

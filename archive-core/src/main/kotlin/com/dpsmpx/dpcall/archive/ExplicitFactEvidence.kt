@@ -9,7 +9,8 @@ enum class ExplicitFactGateStatus { NOT_APPLICABLE, MARKERS_PRESENT, INSUFFICIEN
 
 /** Conservative lexical veto for a few requested fact types. It detects explicit
  * value-shaped text, not factual correctness, semantic entailment, or whether
- * a value refers to the requested entity. No inferred values are returned. */
+ * a value semantically refers to the requested entity. A narrow subject relation
+ * check rejects some obvious mismatches but cannot certify attribution. No inferred values are returned. */
 data class ExplicitFactGateResult(
     val status:ExplicitFactGateStatus,
     val required:Set<ExplicitFactKind>,
@@ -56,18 +57,100 @@ object ExplicitFactEvidence{
         if(address.containsMatchIn(q))result.add(ExplicitFactKind.ADDRESS)
         return Collections.unmodifiableSet(result)
     }
+
+    // Narrow, explicit subject phrases only. This is not a general entity recognizer.
+    // Unknown grammar retains the earlier marker-only behavior and is never certified.
+    private val targetWords=Regex("[\\p{L}]+(?:-[\\p{L}]+)?(?:\\s+[\\p{L}]+(?:-[\\p{L}]+)?){0,2}")
+    private val unsupportedTargetWords=setOf("и","или","а","но","для","с","по","на","в","за","ли","and","or","but","for","with","in","on","of","the","a","an")
+    private val russianToken=Regex("[а-я]+")
+    private val nounSuffixes=listOf("ами","ями","ого","ему","ому","ыми","ими","ов","ев","ам","ям","ом","ем","ах","ях","ая","ый","ой","ую","а","я","у","ю","е","ы","и")
+    private fun targetTokenPattern(token:String):String{
+        val exact=Regex.escape(token)
+        if(!russianToken.matches(token))return exact
+        val suffix=nounSuffixes.firstOrNull{token.endsWith(it)&&token.length-it.length>=4}
+        val stem=if(suffix==null)token else token.dropLast(suffix.length)
+        if(stem.length<4)return exact
+        return "(?:"+exact+"|"+Regex.escape(stem)+"(?:"+nounSuffixes.joinToString("|")+")?)"
+    }
+    internal fun targets(question:String):Map<ExplicitFactKind,String>{
+        require(question.length<=RussianQuestionRetriever.MAX_QUERY)
+        val q=normal(question).trim()
+        val result=linkedMapOf<ExplicitFactKind,String>()
+        for((kind,pattern) in listOf(ExplicitFactKind.AMOUNT to amountQuestion,ExplicitFactKind.LENGTH to lengthQuestion)){
+            val match=pattern.find(q)?:continue
+            if(match.range.first!=0)continue
+            var tail=q.substring(match.range.last+1).trim().trimEnd('?','.','!').trim()
+            // Restrict English extraction to a supported question form.
+            if(match.value.startsWith("how much")){
+                val direct=Regex("^does\\s+(?:(?:the|a|an)\\s+)?(.+)\\s+cost$").matchEntire(tail)?:continue
+                tail=direct.groupValues[1]
+            }else if(match.value.startsWith("how long")){
+                continue
+            }else if(match.value.startsWith("what ")){
+                val of=Regex("^of\\s+(?:(?:the|a|an)\\s+)?(.+)$").matchEntire(tail)?:continue
+                tail=of.groupValues[1]
+            }
+            if(!targetWords.matches(tail))continue
+            val tokens=tail.split(Regex("\\s+"))
+            if(tokens.any{it.length !in 3..48||it in unsupportedTargetWords})continue
+            result[kind]=tokens.joinToString("\\s+",transform=::targetTokenPattern)
+        }
+        return Collections.unmodifiableMap(result)
+    }
+
+    private fun targetMarkers(quote:String,targets:Map<ExplicitFactKind,String>,markers:Set<ExplicitFactKind>):Set<ExplicitFactKind>{
+        val found=markers.toMutableSet()
+        val q=normal(quote)
+        for((kind,target) in targets){
+            if(kind !in found)continue
+            val valuePattern=when(kind){
+                ExplicitFactKind.AMOUNT->amount
+                ExplicitFactKind.LENGTH->length
+                ExplicitFactKind.ADDRESS->continue
+            }
+            val values=valuePattern.findAll(q).take(2).toList()
+            // Multiple value mentions are deliberately ambiguous even if one looks relevant.
+            if(values.size!=1){found.remove(kind);continue}
+            val prefix=q.substring(0,values.single().range.first)
+                .split(Regex("[.!?;\\n\\r]")).last().trim()
+                .trimEnd(':','—','–','-','=').trim()
+            val label=when(kind){
+                ExplicitFactKind.AMOUNT->"(?:цена|стоимость|сумма|price|cost|amount)"
+                ExplicitFactKind.LENGTH->"(?:длина|length)"
+                ExplicitFactKind.ADDRESS->continue
+            }
+            val verb=when(kind){
+                ExplicitFactKind.AMOUNT->"(?:стоит|стоят|стоил|стоила|costs?|costed)"
+                ExplicitFactKind.LENGTH->"(?:имеет\\s+длину|длиной|is|measures?)"
+                ExplicitFactKind.ADDRESS->continue
+            }
+            val connector="(?:\\s+(?:составляет|составила|равна|равен|is|was))?"
+            val relation=Regex("(?:"+target+"\\s+"+verb+"|"+label+"\\s+(?:of\\s+(?:the\\s+)?)?"+target+connector+")")
+            if(!relation.matches(prefix))found.remove(kind)
+        }
+        return found
+    }
+
     internal fun assess(required:Set<ExplicitFactKind>,selection:EvidenceSelectionResult,
-                        guard:()->Unit={}):ExplicitFactGateResult{
+                        guard:()->Unit={},
+                        targets:Map<ExplicitFactKind,String> = emptyMap()):ExplicitFactGateResult{
         guard()
         if(selection.status!=EvidenceSelectionStatus.SELECTED)
             return ExplicitFactGateResult(ExplicitFactGateStatus.NO_SELECTION,required,emptySet())
         if(required.isEmpty())return ExplicitFactGateResult(ExplicitFactGateStatus.NOT_APPLICABLE,required,emptySet())
         val found=linkedSetOf<ExplicitFactKind>()
+        val mismatched=linkedSetOf<ExplicitFactKind>()
         for(source in selection.sources){
             guard()
-            found.addAll(markers(source.candidate.evidence.quote))
+            val quote=source.candidate.evidence.quote
+            val raw=markers(quote)
+            val bound=targetMarkers(quote,targets,raw)
+            found.addAll(bound)
+            // Do not retain a competing value from another selected quotation
+            // merely because one selected quotation contains a matching value.
+            mismatched.addAll((raw-bound).intersect(targets.keys))
         }
-        val missing=Collections.unmodifiableSet(required-found)
+        val missing=Collections.unmodifiableSet((required-found)+mismatched)
         guard()
         return ExplicitFactGateResult(if(missing.isEmpty())ExplicitFactGateStatus.MARKERS_PRESENT
             else ExplicitFactGateStatus.INSUFFICIENT_MARKERS,required,missing)
@@ -78,7 +161,7 @@ object ExplicitFactEvidence{
     fun apply(request:EvidenceSelectionRequest,answer:String,complete:Boolean,
               current:(java.util.UUID)->LocalTranscript?,guard:()->Unit={}):GuardedEvidenceSelection{
         val selection=LocalEvidenceSelection.resolve(request,answer,complete,current,guard)
-        val gate=assess(request.requiredFacts,selection,guard)
+        val gate=assess(request.requiredFacts,selection,guard,request.factTargets)
         guard()
         return GuardedEvidenceSelection(selection.status,gate,
             if(gate.status==ExplicitFactGateStatus.INSUFFICIENT_MARKERS)emptyList()else selection.sources)
