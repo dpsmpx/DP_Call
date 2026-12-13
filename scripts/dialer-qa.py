@@ -45,6 +45,7 @@ MANUAL_CASES = (
     "local_llm_android_isolated_fixture", "local_llm_android_cancel_and_integrity",
     "local_llm_host_real_benchmark", "local_llm_host_resource_measurement",
     "local_llm_evidence_selection_bounds", "local_llm_evidence_selection_freshness",
+    "local_llm_actual_selector_benchmark", "local_llm_unselected_context_freshness",
     "archive_auth_playback_and_recording", "p2p_overlap", "stock_dialer_restoration",
     "emergency_routing_approved_lab_only",
 )

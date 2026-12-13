@@ -129,3 +129,6 @@ M66 native host/ARM64 compiled and ELF audit passed; QA APK configuration failed
 
 ## M68 — evidence selection boundary (no model connection)
 Verify bounded whole-source prompt, role-delimiter escaping, no source UUID/fingerprint in prompt, only known distinct IDs or UNKNOWN, reject incomplete output and stale/corrected sources; auth/cancellation, global budget remainder and result-cap regression. No user text sent to QA app. Physical acceptance NOT RUN.
+
+## M69 — source selection benchmark
+CI #163 host reference and QA APK SUCCESS, #164 archive contract SUCCESS. Compare exact ID-set results for 16 fixed synthetic cases and separate malformed/incorrect/unknown output, stale nonselected context, no private text. See LOCAL_LLM_REFERENCE.md. Device acceptance NOT RUN.

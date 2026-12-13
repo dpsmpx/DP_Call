@@ -77,8 +77,13 @@ class LocalEvidenceSelectionTest{
     @Test fun differentRecordingsNeverInferredByText(){
         val other=UUID(0,2)
         val request=LocalEvidenceSelection.prepare("Договор?",listOf(candidate(transcript),candidate(transcript,record=other)))
-        val result=LocalEvidenceSelection.resolve(request,"[2]",true,{record->if(record==other)transcript else null})
+        val result=LocalEvidenceSelection.resolve(request,"[2]",true,{record->if(record==other||record==id)transcript else null})
         assertEquals(other,result.sources.single().candidate.recordingId)
+    }
+    @Test fun unselectedContextChangeRejectsSelection(){
+        val result=LocalEvidenceSelection.resolve(request(),"[1]",true,{text("Договор готов","Оплата сегодня")})
+        assertEquals(EvidenceSelectionStatus.STALE,result.status)
+        assertTrue(result.sources.isEmpty())
     }
     @Test fun invalidQuestionAndCancellation(){
         assertThrows(IllegalArgumentException::class.java){LocalEvidenceSelection.prepare("",emptyList())}

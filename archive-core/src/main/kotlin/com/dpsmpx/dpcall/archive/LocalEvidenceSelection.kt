@@ -84,9 +84,10 @@ object LocalEvidenceSelection{
         if(ids.size>MAX_SELECTED||ids.distinct().size!=ids.size||ids.any{it !in 1..request.sources.size})
             return EvidenceSelectionResult(EvidenceSelectionStatus.INVALID)
         val selected=ids.map{request.sources[it-1]}
-        // Re-read and validate every selected source after the model returns.
+        // The entire supplied context influences selection, including nonselected
+        // quotes. Reject a result if any supplied quote has since changed.
         // Keep only one transcript resident at a time; no fallback to cached text.
-        for((id,items) in selected.groupBy{it.candidate.recordingId}){
+        for((id,items) in request.sources.groupBy{it.candidate.recordingId}){
             guard()
             val value=current(id)?:return EvidenceSelectionResult(EvidenceSelectionStatus.STALE)
             for(item in items){

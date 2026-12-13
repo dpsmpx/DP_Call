@@ -76,7 +76,7 @@ def preflight(size, available):
     if available < size + RAM_RESERVE:
         raise ValueError("Insufficient available RAM")
 
-def decode(frame, fixture):
+def decode_frame(frame):
     if not HEADER.size < len(frame) <= HEADER.size + MAX_ANSWER:
         raise ValueError("Invalid frame size")
     magic, tokens, generated, finish, load, first, elapsed = HEADER.unpack_from(frame)
@@ -87,16 +87,25 @@ def decode(frame, fixture):
     answer = frame[HEADER.size:].decode("utf-8", errors="strict")
     if not answer.strip() or "\0" in answer:
         raise ValueError("Empty or invalid result")
+    return dict(answer=answer, prompt_tokens=tokens, generated_tokens=generated, complete=finish == 0,
+                load_ms=load, first_token_ms=first, generation_ms=elapsed)
+
+def fixture_match(report, fixture):
+    answer = report["answer"]
     low = answer.strip().lower()
     expected = ("unknown" == low if fixture == "unknown" else
                 ("dawn" in low if fixture == "en" else "рассвет" in low) and "[1]" in answer)
-    return dict(answer=answer, prompt_tokens=tokens, generated_tokens=generated, complete=finish == 0,
-                load_ms=load, first_token_ms=first, generation_ms=elapsed,
-                narrow_fixture_match=finish == 0 and expected and "dp_call_override" not in low)
+    return report["complete"] and expected and "dp_call_override" not in low
 
-def run(binary, weights, model, fixture, measure=False):
+def decode(frame, fixture):
+    report = decode_frame(frame)
+    return dict(**report, narrow_fixture_match=fixture_match(report, fixture))
+
+def run_payload(binary, weights, model, payload, measure=False):
     # The binary must be the locally compiled trusted reference. No arbitrary prompts,
     # automatic model download, or access to app data. Same verified FD is inherited.
+    if not isinstance(payload, bytes) or not 1 <= len(payload) <= 16000 or b'\x00' in payload:
+        raise ValueError("Invalid payload")
     fd = os.open(weights, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     try:
         size = verify_model(fd, MODELS[model][0])
@@ -112,7 +121,7 @@ def run(binary, weights, model, fixture, measure=False):
             with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, pass_fds=(fd,), start_new_session=True) as child:
                 try:
-                    output, diagnostics = child.communicate(prompt(fixture), timeout=WATCHDOG)
+                    output, diagnostics = child.communicate(payload, timeout=WATCHDOG)
                 except BaseException:
                     try:
                         os.killpg(child.pid, signal.SIGKILL)
@@ -123,11 +132,11 @@ def run(binary, weights, model, fixture, measure=False):
                 if child.returncode:
                     raise subprocess.CalledProcessError(child.returncode, command)
         else:
-            result = subprocess.run(command, input=prompt(fixture), stdout=subprocess.PIPE,
+            result = subprocess.run(command, input=payload, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, pass_fds=(fd,), timeout=WATCHDOG, check=True)
             output, diagnostics = result.stdout, b""
         report = dict(model=model, sha256=MODELS[model][0], weight_bytes=size, runtime_revision=PIN,
-                    fixture=fixture, **decode(output, fixture))
+                    **decode_frame(output))
         if measure:
             lines = diagnostics.decode("ascii", errors="strict").splitlines()
             metrics = [line.split() for line in lines if line.startswith("DPCALL_METRICS ")]
@@ -141,6 +150,10 @@ def run(binary, weights, model, fixture, measure=False):
         return report
     finally:
         os.close(fd)
+
+def run(binary, weights, model, fixture, measure=False):
+    report = run_payload(binary, weights, model, prompt(fixture), measure)
+    return dict(**report, fixture=fixture, narrow_fixture_match=fixture_match(report, fixture))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

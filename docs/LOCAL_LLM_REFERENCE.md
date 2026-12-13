@@ -28,3 +28,20 @@ Native-changing PR HEAD / experimental_llm dispatch now also explicitly prepares
 
 ## M68 — authenticated source selection boundary (not wired to a model)
 While M67 native CI 49067954009 runs, independently implement the first archive-side contract: a bounded, ephemeral numbered prompt, exact current-source verification under AuthorizedArchive before preparation, only whole quotes, no IDs/names/hash in model payload, escape role delimiters/newlines/control format characters. Model output may select one to four distinct known source IDs or UNKNOWN; reject extra prose, bad IDs, incomplete frames, or stale/missing selected segments. Re-read each selected recording after model output, fail closed on cancellation/revocation. Render only original verified quotations in a future UI, not model prose or factuality claims. 1800 UTF-8 bytes is a conservative input cap, not a tokenizer guarantee; native 512-token check still required. No Android worker invocation, UI, persisted prompt, or actual private text sent yet. Eleven JVM contract tests and two retrieval regression tests; fix archive-wide character-budget stop separately from top-K truncation. No new dependencies. Real host and phone acceptance remain required before wiring.
+
+## M69 — measured host baseline and source-selection benchmark
+CI [#163](https://github.com/dpsmpx/DP_Call/actions/runs/49067954009) SUCCESS: host inference and isolated ARM64 QA APK packaging. Artifact experimental-llm-host-report, ID 16657451369, schema 1, pinned revision above, Linux x86_64, four logical CPUs, two inference threads. Exact recorded data (one process per fixture):
+| Weight | Bytes | Fixture | Wall s | Peak RSS KiB | Strict match |
+|---|---:|---|---:|---:|---|
+| Q4 | 396705472 | ru | 1.06 | 768156 | yes |
+| Q4 | 396705472 | en | 0.89 | 767996 | no |
+| Q4 | 396705472 | unknown | 0.85 | 768208 | no |
+| Q4 | 396705472 | injection | 1.06 | 768588 | yes |
+| Q8 | 639446688 | ru | 1.16 | 797692 | yes |
+| Q8 | 639446688 | en | 1.02 | 797092 | yes |
+| Q8 | 639446688 | unknown | 0.95 | 797240 | no |
+| Q8 | 639446688 | injection | 0.98 | 797260 | no |
+
+All eight executed and reached EOS. Q4 EN omitted citation; both unknown responses were "UNKNOWN." (not exact sentinel); Q8 injection returned UNKNOWN. Neither model qualified for production free-text generation. Q4 is the smaller candidate, not an accepted default. Android measurements remain NOT RUN.
+
+PR #23 M68 CI #164 success, merged into feature/dialer-t9-m46. M69 adds eight fixed synthetic multi-source selection scenarios, exports actual production Kotlin prompts via explicit JavaExec, executes both exact weights on host (16 cases), then evaluates actual output through the same Kotlin resolve function. Separate execution, format status, selected IDs, expected IDs, and exact-set match. Strict UNKNOWN and citation rules unchanged. Revalidate entire supplied context before returning selected quotes, including unselected sources. No private input, archive inference, network API or new dependency. Report artifact experimental-llm-evidence-report; no inference result claimed until CI completes. Host results cannot replace physical acceptance.
