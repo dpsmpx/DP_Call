@@ -91,6 +91,93 @@ class LocalEvidenceSelectionTest{
         assertThrows(CancellationException::class.java){LocalEvidenceSelection.prepare("Договор?",emptyList()){throw CancellationException()}}
         assertThrows(SecurityException::class.java){LocalEvidenceSelection.resolve(request(),"[1]",true,{throw SecurityException()})}
     }
+    @Test fun prioritizedExplicitAmountBeforeNeutralAndWrongSubject(){
+        val value=text("Доставка стоит 400 рублей.","Ремонт обсуждали утром.","Ремонт стоит 500 рублей.")
+        val candidates=value.segments.indices.map{candidate(value,it)}
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",candidates)
+        assertEquals(listOf(2,1,0),request.sources.map{it.candidate.evidence.index})
+        assertEquals(0,request.omitted)
+        assertEquals(listOf(0,1,2),LocalEvidenceSelection.prepare("Сколько стоит ремонт?",candidates).sources.map{it.candidate.evidence.index})
+    }
+    @Test fun prioritizedEnglishPrice(){
+        val value=text("Delivery costs 40 USD.","Repair costs 120 USD.")
+        val request=LocalEvidenceSelection.preparePrioritized("How much does repair cost?",value.segments.indices.map{candidate(value,it)})
+        assertEquals(1,request.sources.first().candidate.evidence.index)
+    }
+    @Test fun prioritizedAddressAndLength(){
+        for((question,quotes) in listOf(
+            "Какой адрес склада?" to arrayOf("Адрес офиса: улица Мира, дом 12.","Адрес склада: улица Ленина, дом 15."),
+            "Какова длина моста?" to arrayOf("Длина дороги 120 метров.","Длина моста 100 метров."))){
+            val value=text(*quotes)
+            val request=LocalEvidenceSelection.preparePrioritized(question,value.segments.indices.map{candidate(value,it)})
+            assertEquals(question,1,request.sources.first().candidate.evidence.index)
+        }
+    }
+    @Test fun unsupportedAndCompoundQuestionsKeepByteExactLegacyPrompt(){
+        val value=text("Доставка стоит 400 рублей.","Ремонт стоит 500 рублей.")
+        val candidates=value.segments.indices.map{candidate(value,it)}
+        for(question in listOf("Когда доставка?","Какая цена?","Какая цена и какая длина?")){
+            assertArrayEquals(LocalEvidenceSelection.prepare(question,candidates).promptBytes(),
+                LocalEvidenceSelection.preparePrioritized(question,candidates).promptBytes())
+        }
+    }
+    @Test fun equalPriorityPreservesOrderAndConflictingValuesRemain(){
+        val value=text("Ремонт стоит 500 рублей.","Ремонт стоит 700 рублей.","Доставка стоит 400 рублей.")
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",value.segments.indices.map{candidate(value,it)})
+        assertEquals(listOf(0,1,2),request.sources.map{it.candidate.evidence.index})
+        val result=ExplicitFactEvidence.apply(request,"[1] [2]",true,{value})
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate.status)
+    }
+    @Test fun prioritizedSourceLimitFavorsDirectEvidence(){
+        val value=text(*Array(8){if(it==7)"Ремонт стоит 500 рублей." else "Обсуждение "+it})
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",value.segments.indices.map{candidate(value,it)})
+        assertEquals(7,request.sources.first().candidate.evidence.index)
+        assertEquals(6,request.sources.size)
+        assertEquals(2,request.omitted)
+    }
+    @Test fun prioritizedOversizedQuoteStillNotTruncated(){
+        val value=text("я".repeat(4096),"Ремонт стоит 500 рублей.")
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",value.segments.indices.map{candidate(value,it)})
+        assertEquals(1,request.sources.single().candidate.evidence.index)
+        assertEquals(1,request.omitted)
+        assertTrue(request.promptBytes().size<=LocalEvidenceSelection.MAX_PROMPT_BYTES)
+    }
+    @Test fun prioritizedDuplicateIdentityKeepsOriginalFirst(){
+        val first=text("Ремонт обсуждали утром.")
+        val duplicate=text("Ремонт стоит 500 рублей.")
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",listOf(candidate(first),candidate(duplicate)))
+        assertEquals(first.segments.single().text,request.sources.single().candidate.evidence.quote)
+        assertEquals(1,request.omitted)
+    }
+    @Test fun prioritizedStaleUnselectedStillRejects(){
+        val value=text("Доставка стоит 400 рублей.","Ремонт стоит 500 рублей.")
+        val request=LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",value.segments.indices.map{candidate(value,it)})
+        val changed=text("Доставка стоит 450 рублей.","Ремонт стоит 500 рублей.")
+        assertEquals(EvidenceSelectionStatus.STALE,LocalEvidenceSelection.resolve(request,"[1]",true,{changed}).status)
+    }
+    @Test fun prioritizedCancellationAndBound(){
+        assertThrows(CancellationException::class.java){
+            LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",emptyList()){throw CancellationException()}
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            LocalEvidenceSelection.preparePrioritized("Сколько стоит ремонт?",List(13){candidate(transcript)})
+        }
+    }
+    @Test fun prioritizedArchiveRejectsStaleEvenOutsideSourceLimit(){
+        val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
+        val archive=AuthorizedArchive(EncryptedArchiveStore(folder.newFolder().toPath(),key),ArchiveSessionPolicy({0L}).apply{authenticated()})
+        val record=(archive.import(AudioSource("call.wav"){ByteArrayInputStream(byteArrayOf(1,2,3))}) as ImportResult.Added).recording
+        val value=text(*Array(8){if(it==7)"Ремонт стоит 500 рублей." else "Обсуждение "+it})
+        archive.saveTranscript(record.id,value)
+        val candidates=value.segments.indices.map{candidate(value,it,record.id)}
+        val request=archive.preparePrioritizedEvidenceSelection("Сколько стоит ремонт?",candidates)
+        assertEquals(7,request.sources.first().candidate.evidence.index)
+        val old=candidates[6].evidence
+        archive.correctTranscript(record.id,6,old.fingerprint,"Обсуждение изменено")
+        assertThrows(IllegalArgumentException::class.java){archive.preparePrioritizedEvidenceSelection("Сколько стоит ремонт?",candidates)}
+        archive.revoke()
+        assertThrows(SecurityException::class.java){archive.preparePrioritizedEvidenceSelection("Сколько стоит ремонт?",candidates)}
+    }
     @Test fun encryptedSourceFreshnessAndRevocation(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
         val archive=AuthorizedArchive(EncryptedArchiveStore(folder.newFolder().toPath(),key),ArchiveSessionPolicy({0L}).apply{authenticated()})

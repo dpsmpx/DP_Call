@@ -280,6 +280,22 @@ class AuthorizedArchive(
         return request
     }
 
+    /** Opt-in candidate ordering for later local inference evaluation. Validate all
+     * supplied candidates before they can influence rank, including omitted ones. */
+    fun preparePrioritizedEvidenceSelection(question:String,candidates:List<EvidenceCandidate>,
+        cancelled:()->Boolean={false}):EvidenceSelectionRequest{
+        val check={guard();if(cancelled())throw java.util.concurrent.CancellationException("Selection cancelled")}
+        check()
+        require(candidates.size<=RussianQuestionRetriever.MAX_RESULTS)
+        for((id,items) in candidates.groupBy{it.recordingId}){
+            check()
+            val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing source")
+            require(items.all{check();QuestionEvidence.matches(current,it.evidence)}){"Source changed"}
+        }
+        check()
+        return LocalEvidenceSelection.preparePrioritized(question,candidates,check).also{check()}
+    }
+
     /** No unverified generated prose crosses this result boundary. */
     fun resolveEvidenceSelection(request:EvidenceSelectionRequest,answer:String,complete:Boolean,
         cancelled:()->Boolean={false}):EvidenceSelectionResult{

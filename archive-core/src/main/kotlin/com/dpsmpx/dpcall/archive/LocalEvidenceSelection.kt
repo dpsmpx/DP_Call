@@ -75,6 +75,29 @@ object LocalEvidenceSelection{
             ExplicitFactEvidence.requirements(question),ExplicitFactEvidence.targets(question))
     }
 
+    /** Opt-in experimental ordering; historical benchmark still uses prepare().
+     * Keep all candidates, including contradicting values. Only the existing
+     * source/byte limits may omit quotes; a rank is not proof of relevance. */
+    fun preparePrioritized(question:String,candidates:List<EvidenceCandidate>,guard:()->Unit={}):EvidenceSelectionRequest{
+        guard()
+        require(question.length<=RussianQuestionRetriever.MAX_QUERY&&TranscriptCorrections.validText(question))
+        require(candidates.size<=RussianQuestionRetriever.MAX_RESULTS)
+        val required=ExplicitFactEvidence.requirements(question)
+        val targets=ExplicitFactEvidence.targets(question)
+        if(required.size!=1||required.single() !in targets)return prepare(question,candidates,guard)
+        // Preserve the first duplicate's priority and relative order, so sorting
+        // cannot change which quotation wins the existing identity deduplication.
+        val firstPriority=HashMap<Pair<UUID,Int>,Int>()
+        val ranked=candidates.mapIndexed{index,item->
+            guard()
+            val key=item.recordingId to item.evidence.index
+            val score=firstPriority.getOrPut(key){ExplicitFactEvidence.priority(item.evidence.quote,required,targets)}
+            Triple(score,index,item)
+        }.sortedWith(compareByDescending<Triple<Int,Int,EvidenceCandidate>>{it.first}.thenBy{it.second})
+        guard()
+        return prepare(question,ranked.map{it.third},guard)
+    }
+
     fun resolve(request:EvidenceSelectionRequest,answer:String,complete:Boolean,
                 current:(UUID)->LocalTranscript?,guard:()->Unit={}):EvidenceSelectionResult{
         guard()
