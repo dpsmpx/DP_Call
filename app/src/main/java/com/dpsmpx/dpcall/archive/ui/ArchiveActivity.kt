@@ -317,14 +317,8 @@ class ArchiveActivity : ComponentActivity() {
     }
     @Composable private fun TextExportControls(){
         val selection=textExportSelection?:return
-        if(!unlocked){
-            Text(stringResource(R.string.archive_text_export_reauth))
-            TextButton(enabled=!busy&&!awaitingCredential,onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}
-        }else if(!busy)AlertDialog(onDismissRequest={textExportSelection=null},
-            title={Text(stringResource(R.string.archive_text_export))},
-            text={Text(stringResource(R.string.archive_text_export_warning,selection.request.format.extension))},
-            confirmButton={TextButton(onClick={runTextExport(selection)}){Text(stringResource(R.string.archive_text_export))}},
-            dismissButton={TextButton(onClick={textExportSelection=null}){Text(stringResource(R.string.archive_cancel))}})
+        ArchiveTextExportControls(selection.request.format.extension,unlocked,busy,awaitingCredential,
+            onExport={runTextExport(selection)},onCancel={textExportSelection=null})
     }
     private val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
@@ -1896,56 +1890,16 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun StorageThresholdMenu(label:Int,value:Int,choices:List<Int>,onChange:(Int)->Unit){
-        var expanded by remember{mutableStateOf(false)}
-        Text(stringResource(label))
-        Box{
-            OutlinedButton(enabled=!busy,onClick={expanded=true}){
-                Text(if(value==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,value))
-            }
-            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-                for(choice in choices)DropdownMenuItem(
-                    text={Text(if(choice==0)stringResource(R.string.storage_warning_off) else stringResource(R.string.storage_warning_mib,choice))},
-                    onClick={expanded=false;onChange(choice)})
-            }
-        }
-    }
-
     @Composable private fun StorageDialog(){
-        AlertDialog(onDismissRequest={if(!busy)storageDialog=false},
-            title={Text(stringResource(R.string.storage_warning_title))},
-            text={
-                Column(Modifier.heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
-                    verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text(stringResource(R.string.storage_warning_scope))
-                    storageUsage?.let{
-                        val mib=ArchiveStorageThresholds.MIB.toDouble()
-                        Text(stringResource(R.string.storage_warning_usage,it.archiveBytes/mib,it.freeBytes/mib))
-                    }
-                    StorageThresholdMenu(R.string.storage_warning_archive_limit,storageThresholds.archiveMiB,
-                        ArchiveStorageThresholds.ARCHIVE_CHOICES){
-                        storageThresholds=storageThresholds.copy(archiveMiB=it);settings.storageThresholds=storageThresholds
-                    }
-                    StorageThresholdMenu(R.string.storage_warning_free_limit,storageThresholds.freeMiB,
-                        ArchiveStorageThresholds.FREE_CHOICES){
-                        storageThresholds=storageThresholds.copy(freeMiB=it);settings.storageThresholds=storageThresholds
-                    }
-                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Switch(checked=storageNotifications,enabled=!busy,onCheckedChange={
-                            storageNotifications=it;settings.storageNotifications=it
-                            if(!it)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
-                            else storageAlertSent=false
-                        })
-                        Text(stringResource(R.string.storage_warning_notifications),modifier=Modifier.padding(start=8.dp))
-                    }
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                    TextButton(enabled=!busy,onClick={refreshStorage(true)}){
-                        Text(stringResource(R.string.storage_warning_refresh))
-                    }
-                }
+        ArchiveStorageDialog(busy,storageUsage,storageThresholds,storageNotifications,
+            onArchiveLimit={storageThresholds=storageThresholds.copy(archiveMiB=it);settings.storageThresholds=storageThresholds},
+            onFreeLimit={storageThresholds=storageThresholds.copy(freeMiB=it);settings.storageThresholds=storageThresholds},
+            onNotifications={
+                storageNotifications=it;settings.storageNotifications=it
+                if(!it)ArchiveStorageNotifications.cancel(this@ArchiveActivity)
+                else storageAlertSent=false
             },
-            confirmButton={TextButton(enabled=!busy,onClick={storageDialog=false}){Text(stringResource(R.string.close))}},
-            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+            onRefresh={refreshStorage(true)},onDismiss={storageDialog=false},onCancel={operation?.cancel()})
     }
 
     private suspend fun recentPeerSnapshot():List<PeerHistoryEntry> =
@@ -2236,56 +2190,10 @@ class ArchiveActivity : ComponentActivity() {
 
     @Composable private fun SystemCallRecordingLinkDialog(){
         val entry=historyLinkTarget?:return
-        val key=SystemCallHistory.key(entry)
-        val linked=remember(historyLinks,key){CallRecordingAssociations.forCall(historyLinks,key)}
-        val recordsById=remember(rows){rows.associateBy{it.id}}
-        var query by remember(key){mutableStateOf("")}
-        val candidates=remember(historyLinkCandidates,query){
-            historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
-        }
-        AlertDialog(onDismissRequest={if(!busy)closeSystemCallLinks()},
-            title={Text(stringResource(R.string.system_history_link_title))},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    historyDirectory.name(entry)?.let{Text(it,style=MaterialTheme.typography.titleMedium)}
-                    Text(entry.number?:stringResource(R.string.managed_call_private))
-                    Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.system_history_linked,linked.size))
-                    LazyColumn(Modifier.heightIn(max=140.dp)){
-                        items(linked,key={it.recordingId.toString()}){link->
-                            val record=recordsById[link.recordingId]
-                            Column(Modifier.fillMaxWidth()){
-                                Text(record?.displayName?:stringResource(R.string.system_history_missing_recording),maxLines=2)
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                    if(record!=null)TextButton(enabled=!busy,onClick={
-                                        closeSystemHistory()
-                                        openPlayback(record)
-                                    }){Text(stringResource(R.string.system_history_open_recording))}
-                                    TextButton(enabled=!busy,onClick={unlinkSystemCallRecording(entry,link.recordingId)}){
-                                        Text(stringResource(R.string.system_history_unlink))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(query,{query=it.take(128)},singleLine=true,
-                        label={Text(stringResource(R.string.system_history_link_search))},modifier=Modifier.fillMaxWidth())
-                    LazyColumn(Modifier.heightIn(max=180.dp)){
-                        items(candidates,key={it.id.toString()}){record->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                                Text(record.displayName,modifier=Modifier.weight(1f),maxLines=2)
-                                TextButton(enabled=!busy,onClick={linkSystemCallRecording(entry,record.id)}){
-                                    Text(stringResource(R.string.system_history_link))
-                                }
-                            }
-                        }
-                    }
-                    if(candidates.isEmpty())Text(stringResource(R.string.system_history_link_none))
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton={TextButton(enabled=!busy,onClick=::closeSystemCallLinks){Text(stringResource(R.string.close))}},
-            dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
+        ArchiveSystemCallLinkDialog(entry,historyLinks,rows,historyLinkCandidates,historyDirectory,busy,
+            onPlayback={record->closeSystemHistory();openPlayback(record)},
+            onLink={linkSystemCallRecording(entry,it)},onUnlink={unlinkSystemCallRecording(entry,it)},
+            onDismiss=::closeSystemCallLinks,onCancel={operation?.cancel()})
     }
 
     private fun closeSystemHistory(){
@@ -2531,53 +2439,10 @@ class ArchiveActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun PendingRecordingsDialog() {
-        AlertDialog(
-            onDismissRequest = { if (!busy) showPendingRecordings = false },
-            title = { Text(stringResource(R.string.pending_recordings_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.pending_recordings_hint))
-                    pendingStorage?.let{
-                        val mib=1024.0*1024.0
-                        Text(stringResource(R.string.pending_storage_usage,it.completedBytes/mib,it.interruptedBytes/mib,it.freeBytes/mib))
-                    }
-                    if (interruptedRecordings > 0) {
-                        Text(stringResource(R.string.pending_recordings_interrupted,interruptedRecordings))
-                        TextButton(enabled=!busy,onClick=::recoverPending){Text(stringResource(R.string.pending_recover))}
-                    }
-                    recoveryResult?.let{Text(stringResource(R.string.pending_recovery_result,it.recovered,it.retained))}
-                    pendingImportResult?.let { Text(stringResource(it)) }
-                    pendingImportInfo?.let {
-                        Text(stringResource(R.string.pending_recording_summary,it.durationMs/1000,it.localFrames,it.remoteFrames,it.droppedFrames))
-                    }
-                    if (pendingRecordingIds.isEmpty()) Text(stringResource(R.string.pending_recordings_empty))
-                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(pendingRecordingIds,key={it.toString()}) { id ->
-                            Column {
-                                Text(id.toString(),style=MaterialTheme.typography.bodySmall)
-                                Row {
-                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.LOCAL)}) {
-                                        Text(stringResource(R.string.pending_recording_local))
-                                    }
-                                    TextButton(enabled=!busy,onClick={importPending(id,PcmDirection.REMOTE)}) {
-                                        Text(stringResource(R.string.pending_recording_remote))
-                                    }
-                                }
-                                TextButton(enabled=!busy,onClick={importPending(id,null)}){
-                                    Text(stringResource(R.string.pending_recording_both))
-                                }
-                            }
-                        }
-                    }
-                    if (busy) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        TextButton(onClick={operation?.cancel()}) { Text(stringResource(R.string.archive_cancel)) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(enabled=!busy,onClick={showPendingRecordings=false}) { Text(stringResource(R.string.close)) } }
-        )
+    @Composable private fun PendingRecordingsDialog(){
+        ArchivePendingRecordingsDialog(busy,pendingStorage,interruptedRecordings,recoveryResult,
+            pendingImportResult,pendingImportInfo,pendingRecordingIds,onRecover=::recoverPending,
+            onImport=::importPending,onDismiss={showPendingRecordings=false},onCancel={operation?.cancel()})
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

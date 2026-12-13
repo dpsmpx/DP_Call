@@ -7,7 +7,7 @@
 
 ## Разработка следующего поколения
 
-[ТЗ v0.4: SIM-звонилка и локальный архив](docs/CALL_ARCHIVE_TZ.md) · [Статус MVP](docs/CALL_ARCHIVE_MVP.md).
+[ТЗ v0.4: SIM-звонилка и локальный архив](docs/CALL_ARCHIVE_TZ.md) · [Статус MVP](docs/CALL_ARCHIVE_MVP.md) · [Текущий TODO](TODO.md).
 Текущая рабочая ветка переводится на GPL-3.0-only; описанные ниже возможности прежнего выпуска не означают, что новый архив уже готов. Старые MIT-выпуски сохраняют свою лицензию.
 
 ## Установка
@@ -112,7 +112,7 @@
 | [ADR-001](docs/adr/001-sdp-format.md), [ADR-002](docs/adr/002-relay-signaling.md) | Принятые решения |
 | [Дизайн](docs/design/DESIGN.md) | Экраны и принципы интерфейса |
 | [Выпуск версий](docs/RELEASING.md) | Сборка, подпись, GitHub Releases |
-| [Roadmap](docs/ROADMAP.md), [Changelog](CHANGELOG.md) | Планы и история |
+| [Roadmap](docs/ROADMAP.md), [TODO](TODO.md), [Changelog](CHANGELOG.md) | Планы и история |
 | [Contributing](docs/CONTRIBUTING.md) | Как участвовать |
 
 ## Сборка
@@ -130,7 +130,7 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 Требуется JDK 17 и Android SDK 35; minSdk 26.
 
-Каждый push в `main` собирается в GitHub Actions и публикуется в [Releases](../../releases).
+Сборки проверяются в GitHub Actions. Публикация выполняется по утверждённому процессу выпуска; экспериментальные ветки не являются релизами.
 Как выпускать версии и подключить собственный ключ подписи — в [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Лицензия
