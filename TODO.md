@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M86 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M87 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -72,9 +72,11 @@
 - [x] M85: явный SAF-импорт собственного UTF-8 файла A:/B: с ограничением 128 КиБ, preview, точные номера, атомарный stale guard, сохранение существующих исключений и enable, 13 JVM регрессий, RU/EN.
 - [x] Обе M84: Android unit/lint, standard/Tor APK, experimental dialer SUCCESS. M85: offline tooling + unit/lint SUCCESS; full CI pending на начало M86.
 - [x] M86: отдельный системный статус BlockedNumberContract, явная проверка/подтверждение добавления, живой role/user/foreground/emergency guard, отсутствие повторных вставок после неизвестного результата, native manage/unblock, RU/EN, 13 JVM регрессий.
-- [ ] Полный CI M84–M86 и физическая приёмка.
+- [x] M84 P2P CI 49140066334 и SIM CI 49140169296 SUCCESS. M85 Android checks SUCCESS, native pending; M86 unit/lint SUCCESS at M87 start.
+- [x] M87: локальный dataset file с manifest/source/HTTPS/license/version/coverage/attribution/SHA-256; строгий UTF-8 и exact international numbers, отдельный current/previous snapshot, preview + explicit rights acknowledgement, activation OFF, rollback/remove, manual ALLOW/BLOCK priority, fail-open. 15 JVM методов, RU/EN.
+- [ ] Полный CI M85–M87 и физическая приёмка.
 - [ ] TEL-05: остальные точки входа (уведомления, прямые SIM/P2P действия), фактические сведения тарификации/роуминга; отдельные opt-in режимы busy/reject и обратное SIM→P2P предложение; auto только после доказанной безопасности.
-- [ ] TEL-06: system contacts write, отдельно лицензированные базы с manifest/provenance/hash/rollback. Ручные P2P/SIM и импорт пользовательских правил M85; отдельная системная блокировка M86.
+- [ ] TEL-06: system contacts write; подтверждённые законные источники, pinned manifest/digest и opt-in загрузка GitHub снимков (без выдуманной базы). Локальный формат/откат/исключения M87. Системная блокировка M86.
  
 ## Следующие функциональные этапы
 

@@ -1,0 +1,14 @@
+<resources>
+    <string name="dataset_title">Optional screening dataset</string>
+    <string name="dataset_notice">Separate local dataset. Manual allow and block rules take precedence. Both local screening and dataset activation are required. No number is sent outside this device.</string>
+    <string name="dataset_none">No installed dataset</string>
+    <string name="dataset_enable">Use installed dataset</string>
+    <string name="dataset_import">Import verified-format file</string>
+    <string name="dataset_rollback">Restore previous snapshot (inactive)</string>
+    <string name="dataset_remove">Remove dataset and previous snapshot</string>
+    <string name="dataset_remove_confirm">Remove both dataset snapshots? Your manual rules remain unchanged.</string>
+    <string name="dataset_error">Dataset unavailable or operation failed. Check the file, hash, role and settings.</string>
+    <string name="dataset_verify_notice">Payload SHA-256 matches the supplied manifest. This does not authenticate the publisher or prove redistribution rights. Installation leaves the dataset inactive.</string>
+    <string name="dataset_rights">I have checked the source and rights to use this dataset.</string>
+    <string name="dataset_metadata">Source: %1$s\nURL: %2$s\nLicense: %3$s\nVersion: %4$s\nCoverage: %5$s\nAttribution: %6$s\nSHA-256: %7$s\nNumbers: %8$d</string>
+</resources>

@@ -118,6 +118,7 @@ class LocalScreeningActivity : ComponentActivity() {
                     }
                 }
                 SystemBlockAction(!busy)
+                ScreeningDatasetAction(!busy)
                 ScreeningImportAction(snapshot, !busy) { plan, done ->
                     change({ com.dpsmpx.dpcall.archive.ScreeningRuleImport.apply(it, plan) }, done)
                 }

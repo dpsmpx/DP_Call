@@ -19,3 +19,7 @@ Android сам определяет какие вызовы передаются
 ## M86 — системный список Android
 
 В экране локального screening отдельный диалог `Android system blocked numbers`. На API29+ только экспериментальная звонилка с фактически удерживаемой ролью default dialer и поддерживаемым пользователем (`BlockedNumberContract.canCurrentUserBlockNumbers`). Явная проверка статуса через `isBlocked`; Android применяет собственную нормализацию. Добавление только после подтверждения точного номера, повторной проверки статуса, роли, foreground и доказанного non-emergency. Сервисные/короткие номера и unknown не записываются. Один insert, результат перепроверяется; неясный результат не повторяется автоматически. Снятие системной блокировки через `TelecomManager.createManageBlockedNumbersIntent`, без автоматического удаления потенциально совпадающих записей. Системные правила могут действовать на звонки и сообщения во всех приложениях; локальный ALLOW их не отменяет. Нет массовой синхронизации с импортом, новых разрешений или сетевых запросов. 13 JVM методов; full CI pending, физическая приёмка NOT RUN. Android API: https://developer.android.com/reference/android/provider/BlockedNumberContract и https://developer.android.com/reference/android/telecom/TelecomManager#createManageBlockedNumbersIntent().
+
+## M87 — локальные снимки базы
+
+См. [формат и ограничения](SCREENING_DATASET.md). Ручные правила приоритетны; база отдельная, установка/откат выключают её. Публичный набор не поставляется.
