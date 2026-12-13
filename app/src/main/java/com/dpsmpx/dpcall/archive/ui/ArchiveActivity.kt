@@ -65,8 +65,6 @@ import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.text.DateFormat
-import java.util.Date
 
 /** Non-exported screen. Every new foreground visit requires authentication.
  * No sensitive UI state is saved or exposed in recents; no plaintext audio on disk.
@@ -2520,75 +2518,13 @@ class ArchiveActivity : ComponentActivity() {
                                 if(record!=null&&archive?.isAuthorized()==true&&callsPermitArchive())playAt(record,ms)
                                 else status=R.string.archive_io_error
                             },onDismiss=::clearQuestion)
-                        var textQuery by remember { mutableStateOf("") }
-                        var fileQuery by remember { mutableStateOf("") }
-                        var phraseOnly by remember { mutableStateOf(false) }
-                        var speakerFilter by remember { mutableIntStateOf(0) }
-                        OutlinedTextField(textQuery,{ textQuery = it.take(512); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
-                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
-                        OutlinedTextField(fileQuery,{ fileQuery = it.take(256); hits = emptyList(); searched = false },Modifier.fillMaxWidth(),
-                            singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
-                        FilterChip(selected = phraseOnly,enabled = !busy,onClick = { phraseOnly = !phraseOnly; hits = emptyList(); searched = false },
-                            label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
-                        PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
-                            { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
-                            if(!busy){speakerFilter=it;hits=emptyList();searched=false}
-                        }
-                        Button(onClick = { searchTranscripts(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
-                            Text(stringResource(R.string.archive_find))
-                        }
-                        if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
-                        if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
-                        val byId = remember(rows) { rows.associateBy { it.id } }
-                        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            items(hits) { hit ->
-                                val record = byId[hit.recordingId]
-                                Card(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
-                                        SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
-                                        Text(hit.text)
-                                        TextButton(enabled = !busy && record != null,onClick = { record?.let { playAt(it,hit.startMs) } }) {
-                                            Text(archiveFormatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.archive_play))
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        ArchiveSearchPanel(rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
+                            onInvalidate={hits=emptyList();searched=false},onSearch=::searchTranscripts,onPlay=::playAt)
                     } else {
-                    var query by remember { mutableStateOf("") }
-                    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
-                    val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
-                    if (!asrQueueUnavailable && pendingQueue == null && filtered.isNotEmpty()) {
-                        Button(enabled = !busy && filtered.size <= PendingAsrQueue.MAX_RECORDS,
-                            onClick = { confirmBatch = filtered.map { it.id } }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
-                    }
-                    confirmBatch?.let { ids ->
-                        AlertDialog(onDismissRequest = { confirmBatch = null },
-                            title = { Text(stringResource(R.string.archive_batch_transcribe,ids.size)) },
-                            text = { Text(stringResource(R.string.archive_batch_confirm)) },
-                            confirmButton = { TextButton(onClick = { confirmBatch = null; runBatch(ids) }) { Text(stringResource(R.string.archive_transcribe)) } },
-                            dismissButton = { TextButton(onClick = { confirmBatch = null }) { Text(stringResource(R.string.close)) } })
-                    }
-                    if (filtered.isEmpty()) Text(stringResource(R.string.archive_empty))
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(filtered, key = { it.id.toString() }) { record ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = { openPlayback(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
-                                        TextButton(onClick = { loadTranscript(record) }, enabled = !busy) { Text(stringResource(R.string.archive_transcript)) }
-                                    }
-                                    Text(stringResource(R.string.archive_size,
-                                        android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, record.byteCount),
-                                        DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
+                        ArchiveRecordingsPanel(this@ArchiveActivity,rows,busy,
+                            canBatch=!asrQueueUnavailable&&pendingQueue==null,confirmBatch=confirmBatch,
+                            onRequestBatch={confirmBatch=it},onConfirmBatch={ids->confirmBatch=null;runBatch(ids)},
+                            onDismissBatch={confirmBatch=null},onPlay={openPlayback(it)},onTranscript=::loadTranscript)
                     }
                 }
             }

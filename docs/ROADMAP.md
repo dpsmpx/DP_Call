@@ -34,3 +34,5 @@ O6: O3/O4 integration and O5 CI SUCCESS; O5 integrated into O3 at c08455d. Optim
 O7: extract unlock/ASR presentation and defer queue lookup map until needed. O6 ordinary checks and size report succeeded; full LLM CI still running at start. See TODO and optimization audit. No release.
 
 O8: seven archive UI components and primitive hearing-statistics window; 3120 local Kotlin reference comparisons PASS, Android CI pending. Combined O5 CI 49117049859 SUCCESS. No change to release workflow or functionality. See TODO and optimization audit.
+
+O9: O6/O7 full CI SUCCESS, O8 unit/lint SUCCESS at start. Extract search/catalog UI, bound recording lookup to hit IDs, reuse filter regex, expose exact APK size summary in logs. See TODO and optimization audit. No release.

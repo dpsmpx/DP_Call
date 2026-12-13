@@ -241,7 +241,9 @@ jobs:
           python3 scripts/measure-apk-size.py \
             --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
             --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
-            --commit "$(git rev-parse HEAD)" --output build/optimization/APK_SIZE.json >> "$GITHUB_STEP_SUMMARY"
+            --commit "$(git rev-parse HEAD)" --output build/optimization/APK_SIZE.json > build/optimization/APK_SIZE.txt
+          cat build/optimization/APK_SIZE.txt
+          cat build/optimization/APK_SIZE.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK size measurements
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

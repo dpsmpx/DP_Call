@@ -5,10 +5,20 @@ import java.util.Locale
 
 /** Initial metadata-only filter; no transcript search is implied. */
 object ArchiveCatalog {
+    private val whitespace = Regex("\\s+")
     private fun normalize(s: String) = s.lowercase(Locale.ROOT).replace('ё','е')
     fun filter(records: List<ArchiveRecording>, query: String): List<ArchiveRecording> {
-        val terms = normalize(query).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val terms = normalize(query).trim().split(whitespace).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return records
         return records.filter { row -> normalize(row.displayName).let { name -> terms.all { it in name } } }
+    }
+    /** Keep only recordings referenced by visible hits; duplicate IDs retain associateBy's last-wins behavior. */
+    fun recordsForHits(records: List<ArchiveRecording>, hits: List<TranscriptHit>): Map<java.util.UUID,ArchiveRecording> {
+        if (hits.isEmpty() || records.isEmpty()) return emptyMap()
+        val wanted = HashSet<java.util.UUID>()
+        for (hit in hits) wanted.add(hit.recordingId)
+        val result = HashMap<java.util.UUID,ArchiveRecording>()
+        for (record in records) if (record.id in wanted) result[record.id] = record
+        return result
     }
 }
