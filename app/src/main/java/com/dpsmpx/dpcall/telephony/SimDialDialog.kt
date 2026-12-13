@@ -95,6 +95,14 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val russian=LocalConfiguration.current.locales[0].language=="ru"
     val destination=remember(input){DialInput.parse(input)}
     val confirmed=destination?.value==confirmedCode&&confirmedCode!=null
+    // Input, foreground epoch and displayed role scope all account tokens.
+    val accountSelection = remember(input, generation, managed) {
+        com.dpsmpx.dpcall.archive.PreDialAccountSelection<android.telecom.PhoneAccountHandle>()
+    }
+    var accountOptions by remember(accountSelection) { mutableStateOf<List<com.dpsmpx.dpcall.archive.ManagedAccountChoice>>(emptyList()) }
+    var selectedAccount by remember(accountSelection) { mutableStateOf<java.util.UUID?>(null) }
+    var accountsChecked by remember(accountSelection) { mutableStateOf(false) }
+    DisposableEffect(accountSelection) { onDispose { accountSelection.clear() } }
     // Telecom arbitrates calls, including emergencies, in default-dialer mode.
     // The handoff-only mode keeps its existing P2P busy gate.
     val available=managed||call.state==CallState.IDLE
@@ -112,6 +120,15 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
             context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false
     }.getOrDefault(false)
     val editing=!permissionPending&&!dispatched
+    fun refreshAccounts() {
+        if (!foreground() || !editing || !managed || !ExperimentalDialer.isHeld(context)) return
+        val offered = PreDialSimAccounts.read(context, input)
+        accountOptions = accountSelection.offer(input, offered.isNotEmpty(), offered.map { it.handle }) { handle ->
+            offered.singleOrNull { it.handle == handle }?.label
+        }
+        selectedAccount = null
+        accountsChecked = true
+    }
     fun prefill(row:PhoneContactCandidate,expectedIndex:DialContactIndex?,expectedInput:String){
         if(foreground()&&!permissionPending&&!dispatched&&active&&expectedIndex!=null&&
             directory?.getOrNull()===expectedIndex&&input==expectedInput){
@@ -138,6 +155,10 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
             DialActionPolicy.Action.REQUEST_PERMISSION->{
                 permissionPending=true
                 confirmedCode=null
+                accountSelection.clear()
+                accountOptions=emptyList()
+                selectedAccount=null
+                accountsChecked=false
                 runCatching{permission.launch(Manifest.permission.CALL_PHONE)}
                     .onFailure{permissionPending=false;failed=true}
             }
@@ -145,8 +166,12 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 dispatched=true
                 val code=confirmedCode
                 confirmedCode=null
-                if(foreground()&&ExperimentalDialer.place(context,input,code))onDismiss()
-                else {dispatched=false;failed=true}
+                val chosen = selectedAccount
+                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSelection,chosen))onDismiss()
+                else {
+                    dispatched=false;failed=true
+                    if(chosen!=null){accountOptions=emptyList();accountsChecked=true}
+                }
             }
             DialActionPolicy.Action.HANDOFF->{
                 // Never convert a stale handoff tap into a direct call, or vice versa.
@@ -229,6 +254,12 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                         }
                     }
                 }
+                if (managed && active && android.os.Build.VERSION.SDK_INT >= 29 && destination?.kind == DialInput.Kind.NUMBER) {
+                    PreDialSimSelector(accountOptions, selectedAccount, accountsChecked, editing,
+                        onRefresh = ::refreshAccounts, onSelect = { token ->
+                            if (foreground() && editing) { selectedAccount = token; failed = false }
+                        })
+                }
                 if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
                     Row {
                         Checkbox(checked=confirmed,enabled=editing,onCheckedChange={confirmedCode=if(it&&foreground())destination.value else null})
@@ -240,7 +271,7 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 if(failed)Text(stringResource(R.string.sim_dial_error),color=MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton={TextButton(enabled=editing&&available&&destination!=null&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
+        confirmButton={TextButton(enabled=editing&&available&&destination!=null&&(selectedAccount==null||accountOptions.any{it.token==selectedAccount})&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
             Text(stringResource(if(managed)R.string.experimental_dial_call else R.string.sim_dial_open))}},
         dismissButton={TextButton(onClick=onDismiss,enabled=!dispatched){Text(stringResource(R.string.close))}})
 }

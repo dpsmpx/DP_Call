@@ -54,3 +54,5 @@ O11 CI 49126199454 SUCCESS. Разделены ArchiveActivity, CallManager, Hom
 M81: структурный CI 49130614945 SUCCESS, интеграция #40 e9e1237 с идентичным деревом. Реализован явный выбор маршрута объединённого контакта с глобальным и индивидуальным режимом. Автоповтор не реализован; [статус TEL-05](CONTACT_ROUTING.md). CI M81 pending.
 
 M82: M81 unit/lint SUCCESS, full CI pending at start. Extend chooser to saved peer cards and known history redial. Optional explicit SIM proposal after terminal pre-connect ICE/DTLS failure only, fresh identity/link/session and foreground guards; no automatic call. See [TEL-05](CONTACT_ROUTING.md).
+
+M83: M81/M82 and structural integration full CI SUCCESS. Explicit optional pre-call SIM account selection in experimental dialer API29+, scoped one-use choice, unchanged account list and exact input recheck; emergency/service/system routes unchanged. CI pending. [Details](CONTACT_ROUTING.md).

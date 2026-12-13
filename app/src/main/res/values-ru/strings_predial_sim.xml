@@ -1,0 +1,9 @@
+<resources>
+    <string name="predial_sim_title">Выбор SIM</string>
+    <string name="predial_sim_hint">Необязательно. Для обычных номеров выберите доступную SIM или оставьте маршрутизацию Android. Экстренные и сервисные вызовы используют системный маршрут.</string>
+    <string name="predial_sim_refresh">Показать или обновить список SIM</string>
+    <string name="predial_sim_unavailable">Выбор SIM недоступен. Можно использовать системный маршрут.</string>
+    <string name="predial_sim_system">Системный маршрут</string>
+    <string name="predial_sim_account">Аккаунт %1$d · %2$s</string>
+    <string name="predial_sim_stale">Выбор устарел. Обновите список SIM или явно выберите системный маршрут.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="predial_sim_title">SIM selection</string>
+    <string name="predial_sim_hint">Optional. For ordinary numbers, choose an available SIM or leave routing to Android. Emergency and service calls use the system route.</string>
+    <string name="predial_sim_refresh">Show or refresh available SIMs</string>
+    <string name="predial_sim_unavailable">SIM selection unavailable. You can use the system route.</string>
+    <string name="predial_sim_system">System route</string>
+    <string name="predial_sim_account">Account %1$d · %2$s</string>
+    <string name="predial_sim_stale">Selection expired. Refresh SIMs or explicitly choose the system route.</string>
+</resources>
