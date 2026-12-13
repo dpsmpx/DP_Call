@@ -1,0 +1,19 @@
+<resources>
+    <string name="route_inherit">Общая настройка</string>
+    <string name="route_p2p_only">Только P2P</string>
+    <string name="route_sim_only">Только SIM</string>
+    <string name="route_prefer_p2p">Предпочитать P2P</string>
+    <string name="route_prefer_sim">Предпочитать SIM</string>
+    <string name="route_automatic">Автоматическая рекомендация</string>
+    <string name="route_global_title">Маршрут по умолчанию для связанных контактов</string>
+    <string name="route_scope">Для основной кнопки вызова объединённого контакта. Отдельные кнопки номеров и системная звонилка остаются явными действиями.</string>
+    <string name="route_contact_title">Вызов: %1$s</string>
+    <string name="route_contact_mode">Предпочтение маршрута контакта</string>
+    <string name="route_effective">Текущий режим: %1$s</string>
+    <string name="route_hint">Выберите один маршрут. SIM открывает звонилку для подтверждения и может тарифицироваться оператором. Готовность P2P не гарантирует соединение. Автоповтора нет.</string>
+    <string name="route_unavailable">В этом режиме нет доступного маршрута. Проверьте состояние звонка, привязки и настройки.</string>
+    <string name="route_call_p2p">Начать P2P-звонок</string>
+    <string name="route_call_sim">Открыть звонилку: %1$s</string>
+    <string name="route_recommended">%1$s (предпочтительно)</string>
+    <string name="route_changed">Контакт, маршрут или состояние звонка изменились либо не удалось открыть звонилку. Другой вызов не запущен.</string>
+</resources>

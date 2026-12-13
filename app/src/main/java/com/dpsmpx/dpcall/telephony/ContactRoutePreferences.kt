@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.telephony
+
+import android.content.Context
+import com.dpsmpx.dpcall.archive.ContactRoutePolicy
+import com.dpsmpx.dpcall.archive.PhonePeerLink
+
+/** Local preference only, never stores phone numbers or grants permission to place a call. */
+internal class ContactRoutePreferences(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("contact_route_preferences", Context.MODE_PRIVATE)
+    fun global(): ContactRoutePolicy.Mode = ContactRoutePolicy.parseMode(prefs.getString("global", null))
+        ?: ContactRoutePolicy.defaultMode
+    fun setGlobal(mode: ContactRoutePolicy.Mode) { prefs.edit().putString("global", mode.name).apply() }
+    private fun key(identity: PhonePeerLink): String {
+        require(identity.valid())
+        return "peer_${identity.code}_${identity.createdAt}"
+    }
+    fun overrideFor(identity: PhonePeerLink): ContactRoutePolicy.Mode? =
+        if (!identity.valid()) null else ContactRoutePolicy.parseMode(prefs.getString(key(identity), null))
+    fun effective(identity: PhonePeerLink): ContactRoutePolicy.Mode = overrideFor(identity) ?: global()
+    fun setOverride(identity: PhonePeerLink, mode: ContactRoutePolicy.Mode?) {
+        val edit = prefs.edit()
+        val k = key(identity)
+        if (mode == null) edit.remove(k) else edit.putString(k, mode.name)
+        edit.apply()
+    }
+}

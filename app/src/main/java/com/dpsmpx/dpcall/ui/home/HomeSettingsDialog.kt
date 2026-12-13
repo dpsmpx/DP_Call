@@ -262,6 +262,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
                 }
+                ContactRouteGlobalSettings()
                 AdvancedSettings(onManualInvite = onManualInvite)
             }
         },

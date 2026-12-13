@@ -176,6 +176,7 @@ fun HomeScreen(
     }
     val combined=projection?.combined.orEmpty()
     val linkScope=rememberCoroutineScope()
+    var routeContact by remember { mutableStateOf<Contact?>(null) }
     var linkRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
     var linkBusy by remember{mutableStateOf(false)}
     var linkError by remember{mutableStateOf(false)}
@@ -342,7 +343,8 @@ fun HomeScreen(
                     } else {
                         homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
                             shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
-                            onFilter={directoryFilter=it},onCall=onCall,onRename={contactToRename=it},onDelete={contactToDelete=it},
+                            onFilter={directoryFilter=it},onCall=onCall,onCombinedCall={routeContact=it},
+                            onRename={contactToRename=it},onDelete={contactToDelete=it},
                             onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
                             onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
                     }
@@ -352,6 +354,10 @@ fun HomeScreen(
     }
 
 
+    routeContact?.let { contact ->
+        ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
+            onP2p = onCall, onDismiss = { routeContact = null })
+    }
     clearLogSnapshot?.let{expected->
         AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},
             text={Text(stringResource(R.string.peer_history_recent_remove_confirm,expected.size))},

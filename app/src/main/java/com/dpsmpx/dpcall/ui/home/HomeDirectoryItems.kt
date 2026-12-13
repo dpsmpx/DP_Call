@@ -137,7 +137,7 @@ internal fun LazyListScope.homeDirectoryItems(
     phoneDirectory: Result<List<PhoneContactCandidate>>?, combined: List<PhonePeerAssociation.Combined>,
     peerByIdentity: Map<PhonePeerLink, Contact>, shownPeers: List<Contact>, shownPhones: List<PhoneContactImport.Group>,
     phoneEnabled: Boolean, onQuery: (String) -> Unit, onFilter: (ContactDirectorySearch.Filter) -> Unit,
-    onCall: (Contact) -> Unit, onRename: (Contact) -> Unit, onDelete: (Contact) -> Unit,
+    onCall: (Contact) -> Unit, onCombinedCall: (Contact) -> Unit, onRename: (Contact) -> Unit, onDelete: (Contact) -> Unit,
     onDialPhone: (PhoneContactCandidate) -> Unit, onEditLink: (PhoneContactCandidate) -> Unit,
     onHistory: (String?, List<String>) -> Unit, onAdd: () -> Unit, onInvite: () -> Unit
 ) {
@@ -166,7 +166,7 @@ internal fun LazyListScope.homeDirectoryItems(
     }
     items(combined,key={"combined-${it.peer.identity.code}-${it.peer.identity.createdAt}"}){entry->
         val contact=peerByIdentity[entry.peer.identity]
-        if(contact!=null)ContactItem(contact=contact,onCall={onCall(contact)},
+        if(contact!=null)ContactItem(contact=contact,onCall={onCombinedCall(contact)},
             onRename={onRename(contact)},onDelete={onDelete(contact)},
             linkedRows=entry.rows,phoneEnabled=phoneEnabled,
             onDialPhone=onDialPhone,onLink=onEditLink,
