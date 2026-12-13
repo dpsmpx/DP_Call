@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec
+import com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+
+/** Sidecar codecs and ledger transactions. Only called under the enclosing
+ * EncryptedArchiveStore monitor; do not expose this to UI or other stores. */
+internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSidecar){
+    private val taskContext="dp-call-archive-v1:private-tasks".toByteArray(Charsets.UTF_8)
+    private val linksContext="dp-call-archive-v1:system-call-recording-links".toByteArray(Charsets.UTF_8)
+    private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
+    private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
+
+    fun readTasks(guard:()->Unit):PrivateTaskLedger{
+        guard()
+        val file=root.resolve("tasks.enc")
+        if(Files.notExists(file))return PrivateTaskLedger()
+        return io.read(file,taskContext,PrivateTaskCodec.MAX_BYTES,guard){
+            PrivateTaskCodec.read(it).also{guard()}
+        }
+    }
+    fun updateTasks(guard:()->Unit,change:(PrivateTaskLedger)->PrivateTaskLedger):PrivateTaskLedger{
+        guard()
+        val next=change(readTasks(guard))
+        io.write(root.resolve("tasks.enc"),".tasks-",taskContext,PrivateTaskCodec.MAX_BYTES,guard){
+            PrivateTaskCodec.write(next,it)
+            guard()
+        }
+        return next
+    }
+
+    fun readPeerHistory(guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
+        val file=root.resolve("peer-history.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>ArchivedPeerHistoryCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid peer history file")
+        return io.read(file,peerHistoryContext,ArchivedPeerHistoryCodec.MAX_BYTES,guard){
+            ArchivedPeerHistoryCodec.read(it,guard)
+        }
+    }
+    fun savePeerHistory(recent:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        val old=readPeerHistory(guard)
+        val next=ArchivedPeerHistory.merge(old,recent,guard)
+        if(next==old)return old
+        return writePeerHistory(next,guard)
+    }
+    fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,guard:()->Unit):List<PeerHistoryEntry>{
+        val current=readPeerHistory(guard)
+        val next=PeerHistoryRetention.remove(current,expected,indices,guard)
+        return writePeerHistory(next,guard)
+    }
+    private fun writePeerHistory(next:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
+        guard()
+        io.write(root.resolve("peer-history.enc"),".peer-history-",peerHistoryContext,ArchivedPeerHistoryCodec.MAX_BYTES,guard){
+            ArchivedPeerHistoryCodec.write(next,it,guard)
+        }
+        return next
+    }
+
+    fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
+        guard()
+        val file=root.resolve("system-call-history.enc")
+        if(Files.notExists(file))return emptyList()
+        return io.read(file,historyContext,SystemCallHistoryCodec.MAX_BYTES,guard){
+            SystemCallHistoryCodec.read(it,guard)
+        }
+    }
+    fun importSystemHistory(rows:List<SystemCallEntry>,guard:()->Unit):SystemCallHistoryMerge{
+        val next=SystemCallHistory.merge(readSystemHistory(guard),rows,guard)
+        if(next.added==0)return next
+        io.write(root.resolve("system-call-history.enc"),".history-",historyContext,SystemCallHistoryCodec.MAX_BYTES,guard){
+            SystemCallHistoryCodec.write(next.entries,it,guard)
+        }
+        return next
+    }
+
+    /** Null denotes missing file. Catalog/call referential integrity remains
+     * checked by EncryptedArchiveStore under its original monitor. */
+    fun readSystemCallLinks(guard:()->Unit):List<CallRecordingAssociation>?{
+        guard()
+        val file=root.resolve("system-call-links.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return null
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>CallRecordingAssociationCodec.MAX_ENCRYPTED_BYTES)
+            throw IOException("Invalid call link ledger")
+        return io.read(file,linksContext,CallRecordingAssociationCodec.MAX_BYTES,guard){
+            CallRecordingAssociationCodec.read(it,guard)
+        }
+    }
+    fun writeSystemCallLinks(rows:List<CallRecordingAssociation>,guard:()->Unit){
+        io.write(root.resolve("system-call-links.enc"),".links-",linksContext,CallRecordingAssociationCodec.MAX_BYTES,guard){
+            CallRecordingAssociationCodec.write(rows,it,guard)
+            guard()
+        }
+    }
+}
