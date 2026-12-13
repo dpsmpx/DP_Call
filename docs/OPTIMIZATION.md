@@ -29,3 +29,7 @@
 | JUnit/Robolectric/MockWebServer | Оставить; не ослаблять проверки. |
 
 Критерии: отсутствие регрессий в стандартной/Tor/экспериментальной сборках, прежняя схема хранения и протоколы, те же гарантии отмены и авторизации. Не считать уменьшение исходника уменьшением RAM. Замеры до/после — отдельный воспроизводимый тест, CI и реальные устройства. Никаких новых зависимостей в O1.
+
+## O2 — хранение и ресурсы
+
+O1 CI 49106102874 SUCCESS; merge e83cfa9, M78–M80 ancestry verified. Extract shared bounded sidecar I/O and ledger codecs from EncryptedArchiveStore; the store retains its original synchronized entry points and catalog checks. Transcript, ASR queue, tasks, peer history, system history and call links reuse atomic fsync/rename and authenticated decryption. Borrow initialized BoundedBytes directly, avoid one full plaintext copy per sidecar operation, wipe in finally. No encryption format/AAD/filename changes. Actual RAM/latency reduction not measured. Existing buffer growth behavior unchanged. Eight JVM tests. Resource domains: common, archive, archive_analysis, telephony, network; exact raw element equality verified for all 934 EN and 933 RU strings, sole nontranslatable app_name. Six Python regressions and parity check in ordinary CI. No dependencies added; screenshot opt-in compilation remains pending. O2 CI pending.

@@ -28,6 +28,8 @@ class EncryptedArchiveStore(
     private var byDigest: MutableMap<String, ArchiveRecording>? = null
     private val knownSizes=HashSet<Long>()
     private var sortedCatalog:List<ArchiveRecording>?=null
+    private val sidecar=EncryptedSidecar(key)
+    private val ledgers=ArchiveLedgers(root,sidecar)
     init { Files.createDirectories(root) }
 
     private fun ensureIndex(guard:()->Unit={}) {
@@ -227,79 +229,42 @@ class EncryptedArchiveStore(
     @Synchronized
     internal fun saveTranscript(id: UUID, transcript: LocalTranscript, guard: () -> Unit) {
         guard()
-        val record = readMetadata(id)
-        val dir = path(id)
-        val clear = BoundedBytes(TranscriptCodec.MAX_BYTES)
-        var pending: Path? = null
-        try {
-            TranscriptCodec.write(transcript,clear)
+        val record=readMetadata(id)
+        sidecar.write(path(id).resolve("transcript.enc"),".transcript-",context(id,"transcript:"+record.sha256),
+            TranscriptCodec.MAX_BYTES,guard){
+            TranscriptCodec.write(transcript,it)
             guard()
-            val bytes = clear.toByteArray()
-            try {
-                val temp = Files.createTempFile(dir,".transcript-",".part")
-                pending = temp
-                FileOutputStream(temp.toFile()).use { out ->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,context(id,"transcript:" + record.sha256))
-                    out.fd.sync()
-                }
-                guard()
-                Files.move(temp,dir.resolve("transcript.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            } finally { bytes.fill(0) }
-        } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
+        }
     }
 
     @Synchronized
     internal fun readTranscript(id: UUID, guard: () -> Unit): LocalTranscript? {
         guard()
-        val record = readMetadata(id)
-        val file = path(id).resolve("transcript.enc")
-        if (Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null
+        val record=readMetadata(id)
+        val file=path(id).resolve("transcript.enc")
+        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return null
         if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw IOException("Invalid transcript file")
-        val clear = BoundedBytes(TranscriptCodec.MAX_BYTES)
-        try {
-            Files.newInputStream(file).use {
-                AuthenticatedChunks.decrypt(it,clear,key,context(id,"transcript:" + record.sha256),TranscriptCodec.MAX_BYTES.toLong())
-            }
-            guard()
-            val bytes = clear.toByteArray()
-            return try { TranscriptCodec.read(ByteArrayInputStream(bytes)).also { guard() } }
-                finally { bytes.fill(0) }
-        } finally { clear.wipe() }
+        return sidecar.read(file,context(id,"transcript:"+record.sha256),TranscriptCodec.MAX_BYTES,guard){
+            TranscriptCodec.read(it).also{guard()}
+        }
     }
 
-    private val queueContext = "dp-call-archive-v1:asr-queue".toByteArray(Charsets.UTF_8)
+    private val queueContext="dp-call-archive-v1:asr-queue".toByteArray(Charsets.UTF_8)
     @Synchronized
-    internal fun saveAsrQueue(queue: PendingAsrQueue, guard: () -> Unit) {
+    internal fun saveAsrQueue(queue:PendingAsrQueue,guard:()->Unit){
         guard()
-        val clear = BoundedBytes(PendingQueueCodec.MAX_BYTES.toInt())
-        var pending:Path?=null
-        try{
-            PendingQueueCodec.write(queue,clear)
-            val bytes=clear.toByteArray()
-            try{
-                val temp=Files.createTempFile(root,".queue-",".part")
-                pending=temp
-                FileOutputStream(temp.toFile()).use{out->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,queueContext)
-                    out.fd.sync()
-                }
-                guard()
-                Files.move(temp,root.resolve("asr-queue.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            }finally{bytes.fill(0)}
-        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
+        sidecar.write(root.resolve("asr-queue.enc"),".queue-",queueContext,PendingQueueCodec.MAX_BYTES.toInt(),guard){
+            PendingQueueCodec.write(queue,it)
+        }
     }
     @Synchronized
-    internal fun pendingAsrQueue(guard: () -> Unit): PendingAsrQueue? {
+    internal fun pendingAsrQueue(guard:()->Unit):PendingAsrQueue?{
         guard()
-        val file = root.resolve("asr-queue.enc")
-        if (Files.notExists(file)) return null
-        val clear = BoundedBytes(PendingQueueCodec.MAX_BYTES.toInt())
-        try {
-            Files.newInputStream(file).use { AuthenticatedChunks.decrypt(it,clear,key,queueContext,PendingQueueCodec.MAX_BYTES) }
-            guard()
-            val bytes = clear.toByteArray()
-            return try { PendingQueueCodec.read(ByteArrayInputStream(bytes)).also { guard() } } finally { bytes.fill(0) }
-        } finally { clear.wipe() }
+        val file=root.resolve("asr-queue.enc")
+        if(Files.notExists(file))return null
+        return sidecar.read(file,queueContext,PendingQueueCodec.MAX_BYTES.toInt(),guard){
+            PendingQueueCodec.read(it).also{guard()}
+        }
     }
     @Synchronized
     internal fun clearAsrQueue(guard: () -> Unit) {
@@ -414,132 +379,36 @@ class EncryptedArchiveStore(
         return true
     }
 
-    private val taskContext = "dp-call-archive-v1:private-tasks".toByteArray(Charsets.UTF_8)
     @Synchronized
-    internal fun readTasks(guard: () -> Unit): com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger {
-        guard()
-        val file=root.resolve("tasks.enc")
-        if (Files.notExists(file)) return com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger()
-        val clear=BoundedBytes(com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES)
-        try {
-            Files.newInputStream(file).use { AuthenticatedChunks.decrypt(it,clear,key,taskContext,
-                com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES.toLong()) }
-            guard()
-            val bytes=clear.toByteArray()
-            return try { com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.read(ByteArrayInputStream(bytes)).also { guard() } }
-                finally { bytes.fill(0) }
-        } finally { clear.wipe() }
-    }
+    internal fun readTasks(guard:()->Unit)=ledgers.readTasks(guard)
 
     @Synchronized
-    internal fun updateTasks(guard: () -> Unit,
-        change: (com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger) -> com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger
-    ): com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger {
-        guard()
-        val next=change(readTasks(guard))
-        val clear=BoundedBytes(com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.MAX_BYTES)
-        var pending: Path?=null
-        try {
-            com.dpsmpx.dpcall.archive.tasks.PrivateTaskCodec.write(next,clear)
-            guard()
-            val bytes=clear.toByteArray()
-            try {
-                val temp=Files.createTempFile(root,".tasks-",".part")
-                pending=temp
-                FileOutputStream(temp.toFile()).use { out ->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,taskContext)
-                    out.fd.sync()
-                }
-                guard()
-                Files.move(temp,root.resolve("tasks.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            } finally { bytes.fill(0) }
-            return next
-        } finally { clear.wipe(); pending?.let { Files.deleteIfExists(it) } }
-    }
+    internal fun updateTasks(guard:()->Unit,
+        change:(com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger)->com.dpsmpx.dpcall.archive.tasks.PrivateTaskLedger
+    )=ledgers.updateTasks(guard,change)
 
-    private val linksContext="dp-call-archive-v1:system-call-recording-links".toByteArray(Charsets.UTF_8)
-    private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
-    private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
     @Synchronized
-    internal fun readPeerHistory(guard:()->Unit):List<PeerHistoryEntry>{
-        guard()
-        val file=root.resolve("peer-history.enc")
-        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return emptyList()
-        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||
-            Files.size(file)>ArchivedPeerHistoryCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid peer history file")
-        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
-        try{
-            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,peerHistoryContext,ArchivedPeerHistoryCodec.MAX_BYTES.toLong())}
-            guard()
-            val bytes=clear.toByteArray()
-            return try{ArchivedPeerHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
-        }finally{clear.wipe()}
-    }
+    internal fun readPeerHistory(guard:()->Unit)=ledgers.readPeerHistory(guard)
+
     @Synchronized
-    internal fun savePeerHistory(recent:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
-        val old=readPeerHistory(guard)
-        val next=ArchivedPeerHistory.merge(old,recent,guard)
-        if(next==old)return old
-        return writePeerHistory(next,guard)
-    }
+    internal fun savePeerHistory(recent:List<PeerHistoryEntry>,guard:()->Unit)=ledgers.savePeerHistory(recent,guard)
+
     @Synchronized
-    internal fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,guard:()->Unit):List<PeerHistoryEntry>{
-        val current=readPeerHistory(guard)
-        val next=PeerHistoryRetention.remove(current,expected,indices,guard)
-        return writePeerHistory(next,guard)
-    }
-    private fun writePeerHistory(next:List<PeerHistoryEntry>,guard:()->Unit):List<PeerHistoryEntry>{
-        guard()
-        val clear=BoundedBytes(ArchivedPeerHistoryCodec.MAX_BYTES)
-        var pending:Path?=null
-        try{
-            ArchivedPeerHistoryCodec.write(next,clear,guard)
-            val bytes=clear.toByteArray()
-            try{
-                val temp=Files.createTempFile(root,".peer-history-",".part");pending=temp
-                FileOutputStream(temp.toFile()).use{out->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,peerHistoryContext);out.fd.sync()
-                }
-                guard()
-                Files.move(temp,root.resolve("peer-history.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            }finally{bytes.fill(0)}
-            return next
-        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
-    }
+    internal fun removePeerHistory(expected:List<PeerHistoryEntry>,indices:Set<Int>,guard:()->Unit)=
+        ledgers.removePeerHistory(expected,indices,guard)
+
     @Synchronized
-    internal fun readSystemHistory(guard:()->Unit):List<SystemCallEntry>{
-        guard()
-        val file=root.resolve("system-call-history.enc")
-        if(Files.notExists(file))return emptyList()
-        val clear=BoundedBytes(SystemCallHistoryCodec.MAX_BYTES)
-        try{
-            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,historyContext,SystemCallHistoryCodec.MAX_BYTES.toLong())}
-            guard()
-            val bytes=clear.toByteArray()
-            return try{SystemCallHistoryCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
-        }finally{clear.wipe()}
-    }
+    internal fun readSystemHistory(guard:()->Unit)=ledgers.readSystemHistory(guard)
+
     @Synchronized
     internal fun systemCallLinks(guard:()->Unit):List<CallRecordingAssociation>{
+        val links=ledgers.readSystemCallLinks(guard)?:return emptyList()
+        val calls=readSystemHistory(guard).mapTo(HashSet()){SystemCallHistory.key(it)}
+        ensureIndex()
+        if(links.any{it.callKey !in calls || it.recordingId !in catalog!!})
+            throw IOException("Dangling call recording link")
         guard()
-        val file=root.resolve("system-call-links.enc")
-        if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return emptyList()
-        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
-            Files.size(file)>CallRecordingAssociationCodec.MAX_ENCRYPTED_BYTES)
-            throw IOException("Invalid call link ledger")
-        val clear=BoundedBytes(CallRecordingAssociationCodec.MAX_BYTES)
-        try{
-            Files.newInputStream(file).use{AuthenticatedChunks.decrypt(it,clear,key,linksContext,CallRecordingAssociationCodec.MAX_BYTES.toLong())}
-            guard()
-            val bytes=clear.toByteArray()
-            val links=try{CallRecordingAssociationCodec.read(ByteArrayInputStream(bytes),guard)}finally{bytes.fill(0)}
-            val calls=readSystemHistory(guard).mapTo(HashSet()){SystemCallHistory.key(it)}
-            ensureIndex()
-            if(links.any{it.callKey !in calls || it.recordingId !in catalog!!})
-                throw IOException("Dangling call recording link")
-            guard()
-            return links
-        }finally{clear.wipe()}
+        return links
     }
     @Synchronized
     internal fun linkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,linkedAtMs:Long,guard:()->Unit):List<CallRecordingAssociation>{
@@ -548,54 +417,19 @@ class EncryptedArchiveStore(
         ensureIndex()
         require(catalog!![recordingId]?.p2pOrigin==null){"P2P provenance cannot be linked to system history"}
         val next=CallRecordingAssociations.add(systemCallLinks(guard),calls,catalog!!.keys,callKey,recordingId,linkedAtMs,guard)
-        writeSystemCallLinks(next,guard)
+        ledgers.writeSystemCallLinks(next,guard)
         return next
     }
     @Synchronized
     internal fun unlinkSystemCallRecording(callKey:SystemCallKey,recordingId:UUID,guard:()->Unit):List<CallRecordingAssociation>{
         guard()
         val next=CallRecordingAssociations.remove(systemCallLinks(guard),callKey,recordingId)
-        writeSystemCallLinks(next,guard)
+        ledgers.writeSystemCallLinks(next,guard)
         return next
-    }
-    private fun writeSystemCallLinks(rows:List<CallRecordingAssociation>,guard:()->Unit){
-        val clear=BoundedBytes(CallRecordingAssociationCodec.MAX_BYTES)
-        var pending:Path?=null
-        try{
-            CallRecordingAssociationCodec.write(rows,clear,guard)
-            guard()
-            val bytes=clear.toByteArray()
-            try{
-                val temp=Files.createTempFile(root,".links-",".part");pending=temp
-                FileOutputStream(temp.toFile()).use{out->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,linksContext);out.fd.sync()
-                }
-                guard()
-                Files.move(temp,root.resolve("system-call-links.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            }finally{bytes.fill(0)}
-        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
     }
 
     @Synchronized
-    internal fun importSystemHistory(rows:List<SystemCallEntry>,guard:()->Unit):SystemCallHistoryMerge{
-        val next=SystemCallHistory.merge(readSystemHistory(guard),rows,guard)
-        if(next.added==0)return next
-        val clear=BoundedBytes(SystemCallHistoryCodec.MAX_BYTES)
-        var pending:Path?=null
-        try{
-            SystemCallHistoryCodec.write(next.entries,clear,guard)
-            val bytes=clear.toByteArray()
-            try{
-                val temp=Files.createTempFile(root,".history-",".part");pending=temp
-                FileOutputStream(temp.toFile()).use{out->
-                    AuthenticatedChunks.encrypt(ByteArrayInputStream(bytes),out,key,historyContext);out.fd.sync()
-                }
-                guard()
-                Files.move(temp,root.resolve("system-call-history.enc"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            }finally{bytes.fill(0)}
-            return next
-        }finally{clear.wipe();pending?.let{Files.deleteIfExists(it)}}
-    }
+    internal fun importSystemHistory(rows:List<SystemCallEntry>,guard:()->Unit)=ledgers.importSystemHistory(rows,guard)
 
     /** Exclusive authenticated snapshot; caller holds platform writer mutex and excludes calls. */
     @Synchronized

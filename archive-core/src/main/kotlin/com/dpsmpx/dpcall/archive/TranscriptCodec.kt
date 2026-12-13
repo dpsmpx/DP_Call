@@ -127,5 +127,11 @@ internal class BoundedBytes(private val limit: Int) : java.io.ByteArrayOutputStr
         if (len > limit - count) throw IOException("Transcript exceeds supported size")
         super.write(b,off,len)
     }
+    /** Borrow the initialized portion only. The callback must consume it
+     * synchronously and never retain the stream. Caller wipes in finally. */
+    @Synchronized
+    internal fun <T> withInput(block:(java.io.InputStream)->T):T=
+        block(java.io.ByteArrayInputStream(buf,0,count))
+
     fun wipe() { buf.fill(0); reset() }
 }

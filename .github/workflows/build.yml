@@ -126,6 +126,8 @@ jobs:
           python3 scripts/test-summarize-llm-evidence.py
           python3 scripts/test-compare-ranked-evidence.py
           python3 scripts/test-llm-device-acceptance.py
+          python3 scripts/test-verify-string-resources.py
+          python3 scripts/verify-string-resources.py --res app/src/main/res
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug

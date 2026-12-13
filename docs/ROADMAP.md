@@ -20,3 +20,5 @@ M77 интеграционный CI 49100008963, M78 49098514732, M79 4910019604
 4. Только после завершения основного проекта — отдельное исследование и адаптация RuStore.
 
 Не считать зелёный CI подтверждением работы на реальном телефоне; не ослаблять защитные проверки.
+
+O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI pending. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
