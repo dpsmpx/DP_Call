@@ -2256,140 +2256,36 @@ class ArchiveActivity : ComponentActivity() {
                 TextExportControls()
                 GenerationControls()
                 if (!unlocked) {
-                    Text(stringResource(R.string.archive_locked))
-                    if(backgroundRunning){
-                        Text(stringResource(R.string.archive_asr_background_running))
-                        TextButton(onClick={BackgroundAsrCoordinator.revoke()}){Text(stringResource(R.string.archive_cancel_asr))}
-                    }
-                    Text(stringResource(R.string.archive_timeout))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (choice in ArchiveSettings.OPTIONS) {
-                            FilterChip(selected = timeout == choice, enabled = !busy,
-                                onClick = { timeout = choice; settings.timeoutMinutes = choice },
-                                label = { Text(stringResource(R.string.archive_minutes, choice)) })
-                        }
-                    }
-                    if (passwordMode) {
-                        var password by remember { mutableStateOf("") }
-                        var repeated by remember { mutableStateOf("") }
-                        if (createPassword) Text(stringResource(R.string.archive_password_explain))
-                        OutlinedTextField(password, { password = it.take(256) }, Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.archive_password)) }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
-                        if (createPassword) OutlinedTextField(repeated, { repeated = it.take(256) }, Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.archive_password_repeat)) }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
-                        Button(enabled = !busy && password.length >= 8 && (!createPassword || password == repeated),
-                            onClick = { val value = password; password = ""; repeated = ""; submitPassword(value) }) {
-                            Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
-                        }
-                    } else Button(onClick = ::beginUnlock, enabled = !busy&&!backgroundRunning&&!recoveryAwaiting&&recoveryPermit==null) { Text(stringResource(R.string.archive_unlock)) }
+                    ArchiveUnlockPanel(backgroundRunning,busy,timeout,passwordMode,createPassword,
+                        canUnlock=!busy&&!backgroundRunning&&!recoveryAwaiting&&recoveryPermit==null,
+                        onCancelBackground={BackgroundAsrCoordinator.revoke()},
+                        onTimeout={choice->timeout=choice;settings.timeoutMinutes=choice},
+                        onPassword=::submitPassword,onUnlock=::beginUnlock)
                 } else {
                     if (showPendingRecordings) PendingRecordingsDialog()
                     if (showSystemHistory) SystemHistoryDialog()
                     if (storageDialog) StorageDialog()
                     TextButton(enabled=!busy,onClick={showAutoSettings=true}){Text(stringResource(R.string.archive_auto_asr_settings))}
-                    if(autoAsr.mode!=AutoAsrPolicy.Mode.MANUAL)autoPowerBlock?.let{reason->
-                        Text(stringResource(when(reason){
-                            AutoAsrPolicy.PowerBlock.CHARGING->R.string.archive_auto_asr_wait_charging
-                            AutoAsrPolicy.PowerBlock.BATTERY->R.string.archive_auto_asr_wait_battery
-                            AutoAsrPolicy.PowerBlock.POWER_SAVER->R.string.archive_auto_asr_wait_saver
-                            AutoAsrPolicy.PowerBlock.THERMAL->R.string.archive_auto_asr_wait_thermal
-                            AutoAsrPolicy.PowerBlock.UNKNOWN->R.string.archive_auto_asr_wait_unknown
-                        }),style=MaterialTheme.typography.bodySmall)
-                    }
-                    if(catalogFailures>0){
-                        Text(stringResource(R.string.archive_catalog_partial,catalogFailures),color=MaterialTheme.colorScheme.error)
-                    }else if(asrQueueUnavailable){
-                        Text(stringResource(R.string.archive_asr_queue_unavailable),color=MaterialTheme.colorScheme.error)
-                        TextButton(enabled=!busy,onClick=::retryAsrRecovery){Text(stringResource(R.string.archive_asr_queue_retry))}
-                    }
+                    ArchiveAsrStatus(autoAsr.mode,autoPowerBlock,catalogFailures,asrQueueUnavailable,busy,
+                        onRetry=::retryAsrRecovery)
                     TextButton(enabled=!busy,onClick={diagnoseAsr(false)}){Text(stringResource(R.string.archive_asr_diagnostic))}
-                    if(showAsrDiagnostic)AlertDialog(onDismissRequest={if(!busy)showAsrDiagnostic=false},
-                        title={Text(stringResource(R.string.archive_asr_diagnostic))},
-                        text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                            if(busy)LinearProgressIndicator(progress={diagnosticProgress/100f},modifier=Modifier.fillMaxWidth())
-                            asrDiagnostic?.let{report->
-                                Text(stringResource(R.string.archive_asr_diagnostic_records,report.records))
-                                if(report.metadataFailures>0)Text(stringResource(R.string.archive_catalog_partial,report.metadataFailures),color=MaterialTheme.colorScheme.error)
-                                Text(stringResource(R.string.archive_asr_diagnostic_transcripts,report.transcripts,report.transcriptFailures))
-                                Text(stringResource(R.string.archive_asr_diagnostic_intents,report.intents,report.intentFailures))
-                                Text(stringResource(when(report.queueState){
-                                    ArchiveAsrDiagnostic.QueueState.ABSENT->R.string.archive_asr_diag_absent
-                                    ArchiveAsrDiagnostic.QueueState.VALID->R.string.archive_asr_diag_valid
-                                    ArchiveAsrDiagnostic.QueueState.UNAVAILABLE->R.string.archive_asr_queue_unavailable
-                                }))
-                                if(report.fullAudio)Text(stringResource(R.string.archive_asr_diagnostic_audio,report.audioVerified,report.audioFailures))
-                                else Text(stringResource(R.string.archive_asr_diag_audio_unchecked))
-                                if(catalogFailures==0&&asrQueueUnavailable&&report.queueState==ArchiveAsrDiagnostic.QueueState.UNAVAILABLE)
-                                    TextButton(enabled=!busy,onClick={confirmQuarantine=true}){Text(stringResource(R.string.archive_asr_quarantine))}
-                            }
-                            TextButton(enabled=!busy,onClick={diagnoseAsr(true)}){Text(stringResource(R.string.archive_asr_diagnostic_full))}
-                        }},
-                        confirmButton={TextButton(enabled=!busy,onClick={showAsrDiagnostic=false}){Text(stringResource(R.string.close))}},
-                        dismissButton={if(busy)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}})
-                    if(confirmQuarantine)AlertDialog(onDismissRequest={confirmQuarantine=false},
-                        title={Text(stringResource(R.string.archive_asr_quarantine))},
-                        text={Text(stringResource(R.string.archive_asr_quarantine_consent))},
-                        confirmButton={TextButton(enabled=!busy,onClick={confirmQuarantine=false;quarantineAsrQueue()}){Text(stringResource(R.string.archive_asr_quarantine))}},
-                        dismissButton={TextButton(onClick={confirmQuarantine=false}){Text(stringResource(R.string.close))}})
+                    if(showAsrDiagnostic)ArchiveAsrDiagnosticDialog(busy,diagnosticProgress,asrDiagnostic,
+                        catalogFailures,asrQueueUnavailable,onDismiss={showAsrDiagnostic=false},
+                        onRequestQuarantine={confirmQuarantine=true},onFullDiagnostic={diagnoseAsr(true)},
+                        onCancel={operation?.cancel()})
+                    if(confirmQuarantine)ArchiveAsrQuarantineDialog(busy,
+                        onConfirm={confirmQuarantine=false;quarantineAsrQueue()},
+                        onDismiss={confirmQuarantine=false})
                     if(autoQueueWarning&&!asrQueueUnavailable)Text(stringResource(R.string.archive_auto_asr_deferred),style=MaterialTheme.typography.bodySmall)
-                    if(showAutoSettings)AlertDialog(onDismissRequest={showAutoSettings=false},
-                        title={Text(stringResource(R.string.archive_auto_asr_settings))},
-                        text={Column(Modifier.verticalScroll(rememberScrollState())){
-                            Text(stringResource(R.string.archive_auto_asr_notice))
-                            for(mode in AutoAsrPolicy.Mode.entries)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                                RadioButton(selected=autoAsr.mode==mode,enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(mode=mode))})
-                                Text(stringResource(when(mode){
-                                    AutoAsrPolicy.Mode.MANUAL->R.string.archive_auto_asr_manual
-                                    AutoAsrPolicy.Mode.AFTER_IMPORT->R.string.archive_auto_asr_after
-                                    AutoAsrPolicy.Mode.SCHEDULED->R.string.archive_auto_asr_scheduled
-                                }))
-                            }
-                            if(autoAsr.mode==AutoAsrPolicy.Mode.SCHEDULED)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                                TextButton(enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(hour=(autoAsr.hour+23)%24))}){Text("−")}
-                                Text(stringResource(R.string.archive_auto_asr_hour,autoAsr.hour))
-                                TextButton(enabled=!busy,onClick={updateAutoAsr(autoAsr.copy(hour=(autoAsr.hour+1)%24))}){Text("+")}
-                            }
-                            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                                Checkbox(checked=autoAsr.chargingOnly,enabled=!busy,onCheckedChange={updateAutoAsr(autoAsr.copy(chargingOnly=it))})
-                                Text(stringResource(R.string.archive_auto_asr_charging))
-                            }
-                            if(autoAsr.mode==AutoAsrPolicy.Mode.SCHEDULED){
-                                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                                    Checkbox(checked=asrReminderEnabled,enabled=!busy,onCheckedChange=::toggleAsrReminder)
-                                    Text(stringResource(R.string.archive_asr_schedule_reminder))
-                                }
-                                Text(stringResource(R.string.archive_asr_schedule_reminder_note),style=MaterialTheme.typography.bodySmall)
-                            }
-                            Text(stringResource(R.string.archive_auto_asr_min_battery))
-                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                for(value in AutoAsrPolicy.BATTERY_OPTIONS)FilterChip(
-                                    selected=autoAsr.minimumBattery==value,enabled=!busy,
-                                    onClick={updateAutoAsr(autoAsr.copy(minimumBattery=value))},
-                                    label={Text("$value%")})
-                            }
-                        }},
-                        confirmButton={TextButton(onClick={showAutoSettings=false;maybeAutoAsr()}){Text(stringResource(R.string.close))}})
-                    val queueNames=remember(rows){rows.associateBy{it.id}}
+                    if(showAutoSettings)ArchiveAutoAsrSettingsDialog(autoAsr,busy,asrReminderEnabled,
+                        onMode={mode->updateAutoAsr(autoAsr.copy(mode=mode))},
+                        onHourDelta={delta->updateAutoAsr(autoAsr.copy(hour=(autoAsr.hour+delta+24)%24))},
+                        onCharging={updateAutoAsr(autoAsr.copy(chargingOnly=it))},onReminder=::toggleAsrReminder,
+                        onBattery={updateAutoAsr(autoAsr.copy(minimumBattery=it))},
+                        onDismiss={showAutoSettings=false},onClose={showAutoSettings=false;maybeAutoAsr()})
                     pendingQueue?.let { q ->
-                        Text(stringResource(R.string.archive_queue_progress,q.completed,q.ids.size))
-                        Text(stringResource(R.string.archive_queue_counts,q.recognized,q.existing,q.skipped,q.unclassified))
-                        q.currentId?.let{id->
-                            Text(stringResource(R.string.archive_queue_current,queueNames[id]?.displayName
-                                ?:stringResource(R.string.archive_queue_missing)),maxLines=1)
-                        }
-                        LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
-                        if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { runBatch() }) { Text(stringResource(R.string.archive_queue_resume)) }
-                            TextButton(enabled=q.remaining>0,onClick = { confirmSkip=q }) { Text(stringResource(R.string.archive_queue_skip)) }
-                            TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.archive_queue_clear)) }
-                        }
-                        if(!busy&&q.remaining>0)OutlinedButton(onClick={confirmBackgroundAsr=q}){
-                            Text(stringResource(R.string.archive_asr_background_start))
-                        }
+                        ArchiveAsrQueuePanel(q,rows,busy,onResume={runBatch()},onSkip={confirmSkip=it},
+                            onClear={confirmClear=true},onBackground={confirmBackgroundAsr=it})
                     }
                     confirmBackgroundAsr?.let{q->
                         AlertDialog(onDismissRequest={confirmBackgroundAsr=null},

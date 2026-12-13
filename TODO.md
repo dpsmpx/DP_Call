@@ -1,6 +1,6 @@
 # TODO — DP Call
 
-## Активно: оптимизация (O6, 13.12.2026)
+## Активно: оптимизация (O7, 13.12.2026)
 
 - [x] Проверить последние CI: M77 integration, M78–M80 SUCCESS.
 - [x] Инвентаризировать размер исходников по дереву последнего M80 (611 объектов, дерево не усечено).
@@ -28,7 +28,11 @@
 - [x] O6: заменить heap/sort в TranscriptIndex двумя ограниченными массивами, исключить повторную проверку первого posting; сохранить порядок, фильтры, guard/cancellation.
 - [x] O6: выделить UnknownCallerWindow и playback panel; сохранить прежнее окно и раздельную дедупликацию уведомлений.
 - [x] O6: добавить реальные измерения APK/DEX/native/resources/assets в CI с SHA-256 и checkout.
-- [ ] Подтвердить 11 JVM и 4 Python теста O6 и интеграцию. Сравнить реальные APK size reports; RAM/CPU/батарея отдельно.
+- [x] O6 CI 49117251729: offline tooling, unit/lint, standard/Tor APK, size report, SIM isolation and experimental dialer SUCCESS; full LLM acceptance still running at O7 start.
+- [x] O7: выделить locked UI, ASR status, diagnostic/quarantine dialogs, auto-ASR settings и queue panel; credential/recovery, cancellation and authorization remain in Activity.
+- [x] O7: не создавать карту записей без current queue ID; сохранить lookup by UUID и прежнюю подпись отсутствующей записи.
+- [x] O7: статически сверить полный мультимножество ссылок R.string до/после (RU/EN unchanged); актуализировать устаревшие статусы CI в аудите и roadmap.
+- [ ] Завершить CI O6 и O7, интеграцию и сравнение APK size reports; RAM/CPU/батарея отдельно.
 - [ ] Следующие блоки: разделить ArchiveActivity (193370 байт), CallManager (85080), HomeScreen (66215), CallScreen (39164), EncryptedArchiveStore (32034), AuthorizedArchive (23710); разделять UI от IO и состояния, не ослаблять блокировки или проверку свежести.
 - [ ] Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
