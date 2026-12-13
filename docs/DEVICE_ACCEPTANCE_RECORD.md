@@ -1,0 +1,58 @@
+# Manual SIM dialer acceptance record
+
+The experimental dialer still requires physical-device acceptance. This tool
+records human observations against an exact APK and does not install an APK,
+invoke ADB, place calls, change roles or grant permissions. It never approves
+production. The local LLM host/standalone/integrated QA is a separate scope;
+its local_llm_* cases are deliberately not included in this dialer record.
+
+## Procedure
+
+1. Obtain the experimental dialer APK, SHA256SUMS.txt and QA_REPORT.json
+   from the same CI artifact. Review the build provenance and exact checkout
+   commit; SHA256 alone does not establish publisher authenticity. Follow
+   EXPERIMENTAL_DIALER_QA.md for signature/manifest verification and safety.
+2. On the test workstation, create a fresh template using the actual Android SDK
+   level (example: 35):
+
+       python3 scripts/device-acceptance.py --qa-report QA_REPORT.json --apk DP_Call-EXPERIMENTAL-dialer-debug.apk --template-sdk 35 --output device-record.json
+
+3. Fill device.oem_version with the OEM and OS version (not a serial, account,
+   device ID or telephone number). Use consenting devices and non-emergency
+   test numbers. For each case record PASS, FAIL, BLOCKED or NOT_TESTED.
+   PASS/FAIL/BLOCKED require a short factual observation. Leave unexecuted
+   cases NOT_TESTED. Never perform emergency testing outside an approved lab.
+   Set approved_emergency_lab only when that condition is actually met.
+4. Save the original stock dialer restoration result and verify the completed
+   record against the same artifact:
+
+       python3 scripts/device-acceptance.py --qa-report QA_REPORT.json --apk DP_Call-EXPERIMENTAL-dialer-debug.apk --summarize device-record.json --output device-summary.json
+
+The summary contains exact checkout and APK SHA256, SDK/band, counts and
+unresolved case IDs, but not free-form observations or OEM/version. Output
+files are create-only. Malformed JSON, duplicate keys, unexpected fields,
+mismatched APKs, missing cases and invalid outcomes are rejected. The source
+report is required to remain entirely NOT_TESTED; it is not a substitute for
+the manual record.
+
+Keep one separate record for every test device and artifact revision; do not
+combine different APKs into one result. Bands 26–28, 29–33 and 34–35 match the
+current dialer preflight. Newer SDKs are recorded outside the planned matrix
+until explicitly added. Verify Redmi/HyperOS and other vendor-specific behavior
+separately. A blocked or missing case does not count as a pass.
+
+The script enforces structural limits, not truthfulness or automated PII
+redaction. Review free-form observations locally before sharing; do not put
+phone numbers, names, transcripts, call recordings, serials or other private
+information in either file. Do not upload records automatically. The summary
+does not authenticate the human tester, establish which APK was installed on
+the device, or prove that any physical test happened.
+
+## Development checkpoint
+
+Independent acceptance tooling following the M72 development snapshot.
+No app, permissions, native runtime, CI policy or release changes. Thirteen
+synthetic Python regression tests are included in the existing dialer QA
+test entry point. Physical tests remain NOT_TESTED until a human executes
+them. Next: collect actual device reports for the latest accepted experimental
+APK and review remaining failures/blocked cases before any role promotion.
