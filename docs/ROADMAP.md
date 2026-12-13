@@ -58,3 +58,5 @@ M82: M81 unit/lint SUCCESS, full CI pending at start. Extend chooser to saved pe
 M83: M81/M82 and structural integration full CI SUCCESS. Explicit optional pre-call SIM account selection in experimental dialer API29+, scoped one-use choice, unchanged account list and exact input recheck; emergency/service/system routes unchanged. CI pending. [Details](CONTACT_ROUTING.md).
 
 M84: M83 Android unit/lint, APK and experimental dialer SUCCESS; native QA pending at start. Local P2P incoming block rules and settings, silent relay offer/missed suppression and explicit manual rejection after signature validation. [TEL-06](CALL_BLOCKING.md). SIM screening remains separate. CI M84 pending.
+
+M85: M83 full CI 49138227417 SUCCESS. Both parallel M84 branches consolidated with original parents, independent P2P block list and SIM screening preserved. Added bounded explicit local rules file import, immutable preview and existing manual rules priority. [SIM screening](LOCAL_CALL_SCREENING.md). Full integration CI pending; no release.

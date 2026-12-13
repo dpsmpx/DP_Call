@@ -264,6 +264,11 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                 }
                 ContactRouteGlobalSettings()
                 PeerBlockSettings()
+                if (com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_DIALER && android.os.Build.VERSION.SDK_INT >= 29) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.LocalScreeningActivity::class.java))
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.screening_title)) }
+                }
                 AdvancedSettings(onManualInvite = onManualInvite)
             }
         },
