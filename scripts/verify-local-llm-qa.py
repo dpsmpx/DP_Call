@@ -44,7 +44,31 @@ def apk(path,library,manifest):
         require(0<len(z.read("assets/llama-LICENSE.txt"))<=65536,"Missing license")
         require(not any(n.lower().endswith(".gguf") for n in names),"Bundled weights")
 
-def ordinary(path):
+def integrated(path,library,manifest):
+    root=ET.parse(manifest).getroot()
+    require(root.get("package")=="com.dpsmpx.dpcall.debug","Not a debug DP Call APK")
+    services=[s for s in root.iter("service") if s.get(NS+"name","").endswith(".llmqa.GenerationService")]
+    require(len(services)==1 and services[0].get(NS+"isolatedProcess")=="true" and
+            services[0].get(NS+"exported")=="false" and services[0].get(NS+"process")==":llm_worker","Worker isolation missing")
+    activities=[s for s in root.iter("activity") if s.get(NS+"name","").endswith(".llmqa.QaActivity")]
+    require(len(activities)==1 and activities[0].get(NS+"exported")=="false","QA activity exposed")
+    require(not any(s.tag.startswith("uses-permission") and s.get(NS+"name") in
+        ("android.permission.CALL_PHONE","android.permission.READ_CALL_LOG") for s in root),"Dialer role leaked")
+    with zipfile.ZipFile(path) as z:
+        names=z.namelist()
+        require([n for n in names if n.startswith("lib/") and n.endswith("/libdpcall_llm_qa.so")]==[LIB],"Wrong QA ABI")
+        digest=hashlib.sha256(library.read_bytes()).hexdigest()
+        require(hashlib.sha256(z.read(LIB)).hexdigest()==digest,"Packaged ELF changed")
+        require(z.read("assets/llama-sha256.txt").decode().strip()==digest,"Digest notice mismatch")
+        require(z.read("assets/llama-revision.txt").decode().strip()==PIN,"Revision mismatch")
+        require(0<len(z.read("assets/llama-LICENSE.txt"))<=65536,"Missing license")
+        require(not any(n.lower().endswith(".gguf") for n in names),"Bundled weights")
+
+def ordinary(path,manifest=None):
+    if manifest:
+        root=ET.parse(manifest).getroot()
+        require(not any(".llmqa." in n.get(NS+"name","") or n.get(NS+"process")==":llm_worker"
+            for n in root.iter()),"QA components leaked into ordinary APK")
     with zipfile.ZipFile(path) as z:
         require(not any("dpcall_llm_qa" in n or n.startswith("assets/llama-") or n.lower().endswith(".gguf") for n in z.namelist()),"LLM leaked into ordinary APK")
 
@@ -55,8 +79,10 @@ if __name__=="__main__":
     p.add_argument("--apk",type=Path)
     p.add_argument("--manifest",type=Path)
     p.add_argument("--ordinary",type=Path)
+    p.add_argument("--integrated",type=Path)
     a=p.parse_args()
-    if a.ordinary: ordinary(a.ordinary)
+    if a.ordinary: ordinary(a.ordinary,a.manifest)
+    elif a.integrated: integrated(a.integrated,a.elf,a.manifest)
     elif a.apk: apk(a.apk,a.elf,a.manifest)
     else: elf(a.elf,a.readelf)
     print("LLM QA packaging check passed (no inference)")

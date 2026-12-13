@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -32,6 +34,22 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
+// The same audited binary and Java worker as the standalone LLM QA harness.
+val experimentalLlm = providers.gradleProperty("experimentalLlm").orNull == "true"
+require(!experimentalLlm || !project.hasProperty("experimentalDialer")) {
+    "Build SIM dialer QA and LLM QA separately"
+}
+val llmQaOutput = rootProject.layout.buildDirectory.dir("llm-qa").get().asFile
+if (experimentalLlm) {
+    val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")
+    val notices = llmQaOutput.resolve("assets")
+    require(library.isFile && notices.resolve("llama-revision.txt").readText().trim() ==
+        "d3146f2b56c2db4711ac8391871c9e529d1946d7")
+    val digest = MessageDigest.getInstance("SHA-256").digest(library.readBytes())
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+    require(digest == notices.resolve("llama-sha256.txt").readText().trim())
+    require(notices.resolve("llama-LICENSE.txt").length() > 0)
+}
 android {
     namespace = "com.dpsmpx.dpcall"
     compileSdk = 35
@@ -88,6 +106,7 @@ android {
     buildTypes {
         release {
             buildConfigField("boolean", "EXPERIMENTAL_DIALER", "false")
+            buildConfigField("boolean", "EXPERIMENTAL_LLM", "false")
             // -PnoMinify собирает ту же версию без R8 — для сравнения при поиске ошибок.
             val minify = !project.hasProperty("noMinify")
             isMinifyEnabled = minify
@@ -110,12 +129,24 @@ android {
             buildConfigField("boolean", "EXPERIMENTAL_DIALER", project.hasProperty("experimentalDialer").toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "EXPERIMENTAL_LLM", experimentalLlm.toString())
+            if (experimentalLlm) ndk { abiFilters += "arm64-v8a" }
         }
     }
 
     // Only the opted-in debug APK is eligible for the dialer role.
     if (project.hasProperty("experimentalDialer")) {
         sourceSets.getByName("debug").manifest.srcFile("src/experimentalDialer/AndroidManifest.xml")
+    }
+
+    if (experimentalLlm) {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/experimentalLlm/AndroidManifest.xml")
+            java.srcDir(rootProject.file("llm-qa/src/main/java"))
+            jniLibs.srcDir(llmQaOutput.resolve("jniLibs"))
+            assets.srcDir(llmQaOutput.resolve("assets"))
+        }
+        packaging.jniLibs.keepDebugSymbols += "**/libdpcall_llm_qa.so"
     }
 
     compileOptions {

@@ -135,3 +135,6 @@ CI #163 host reference and QA APK SUCCESS, #164 archive contract SUCCESS. Compar
 
 ## M70 — local language model shelf and selection follow-up
 CI #166 passed; compare baseline 5/8 Q4, 6/8 Q8, all executed. Run original and four holdout cases (24 total), compare exact sets without changing parser. In main model manager import exact Q4/Q8 via SAF, inspect state/bytes, explicit verification, wrong format/digest, low space, cancellation/background, corrupt file and confirmed removal. ASR models and archive remain untouched; no inference in normal APK. Device acceptance NOT RUN.
+
+## M71 — integrated DP Call debug local model QA (NOT RUN on device)
+CI #167 passed. Build separately with -PexperimentalLlm=true (not experimentalDialer). Open models screen, import exact Q4/Q8, run synthetic QA from shelf, confirm actual isolated PID/UID, no archive, no signaling initialization in worker, verify RAM/refusal/timings/VmHWM, cancel/background and restart. Ordinary and SIM dialer builds exclude QA components. No private transcript inference. Report absent-fact quality separately.

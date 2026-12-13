@@ -21,8 +21,10 @@ public final class GenerationService extends Service {
     private final AtomicBoolean started=new AtomicBoolean();
     private Handler handler;
     private Messenger endpoint;
-    private static boolean isolated(){
-        return Process.myUid()%100000>=90000&&Process.myUid()%100000<=99999&&"com.dpsmpx.dpcall.llmqa:llm_worker".equals(Application.getProcessName());
+    private boolean isolated(){
+        if(Build.VERSION.SDK_INT<28)return false;
+        return Process.myUid()%100000>=90000&&Process.myUid()%100000<=99999&&
+            (getPackageName()+":llm_worker").equals(Application.getProcessName());
     }
     private void exit(){if(isolated())Process.killProcess(Process.myPid());}
     @Override public void onCreate(){
@@ -47,7 +49,7 @@ public final class GenerationService extends Service {
             new Thread(()->{
                 byte[] result=null;
                 try(ParcelFileDescriptor owned=input){
-                    long size=verify(owned,FixtureContract.SHA[model]);
+                    long size=verify(owned,FixtureContract.SHA[model],FixtureContract.BYTES[model]);
                     ActivityManager manager=getSystemService(ActivityManager.class);
                     ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
                     if(manager==null)throw new IOException();
@@ -56,7 +58,7 @@ public final class GenerationService extends Service {
                     System.loadLibrary("dpcall_llm_qa");
                     result=generate(owned.getFd(),FixtureContract.prompt(fixture));
                     FixtureContract.decode(result,fixture);
-                    send(reply,result);
+                    send(reply,result,peakRssKiB(),info.availMem);
                 }catch(Exception|LinkageError failure){send(reply,null);}
                 catch(OutOfMemoryError fatal){exit();}
                 finally{
@@ -71,9 +73,9 @@ public final class GenerationService extends Service {
         }
         return true;
     }
-    private static long verify(ParcelFileDescriptor fd,String expected)throws Exception{
+    private static long verify(ParcelFileDescriptor fd,String expected,long expectedBytes)throws Exception{
         StructStat before=Os.fstat(fd.getFileDescriptor());
-        if(!OsConstants.S_ISREG(before.st_mode)||before.st_size<24||before.st_size>FixtureContract.MAX_BYTES)
+        if(!OsConstants.S_ISREG(before.st_mode)||before.st_size!=expectedBytes||before.st_size<24||before.st_size>FixtureContract.MAX_BYTES)
             throw new IOException();
         if((Os.fcntlInt(fd.getFileDescriptor(),OsConstants.F_GETFL,0)&OsConstants.O_ACCMODE)!=OsConstants.O_RDONLY)
             throw new IOException();
@@ -99,10 +101,29 @@ public final class GenerationService extends Service {
         Os.lseek(fd.getFileDescriptor(),0,OsConstants.SEEK_SET);
         return count;
     }
-    private static void send(Messenger reply,byte[] result){
+    // VmHWM is process peak RSS including ART/JNI, not PSS or whole-device RAM.
+    // Android may deny this proc entry: report unavailable, never substitute a guess.
+    private static long peakRssKiB(){
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader("/proc/self/status"))){
+            String line;
+            while((line=reader.readLine())!=null){
+                if(line.startsWith("VmHWM:")){
+                    String[] fields=line.trim().split("\\s+");
+                    if(fields.length==3&&fields[2].equals("kB")){
+                        long value=Long.parseLong(fields[1]);
+                        return value>0?value:-1L;
+                    }
+                    break;
+                }
+            }
+        }catch(Exception ignored){}
+        return -1L;
+    }
+    private static void send(Messenger reply,byte[] result){send(reply,result,-1L,-1L);}
+    private static void send(Messenger reply,byte[] result,long peak,long available){
         if(reply==null)return;
         Message message=Message.obtain(null,result==null?FixtureContract.FAILED:FixtureContract.RESULT);
-        if(result!=null){Bundle b=new Bundle();b.putByteArray("frame",result);message.setData(b);}
+        if(result!=null){Bundle b=new Bundle();b.putByteArray("frame",result);b.putLong("peak_rss_kib",peak);b.putLong("available_before",available);message.setData(b);}
         try{reply.send(message);}catch(RemoteException ignored){}
     }
     @Override public void onDestroy(){exit();super.onDestroy();}

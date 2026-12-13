@@ -935,4 +935,5 @@
     <string name="archive_llm_source">Открыть закреплённый источник модели</string>
     <string name="archive_llm_import">Импортировать точный GGUF</string>
     <string name="archive_llm_refresh">Обновить состояние файлов</string>
+    <string name="archive_llm_device_qa">Запустить синтетические испытания на устройстве</string>
 </resources>

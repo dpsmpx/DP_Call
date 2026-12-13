@@ -936,4 +936,5 @@
     <string name="archive_llm_source">Open pinned model source</string>
     <string name="archive_llm_import">Import exact GGUF</string>
     <string name="archive_llm_refresh">Refresh file status</string>
+    <string name="archive_llm_device_qa">Run synthetic device QA</string>
 </resources>

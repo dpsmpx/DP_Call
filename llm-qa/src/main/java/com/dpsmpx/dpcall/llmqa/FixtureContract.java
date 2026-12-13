@@ -10,6 +10,7 @@ import java.util.Locale;
 final class FixtureContract {
     static final int RUN=1, CANCEL=2, RESULT=3, FAILED=4;
     static final long MAX_BYTES=800L*1024*1024, RAM_RESERVE=768L*1024*1024, WATCHDOG=180000L;
+    static final long[] BYTES={396705472L,639446688L};
     static final String[] SHA={
         "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
         "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"};

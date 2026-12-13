@@ -103,6 +103,16 @@ class LocalLlmModelsActivity:ComponentActivity(){
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text(stringResource(R.string.archive_llm_notice))
+                if(com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_LLM &&
+                    android.os.Build.VERSION.SDK_INT>=28 && android.os.Process.is64Bit() &&
+                    android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")){
+                    OutlinedButton(enabled=!busy&&!picking&&states.values.any{
+                        it.state==ModelFileState.PRESENT_UNVERIFIED||it.state==ModelFileState.VERIFIED
+                    },onClick={
+                        try{startActivity(Intent().setClassName(packageName,"com.dpsmpx.dpcall.llmqa.QaActivity"))}
+                        catch(_:Exception){failure=true}
+                    }){Text(stringResource(R.string.archive_llm_device_qa))}
+                }
                 Text(stringResource(R.string.archive_llm_storage,
                     Formatter.formatShortFileSize(this@LocalLlmModelsActivity,states.values.sumOf{it.storedBytes})))
                 if(busy){

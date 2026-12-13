@@ -10,6 +10,10 @@ import com.dpsmpx.dpcall.util.Diagnostics
 class DpCallApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The isolated native QA worker must never start DP Call's diagnostics,
+        // databases, signaling, notifications or listening service.
+        if (android.os.Build.VERSION.SDK_INT >= 28 &&
+            getProcessName() == packageName + ":llm_worker") return
         Diagnostics.install(this)
         CallNotifications.ensureChannels(this)
         CallManager.init(this)

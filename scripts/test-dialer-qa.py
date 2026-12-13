@@ -98,7 +98,8 @@ class QaTests(unittest.TestCase):
                          "local_llm_host_resource_measurement","local_llm_evidence_selection_bounds",
                          "local_llm_evidence_selection_freshness","local_llm_actual_selector_benchmark",
                          "local_llm_unselected_context_freshness","local_llm_model_shelf_import_verify_remove",
-                         "local_llm_model_shelf_isolation_and_cancel"}.issubset(qa.MANUAL_CASES))
+                         "local_llm_model_shelf_isolation_and_cancel","local_llm_integrated_debug_worker",
+                         "local_llm_integrated_device_resources"}.issubset(qa.MANUAL_CASES))
         self.assertIn("emergency_routing_approved_lab_only",qa.MANUAL_CASES)
         result=qa.report(self.apk,self.sums,"b"*40,"analyzer","signer",
                          execute=lambda args:"<manifest/>" if args[0]=="analyzer" else "")
