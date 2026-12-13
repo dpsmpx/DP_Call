@@ -62,3 +62,5 @@ M84: M83 Android unit/lint, APK and experimental dialer SUCCESS; native QA pendi
 M85: M83 full CI 49138227417 SUCCESS. Both parallel M84 branches consolidated with original parents, independent P2P block list and SIM screening preserved. Added bounded explicit local rules file import, immutable preview and existing manual rules priority. [SIM screening](LOCAL_CALL_SCREENING.md). Full integration CI pending; no release.
 
 M86: both M84 Android checks and M85 unit/lint SUCCESS. Add separate Android system blocked-number status, explicit confirmed single insert through BlockedNumberContract, fail-closed writes and native management/unblocking. No implicit sync with local rules, no public datasets. CI pending. [Details](LOCAL_CALL_SCREENING.md).
+
+M87: both M84 full CI SUCCESS, M85 Android checks and M86 unit/lint SUCCESS at start. Local dataset import with bounded exact-number payload, metadata and digest verification, explicit rights acknowledgement, separate inactive snapshots and rollback/remove; manual rule priority. No bundled data or remote download. CI pending. [Format](SCREENING_DATASET.md).

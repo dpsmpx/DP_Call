@@ -1,0 +1,14 @@
+<resources>
+    <string name="dataset_title">Дополнительная база фильтрации</string>
+    <string name="dataset_notice">Отдельная локальная база. Ручные разрешения и блокировки имеют приоритет. Необходимо включить локальный фильтр и базу. Номера не передаются за пределы устройства.</string>
+    <string name="dataset_none">База не установлена</string>
+    <string name="dataset_enable">Использовать установленную базу</string>
+    <string name="dataset_import">Импорт файла проверяемого формата</string>
+    <string name="dataset_rollback">Восстановить предыдущий снимок (выключен)</string>
+    <string name="dataset_remove">Удалить базу и предыдущий снимок</string>
+    <string name="dataset_remove_confirm">Удалить оба снимка базы? Ручные правила сохранятся.</string>
+    <string name="dataset_error">База недоступна или операция не выполнена. Проверьте файл, хеш, роль и настройки.</string>
+    <string name="dataset_verify_notice">SHA-256 данных совпадает с манифестом файла. Это не подтверждает подлинность издателя или право на распространение. После установки база выключена.</string>
+    <string name="dataset_rights">Я проверил источник и право использования этой базы.</string>
+    <string name="dataset_metadata">Источник: %1$s\nURL: %2$s\nЛицензия: %3$s\nВерсия: %4$s\nОхват: %5$s\nАвторство: %6$s\nSHA-256: %7$s\nНомеров: %8$d</string>
+</resources>

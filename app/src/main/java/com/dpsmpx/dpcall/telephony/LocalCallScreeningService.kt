@@ -49,12 +49,15 @@ class LocalCallScreeningService : CallScreeningService() {
                     val role = ScreeningRole.held(this@LocalCallScreeningService)
                     val rules = if (role) LocalScreeningStore(this@LocalCallScreeningService).read() else null
                     // Classify only an explicit candidate. The system alone knows emergency routing.
-                    val matched = LocalScreeningPolicy.shouldBlock(rules, role, true, true, raw, false)
+                    val datasets = ScreeningDatasetStore(this@LocalCallScreeningService)
+                    val matched = com.dpsmpx.dpcall.archive.ScreeningDataset.blocks(rules,
+                        if (rules?.enabled == true) datasets.read() else null, role, true, true, raw, false)
                     if (!matched) false else {
                         val emergency = emergency(raw)
                         val latest = LocalScreeningStore(this@LocalCallScreeningService).read()
-                        LocalScreeningPolicy.shouldBlock(latest, ScreeningRole.held(this@LocalCallScreeningService),
-                            true, true, raw, emergency)
+                        com.dpsmpx.dpcall.archive.ScreeningDataset.blocks(latest,
+                            if (latest?.enabled == true) datasets.read() else null,
+                            ScreeningRole.held(this@LocalCallScreeningService), true, true, raw, emergency)
                     }
                 } catch (_: RuntimeException) { false }
             }
