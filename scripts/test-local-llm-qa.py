@@ -19,7 +19,7 @@ class PackagingTest(unittest.TestCase):
         self.lib.write_bytes(b"fixture")
         self.apk=self.root/"fixture.apk"
         self.manifest=self.root/"manifest.xml"
-        self.xml='<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.dpsmpx.dpcall.debug"><application><service android:name="com.dpsmpx.dpcall.llmqa.GenerationService" android:exported="false" android:isolatedProcess="true" android:process=":llm_worker"/><activity android:name="com.dpsmpx.dpcall.llmqa.QaActivity" android:exported="false"/></application></manifest>'
+        self.xml='<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.dpsmpx.dpcall.debug"><application><service android:name=".archive.platform.BackgroundAsrService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="dataSync"/><service android:name=".call.CallService" android:exported="false" android:foregroundServiceType="microphone|phoneCall"/><service android:name=".call.ListenService" android:exported="false" android:foregroundServiceType="remoteMessaging"/><service android:name="com.dpsmpx.dpcall.llmqa.GenerationService" android:exported="false" android:isolatedProcess="true" android:process=":llm_worker"/><activity android:name="com.dpsmpx.dpcall.llmqa.QaActivity" android:exported="false"/></application></manifest>'
     def write(self,extra=None):
         data={verify.LIB:self.lib.read_bytes(),"assets/llama-sha256.txt":hashlib.sha256(self.lib.read_bytes()).hexdigest(),
               "assets/llama-revision.txt":verify.PIN,"assets/llama-LICENSE.txt":"MIT fixture"}
@@ -52,4 +52,48 @@ class PackagingTest(unittest.TestCase):
     def test_integrated_rejects_dialer_permission(self):
         self.write();self.manifest.write_text(self.xml.replace("<application>",'<uses-permission android:name="android.permission.CALL_PHONE"/><application>'))
         with self.assertRaises(ValueError):verify.integrated(self.apk,self.lib,self.manifest)
+    def test_foreground_service_missing_or_duplicate(self):
+        import xml.etree.ElementTree as ET
+        for name in verify.FOREGROUND_TYPES:
+            for duplicate in (False,True):
+                self.write()
+                root=ET.fromstring(self.xml)
+                app=root.find("application")
+                service=next(s for s in app.findall("service") if verify.service_name(s)==name)
+                if duplicate:
+                    app.append(ET.fromstring(ET.tostring(service)))
+                else:
+                    app.remove(service)
+                ET.ElementTree(root).write(self.manifest,encoding="unicode")
+                with self.assertRaises(ValueError):verify.integrated(self.apk,self.lib,self.manifest)
+
+    def test_foreground_service_type_and_visibility(self):
+        import xml.etree.ElementTree as ET
+        for name in verify.FOREGROUND_TYPES:
+            for key,value in (("foregroundServiceType",""),("foregroundServiceType","location"),("exported","true")):
+                self.write()
+                root=ET.fromstring(self.xml)
+                service=next(s for s in root.iter("service") if verify.service_name(s)==name)
+                service.set(verify.NS+key,value)
+                ET.ElementTree(root).write(self.manifest,encoding="unicode")
+                with self.assertRaises(ValueError):verify.integrated(self.apk,self.lib,self.manifest)
+
+    def test_foreground_asr_stop_with_task(self):
+        self.write();self.manifest.write_text(self.xml.replace('stopWithTask="true"','stopWithTask="false"'))
+        with self.assertRaises(ValueError):verify.integrated(self.apk,self.lib,self.manifest)
+
+    def test_foreground_service_types_order_and_qualified_names(self):
+        self.write()
+        xml=self.xml.replace("microphone|phoneCall","phoneCall|microphone")
+        for name in verify.FOREGROUND_TYPES:
+            xml=xml.replace('android:name="'+name.removeprefix("com.dpsmpx.dpcall")+'"','android:name="'+name+'"')
+        self.manifest.write_text(xml)
+        verify.integrated(self.apk,self.lib,self.manifest)
+
+    def test_overlay_matches_main_manifest(self):
+        import xml.etree.ElementTree as ET
+        repo=Path(__file__).resolve().parent.parent
+        for path in ("app/src/main/AndroidManifest.xml","app/src/experimentalLlm/AndroidManifest.xml"):
+            verify.verify_foreground_services(ET.parse(repo/path).getroot())
+
 if __name__=="__main__":unittest.main()

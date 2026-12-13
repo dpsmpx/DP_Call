@@ -37,6 +37,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # The PR merge commit's first parent is the exact tested base.
+          fetch-depth: 2
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
@@ -266,12 +268,13 @@ jobs:
         id: llm-scope
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_llm)
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           if [ "$MANUAL" = true ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git fetch --no-tags --depth=2 origin "$HEAD_SHA"
-          if ! git diff --quiet "$HEAD_SHA^" "$HEAD_SHA" -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py scripts/local-llm-smoke.py scripts/local-llm-benchmark.py scripts/local-llm-evidence-benchmark.py app/src/experimentalLlm app/build.gradle.kts archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/LocalEvidenceSelection.kt archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/ExplicitFactEvidence.kt archive-core/src/test/kotlin/com/dpsmpx/dpcall/archive/EvidenceSelectionFixtures.kt settings.gradle.kts .github/workflows/build.yml; then
+          # Compare the entire tested PR, not only its most recent commit.
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          if ! git diff --quiet HEAD^1 HEAD -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py scripts/test-local-llm-qa.py scripts/local-llm-smoke.py scripts/local-llm-benchmark.py scripts/local-llm-evidence-benchmark.py app/src/experimentalLlm app/src/main/AndroidManifest.xml app/src/main/java/com/dpsmpx/dpcall/DpCallApplication.kt app/src/main/java/com/dpsmpx/dpcall/archive/ui/LocalLlmModelsActivity.kt app/build.gradle.kts archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/LocalEvidenceSelection.kt archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/ExplicitFactEvidence.kt archive-core/src/test/kotlin/com/dpsmpx/dpcall/archive/EvidenceSelectionFixtures.kt settings.gradle.kts .github/workflows/build.yml; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 

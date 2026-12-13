@@ -44,9 +44,31 @@ def apk(path,library,manifest):
         require(0<len(z.read("assets/llama-LICENSE.txt"))<=65536,"Missing license")
         require(not any(n.lower().endswith(".gguf") for n in names),"Bundled weights")
 
+FOREGROUND_TYPES={
+    "com.dpsmpx.dpcall.archive.platform.BackgroundAsrService":{"dataSync"},
+    "com.dpsmpx.dpcall.call.CallService":{"microphone","phoneCall"},
+    "com.dpsmpx.dpcall.call.ListenService":{"remoteMessaging"},
+}
+
+def service_name(node):
+    name=node.get(NS+"name","")
+    return "com.dpsmpx.dpcall"+name if name.startswith(".") else name
+
+def verify_foreground_services(root):
+    for name,types in FOREGROUND_TYPES.items():
+        matches=[s for s in root.iter("service") if service_name(s)==name]
+        require(len(matches)==1,"Missing or duplicate foreground service: "+name)
+        service=matches[0]
+        require(service.get(NS+"exported")=="false","Foreground service exported: "+name)
+        actual=service.get(NS+"foregroundServiceType","").split("|")
+        require(set(actual)==types and len(actual)==len(types),"Incorrect foreground service types: "+name)
+        if name.endswith(".BackgroundAsrService"):
+            require(service.get(NS+"stopWithTask")=="true","ASR must stop with task")
+
 def integrated(path,library,manifest):
     root=ET.parse(manifest).getroot()
     require(root.get("package")=="com.dpsmpx.dpcall.debug","Not a debug DP Call APK")
+    verify_foreground_services(root)
     services=[s for s in root.iter("service") if s.get(NS+"name","").endswith(".llmqa.GenerationService")]
     require(len(services)==1 and services[0].get(NS+"isolatedProcess")=="true" and
             services[0].get(NS+"exported")=="false" and services[0].get(NS+"process")==":llm_worker","Worker isolation missing")
