@@ -126,3 +126,6 @@ See LOCAL_LLM_REFERENCE.md. Check debug-only separate application ID, no permiss
 
 ## M67 — real host benchmark (pending CI)
 M66 native host/ARM64 compiled and ELF audit passed; QA APK configuration failed at MessageDigest import. Verify eight host synthetic cases and separate execution/quality outcomes, actual native peak RSS and timings, source/weight cache reuse, digest refusal and no weight packaging. Host report not Android acceptance.
+
+## M68 — evidence selection boundary (no model connection)
+Verify bounded whole-source prompt, role-delimiter escaping, no source UUID/fingerprint in prompt, only known distinct IDs or UNKNOWN, reject incomplete output and stale/corrected sources; auth/cancellation, global budget remainder and result-cap regression. No user text sent to QA app. Physical acceptance NOT RUN.
