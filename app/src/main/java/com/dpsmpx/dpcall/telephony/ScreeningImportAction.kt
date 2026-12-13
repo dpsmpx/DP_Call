@@ -41,7 +41,7 @@ internal fun ScreeningImportAction(rules: LocalScreeningPolicy.Rules?, enabled: 
                                 out.write(buffer,0,count)
                             }
                             out.toByteArray()
-                        } ?: error("No file")
+                        } ?: throw IllegalArgumentException("No file")
                         ScreeningRuleImport.preview(bytes,snapshot)
                     }
                 } catch (e: CancellationException) { throw e }
@@ -60,8 +60,8 @@ internal fun ScreeningImportAction(rules: LocalScreeningPolicy.Rules?, enabled: 
         val fresh = rules == plan.expected
         AlertDialog(onDismissRequest = { preview = null },
             title = { Text(stringResource(R.string.screening_import)) },
-            text = { Text(stringResource(if (fresh) R.string.screening_import_preview else R.string.screening_import_stale,
-                plan.added, plan.retained, plan.duplicates)) },
+            text = { Text(if (fresh) stringResource(R.string.screening_import_preview,
+                plan.added, plan.retained, plan.duplicates) else stringResource(R.string.screening_import_stale)) },
             confirmButton = { TextButton(enabled = enabled && fresh, onClick = {
                 onApply(plan) { preview = null }
             }) { Text(stringResource(R.string.done)) } },
