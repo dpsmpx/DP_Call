@@ -130,6 +130,7 @@ internal fun CallManager.onRelayMessageImpl(fromCode: String, message: CallMessa
 
 private fun CallManager.onRelayOffer(fromCode: String, message: CallMessage) {
     val signal = message.signal ?: return
+    if (PeerBlockStore.get(app).blocks(fromCode)) return
     if (signalHistory.wasFinished(message.id)) {
         // Наш отказ мог потеряться — вызывающий всё ещё повторяет приглашение.
         if (signalHistory.wasRejected(message.id)) {
@@ -180,6 +181,7 @@ private fun CallManager.onMissedNotice(fromCode: String, message: CallMessage) {
     if (now - message.ts > MISSED_MAX_AGE_MS || message.ts - now > RELAY_MESSAGE_MAX_AGE_MS) return
     scope.launch {
         contactsLoaded.await()
+        if (PeerBlockStore.get(app).blocks(fromCode)) return@launch
         val contact = contacts.firstOrNull { it.code.equals(fromCode, ignoreCase = true) }
         if (contact == null) {
             if (settings.contactsOnly.value) return@launch
