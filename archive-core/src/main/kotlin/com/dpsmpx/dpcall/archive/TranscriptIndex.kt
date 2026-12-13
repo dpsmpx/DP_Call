@@ -16,19 +16,7 @@ data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phras
  * phrase match bonus. Not morphology, semantic retrieval or a persistent FTS engine. */
 class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     private val rows = ArrayList<TranscriptHit>()
-    private class Posting {
-        private var values = IntArray(4)
-        var size = 0; private set
-        fun add(value: Int):Boolean {
-            if(size>0&&values[size-1]==value)return false
-            if (size == values.size) values = values.copyOf(size*2)
-            values[size++] = value
-            return true
-        }
-        fun contains(value: Int) = values.binarySearch(value,0,size) >= 0
-        operator fun get(index:Int):Int=values[index]
-    }
-    private val postings = HashMap<String,Posting>()
+    private val postings = HashMap<String,TranscriptPosting>()
     private var associations = 0L
     private var textUnits = 0L
     private var closed = false
@@ -45,7 +33,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
             if (textUnits > 32_000_000) throw IllegalStateException("Session index text capacity exceeded")
             rows.add(TranscriptHit(id,s.startMs,s.endMs,s.text,s.speaker))
             for (token in tokenSequence(s.text)) {
-                if(postings.getOrPut(token){Posting()}.add(index)&&++associations>5_000_000)
+                if(postings.getOrPut(token){TranscriptPosting()}.add(index)&&++associations>5_000_000)
                     throw IllegalStateException("Session index posting capacity exceeded")
             }
         }

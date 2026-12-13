@@ -1,6 +1,6 @@
 # TODO — DP Call
 
-## Активно: оптимизация (O10, 13.12.2026)
+## Активно: оптимизация (O11, 13.12.2026)
 
 - [x] Проверить последние CI: M77 integration, M78–M80 SUCCESS.
 - [x] Инвентаризировать размер исходников по дереву последнего M80 (611 объектов, дерево не усечено).
@@ -42,7 +42,11 @@
 - [x] O8 CI 49120277379 SUCCESS; O9 CI 49121531945 unit/lint, standard/Tor APK, size report SUCCESS; native LLM still running at O10 start.
 - [x] O10: выделить CallSignalHistory, сохранить finished/rejected/handled retention; потоковый UTF-16 hash без промежуточной строки; выделить RelayRetryBudget без изменения таймеров, reconnect или generation guards; 10 JVM регрессий.
 - [x] O10: интегрировать документацию main d0722fe и пустое по дереву расхождение M46; текущая дорожная карта сохраняет приоритет основного проекта, RuStore исследование только справочное.
-- [ ] Завершить CI O9–O10, консолидацию рабочих PR и сравнение APK size reports; RAM/CPU/батарея отдельно.
+- [x] O9 CI 49121531945 и O10 CI 49123490171 SUCCESS (полные Android/native QA).
+- [x] O11: inline первый row ID в TranscriptPosting, ленивый primitive tail с прежним геометрическим ростом, dedup/ascending search и лимиты неизменны; кэш канонических speaker labels; 8 JVM регрессий.
+- [x] O11: сравнить реальные APK/DEX O9/O10 по журналам CI; размеры и источники в OPTIMIZATION.md.
+- [ ] O11: единый PR на feature/optimization-o3 включает O6–O11; после зелёного CI интегрировать, затем закрыть дублирующие PR по ancestry. Не вливать main до утверждённого выпуска.
+- [ ] Измерить RAM/CPU/батарею и базовые APK до O9 по JSON-артефактам.
 - [ ] Отдельно оценить ограничение памяти process-lifetime handled signal hashes с учётом replay/security и legacy compatibility; не менять retention без специальных тестов.
 - [ ] Следующие блоки: разделить ArchiveActivity (193370 байт), CallManager (85080), HomeScreen (66215), CallScreen (39164), EncryptedArchiveStore (32034), AuthorizedArchive (23710); разделять UI от IO и состояния, не ослаблять блокировки или проверку свежести.
 - [ ] Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.

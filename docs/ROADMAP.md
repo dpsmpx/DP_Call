@@ -44,3 +44,5 @@ O10: O8 full CI SUCCESS; O9 unit/lint, APK and size report SUCCESS at start. Ext
 **Решение владельца от 13.12.2026 (приоритет над предложениями ниже):** сначала полностью реализовать основную версию DP Call по общей дорожной карте и ТЗ. До её завершения не ограничивать функции требованиями RuStore, не создавать отдельную сборку, ветку разработки, flavor или параллельный план реализации RuStore. Адаптация и повторная проверка правил магазина — отдельный последующий этап. Исследование ниже сохраняется как справочный материал, а не требования к текущей реализации.
 
 [Исследование и план выпуска RuStore](RUSTORE_RELEASE_PLAN.md) · [Риски и правила](RUSTORE_REVIEW.md).
+
+O11: O9/O10 full CI SUCCESS. Inline singleton posting and canonical speaker lookup; eight regression methods pending. Exact O9/O10 APK/DEX comparison in OPTIMIZATION.md. Consolidated PR targets O3 integration branch, not main.

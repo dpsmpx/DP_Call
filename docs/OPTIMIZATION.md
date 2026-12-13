@@ -65,3 +65,18 @@ O6 and O7 full CI SUCCESS. O8 offline tooling and unit/lint SUCCESS; APK build r
 ## O10 — сигнализация, повторные отправки и интеграция документации
 
 O8 CI 49120277379 SUCCESS. O9 CI 49121531945 passed offline tooling, unit/lint, ordinary APK and size report; native QA still running at O10 start. Extract CallSignalHistory: preserve FIFO finished IDs (200), independent rejection clear-before-insert policy (>200), and process-lifetime handled hash set. Stream the legacy UTF-16 String hash over non-whitespace characters, avoiding a filtered copy; existing signature/identity/replay checks and generated-signal hash remain unchanged. Extract RelayRetryBudget; identical accepted/offline delay sequence, budget clipping, no change to generation checks, cancellation, transport or exhaustion callbacks. Ten JVM regression methods, including randomized Unicode, 256 mixed transport schedules and retention boundaries; CI pending. M46 diverges by one commit with no tree changes relative to O2 common ancestor, preserve its ancestry. Main d0722fe differs from shared ancestor only in three docs; copy exact new release-plan and amended review, retain optimization roadmap with main's full owner directive and plan link. No new dependencies, no new features, no release. Exact O9 APK counts unavailable until readable logs; no runtime gains measured.
+
+## O11 — компактные posting lists и точные размеры APK
+
+O9 CI 49121531945 and O10 CI 49123490171 both SUCCESS. Extract TranscriptPosting with first row ID inline; only a second distinct row allocates a primitive tail (initial 3, total capacity 4, then doubles as before). Keep duplicate suppression, ascending row traversal, binary membership, association/text/row caps, guards, cancellation and ranking unchanged. Cache the eight canonical speaker labels and inverse lookup, reject exactly the same noncanonical strings. Eight JVM regression methods cover singleton, duplicate, promotion, growth, unused slots, sparse/dense ranking, cancellation and canonical labels; CI pending. No new dependencies or persistent plaintext state. No measured RAM reduction claimed.
+
+Exact APK bytes and uncompressed DEX bytes from the completed workflow job logs (same variants; not installed size):
+
+| Metric | O9 (49121531945) | O10 (49123490171) | Delta O10−O9 |
+|---|---:|---:|---:|
+| Standard APK | 34050881 | 34051117 | +236 |
+| Standard DEX | 4689944 | 4690208 | +264 |
+| Tor APK | 49179557 | 49179625 | +68 |
+| Tor DEX | 4720400 | 4720668 | +268 |
+
+Source: https://github.com/dpsmpx/DP_Call/actions/runs/49121531945 and https://github.com/dpsmpx/DP_Call/actions/runs/49123490171, step Measure APK and DEX sizes. Earlier exact baseline still inside JSON artifacts; no claim of overall APK reduction. Consolidated PR targets feature/optimization-o3 (ancestor, zero unique changes); includes all O6–O11 and main/M46 documentation ancestry. Do not merge main or publish release. Device acceptance NOT RUN.
