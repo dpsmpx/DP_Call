@@ -16,6 +16,15 @@ val webrtcPatchAnnotations: Configuration by configurations.creating { isTransit
 // Resolve SDK jars via Gradle once, rather than Robolectric runtime HTTP downloads.
 val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
 val robolectricTargetSdk: Configuration by configurations.creating { isTransitive = false }
+// Same native runtime already required transitively by Robolectric 4.14.1.
+// Warm its exact artifact before the test graph, so successful bytes can be cached even on later failures.
+val robolectricNativeRuntime: Configuration by configurations.creating { isTransitive = false }
+tasks.register("prepareRobolectricNativeRuntime") {
+    doLast {
+        val jar = robolectricNativeRuntime.singleFile
+        require(jar.name == "nativeruntime-dist-compat-1.0.16.jar" && jar.length() > 0)
+    }
+}
 val robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
 val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
     // CI may supply exact SDK jars recovered from Gradle's content-addressed cache.
@@ -258,6 +267,7 @@ dependencies {
     robolectricSdk("org.robolectric:android-all-instrumented:11-robolectric-6757853-i7")
     // Robolectric may load the target platform resources in addition to the test SDK.
     robolectricTargetSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    robolectricNativeRuntime("org.robolectric:nativeruntime-dist-compat:1.0.16")
     if (project.hasProperty("screenshots")) {
         testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
         testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
