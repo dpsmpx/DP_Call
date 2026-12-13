@@ -61,6 +61,7 @@ internal fun ContactRouteGlobalSettings() {
     val prefs = remember(context) { ContactRoutePreferences(context) }
     var mode by remember(prefs) { mutableStateOf(prefs.global()) }
     var suggestFallback by remember(prefs) { mutableStateOf(prefs.suggestFallback()) }
+    var reverse by remember(prefs) { mutableStateOf(prefs.suggestReverseFallback()) }
     Text(stringResource(R.string.route_global_title), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.route_scope), style = MaterialTheme.typography.bodySmall)
     RouteModeMenu(mode, inherit = false, enabled = true) { next ->
@@ -69,6 +70,10 @@ internal fun ContactRouteGlobalSettings() {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.route_fallback_setting), modifier = Modifier.weight(1f))
         Switch(checked = suggestFallback, onCheckedChange = { prefs.setSuggestFallback(it); suggestFallback = it })
+    }
+    if(com.dpsmpx.dpcall.telephony.ExperimentalDialer.enabled)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(stringResource(R.string.reverse_fallback_setting),modifier=Modifier.weight(1f))
+        Switch(checked=reverse,onCheckedChange={prefs.setSuggestReverseFallback(it);reverse=it})
     }
 }
 

@@ -23,7 +23,8 @@ import java.util.UUID
  * All callbacks, commands and teardown occur on the main looper. */
 internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),
                                      private val onChanged:()->Unit={},
-                                     private val accountLabel:(PhoneAccountHandle)->String?={null}) {
+                                     private val accountLabel:(PhoneAccountHandle)->String?={null},
+                                     private val onObserved:(Call,ManagedCallSnapshot,Boolean)->Unit={_,_,_->}) {
     private val registry=ManagedCallRegistry(elapsedMs=SystemClock::elapsedRealtime)
     private val commandTimeout=Runnable{publish()}
     private fun scheduleCommandTimeout(){
@@ -48,6 +49,7 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
                 catch(_:Exception){emptySet()}
             row.copy(conferenceableIds=offered.filter{id->byId[id]?.let{it.pendingCommand==null&&ManagedConferencePolicy.permits(row,it,offered)}==true})
         }
+        for(row in rows)callsById[row.id]?.let{onObserved(it,row,bindings.size==1)}
         scheduleCommandTimeout()
         onChanged()
     }
@@ -83,18 +85,20 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private fun changed(call:Call) {
         assertThread()
         val binding=bindings[call] ?: return
-        if(isSelfManaged(call)==true){remove(call);return}
+        if(isSelfManaged(call)==true){SimFallbackBridge.clear();remove(call);return}
         registry.refresh(binding.id)
         publish()
     }
     fun dispatch(id:UUID,action:ManagedCallAction,digit:Char?=null):ManagedDispatch {
         assertThread()
+        if(action==ManagedCallAction.HANG_UP||action==ManagedCallAction.REJECT)SimFallbackBridge.clear()
         val result=registry.dispatch(id,action,digit)
         publish()
         return result
     }
     fun notificationDispatch(id:UUID,action:ManagedCallAction):ManagedDispatch{
         assertThread()
+        if(action==ManagedCallAction.HANG_UP||action==ManagedCallAction.REJECT)SimFallbackBridge.clear()
         val result=registry.notificationDispatch(id,action)
         publish()
         return result
@@ -132,12 +136,13 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
         val binding=bindings.remove(call) ?: return
         binding.port.callbackReady=false
         try {call.unregisterCallback(binding.callback)}catch(_:Exception){}
-        finally {binding.port.clearAccountSelection();registry.detach(binding.id);publish()}
+        finally {binding.port.clearAccountSelection();registry.detach(binding.id);SimFallbackBridge.removed(binding.id,bindings.isEmpty());publish()}
     }
     fun clear() {
         assertThread()
         // Detach all callbacks before publishing once; old queued callbacks become inert.
         val old=bindings.entries.map{it.key to it.value}
+        if(old.isNotEmpty())SimFallbackBridge.clear()
         bindings.clear()
         for((call,binding) in old){
             binding.port.callbackReady=false
