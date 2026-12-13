@@ -2288,89 +2288,33 @@ class ArchiveActivity : ComponentActivity() {
                             onClear={confirmClear=true},onBackground={confirmBackgroundAsr=it})
                     }
                     confirmBackgroundAsr?.let{q->
-                        AlertDialog(onDismissRequest={confirmBackgroundAsr=null},
-                            title={Text(stringResource(R.string.archive_asr_background_start))},
-                            text={Text(stringResource(R.string.archive_asr_background_consent))},
-                            confirmButton={TextButton(enabled=!busy,onClick={confirmBackgroundAsr=null;startBackgroundAsr(q)}){
-                                Text(stringResource(R.string.archive_asr_background_start))
-                            }},
-                            dismissButton={TextButton(onClick={confirmBackgroundAsr=null}){Text(stringResource(R.string.close))}})
+                        ArchiveBackgroundAsrConfirmation(busy,onConfirm={confirmBackgroundAsr=null;startBackgroundAsr(q)},
+                            onDismiss={confirmBackgroundAsr=null})
                     }
                     finishedQueue?.takeIf{pendingQueue==null}?.let{q->
-                        Text(stringResource(R.string.archive_queue_finished))
-                        Text(stringResource(R.string.archive_queue_counts,q.recognized,q.existing,q.skipped,q.unclassified))
-                        TextButton(onClick={finishedQueue=null}){Text(stringResource(R.string.close))}
+                        ArchiveFinishedQueue(q,onDismiss={finishedQueue=null})
                     }
                     confirmSkip?.let{q->
-                        AlertDialog(onDismissRequest={confirmSkip=null},
-                            title={Text(stringResource(R.string.archive_queue_skip))},
-                            text={Text(stringResource(R.string.archive_queue_skip_confirm))},
-                            confirmButton={TextButton(enabled=!busy,onClick={confirmSkip=null;changeQueue(true,q)}){Text(stringResource(R.string.archive_queue_skip))}},
-                            dismissButton={TextButton(onClick={confirmSkip=null}){Text(stringResource(R.string.close))}})
+                        ArchiveSkipQueueConfirmation(busy,onConfirm={confirmSkip=null;changeQueue(true,q)},
+                            onDismiss={confirmSkip=null})
                     }
-                    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-                        title = { Text(stringResource(R.string.archive_queue_clear)) },
-                        text = { Text(stringResource(R.string.archive_queue_clear_confirm)) },
-                        confirmButton = { TextButton(onClick = { confirmClear = false; changeQueue(false) }) { Text(stringResource(R.string.archive_queue_clear)) } },
-                        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.close)) } })
-                    if (transcribing) {
-                        Text(stringResource(R.string.archive_asr_progress,asrSegments))
-                        TextButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !taskMode && !searchMode && selectedTranscript == null, enabled = !busy,
-                            onClick = { taskMode = false; searchMode = false; selectedTranscript = null; hits = emptyList(); searched = false },
-                            label = { Text(stringResource(R.string.archive_recordings)) })
-                        FilterChip(selected = searchMode, enabled = !busy,
-                            onClick = { taskMode = false; searchMode = true; selectedTranscript = null; hits = emptyList(); searched = false },
-                            label = { Text(stringResource(R.string.archive_text_search)) })
-                        FilterChip(selected = taskMode,enabled = !busy,onClick = ::showTasks,label = { Text(stringResource(R.string.archive_tasks)) })
-                    }
+                    if(confirmClear)ArchiveClearQueueConfirmation(
+                        onConfirm={confirmClear=false;changeQueue(false)},onDismiss={confirmClear=false})
+                    if(transcribing)ArchiveTranscriptionProgress(asrSegments,onCancel={operation?.cancel()})
+                    ArchiveModeSelector(!taskMode&&!searchMode&&selectedTranscript==null,searchMode,taskMode,busy,
+                        onRecordings={taskMode=false;searchMode=false;selectedTranscript=null;hits=emptyList();searched=false},
+                        onSearch={taskMode=false;searchMode=true;selectedTranscript=null;hits=emptyList();searched=false},
+                        onTasks=::showTasks)
                     if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
-                    Text(stringResource(R.string.archive_hint))
-                    storageUsage?.let{usage->
-                        val warning=storageThresholds.evaluate(usage)
-                        if(warning.archiveHigh)Text(stringResource(R.string.storage_warning_archive_high),color=MaterialTheme.colorScheme.error)
-                        if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
-                    }
-                    OutlinedButton(onClick={refreshStorage(true)},enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
-                    OutlinedButton(onClick=::openSystemHistory,enabled=!busy){Text(stringResource(if(requestedHistoryScope!=null)R.string.contact_history_title else R.string.unified_history_title))}
-                    OutlinedButton(onClick=::showPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = ::chooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.archive_choose_folder))
-                        }
-                        Button(onClick = {scan()}, enabled = !busy && hasFolder && catalogFailures==0, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.archive_scan))
-                        }
-                    }
-                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Checkbox(checked=autoImportOnUnlock,enabled=!busy&&hasFolder&&catalogFailures==0,onCheckedChange={enabled->
-                            if(enabled)confirmAutoImport=true else{
-                                settings.autoImportOnUnlock=false
-                                autoImportOnUnlock=false
-                            }
-                        })
-                        Text(stringResource(R.string.archive_auto_import))
-                    }
-                    if(confirmAutoImport)AlertDialog(onDismissRequest={confirmAutoImport=false},
-                        title={Text(stringResource(R.string.archive_auto_import))},
-                        text={Text(stringResource(R.string.archive_auto_import_consent))},
-                        confirmButton={TextButton(enabled=!busy&&hasFolder,onClick={
-                            confirmAutoImport=false;settings.autoImportOnUnlock=true;autoImportOnUnlock=true
-                        }){Text(stringResource(R.string.archive_task_save))}},
-                        dismissButton={TextButton(onClick={confirmAutoImport=false}){Text(stringResource(R.string.close))}})
-                    if(scanning)OutlinedButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
-                    preview?.let { files ->
-                        Text(stringResource(R.string.archive_preview, files.size))
-                        if (importing) OutlinedButton(onClick = { operation?.cancel() }) { Text(stringResource(R.string.archive_cancel)) }
-                        else Button(onClick = ::importBatch, enabled = !busy && catalogFailures==0 && files.isNotEmpty()) { Text(stringResource(R.string.archive_import)) }
-                    }
-                    progress?.let { p ->
-                        LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.processed.toFloat()/p.total }, modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
-                    }
-                    Text(stringResource(R.string.archive_count, rows.size))
+                        ArchiveImportPanel(busy,storageUsage,storageThresholds,requestedHistoryScope!=null,
+                            hasFolder,catalogFailures,autoImportOnUnlock,confirmAutoImport,scanning,preview,
+                            importing,progress,rows.size,onStorage={refreshStorage(true)},onHistory=::openSystemHistory,
+                            onPending=::showPending,onChooseFolder=::chooseFolder,onScan={scan()},
+                            onAutoImport={enabled->if(enabled)confirmAutoImport=true else{
+                                settings.autoImportOnUnlock=false;autoImportOnUnlock=false
+                            }},onConfirmAutoImport={
+                                confirmAutoImport=false;settings.autoImportOnUnlock=true;autoImportOnUnlock=true
+                            },onDismissAutoImport={confirmAutoImport=false},onCancel={operation?.cancel()},onImport=::importBatch)
                     }
                     playingRecord?.let { record ->
                         ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,

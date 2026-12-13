@@ -1405,7 +1405,7 @@ object CallManager {
     private var loggedRoute: String? = null
     private var bitrate = BitrateController()
     /** Последние замеры доли восполненного звука — для сглаживания индикатора слышимости. */
-    private val recentConcealment = ArrayDeque<Double>()
+    private val recentConcealment = RecentConcealment(HEARING_WINDOW)
 
     private fun onStats(stats: LinkStats) {
         if (stats.route != null && stats.route != loggedRoute) {
@@ -1424,10 +1424,9 @@ object CallManager {
         }
 
         stats.concealedPercent?.let {
-            recentConcealment.addLast(it)
-            if (recentConcealment.size > HEARING_WINDOW) recentConcealment.removeFirst()
+            recentConcealment.add(it)
         }
-        val hearing = HearingEstimate.of(recentConcealment.takeIf { it.isNotEmpty() }?.average(), stats.audioArrived)
+        val hearing = HearingEstimate.of(recentConcealment.averageOrNull(), stats.audioArrived)
         if (hearing != _uiState.value.hearing) _uiState.update { it.copy(hearing = hearing) }
     }
 

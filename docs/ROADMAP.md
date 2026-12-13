@@ -32,3 +32,5 @@ O5: O3/O4 CI SUCCESS; O4 integrated in O3 (56bd766), combined CI running. Split 
 O6: O3/O4 integration and O5 CI SUCCESS; O5 integrated into O3 at c08455d. Optimize transcript top-K, extract call rate-limit and playback UI, add actual APK size measurements in CI. See TODO and optimization audit.
 
 O7: extract unlock/ASR presentation and defer queue lookup map until needed. O6 ordinary checks and size report succeeded; full LLM CI still running at start. See TODO and optimization audit. No release.
+
+O8: seven archive UI components and primitive hearing-statistics window; 3120 local Kotlin reference comparisons PASS, Android CI pending. Combined O5 CI 49117049859 SUCCESS. No change to release workflow or functionality. See TODO and optimization audit.
