@@ -124,6 +124,7 @@ jobs:
           python3 scripts/test-local-llm-qa.py
           python3 scripts/test-select-native-qa.py
           python3 scripts/test-summarize-llm-evidence.py
+          python3 scripts/test-compare-ranked-evidence.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
@@ -379,6 +380,41 @@ jobs:
         with:
           name: experimental-llm-evidence-report
           path: experimental-llm-evidence/*
+          if-no-files-found: warn
+
+      - name: Export ranked prompts and original quote identities
+        if: steps.llm-scope.outputs.run == 'true'
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :archive-core:exportRankedEvidenceFixtures
+
+      - name: Paired ranked source selection (changed prompts only)
+        if: steps.llm-scope.outputs.run == 'true'
+        id: ranked-run
+        run: |
+          mkdir -p experimental-llm-ranked
+          cp archive-core/build/ranked-evidence-mapping.tsv experimental-llm-ranked/MAPPING.tsv
+          python3 scripts/compare-ranked-evidence.py execute \
+            --binary build/local-llm-reference-d3146f2b56c2db4711ac8391871c9e529d1946d7/bin/dpcall_llm_reference \
+            --weights "$RUNNER_TEMP/dpcall-llm-weights" \
+            --original archive-core/build/evidence-fixtures.tsv --ranked archive-core/build/ranked-evidence-fixtures.tsv \
+            --mapping experimental-llm-ranked/MAPPING.tsv --baseline-report experimental-llm-evidence/REPORT.json \
+            --responses archive-core/build/ranked-evidence-responses.tsv --report experimental-llm-ranked/REPORT.json
+
+      - name: Compare ranking against original quote identities
+        if: always() && steps.ranked-run.outcome != 'skipped' && steps.ranked-run.outcome != ''
+        run: |
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :archive-core:evaluateRankedEvidenceFixtures
+          cp archive-core/build/ranked-evidence-evaluation.tsv experimental-llm-ranked/EVALUATION.tsv
+          python3 scripts/compare-ranked-evidence.py compare \
+            --original archive-core/build/evidence-fixtures.tsv --ranked archive-core/build/ranked-evidence-fixtures.tsv \
+            --mapping experimental-llm-ranked/MAPPING.tsv --baseline-report experimental-llm-evidence/REPORT.json \
+            --baseline-tsv experimental-llm-evidence/EVALUATION.tsv --ranked-report experimental-llm-ranked/REPORT.json \
+            --ranked-tsv experimental-llm-ranked/EVALUATION.tsv --output experimental-llm-ranked/COMPARISON.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.ranked-run.outcome != 'skipped' && steps.ranked-run.outcome != ''
+        with:
+          name: experimental-llm-ranked-report
+          path: experimental-llm-ranked/*
           if-no-files-found: warn
 
       - name: Assemble and verify isolated ARM64 QA APK

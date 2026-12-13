@@ -21,3 +21,21 @@ tasks.register<JavaExec>("evaluateEvidenceFixtures") {
     args("evaluate", layout.buildDirectory.file("evidence-responses.tsv").get().asFile.absolutePath,
         layout.buildDirectory.file("evidence-evaluation.tsv").get().asFile.absolutePath)
 }
+
+tasks.register<JavaExec>("exportRankedEvidenceFixtures") {
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.dpsmpx.dpcall.archive.EvidenceSelectionFixtures")
+    val output = layout.buildDirectory.file("ranked-evidence-fixtures.tsv")
+    val mapping = layout.buildDirectory.file("ranked-evidence-mapping.tsv")
+    args("export-ranked", output.get().asFile.absolutePath, mapping.get().asFile.absolutePath)
+    outputs.files(output, mapping)
+    doFirst { output.get().asFile.parentFile.mkdirs() }
+}
+tasks.register<JavaExec>("evaluateRankedEvidenceFixtures") {
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.dpsmpx.dpcall.archive.EvidenceSelectionFixtures")
+    args("evaluate-ranked", layout.buildDirectory.file("ranked-evidence-responses.tsv").get().asFile.absolutePath,
+        layout.buildDirectory.file("ranked-evidence-evaluation.tsv").get().asFile.absolutePath)
+}

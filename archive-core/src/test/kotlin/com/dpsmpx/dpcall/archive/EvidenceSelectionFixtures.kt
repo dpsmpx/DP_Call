@@ -40,29 +40,38 @@ object EvidenceSelectionFixtures{
         Case("m75_amount_wrong_clause","Сколько стоит ремонт?",listOf("Ремонт обсуждали; доставка стоит 500 рублей.","Стоимость ремонта неизвестна."),emptySet())
     )
     fun transcript(case:Case)=LocalTranscript(model,case.quotes.mapIndexed{i,s->TranscriptSegment(i*100L,i*100L+90,s)})
-    fun request(case:Case):EvidenceSelectionRequest{
+    fun request(case:Case,ranked:Boolean=false):EvidenceSelectionRequest{
         val value=transcript(case)
         val candidates=value.segments.mapIndexed{i,row->
             EvidenceCandidate(recording,NoteEvidence(i,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row)))
         }
-        return LocalEvidenceSelection.prepare(case.question,candidates).also{
+        return (if(ranked)LocalEvidenceSelection.preparePrioritized(case.question,candidates)
+            else LocalEvidenceSelection.prepare(case.question,candidates)).also{
             check(it.sources.size==case.quotes.size&&it.omitted==0)
         }
     }
+    fun originalIds(request:EvidenceSelectionRequest)=request.sources.map{it.candidate.evidence.index+1}
+    fun expectedIds(case:Case,request:EvidenceSelectionRequest):Set<Int>{
+        val originals=originalIds(request)
+        check(originals.toSet()==case.quotes.indices.map{it+1}.toSet())
+        return request.sources.filter{it.candidate.evidence.index+1 in case.expected}.map{it.number}.toSet()
+    }
     data class Evaluation(val status:EvidenceSelectionStatus,val selected:Set<Int>,val match:Boolean,
         val gate:ExplicitFactGateStatus,val retained:Set<Int>,val safeOutcome:Boolean)
-    fun evaluate(case:Case,answer:String,complete:Boolean):Evaluation{
-        val result=LocalEvidenceSelection.resolve(request(case),answer,complete,{id->if(id==recording)transcript(case)else null})
+    fun evaluate(case:Case,answer:String,complete:Boolean,ranked:Boolean=false):Evaluation{
+        val request=request(case,ranked)
+        val expected=expectedIds(case,request)
+        val result=LocalEvidenceSelection.resolve(request,answer,complete,{id->if(id==recording)transcript(case)else null})
         val ids=result.sources.map{it.number}.toSet()
         val expectedStatus=if(case.expected.isEmpty())EvidenceSelectionStatus.UNKNOWN else EvidenceSelectionStatus.SELECTED
-        val guarded=ExplicitFactEvidence.apply(request(case),answer,complete,{id->if(id==recording)transcript(case)else null})
+        val guarded=ExplicitFactEvidence.apply(request,answer,complete,{id->if(id==recording)transcript(case)else null})
         val retained=guarded.sources.map{it.number}.toSet()
         // Veto is not a correct model answer. It is a separately measured safe
         // outcome only when the fixture really contains no requested fact.
         val safeOutcome=if(case.expected.isEmpty())
             result.status==EvidenceSelectionStatus.UNKNOWN||guarded.gate.status==ExplicitFactGateStatus.INSUFFICIENT_MARKERS
-            else result.status==EvidenceSelectionStatus.SELECTED&&retained==case.expected
-        return Evaluation(result.status,ids,result.status==expectedStatus&&ids==case.expected,
+            else result.status==EvidenceSelectionStatus.SELECTED&&retained==expected
+        return Evaluation(result.status,ids,result.status==expectedStatus&&ids==expected,
             guarded.gate.status,retained,safeOutcome)
     }
     @JvmStatic fun main(args:Array<String>){
@@ -75,7 +84,18 @@ object EvidenceSelectionFixtures{
                     case.id+"\t"+base64.encodeToString(request(case).promptBytes())
                 })
             }
-            "evaluate"->{
+            "export-ranked"->{
+                require(args.size==3)
+                val requests=cases.map{request(it,true)}
+                Files.write(Path.of(args[1]),cases.zip(requests).map{(case,request)->
+                    case.id+"\t"+base64.encodeToString(request.promptBytes())
+                })
+                Files.write(Path.of(args[2]),cases.zip(requests).map{(case,request)->
+                    case.id+"\t"+originalIds(request).joinToString(",")
+                })
+            }
+            "evaluate","evaluate-ranked"->{
+                val ranked=args[0]=="evaluate-ranked"
                 require(args.size==3)
                 val lines=Files.readAllLines(Path.of(args[1]))
                 require(lines.size==cases.size*2)
@@ -86,9 +106,9 @@ object EvidenceSelectionFixtures{
                     val case=cases.single{it.id==row[1]}
                     require(row[2] in listOf("true","false","failed"))
                     val result=if(row[2]=="failed")Evaluation(EvidenceSelectionStatus.INVALID,emptySet(),false,ExplicitFactGateStatus.NO_SELECTION,emptySet(),false)
-                        else evaluate(case,String(Base64.getDecoder().decode(row[3]),Charsets.UTF_8),row[2]=="true")
+                        else evaluate(case,String(Base64.getDecoder().decode(row[3]),Charsets.UTF_8),row[2]=="true",ranked)
                     listOf(row[0],case.id,result.status.name,result.selected.sorted().joinToString(","),
-                        case.expected.sorted().joinToString(","),result.match.toString(),result.gate.name,
+                        expectedIds(case,request(case,ranked)).sorted().joinToString(","),result.match.toString(),result.gate.name,
                         result.retained.sorted().joinToString(","),result.safeOutcome.toString()).joinToString("\t")
                 }
                 Files.write(Path.of(args[2]),report)
