@@ -148,6 +148,17 @@ jobs:
             app/build/test-results/
             app/build/reports/lint-results-*.html
 
+      # Compile the optional screenshot source only when its inputs change.
+      # This is not a screenshot run; ordinary tests do not resolve Roborazzi.
+      - name: Verify opt-in screenshot compilation
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- app/src/screenshots app/build.gradle.kts; then
+            echo "Screenshot build inputs unchanged"
+          else
+            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -Pscreenshots :app:compileStandardDebugUnitTestKotlin
+          fi
+
       # Релизная сборка. С секретами репозитория подписывается вашим ключом,
       # без них — общим тестовым ключом из репозитория (см. app/build.gradle.kts).
       - name: Build release APK

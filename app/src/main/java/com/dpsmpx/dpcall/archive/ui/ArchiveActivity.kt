@@ -98,8 +98,6 @@ class ArchiveActivity : ComponentActivity() {
     private var passwordMode by mutableStateOf(false)
     private var createPassword by mutableStateOf(false)
     private var status by mutableStateOf<Int?>(null)
-    private enum class BackupAction{EXPORT,VERIFY,RESTORE}
-    private data class BackupSelection(val uri:Uri,val action:BackupAction)
     private var backupSelection by mutableStateOf<BackupSelection?>(null)
     private var backupPicker:BackupAction?=null
     private data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long)
@@ -927,138 +925,19 @@ class ArchiveActivity : ComponentActivity() {
         operation?.invokeOnCompletion{password?.fill('\u0000')}
     }
     @Composable private fun GenerationControls(){
-        if(unlocked)TextButton(enabled=!busy,onClick=::listGenerations){Text(stringResource(R.string.archive_generations))}
-        else if(recoveryPermit==null&&backupSelection==null)TextButton(
-            enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&!passwordMode,onClick=::beginEmergencyRecovery){
-            Text(stringResource(R.string.archive_emergency_recovery))
-        }
-        generationInventory?.let{inventory->
-            if(generationTarget==null)AlertDialog(onDismissRequest=::closeGenerationInventory,
-                title={Text(stringResource(R.string.archive_generations))},
-                text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                    Text(stringResource(R.string.archive_generations_notice))
-                    if(emergencyPlan!=null)Text(stringResource(R.string.archive_emergency_notice))
-                    if(emergencyPlan?.pointerInvalid==true)Text(stringResource(R.string.archive_emergency_pointer_invalid),color=MaterialTheme.colorScheme.error)
-                    if(inventory.incomplete>0)Text(stringResource(R.string.archive_generations_incomplete,inventory.incomplete))
-                    for(row in inventory.generations){
-                        val name=if(row.id==ArchiveGenerationLayout.LEGACY)stringResource(R.string.archive_generation_original) else row.id
-                        Text(name,style=MaterialTheme.typography.bodySmall)
-                        Text(stringResource(if(row.passwordProtected)R.string.archive_generation_password else R.string.archive_generation_device))
-                        if(row.active)Text(stringResource(R.string.archive_generation_active))
-                        else TextButton(enabled=!busy&&(emergencyPlan==null||recoveryDeviceConfirmed||row.passwordProtected),onClick={generationTarget=row}){Text(stringResource(R.string.archive_generation_switch))}
-                    }
-                }},
-                confirmButton={TextButton(onClick=::closeGenerationInventory){Text(stringResource(R.string.close))}})
-        }
-        generationTarget?.let{target->
-            key(target.id){
-                var password by remember{mutableStateOf("")}
-                var consent by remember{mutableStateOf(false)}
-                AlertDialog(onDismissRequest={generationTarget=null},
-                    title={Text(stringResource(R.string.archive_generation_switch))},
-                    text={Column(Modifier.verticalScroll(rememberScrollState())){
-                        Text(stringResource(R.string.archive_generation_switch_notice))
-                        if(target.passwordProtected)OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),
-                            singleLine=true,label={Text(stringResource(R.string.archive_password))},
-                            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Checkbox(checked=consent,onCheckedChange={consent=it})
-                            Text(stringResource(R.string.archive_backup_restore_consent))
-                        }
-                    }},
-                    confirmButton={TextButton(enabled=consent&&(!target.passwordProtected||password.length>=8),onClick={
-                        val chars=if(target.passwordProtected)password.toCharArray()else null
-                        password="";if(emergencyPlan!=null)recoverSavedGeneration(target,chars) else switchGeneration(target,chars)
-                    }){Text(stringResource(R.string.archive_generation_switch))}},
-                    dismissButton={TextButton(onClick={generationTarget=null}){Text(stringResource(R.string.archive_cancel))}})
-            }
-        }
+        ArchiveGenerationControls(unlocked,busy,recoveryPermit!=null,backupSelection!=null,
+            awaitingCredential,recoveryAwaiting,passwordMode,generationInventory,generationTarget,
+            emergencyPlan,recoveryDeviceConfirmed,onList=::listGenerations,onEmergency=::beginEmergencyRecovery,
+            onClose=::closeGenerationInventory,onTarget={generationTarget=it},
+            onRecover=::recoverSavedGeneration,onSwitch=::switchGeneration)
     }
 
     @Composable private fun BackupControls(){
-        val selection=backupSelection
-        if(selection==null&&!backupRunning){
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.EXPORT)}){
-                    Text(stringResource(R.string.archive_backup_export))
-                }
-                TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.VERIFY)}){
-                    Text(stringResource(R.string.archive_backup_verify))
-                }
-            }
-            TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&recoveryPermit==null&&!passwordMode,onClick={chooseBackup(BackupAction.RESTORE)}){
-                Text(stringResource(R.string.archive_backup_restore))
-            }
-        }
-        if(selection!=null&&selection.action!=BackupAction.VERIFY&&!unlocked){
-            Text(stringResource(R.string.archive_backup_reauth))
-            TextButton(enabled=!busy&&!awaitingCredential,onClick={backupSelection=null;status=null}){
-                Text(stringResource(R.string.archive_cancel))
-            }
-        }
-        if(selection!=null&&(selection.action==BackupAction.VERIFY||unlocked)&&!busy){
-            key(selection){
-                var password by remember{mutableStateOf("")}
-                var repeat by remember{mutableStateOf("")}
-                val exporting=selection.action==BackupAction.EXPORT
-                val restoring=selection.action==BackupAction.RESTORE
-                var consent by remember{mutableStateOf(false)}
-                var deepVerify by remember{mutableStateOf(false)}
-                var includeRecentPeers by remember{mutableStateOf(false)}
-                val actionLabel=when(selection.action){
-                    BackupAction.EXPORT->R.string.archive_backup_export
-                    BackupAction.VERIFY->R.string.archive_backup_verify
-                    BackupAction.RESTORE->R.string.archive_backup_restore
-                }
-                AlertDialog(onDismissRequest={backupSelection=null},
-                    title={Text(stringResource(actionLabel))},
-                    text={Column(Modifier.verticalScroll(rememberScrollState())){
-                        Text(stringResource(if(exporting)R.string.archive_backup_notice else if(restoring)R.string.archive_backup_restore_notice else R.string.archive_backup_verify_notice))
-                        OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
-                            label={Text(stringResource(R.string.archive_password))},
-                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
-                            visualTransformation=PasswordVisualTransformation())
-                        if(exporting)OutlinedTextField(repeat,{repeat=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
-                            label={Text(stringResource(R.string.archive_password_repeat))},
-                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
-                            visualTransformation=PasswordVisualTransformation())
-                        if(exporting)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Checkbox(checked=includeRecentPeers,onCheckedChange={includeRecentPeers=it})
-                            Text(stringResource(R.string.peer_history_backup_opt_in))
-                        }
-                        if(selection.action==BackupAction.VERIFY)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Checkbox(checked=deepVerify,onCheckedChange={deepVerify=it})
-                            Text(stringResource(R.string.archive_backup_verify_deep))
-                        }
-                        if(restoring)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Checkbox(checked=consent,onCheckedChange={consent=it})
-                            Text(stringResource(R.string.archive_backup_restore_consent))
-                        }
-                    }},
-                    confirmButton={TextButton(enabled=(if(exporting)password.length>=12&&password==repeat else password.length>=8)&&(!restoring||consent),
-                        onClick={
-                            val chars=password.toCharArray();password="";repeat=""
-                            runArchiveBackup(selection,chars,deepVerify,includeRecentPeers)
-                        }){Text(stringResource(actionLabel))}},
-                    dismissButton={TextButton(onClick={password="";repeat="";backupSelection=null}){
-                        Text(stringResource(R.string.archive_cancel))
-                    }})
-            }
-        }
-        if(backupRunning){
-            Text(stringResource(if(backupVerifying)R.string.archive_backup_verifying else R.string.archive_backup_writing,
-                backupProgress/(1024.0*1024.0)))
-            TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
-        }
-        backupReport?.let{report->
-            AlertDialog(onDismissRequest={backupReport=null},
-                title={Text(stringResource(R.string.archive_backup_verified))},
-                text={Column{
-                    Text(stringResource(R.string.archive_backup_report,report.files,report.ciphertextBytes/(1024.0*1024.0)))
-                    Text(stringResource(if(backupDeepVerified)R.string.archive_backup_deep_verified else R.string.archive_backup_container_only))
-                }},
-                confirmButton={TextButton(onClick={backupReport=null}){Text(stringResource(R.string.close))}})
-        }
+        ArchiveBackupControls(backupSelection,backupRunning,busy,awaitingCredential,recoveryAwaiting,
+            recoveryPermit!=null,passwordMode,unlocked,backupVerifying,backupProgress,backupReport,
+            backupDeepVerified,onChoose=::chooseBackup,onCancelSelection={backupSelection=null;status=null},
+            onClearSelection={backupSelection=null},onRun=::runArchiveBackup,onCancelOperation={operation?.cancel()},
+            onClearReport={backupReport=null})
     }
 
     private fun closePlayer() {

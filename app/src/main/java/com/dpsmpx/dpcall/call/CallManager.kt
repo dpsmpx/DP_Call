@@ -67,65 +67,6 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
-enum class LinkQuality { UNKNOWN, GOOD, FAIR, POOR }
-
-enum class LocalRecordingPhase { IDLE, WAITING, AUTH_REQUIRED, PREPARING, ACTIVE, STOPPING, SAVED, PARTIAL, FAILED, CANCELLED }
-
-data class CallUiState(
-    val state: CallState = CallState.IDLE,
-    val isIncoming: Boolean = false,
-    val contactName: String = "",
-    val contactCode: String = "",
-    /** Собеседник есть в контактах (иначе на экране предлагается его добавить). */
-    val isKnownContact: Boolean = true,
-    /** Строка DPCALL1, которую нужно передать собеседнику. */
-    val signalToCopy: String? = null,
-    val isMuted: Boolean = false,
-    val isRemoteMuted: Boolean = false,
-    val isOnHold: Boolean = false,
-    val isReconnecting: Boolean = false,
-    /** Собеседник достижим через релеи — ручной обмен кодами не нужен. */
-    val viaRelay: Boolean = false,
-    /** Телефон собеседника уже звонит. */
-    val remoteRinging: Boolean = false,
-    /** Вызов не дошёл: собеседник не в сети. Остаётся ручная отправка приглашения. */
-    val peerUnreachable: Boolean = false,
-    /** Подтверждения «звонит» всё нет: вызов продолжается, но ручная отправка уже предложена. */
-    val slowToReach: Boolean = false,
-    val audioRoute: AudioRoute = AudioRoute.EARPIECE,
-    val availableRoutes: List<AudioRoute> = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-    val noiseSuppression: Boolean = true,
-    val quality: LinkQuality = LinkQuality.UNKNOWN,
-    /** Насколько хорошо слышно собеседника: доля потерянного и восполненного звука. */
-    val hearing: HearQuality = HearQuality.UNKNOWN,
-    /** SystemClock.elapsedRealtime() момента соединения, 0 — ещё не соединились. */
-    val connectedAt: Long = 0L,
-    /** Длительность разговора (для экрана завершения), сек. */
-    val durationSec: Long = 0L,
-    val errorMessage: String? = null,
-    val statusMessage: String = "",
-    val remoteRecording: RecordingPresence = RecordingPresence.UNKNOWN,
-    val incomingConsent: IncomingConsentState = IncomingConsentState(),
-    val localRecording: LocalRecordingPhase = LocalRecordingPhase.IDLE,
-    val recordingAvailable: Boolean = false,
-    val recordingDiagnostics: RecordingDiagnostics? = null
-)
-
-/** Результат обработки строки DPCALL1, пришедшей извне. */
-sealed interface SignalResult {
-    /** Offer принят: приложение «звонит». */
-    data object Ringing : SignalResult
-    data object AnswerApplied : SignalResult
-    /** Тихо пропущено (уже обработано, устарело и т.п.). */
-    data object Ignored : SignalResult
-    /** Это наш собственный сигнал. */
-    data object Own : SignalResult
-    data object Busy : SignalResult
-    /** Answer пришёл, но мы его не ждём. */
-    data object Unexpected : SignalResult
-    data class Invalid(val message: String) : SignalResult
-}
-
 /**
  * Единственный на процесс «движок» звонка.
  *
@@ -1495,12 +1436,7 @@ object CallManager {
             AppLog.add(TAG, "media route: ${stats.route}, rtt=${stats.rttMs?.toInt()}ms loss=${stats.lossPercent.toInt()}%")
         }
         if (state != CallState.CONNECTED || _uiState.value.isReconnecting) return
-        val rtt = stats.rttMs ?: 0.0
-        val quality = when {
-            stats.lossPercent > 12 || rtt > 700 -> LinkQuality.POOR
-            stats.lossPercent > 4 || rtt > 350 -> LinkQuality.FAIR
-            else -> LinkQuality.GOOD
-        }
+        val quality = CallLinkQuality.classify(stats.lossPercent, stats.rttMs)
         if (quality != _uiState.value.quality) _uiState.update { it.copy(quality = quality) }
 
         // Битрейт подстраивается под потери наших пакетов у собеседника; если он
