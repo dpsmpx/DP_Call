@@ -113,6 +113,22 @@ jobs:
           path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
           key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
 
+      # Cache the already-required native runtime separately from the SDK and Gradle action cache.
+      - name: Restore Robolectric native runtime
+        id: robolectric-native-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.16
+          key: robolectric-native-v1-${{ runner.os }}-1.0.16
+      - name: Prepare pinned Robolectric native runtime
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricNativeRuntime
+      - name: Save Robolectric native runtime before test execution
+        if: steps.robolectric-native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.16
+          key: robolectric-native-v1-${{ runner.os }}-1.0.16
+
       - name: Offline tooling tests
         run: |
           python3 scripts/test-score-diarization.py

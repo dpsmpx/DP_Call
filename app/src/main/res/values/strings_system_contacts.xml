@@ -1,0 +1,12 @@
+<resources>
+    <string name="system_contacts_title">Android contacts</string>
+    <string name="system_contacts_notice">Use the Android contacts editor to choose an available storage account and confirm the save. Read-only accounts, duplicate suggestions and conflicts are handled by that editor. Local DP Call contacts remain separate.</string>
+    <string name="system_contacts_create">New system contact</string>
+    <string name="system_contacts_choose">Choose contact to edit</string>
+    <string name="system_contacts_edit_confirm">Open the contact selected in Android for editing? DP Call will not change its fields automatically.</string>
+    <string name="system_contacts_open">Open editor</string>
+    <string name="system_contacts_copy">Copy to Android contacts</string>
+    <string name="system_contacts_copy_confirm">Only this name and number will be prefilled. Choose the account and confirm in Android. No DP Call identity or other private fields are shared. Check for an existing contact before saving.</string>
+    <string name="system_contacts_error">System editor unavailable, invalid selection or invalid draft.</string>
+    <string name="system_contacts_return">Returned from the system editor. Save status is not verified. Scan contacts again if you want to import new entries.</string>
+</resources>

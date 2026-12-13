@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M88 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M89 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -76,9 +76,12 @@
 - [x] M87: локальный dataset file с manifest/source/HTTPS/license/version/coverage/attribution/SHA-256; строгий UTF-8 и exact international numbers, отдельный current/previous snapshot, preview + explicit rights acknowledgement, activation OFF, rollback/remove, manual ALLOW/BLOCK priority, fail-open. 15 JVM методов, RU/EN.
 - [x] M85 CI 49141732381 и M86 CI 49142859273 SUCCESS. M87 CI 49143978330 FAILURE: cross-module nullable smart cast in ScreeningDatasetStore; исправлено локальными val без изменения проверок.
 - [x] M88: reviewed compiled catalog, immutable GitHub commit path, full-file pinned digest + size/metadata verification, explicit download preview, bounded HTTPS GET/no redirects, local install confirmation. 12 JVM методов, RU/EN. Источники FTC/FCC оценены, каталог пуст: нет подтверждённого пригодного набора.
-- [ ] Полный CI исправленного M87/M88 и физическая приёмка.
+- [x] M88 CI 49147220230 offline tooling, unit/lint SUCCESS; full CI pending at M89 start. Integration M86 rerun 49147219562 failed on Maven Central HTTP 429 downloading nativeruntime-dist-compat:1.0.16, same SHA previously SUCCESS.
+- [x] M89: native contact create/edit/explicit copy draft via Android editor, account choice delegated to provider, strict picked contact URI validation, cancellation/unverified result, RU/EN, 13 JVM methods. No WRITE_CONTACTS or silent writes.
+- [x] CI: warm existing pinned Robolectric native runtime with explicit separate artifact cache before tests, retain original task graph and retry guards.
+- [ ] Полный CI M88/M89 и физическая приёмка.
 - [ ] TEL-05: остальные точки входа (уведомления, прямые SIM/P2P действия), фактические сведения тарификации/роуминга; отдельные opt-in режимы busy/reject и обратное SIM→P2P предложение; auto только после доказанной безопасности.
-- [ ] TEL-06: system contacts write; юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
+- [ ] TEL-06: физическая приёмка системного редактора (аккаунты, read-only, конфликты, SIM/OEM), юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  
 ## Следующие функциональные этапы
 

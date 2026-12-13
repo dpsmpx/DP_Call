@@ -46,6 +46,7 @@ class PhoneContactsActivity:ComponentActivity(){
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->uri?.let(::exportVCard)}
     private var shortcutRow by mutableStateOf<PhoneContactCandidate?>(null)
     private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
+    private var systemDraft by mutableStateOf<PhoneContactCandidate?>(null)
     private val vcardPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let(::scanVCard)}
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(granted)scan() else failure=R.string.phone_contacts_permission
@@ -272,6 +273,7 @@ class PhoneContactsActivity:ComponentActivity(){
                         Text(stringResource(R.string.phone_contacts_new))
                     }
                 }
+                if(current==null)SystemContactActions(!busy,systemDraft,onClearDraft={systemDraft=null})
                 if(current==null)TextButton(enabled=!busy&&saved.isNotEmpty(),onClick={confirmExport=true}){
                     Text(stringResource(R.string.phone_contacts_export))}
                 if(exported)Text(stringResource(R.string.phone_contacts_exported))
@@ -322,6 +324,9 @@ class PhoneContactsActivity:ComponentActivity(){
                                     TextButton(enabled=!busy,onClick={failure=null;shortcutRow=row}){
                                         Text(stringResource(R.string.phone_shortcuts)+(if(row.favorite)" ★" else "")+(row.speedSlot?.let{" · $it"}?:""))
                                     }
+                                }
+                                if(current==null)TextButton(enabled=!busy,onClick={systemDraft=row}){
+                                    Text(stringResource(R.string.system_contacts_copy))
                                 }
                                 if(current==null)Row{
                                     TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
