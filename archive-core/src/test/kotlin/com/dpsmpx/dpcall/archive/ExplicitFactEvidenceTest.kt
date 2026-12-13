@@ -141,6 +141,30 @@ class ExplicitFactEvidenceTest{
         assertTrue(ExplicitFactEvidence.targets("How much will it cost?").isEmpty())
         assertTrue(ExplicitFactEvidence.targets("How long did it take?").isEmpty())
     }
+
+    @Test fun explicitAddressSubjectAndWrongSubject(){
+        for(quote in listOf("Адрес склада: улица Ленина, дом 12.","Склад находится по адресу: улица Ленина, дом 12.")){
+            assertEquals(quote,ExplicitFactGateStatus.MARKERS_PRESENT,
+                apply("Какой адрес склада?","[1]",quote).gate.status)
+        }
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("Какой адрес склада?","[1]","Адрес офиса: улица Ленина, дом 12.").gate.status)
+    }
+    @Test fun englishAddressSubject(){
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("What is the address of the warehouse?","[1]","Address of the warehouse is 12 Oak Street.").gate.status)
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,
+            apply("What is the address of the warehouse?","[1]","Address of the office is 12 Oak Street.").gate.status)
+    }
+    @Test fun conflictingValuesForSameSubjectVeto(){
+        val result=apply("Сколько стоит ремонт?","[1] [2]","Ремонт стоит 500 рублей.","Ремонт стоит 700 рублей.")
+        assertEquals(ExplicitFactGateStatus.INSUFFICIENT_MARKERS,result.gate.status)
+        assertTrue(result.sources.isEmpty())
+    }
+    @Test fun exactRepeatedValueNotConflict(){
+        assertEquals(ExplicitFactGateStatus.MARKERS_PRESENT,
+            apply("Сколько стоит ремонт?","[1] [2]","Ремонт стоит 500 рублей.","Цена ремонта: 500 рублей.").gate.status)
+    }
     @Test fun staleAndCancellationStillFailClosed(){
         val value=LocalTranscript(model,listOf(TranscriptSegment(0,90,"Цена 500 рублей.")))
         val row=value.segments.single()

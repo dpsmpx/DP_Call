@@ -70,3 +70,9 @@ CI 49081219008 reported four ForegroundServiceType errors; the archived Lint rep
 ## M74 — narrow subject attribution veto
 
 M73 CI 49087001791 SUCCESS, including integrated experimental APK. PR #24 merged at ac6006a. Preserve original raw selector and corpus. For recognized direct amount/length questions with a simple explicit subject, require a matching bounded subject phrase and explicit value in an anchored same-clause relation; reject multiple value markers or competing mismatched selected quotations. English exact tokens, conservative Russian suffix matching; no general semantic entailment, coreference, or address attribution. Unsupported grammar retains previous marker-only behavior. Report separate raw and guarded outcomes; user archive inference remains disabled. No model or runtime change. Eleven new JVM tests and wrong-entity guard fixture update. New host benchmark and physical Android QA required.
+
+## M75 — resilient QA scope
+
+M74 CI 49091964231 passed code tests/lint and APKs but stopped before native benchmarks: checked-out merge first parent d0722fe differed from stale event base a89877e. Compare actual two-parent merge to its first parent; unexpected head/checkout/diff failures conservatively run all native QA, never silently skip. Nine Git-history regression tests. Physical Android acceptance and production archive inference remain NOT RUN. New host results pending.
+
+M75 also adds narrow Russian/English address subject relations and vetoes conflicting textual values for one explicit subject across selected quotes. No semantic equivalence, unit/currency conversion or resolution of chronology. Keep prior 16 synthetic cases unchanged, add eight holdouts (24 per model), five JVM regression tests. No production inference.

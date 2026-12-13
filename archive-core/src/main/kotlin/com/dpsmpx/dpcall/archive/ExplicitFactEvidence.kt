@@ -76,7 +76,7 @@ object ExplicitFactEvidence{
         require(question.length<=RussianQuestionRetriever.MAX_QUERY)
         val q=normal(question).trim()
         val result=linkedMapOf<ExplicitFactKind,String>()
-        for((kind,pattern) in listOf(ExplicitFactKind.AMOUNT to amountQuestion,ExplicitFactKind.LENGTH to lengthQuestion)){
+        for((kind,pattern) in listOf(ExplicitFactKind.AMOUNT to amountQuestion,ExplicitFactKind.LENGTH to lengthQuestion,ExplicitFactKind.ADDRESS to addressQuestion)){
             val match=pattern.find(q)?:continue
             if(match.range.first!=0)continue
             var tail=q.substring(match.range.last+1).trim().trimEnd('?','.','!').trim()
@@ -106,7 +106,7 @@ object ExplicitFactEvidence{
             val valuePattern=when(kind){
                 ExplicitFactKind.AMOUNT->amount
                 ExplicitFactKind.LENGTH->length
-                ExplicitFactKind.ADDRESS->continue
+                ExplicitFactKind.ADDRESS->address
             }
             val values=valuePattern.findAll(q).take(2).toList()
             // Multiple value mentions are deliberately ambiguous even if one looks relevant.
@@ -117,12 +117,12 @@ object ExplicitFactEvidence{
             val label=when(kind){
                 ExplicitFactKind.AMOUNT->"(?:цена|стоимость|сумма|price|cost|amount)"
                 ExplicitFactKind.LENGTH->"(?:длина|length)"
-                ExplicitFactKind.ADDRESS->continue
+                ExplicitFactKind.ADDRESS->"(?:адрес|address)"
             }
             val verb=when(kind){
                 ExplicitFactKind.AMOUNT->"(?:стоит|стоят|стоил|стоила|costs?|costed)"
                 ExplicitFactKind.LENGTH->"(?:имеет\\s+длину|длиной|is|measures?)"
-                ExplicitFactKind.ADDRESS->continue
+                ExplicitFactKind.ADDRESS->"(?:находится\\s+по\\s+адресу|address\\s+is)"
             }
             val connector="(?:\\s+(?:составляет|составила|равна|равен|is|was))?"
             val relation=Regex("(?:"+target+"\\s+"+verb+"|"+label+"\\s+(?:of\\s+(?:the\\s+)?)?"+target+connector+")")
@@ -140,17 +140,29 @@ object ExplicitFactEvidence{
         if(required.isEmpty())return ExplicitFactGateResult(ExplicitFactGateStatus.NOT_APPLICABLE,required,emptySet())
         val found=linkedSetOf<ExplicitFactKind>()
         val mismatched=linkedSetOf<ExplicitFactKind>()
+        val distinctValues=mutableMapOf<ExplicitFactKind,MutableSet<String>>()
         for(source in selection.sources){
             guard()
             val quote=source.candidate.evidence.quote
             val raw=markers(quote)
             val bound=targetMarkers(quote,targets,raw)
             found.addAll(bound)
+            for(kind in bound.intersect(targets.keys)){
+                val pattern=when(kind){
+                    ExplicitFactKind.AMOUNT->amount
+                    ExplicitFactKind.LENGTH->length
+                    ExplicitFactKind.ADDRESS->address
+                }
+                val value=pattern.find(normal(quote))?.value ?: continue
+                distinctValues.getOrPut(kind){linkedSetOf()}.add(value)
+            }
             // Do not retain a competing value from another selected quotation
             // merely because one selected quotation contains a matching value.
             mismatched.addAll((raw-bound).intersect(targets.keys))
         }
-        val missing=Collections.unmodifiableSet((required-found)+mismatched)
+        // Different explicit values for one named subject are unresolved, not a vote.
+        val conflicting=distinctValues.filterValues{it.size>1}.keys
+        val missing=Collections.unmodifiableSet((required-found)+mismatched+conflicting)
         guard()
         return ExplicitFactGateResult(if(missing.isEmpty())ExplicitFactGateStatus.MARKERS_PRESENT
             else ExplicitFactGateStatus.INSUFFICIENT_MARKERS,required,missing)

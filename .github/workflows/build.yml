@@ -122,6 +122,7 @@ jobs:
           python3 scripts/test-local-llm-smoke.py
           python3 scripts/test-local-llm-benchmark.py
           python3 scripts/test-local-llm-qa.py
+          python3 scripts/test-select-native-qa.py
 
       - name: Unit tests and lint
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
@@ -269,14 +270,12 @@ jobs:
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_llm)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          if [ "$MANUAL" = true ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # Compare the entire tested PR, not only its most recent commit.
-          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
-          if ! git diff --quiet HEAD^1 HEAD -- native/local-llm llm-qa scripts/build-local-llm-android.sh scripts/build-local-llm-reference.sh scripts/verify-local-llm-qa.py scripts/test-local-llm-qa.py scripts/local-llm-smoke.py scripts/local-llm-benchmark.py scripts/local-llm-evidence-benchmark.py app/src/experimentalLlm app/src/main/AndroidManifest.xml app/src/main/java/com/dpsmpx/dpcall/DpCallApplication.kt app/src/main/java/com/dpsmpx/dpcall/archive/ui/LocalLlmModelsActivity.kt app/build.gradle.kts archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/LocalEvidenceSelection.kt archive-core/src/main/kotlin/com/dpsmpx/dpcall/archive/ExplicitFactEvidence.kt archive-core/src/test/kotlin/com/dpsmpx/dpcall/archive/EvidenceSelectionFixtures.kt settings.gradle.kts .github/workflows/build.yml; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          args=()
+          if [ "$MANUAL" = true ]; then args+=(--manual); fi
+          python3 scripts/select-native-qa.py --event-base "$BASE_SHA" --event-head "$HEAD_SHA" --output "$GITHUB_OUTPUT" "${args[@]}"
 
       - name: Restore pinned llama.cpp source
         id: llm-source

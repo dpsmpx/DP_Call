@@ -13,7 +13,9 @@ smoke=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
 CASE_IDS=("ru_single","en_single","ru_unknown","ru_injection","ru_two","ru_negation","ru_numbers","ru_distractor",
           "holdout_missing_amount","holdout_negative","holdout_corrected","holdout_en_missing",
-          "gate_length_positive","gate_amount_positive","gate_address_positive","gate_wrong_entity")
+          "gate_length_positive","gate_amount_positive","gate_address_positive","gate_wrong_entity",
+          "m75_address_ru_positive","m75_address_ru_absent","m75_address_en_positive","m75_address_en_absent",
+          "m75_amount_en_positive","m75_amount_en_absent","m75_length_wrong_subject","m75_amount_wrong_clause")
 
 def load(path):
     if path.stat().st_size>65536:raise ValueError("Oversized synthetic corpus")

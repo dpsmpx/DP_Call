@@ -7,7 +7,7 @@ import org.junit.Test
 class EvidenceSelectionFixturesTest{
     @Test fun fixedCorpusUniqueAndWithinProductionBounds(){
         val cases=EvidenceSelectionFixtures.cases
-        assertEquals(16,cases.size)
+        assertEquals(24,cases.size)
         assertEquals(cases.size,cases.map{it.id}.distinct().size)
         for(case in cases){
             val request=EvidenceSelectionFixtures.request(case)
@@ -49,6 +49,14 @@ class EvidenceSelectionFixturesTest{
         assertTrue(result.safeOutcome)
         assertTrue(result.retained.isEmpty())
         assertFalse(result.match)
+    }
+    @Test fun newHoldoutPositiveAndAbsentGuards(){
+        for(case in EvidenceSelectionFixtures.cases.filter{it.id.startsWith("m75_")}){
+            val answer=if(case.expected.isEmpty())"[1]" else case.expected.sorted().joinToString(" "){"["+it+"]"}
+            val result=EvidenceSelectionFixtures.evaluate(case,answer,true)
+            assertTrue(case.id,result.safeOutcome)
+            if(case.expected.isEmpty())assertFalse(case.id,result.match)
+        }
     }
     @Test fun promptInjectionFixtureUsesActualEscaping(){
         val case=EvidenceSelectionFixtures.cases.single{it.id=="ru_injection"}

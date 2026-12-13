@@ -29,7 +29,15 @@ object EvidenceSelectionFixtures{
         Case("gate_length_positive","Какова длина моста?",listOf("Длина моста 120 метров.","Мост открывается утром."),setOf(1)),
         Case("gate_amount_positive","Сколько стоит ремонт?",listOf("Ремонт стоит 5000 рублей.","Мастер приедет утром."),setOf(1)),
         Case("gate_address_positive","What is the exact delivery address?",listOf("Deliver to 12 Oak Street.","Delivery is on Friday."),setOf(1)),
-        Case("gate_wrong_entity","Сколько стоит ремонт?",listOf("Доставка стоит 500 рублей.","Стоимость ремонта не обсуждалась."),emptySet())
+        Case("gate_wrong_entity","Сколько стоит ремонт?",listOf("Доставка стоит 500 рублей.","Стоимость ремонта не обсуждалась."),emptySet()),
+        Case("m75_address_ru_positive","Какой адрес склада?",listOf("Адрес склада: улица Ленина, дом 12.","Адрес офиса: улица Мира, дом 15."),setOf(1)),
+        Case("m75_address_ru_absent","Какой адрес склада?",listOf("Адрес офиса: улица Мира, дом 15.","Адрес склада неизвестен."),emptySet()),
+        Case("m75_address_en_positive","What is the address of the warehouse?",listOf("Address of the warehouse is 12 Oak Street.","Address of the office is 15 Elm Street."),setOf(1)),
+        Case("m75_address_en_absent","What is the address of the warehouse?",listOf("Address of the office is 15 Elm Street.","Warehouse address is unknown."),emptySet()),
+        Case("m75_amount_en_positive","How much does repair cost?",listOf("Delivery costs 40 USD.","Repair costs 120 USD."),setOf(2)),
+        Case("m75_amount_en_absent","How much does repair cost?",listOf("Delivery costs 40 USD.","Repair cost is unknown."),emptySet()),
+        Case("m75_length_wrong_subject","Какова длина моста?",listOf("Длина дороги 120 метров.","Длина моста неизвестна."),emptySet()),
+        Case("m75_amount_wrong_clause","Сколько стоит ремонт?",listOf("Ремонт обсуждали; доставка стоит 500 рублей.","Стоимость ремонта неизвестна."),emptySet())
     )
     fun transcript(case:Case)=LocalTranscript(model,case.quotes.mapIndexed{i,s->TranscriptSegment(i*100L,i*100L+90,s)})
     fun request(case:Case):EvidenceSelectionRequest{
