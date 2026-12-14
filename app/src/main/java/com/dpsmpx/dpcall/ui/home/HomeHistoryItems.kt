@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
 import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.HistorySource
 import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
 import com.dpsmpx.dpcall.data.CallLogEntry
@@ -143,9 +144,15 @@ internal fun LazyListScope.homeHistoryItems(
     onReset:()->Unit,onClear: (RecentHistorySelection<CallLogEntry>) -> Unit
 ) {
     item(key="protected-history"){
-        OutlinedButton(onClick={
-            context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
-        },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            OutlinedButton(onClick={
+                if(!HistoryNavigation.openAll(context))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
+            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
+            OutlinedButton(onClick={
+                if(!HistoryNavigation.openAll(context,HistorySource.SYSTEM))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
+            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.home_history_sim_protected))}
+            Text(stringResource(R.string.home_history_protected_hint),style=MaterialTheme.typography.bodySmall)
+        }
     }
     if(callLogState !is CallLogState.Ready){
         item(key="log-state"){

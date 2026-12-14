@@ -137,6 +137,8 @@ class ArchiveActivity : ComponentActivity() {
     internal var unifiedHistory by mutableStateOf(false)
     internal var requestedHistoryScope by mutableStateOf<HistoryContactScope?>(null)
     internal var activeHistoryScope by mutableStateOf<HistoryContactScope?>(null)
+    private var pendingHistoryLaunch:HistoryLaunchRequest?=null
+    internal var activeHistorySource by mutableStateOf(HistorySource.ALL)
     internal var peerHistory by mutableStateOf(emptyList<PeerHistoryEntry>())
     internal var peerHistoryUnavailable by mutableStateOf(false)
     internal var protectedPeerRows by mutableStateOf(emptyList<PeerHistoryEntry>())
@@ -234,6 +236,7 @@ class ArchiveActivity : ComponentActivity() {
         pendingMode = null
         awaitingCredential = false
         if (!expected || result.resultCode != Activity.RESULT_OK || mode == null) {
+            pendingHistoryLaunch=null
             requestedHistoryScope=null
             textExportSelection=null
             status = R.string.archive_auth_error
@@ -295,7 +298,8 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedHistoryScope=HistoryNavigation.consume(intent)
+        pendingHistoryLaunch=HistoryNavigation.consume(intent)
+        requestedHistoryScope=pendingHistoryLaunch?.scope
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         vault = ArchiveKeyVault(this)
@@ -341,7 +345,18 @@ class ArchiveActivity : ComponentActivity() {
         // Clear generic notification when opening the archive, never unlock it.
         runCatching{asrReminder.dismissNotification()}
         if(recoveryPermit!=null&&emergencyPlan==null&&!busy)loadEmergencyInventory()
+        else openRequestedHistory()
     }
+
+    /** Consume navigation only after the normal archive session is authenticated and foreground. */
+    private fun openRequestedHistory():Boolean{
+        val request=pendingHistoryLaunch?:return false
+        if(!request.canOpen(unlocked,archive?.isAuthorized()==true,resumed,busy,callsPermitArchive()))return true
+        pendingHistoryLaunch=null
+        openSystemHistory(request.source)
+        return true
+    }
+
     override fun onPause(){
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
@@ -377,8 +392,9 @@ class ArchiveActivity : ComponentActivity() {
 
     internal fun lock(keepBackupSelection:Boolean=false) {
         generation++
-        if(!keepBackupSelection)requestedHistoryScope=null
+        if(!keepBackupSelection){requestedHistoryScope=null;pendingHistoryLaunch=null}
         activeHistoryScope=null
+        activeHistorySource=HistorySource.ALL
         if(!keepBackupSelection){backupSelection=null;textExportSelection=null}
         textExportRunning=false
         evidenceReview=null
@@ -571,7 +587,9 @@ class ArchiveActivity : ComponentActivity() {
                 password?.fill('\u0000')
                 if (stamp == generation) {
                     busy = false
-                    if(unlocked&&backupSelection==null&&textExportSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
+                    if(unlocked&&openRequestedHistory()){
+                        // Explicit history navigation takes precedence over unrelated automatic scans.
+                    }else if(unlocked&&backupSelection==null&&textExportSelection==null&&catalogFailures==0&&autoImportOnUnlock&&hasFolder&&resumed)scan(automatic=true)
                     else if(unlocked&&backupSelection==null&&textExportSelection==null&&storageNotifications)refreshStorage(false)
                 }
             }

@@ -35,11 +35,11 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
     contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,protectedRows:List<PeerHistoryEntry>,recentRows:List<PeerHistoryEntry>?,autoArchive:Boolean,onAutoArchive:(Boolean)->Unit,
     onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
-    onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit){
+    onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
     var managePeers by remember{mutableStateOf(false)}
     var showStats by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
-    var source by remember{mutableStateOf(HistorySource.ALL)}
+    var source by remember(initialSource){mutableStateOf(initialSource)}
     var type by remember{mutableStateOf(HistoryType.ALL)}
     var linkedOnly by remember{mutableStateOf(false)}
     var sourceMenu by remember{mutableStateOf(false)}

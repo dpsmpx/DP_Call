@@ -31,4 +31,6 @@
     <string name="home_history_remove_shown">Удалить показанные (%1$d)</string>
     <string name="home_history_remove_title">Удалить недавние звонки</string>
     <string name="home_history_remove_confirm">Удалить ровно %1$d из %2$d недавних P2P-звонков? Остальные недавние звонки и защищённый архив не изменятся.</string>
+    <string name="home_history_sim_protected">История SIM (защищённая)</string>
+    <string name="home_history_protected_hint">Общая история и история SIM открываются после разблокировки архива. До нового импорта показаны только ранее импортированные SIM-звонки.</string>
 </resources>

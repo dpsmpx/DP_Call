@@ -67,8 +67,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.openSystemHistory(){
+    openSystemHistory(HistorySource.ALL)
+}
+
+internal fun ArchiveActivity.openSystemHistory(initialSource:HistorySource){
     val active=archive?:return
-    if(busy||!active.isAuthorized())return
+    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive())return
     val stamp=generation
     val requested=requestedHistoryScope
     val autoSave=autoArchivePeers&&resumed
@@ -105,6 +109,7 @@ internal fun ArchiveActivity.openSystemHistory(){
             }
             if(stamp==generation&&active.isAuthorized()){
                 activeHistoryScope=requested
+                activeHistorySource=initialSource
                 requestedHistoryScope=null
                 protectedPeerRows=protected
                 recentPeerRows=recent
@@ -261,6 +266,7 @@ private fun ArchiveActivity.unlinkSystemCallRecording(entry:SystemCallEntry,reco
 
 private fun ArchiveActivity.closeSystemHistory(){
     activeHistoryScope=null
+    activeHistorySource=HistorySource.ALL
     requestedHistoryScope=null
     showSystemHistory=false
     unifiedHistory=false
@@ -303,6 +309,6 @@ private fun ArchiveActivity.closeSystemCallLinks(){
             onClearScope={activeHistoryScope=null},
             onManage={activeHistoryScope=null;unifiedHistory=false},
             onLinks={entry->openSystemCallLinks(entry)},
-            onDismiss={if(!busy)closeSystemHistory()})
+            onDismiss={if(!busy)closeSystemHistory()},initialSource=activeHistorySource)
         })
 }

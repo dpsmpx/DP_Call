@@ -31,4 +31,6 @@
     <string name="home_history_remove_shown">Remove shown (%1$d)</string>
     <string name="home_history_remove_title">Remove recent calls</string>
     <string name="home_history_remove_confirm">Remove exactly %1$d of %2$d recent P2P calls? Other recent calls and the protected archive are unchanged.</string>
+    <string name="home_history_sim_protected">SIM history (protected)</string>
+    <string name="home_history_protected_hint">Combined and SIM history open after archive authentication. Only previously imported SIM calls are shown until you import more.</string>
 </resources>

@@ -23,15 +23,15 @@ class HistoryContactScope private constructor(private val peer:String?,private v
 }
 
 /** Single bounded process-local handoff. Wrong, expired and replayed tokens cannot recover a scope. */
-class HistoryScopeHandoff(private val now:()->Long){
-    private data class Pending(val token:String,val scope:HistoryContactScope,val issued:Long)
-    private var pending:Pending?=null
-    @Synchronized fun issue(scope:HistoryContactScope):String{
+class HistoryTokenHandoff<T:Any>(private val now:()->Long){
+    private data class Pending<T:Any>(val token:String,val scope:T,val issued:Long)
+    private var pending:Pending<T>?=null
+    @Synchronized fun issue(scope:T):String{
         val token=UUID.randomUUID().toString()
         pending=Pending(token,scope,now())
         return token
     }
-    @Synchronized fun take(token:String?):HistoryContactScope?{
+    @Synchronized fun take(token:String?):T?{
         val item=pending?:return null
         val age=now()-item.issued
         if(age !in 0..30_000L){pending=null;return null}
@@ -40,4 +40,18 @@ class HistoryScopeHandoff(private val now:()->Long){
         return item.scope
     }
     @Synchronized fun revoke(token:String){if(pending?.token==token)pending=null}
+}
+
+/** Retain the original typed contact API for existing callers. */
+typealias HistoryScopeHandoff = HistoryTokenHandoff<HistoryContactScope>
+
+/** Navigation intent only: never an authorization or permission grant. */
+class HistoryLaunchRequest private constructor(val source:HistorySource,val scope:HistoryContactScope?){
+    companion object{
+        fun all(source:HistorySource=HistorySource.ALL)=HistoryLaunchRequest(source,null)
+        fun contact(peer:String?,numbers:List<String>):HistoryLaunchRequest?=
+            HistoryContactScope.create(peer,numbers)?.let{HistoryLaunchRequest(HistorySource.ALL,it)}
+    }
+    fun canOpen(unlocked:Boolean,authorized:Boolean,resumed:Boolean,busy:Boolean,callsPermit:Boolean):Boolean=
+        unlocked&&authorized&&resumed&&!busy&&callsPermit
 }
