@@ -178,12 +178,13 @@ fun HomeScreen(
     val combined=projection?.combined.orEmpty()
     val linkScope=rememberCoroutineScope()
     var routeContact by remember { mutableStateOf<Contact?>(null) }
+    var directSimRow by remember { mutableStateOf<PhoneContactCandidate?>(null) }
     var linkRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
     var linkBusy by remember{mutableStateOf(false)}
     var linkError by remember{mutableStateOf(false)}
     fun dialPhone(row:PhoneContactCandidate){
-        if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(context,row.number))
-            Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
+        if(com.dpsmpx.dpcall.telephony.ContactSimAuthorization.free()&&directSimRow==null)directSimRow=row
+        else Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
     }
     fun contactHistory(peer:String?,numbers:List<String>){
         if(CallManager.uiState.value.state!=CallState.IDLE||!HistoryNavigation.open(context,peer,numbers))
@@ -358,6 +359,9 @@ fun HomeScreen(
     }
 
 
+    directSimRow?.let { row ->
+        com.dpsmpx.dpcall.telephony.ContactSimDialog(row,onDismiss={directSimRow=null})
+    }
     routeContact?.let { contact ->
         ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
             onP2p = onRoutedCall, onDismiss = { routeContact = null })

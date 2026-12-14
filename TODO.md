@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M93 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M94 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -87,8 +87,10 @@
 - [x] M92: independent opt-in typed peer BUSY/REJECT and SIM BUSY proposals; freeze reasons at arm and intersect with live settings; exact cause and existing identity/session guards. SIM REJECTED excluded (incoming local reject). Per-account best-effort roaming indication, unknown tariff warning. 13 new JVM methods, RU/EN.
 - [x] M92 CI 49210159413 FAILURE: unescaped apostrophe in English fallback_peer_busy_notice; fixed wording and added targeted early Android plain-string check (5 Python regressions).
 - [x] M93: stable per-dialog PreDialChoiceSession, immediate invalidation on input/lifecycle/role/permission, exact rendered snapshot gating, no silent default after stale explicit token, explicit system choice and reselect after refresh, 14 JVM methods.
-- [ ] Полный CI M91–M93, physical fallback QA (OEM extras/causes/account/permissions).
-- [ ] TEL-05: прямые SIM действия и физическая проверка pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto только после доказанной безопасности; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
+- [x] M91–M93 full CI 49211542787 SUCCESS; fast-forward verified integration to a4b7691.
+- [x] M94: explicit direct directory/phonebook SIM confirmation, exact row/identity/mode/session/foreground revalidation; one-use process-local contact handoff, locked number and repeat validation at final internal dialer action, route/fallback chooser uses same handoff. 15 JVM methods, RU/EN.
+- [ ] Полный CI M94, physical fallback QA (OEM extras/causes/account/permissions).
+- [ ] TEL-05: физическая проверка direct SIM M94 и pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto только после доказанной безопасности; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
 - [ ] TEL-06: физическая приёмка системного редактора (аккаунты, read-only, конфликты, SIM/OEM), юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  
 ## Следующие функциональные этапы

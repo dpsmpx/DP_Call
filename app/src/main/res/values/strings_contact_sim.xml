@@ -1,0 +1,6 @@
+<resources>
+    <string name="contact_sim_confirm_title">Open SIM call</string>
+    <string name="contact_sim_confirm_notice">Open the exact saved number in the dialer. A linked contact must still allow SIM calls. No call starts automatically.</string>
+    <string name="contact_sim_changed">Contact, route or call session changed, or the dialer is unavailable. Close and select the contact again.</string>
+    <string name="contact_sim_scoped_notice">This number is fixed to the selected contact. To dial a different number, close and open the ordinary keypad.</string>
+</resources>

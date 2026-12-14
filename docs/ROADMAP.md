@@ -76,3 +76,5 @@ M91: M89 integration full CI SUCCESS, M90 Android checks SUCCESS. Conservative o
 M92: M90 integration CI SUCCESS; M91 compilation Int/Long mismatch corrected to actual generation Int. Independent optional typed BUSY/REJECT for peer and BUSY for managed SIM, explicit proposals only, frozen/live reason intersection, per-account roaming indicator and unknown tariff warning. CI pending. No automatic fallback.
 
 M93: M92 resource compilation failure (unescaped English apostrophe) fixed without weakened checks; targeted plain-string apostrophe check and 5 Python regressions. Stable pre-dial account session invalidated synchronously on lifecycle/input/role/permission changes; stale explicit account never silently falls back to default. 14 JVM regressions. CI pending.
+
+M94: M91–M93 full CI SUCCESS, integrated exact a4b7691. Explicit direct SIM confirmation in home and phonebook, exact fresh row and linked identity/mode checks, ephemeral scoped internal handoff, fixed contact number and revalidation on final placement. External ACTION_DIAL remains a user-controlled handoff. 15 JVM methods, CI pending.

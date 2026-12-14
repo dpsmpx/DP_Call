@@ -21,6 +21,15 @@ internal object SystemDialer {
         }
         return handoff(context,dest.value)
     }
+    fun openContact(context:Context,row:com.dpsmpx.dpcall.archive.PhoneContactCandidate):Boolean{
+        if(!com.dpsmpx.dpcall.archive.ContactSimPolicy.canonical(row))return false
+        if(!ExperimentalDialer.isHeld(context))return handoff(context,row.number)
+        val token=ContactSimNavigation.issue(row)?:return false
+        val ok=launch(context,Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",row.number,null))
+            .setClass(context,DialEntryActivity::class.java).putExtra(ContactSimNavigation.EXTRA,token.toString()))
+        if(!ok)ContactSimNavigation.revoke(token)
+        return ok
+    }
     fun handoff(context:Context,raw:String):Boolean{
         val dest=DialInput.parse(raw)?:return false
         val telecom=context.getSystemService(TelecomManager::class.java)

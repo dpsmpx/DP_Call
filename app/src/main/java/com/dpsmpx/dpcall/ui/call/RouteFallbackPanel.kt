@@ -91,7 +91,8 @@ internal fun RouteFallbackPanel(state: CallUiState) {
                                             prefs.forwardReasons().permits(state.fallbackCause), current === state && CallManager.generation == expectedGeneration && current.state == CallState.FAILED,
                                             !ManagedCallUiBridge.occupiesCallSession(), RouteForeground.isAllowed(context, lifecycle), CarrierTransport.active)
                                         val number = choice.number
-                                        if (allowed && epoch.valid(expectedEpoch) && number != null && SystemDialer.open(context, number)) {
+                                        val row=freshRows.singleOrNull{it.number==number&&it.peerLink==identity}
+                                        if (allowed && epoch.valid(expectedEpoch) && row!=null && SystemDialer.openContact(context,row)) {
                                             open = false
                                             CallManager.dismiss()
                                         } else failed = true

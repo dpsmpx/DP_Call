@@ -132,7 +132,8 @@ internal fun ContactRouteDialog(
                     Transport.P2P -> { onDismiss(); onP2p(peer) }
                     Transport.SIM -> {
                         val number = choice.number
-                        if (number != null && SystemDialer.open(context, number)) onDismiss()
+                        val row=freshRows.singleOrNull{it.number==number&&it.peerLink==identity}
+                        if (row!=null && SystemDialer.openContact(context,row)) onDismiss()
                         else failed = true
                     }
                 }

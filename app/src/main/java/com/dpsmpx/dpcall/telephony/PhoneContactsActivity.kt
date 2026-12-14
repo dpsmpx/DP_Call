@@ -179,6 +179,8 @@ class PhoneContactsActivity:ComponentActivity(){
     }
     @Composable private fun Content(){
         val call by CallManager.uiState.collectAsStateWithLifecycle()
+        var directSimRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
+        directSimRow?.let{row->ContactSimDialog(row,onDismiss={directSimRow=null})}
         var query by remember{mutableStateOf("")}
         var filter by remember{mutableStateOf<PhoneContactSource?>(null)}
         var favoritesOnly by remember{mutableStateOf(false)}
@@ -330,8 +332,8 @@ class PhoneContactsActivity:ComponentActivity(){
                                 }
                                 if(current==null)Row{
                                     TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
-                                        if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(this@PhoneContactsActivity,row.number))
-                                            failure=R.string.sim_dial_error
+                                        if(ContactSimAuthorization.free()&&directSimRow==null)directSimRow=row
+                                        else failure=R.string.sim_dial_error
                                     }){Text(stringResource(R.string.sim_dial_open))}
                                     TextButton(enabled=!busy,onClick={editRow=row;addingTo=null;failure=null;editing=true}){
                                         Text(stringResource(R.string.phone_contacts_edit))}
