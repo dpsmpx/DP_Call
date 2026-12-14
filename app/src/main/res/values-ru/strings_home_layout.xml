@@ -16,4 +16,19 @@
     <string name="home_layout_block_hidden">Скрыт</string>
     <string name="home_layout_move_up">Вверх</string>
     <string name="home_layout_move_down">Вниз</string>
+    <string name="home_history_search">Поиск недавних P2P-звонков</string>
+    <string name="home_history_direction_all">Все направления</string>
+    <string name="home_history_direction_in">Входящие</string>
+    <string name="home_history_direction_out">Исходящие</string>
+    <string name="home_history_outcome_all">Все результаты</string>
+    <string name="home_history_answered">Принятые</string>
+    <string name="home_history_missed">Пропущенные</string>
+    <string name="home_history_declined">Отклонённые</string>
+    <string name="home_history_not_connected">Без соединения</string>
+    <string name="home_history_reset">Сбросить фильтры</string>
+    <string name="home_history_count">Показано: %1$d из %2$d недавних P2P-звонков</string>
+    <string name="home_history_no_matches">Нет недавних звонков по этим фильтрам.</string>
+    <string name="home_history_remove_shown">Удалить показанные (%1$d)</string>
+    <string name="home_history_remove_title">Удалить недавние звонки</string>
+    <string name="home_history_remove_confirm">Удалить ровно %1$d из %2$d недавних P2P-звонков? Остальные недавние звонки и защищённый архив не изменятся.</string>
 </resources>

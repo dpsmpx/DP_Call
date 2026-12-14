@@ -33,6 +33,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
+import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.RecentHistorySelection
+import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
 import com.dpsmpx.dpcall.data.CallLogEntry
 import com.dpsmpx.dpcall.data.CallLogState
 import androidx.compose.foundation.rememberScrollState
@@ -135,7 +138,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 internal fun LazyListScope.homeHistoryItems(
     context: Context, contacts: List<Contact>, callLogState: CallLogState, callLog: List<CallLogEntry>,
     callLogKeys: List<String>, onCall: (Contact) -> Unit, onKnownCall: (Contact) -> Unit, onAdd: (String) -> Unit,
-    onClear: (List<CallLogEntry>) -> Unit
+    filter:RecentHistoryFilter,visibleIndices:List<Int>,onQuery:(String)->Unit,
+    onDirection:(RecentHistoryFilter.Direction)->Unit,onOutcome:(PeerHistoryOutcome?)->Unit,
+    onReset:()->Unit,onClear: (RecentHistorySelection<CallLogEntry>) -> Unit
 ) {
     item(key="protected-history"){
         OutlinedButton(onClick={
@@ -148,7 +153,13 @@ internal fun LazyListScope.homeHistoryItems(
                 style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier=Modifier.fillMaxWidth().padding(vertical=24.dp))
         }
-    }else if (callLog.isEmpty()) {
+    }else {
+        item(key="recent-filters"){
+            HomeRecentFilters(filter,visibleIndices.size,callLog.size,onQuery,onDirection,onOutcome,onReset)
+        }
+    }
+    if(callLogState !is CallLogState.Ready)return
+    if (callLog.isEmpty()) {
         item(key = "log-empty") {
             Text(
                 stringResource(R.string.call_log_empty),
@@ -158,8 +169,13 @@ internal fun LazyListScope.homeHistoryItems(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
             )
         }
+    } else if(visibleIndices.isEmpty()){
+        item(key="log-no-matches"){
+            Text(stringResource(R.string.home_history_no_matches),modifier=Modifier.padding(vertical=24.dp))
+        }
     } else {
-        itemsIndexed(callLog, key = { index, _ -> "log-${callLogKeys[index]}" }) { _, entry ->
+        items(visibleIndices, key = { index -> "log-${callLogKeys[index]}" }) { index ->
+            val entry=callLog[index]
             // Имя берём из контактов, если он ещё есть; иначе — сохранённое в журнале.
             val contact = contacts.firstOrNull { it.code.equals(entry.code, ignoreCase = true) }
             val name = contact?.name ?: entry.name
@@ -180,8 +196,8 @@ internal fun LazyListScope.homeHistoryItems(
             )
         }
         item(key = "log-clear") {
-            TextButton(onClick = { onClear(callLog.toList()) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.call_log_clear))
+            TextButton(onClick = { onClear(RecentHistorySelection.create(callLog,visibleIndices)) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.home_history_remove_shown,visibleIndices.size))
             }
         }
     }

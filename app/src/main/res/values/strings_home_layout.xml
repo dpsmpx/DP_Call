@@ -16,4 +16,19 @@
     <string name="home_layout_block_hidden">Hidden</string>
     <string name="home_layout_move_up">Up</string>
     <string name="home_layout_move_down">Down</string>
+    <string name="home_history_search">Search recent P2P calls</string>
+    <string name="home_history_direction_all">All directions</string>
+    <string name="home_history_direction_in">Incoming</string>
+    <string name="home_history_direction_out">Outgoing</string>
+    <string name="home_history_outcome_all">All outcomes</string>
+    <string name="home_history_answered">Answered</string>
+    <string name="home_history_missed">Missed</string>
+    <string name="home_history_declined">Declined</string>
+    <string name="home_history_not_connected">Not connected</string>
+    <string name="home_history_reset">Reset filters</string>
+    <string name="home_history_count">Shown: %1$d of %2$d recent P2P calls</string>
+    <string name="home_history_no_matches">No recent calls match these filters.</string>
+    <string name="home_history_remove_shown">Remove shown (%1$d)</string>
+    <string name="home_history_remove_title">Remove recent calls</string>
+    <string name="home_history_remove_confirm">Remove exactly %1$d of %2$d recent P2P calls? Other recent calls and the protected archive are unchanged.</string>
 </resources>

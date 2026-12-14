@@ -3,6 +3,7 @@ package com.dpsmpx.dpcall.ui.home
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipDescription
@@ -63,8 +64,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         callLogRepo.states.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallLogState.Loading)
 
     fun clearCallLog(expected:List<CallLogEntry>,onFailed:()->Unit) {
+        if(expected.isEmpty()){onFailed();return}
+        removeCallLog(RecentHistorySelection.create(expected,expected.indices.toList()),onFailed)
+    }
+    fun removeCallLog(selection:RecentHistorySelection<CallLogEntry>,onFailed:()->Unit) {
         viewModelScope.launch {
-            try{callLogRepo.removeSelected(expected.map{it.toPeerHistory()},expected.indices.toSet())}
+            try{callLogRepo.removeSelected(selection.expected.map{it.toPeerHistory()},selection.indices)}
             catch(e:CancellationException){throw e}
             catch(_:Exception){onFailed()}
         }

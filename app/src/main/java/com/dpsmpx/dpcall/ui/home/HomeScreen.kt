@@ -116,6 +116,11 @@ import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
 import com.dpsmpx.dpcall.archive.HomeTab
 import com.dpsmpx.dpcall.archive.HomeBlock
+import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.RecentHistorySelection
+import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
+import com.dpsmpx.dpcall.data.toPeerHistory
+import java.util.Locale
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
@@ -204,7 +209,19 @@ fun HomeScreen(
     val callLogState by viewModel.callLogState.collectAsStateWithLifecycle()
     val callLog=(callLogState as? CallLogState.Ready)?.rows.orEmpty()
     val callLogKeys=remember(callLog){RecentPeerHistory.keys(callLog){it.eventId}}
-    var clearLogSnapshot by remember{mutableStateOf<List<CallLogEntry>?>(null)}
+    var historyQuery by remember{mutableStateOf("")}
+    var historyDirection by rememberSaveable{mutableStateOf(RecentHistoryFilter.Direction.ALL)}
+    var historyOutcome by rememberSaveable{mutableStateOf<PeerHistoryOutcome?>(null)}
+    val historyFilter=remember(historyQuery,historyDirection,historyOutcome){
+        RecentHistoryFilter(historyQuery,historyDirection,historyOutcome)
+    }
+    val historyNames=remember(state.contacts){
+        state.contacts.groupBy{it.code.lowercase(Locale.ROOT)}.mapValues{it.value.first().name}
+    }
+    val historyIndices=remember(callLog,historyFilter,historyNames){
+        historyFilter.indices(callLog.map{it.toPeerHistory()}){row->historyNames[row.code.lowercase(Locale.ROOT)]}
+    }
+    var clearLogSnapshot by remember{mutableStateOf<RecentHistorySelection<CallLogEntry>?>(null)}
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
     var showHelp by remember { mutableStateOf(false) }
     val appSettings = remember { AppSettings.get(context) }
@@ -234,9 +251,9 @@ fun HomeScreen(
         readinessOf(context, relayStatus.online, background, pathCheck, vendorSetupDone)
     }
     // Журнал открыт — пропущенные просмотрены.
-    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error, callLogState) {
+    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error, callLogState,historyFilter) {
         if (tab == HomeTab.RECENT.id && !state.isLoading && state.error == null &&
-            callLogState is CallLogState.Ready && unseenMissed > 0) {
+            callLogState is CallLogState.Ready && !historyFilter.active && unseenMissed > 0) {
             appSettings.clearUnseenMissed()
             CallNotifications.clearMissedCalls(context)
         }
@@ -351,7 +368,10 @@ item(key = "own-code") {
                         HomeBlock.DIRECTORY->{
                             if (tab == 1) {
                                 homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
-                                    onAdd={viewModel.openAddDialog(it)},onClear={clearLogSnapshot=it})
+                                    onAdd={viewModel.openAddDialog(it)},filter=historyFilter,visibleIndices=historyIndices,
+                                    onQuery={historyQuery=it.take(256)},onDirection={historyDirection=it},onOutcome={historyOutcome=it},
+                                    onReset={historyQuery="";historyDirection=RecentHistoryFilter.Direction.ALL;historyOutcome=null},
+                                    onClear={clearLogSnapshot=it})
                             } else {
                                 homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
                                     shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
@@ -380,12 +400,12 @@ item(key = "own-code") {
             onP2p = onRoutedCall, onDismiss = { routeContact = null },canStartPeer=canStartPeer)
     }
     clearLogSnapshot?.let{expected->
-        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},
-            text={Text(stringResource(R.string.peer_history_recent_remove_confirm,expected.size))},
+        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.home_history_remove_title))},
+            text={Text(stringResource(R.string.home_history_remove_confirm,expected.indices.size,expected.expected.size))},
             confirmButton={TextButton(onClick={
                 clearLogSnapshot=null
-                viewModel.clearCallLog(expected){Toast.makeText(context,R.string.peer_history_recent_changed,Toast.LENGTH_SHORT).show()}
-            }){Text(stringResource(R.string.call_log_clear))}},
+                viewModel.removeCallLog(expected){Toast.makeText(context,R.string.peer_history_recent_changed,Toast.LENGTH_SHORT).show()}
+            }){Text(stringResource(R.string.home_history_remove_title))}},
             dismissButton={TextButton(onClick={clearLogSnapshot=null}){Text(stringResource(R.string.archive_cancel))}})
     }
     linkRow?.let{row->
