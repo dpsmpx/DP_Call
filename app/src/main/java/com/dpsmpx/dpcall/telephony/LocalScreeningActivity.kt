@@ -63,13 +63,17 @@ class LocalScreeningActivity : ComponentActivity() {
 
     private fun change(transform: (Rules) -> Rules, done: () -> Unit = {}) {
         if (busy || rules == null || !RouteForeground.isAllowed(this, lifecycle)) return
+        val expected=rules ?: return
         busy = true; failed = false
         lifecycleScope.launch {
             try {
-                rules = withContext(Dispatchers.IO) { LocalScreeningStore(this@LocalScreeningActivity).update(transform) }
+                rules = withContext(Dispatchers.IO) { LocalScreeningStore(this@LocalScreeningActivity).update{live->require(live==expected);transform(live)} }
                 done()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { failed = true }
+            catch (_: Exception) {
+                failed = true
+                rules=withContext(Dispatchers.IO){LocalScreeningStore(this@LocalScreeningActivity).read()}
+            }
             finally { held = ScreeningRole.held(this@LocalScreeningActivity); busy = false }
         }
     }
