@@ -34,6 +34,7 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -222,7 +223,7 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
     AlertDialog(onDismissRequest={if(!validatingContact)onDismiss()},title={Text(stringResource(R.string.sim_dial_title))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(if(managed)R.string.experimental_dial_notice else R.string.sim_dial_notice),style=MaterialTheme.typography.bodySmall)
+                Text(stringResource(if(managed)R.string.experimental_dial_notice else if(ExperimentalDialer.enabled)R.string.primary_dialer_setup_notice else R.string.sim_dial_notice),style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(input,{changeInput(it.take(DialInput.MAX_LENGTH+1))},
                     enabled=numberEditing,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                     label={Text(stringResource(R.string.sim_dial_number))},isError=input.isNotBlank()&&destination==null)
@@ -303,13 +304,30 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
                         Text(stringResource(R.string.sim_dial_service_confirm),modifier=Modifier.padding(top=10.dp))
                     }
                 }
+                if(ExperimentalDialer.enabled&&!managed){
+                    // Explicit optional companion action, never an implicit fallback from primary mode.
+                    OutlinedButton(enabled=editing&&active&&available&&destination!=null&&renderedAccounts.ready&&
+                        (destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open,
+                        modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.primary_dialer_companion))}
+                }
                 if(validatingContact)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(permissionPending)Text(stringResource(R.string.dial_permission_pending),style=MaterialTheme.typography.bodySmall)
                 if(!available)Text(stringResource(R.string.finish_current_call),color=MaterialTheme.colorScheme.error)
                 if(failed)Text(stringResource(if(contactScope!=null)R.string.contact_sim_changed else R.string.sim_dial_error),color=MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton={TextButton(enabled=editing&&available&&destination!=null&&renderedAccounts.ready&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
-            Text(stringResource(if(managed)R.string.experimental_dial_call else R.string.sim_dial_open))}},
+        confirmButton={
+            if(ExperimentalDialer.enabled&&!managed){
+                TextButton(enabled=editing&&active,onClick={
+                    if(currentRender()&&!ExperimentalDialer.isHeld(context)){
+                        runCatching{context.startActivity(android.content.Intent(context,ManagedCallsActivity::class.java))}
+                            .onFailure{failed=true}
+                    }
+                }){Text(stringResource(R.string.primary_dialer_setup))}
+            }else TextButton(enabled=editing&&available&&destination!=null&&renderedAccounts.ready&&
+                (destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
+                Text(stringResource(if(managed)R.string.experimental_dial_call else R.string.sim_dial_open))
+            }
+        },
         dismissButton={TextButton(onClick=onDismiss,enabled=!dispatched&&!validatingContact){Text(stringResource(R.string.close))}})
 }

@@ -45,6 +45,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 
 // The same audited binary and Java worker as the standalone LLM QA harness.
 val experimentalLlm = providers.gradleProperty("experimentalLlm").orNull == "true"
+// Primary product is a complete default dialer. Regular debug builds exercise it.
+// Release candidates are explicitly enabled until physical acceptance and release approval.
+val systemDialerRelease = providers.gradleProperty("systemDialer").orNull == "true"
+val systemDialerDebug = !experimentalLlm
 require(!experimentalLlm || !project.hasProperty("experimentalDialer")) {
     "Build SIM dialer QA and LLM QA separately"
 }
@@ -124,7 +128,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("boolean", "EXPERIMENTAL_DIALER", "false")
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", systemDialerRelease.toString())
             buildConfigField("boolean", "EXPERIMENTAL_LLM", "false")
             // -PnoMinify собирает ту же версию без R8 — для сравнения при поиске ошибок.
             val minify = !project.hasProperty("noMinify")
@@ -145,7 +149,7 @@ android {
             )
         }
         debug {
-            buildConfigField("boolean", "EXPERIMENTAL_DIALER", project.hasProperty("experimentalDialer").toString())
+            buildConfigField("boolean", "EXPERIMENTAL_DIALER", systemDialerDebug.toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             buildConfigField("boolean", "EXPERIMENTAL_LLM", experimentalLlm.toString())
@@ -153,10 +157,10 @@ android {
         }
     }
 
-    // Only the opted-in debug APK is eligible for the dialer role.
-    if (project.hasProperty("experimentalDialer")) {
-        sourceSets.getByName("debug").manifest.srcFile("src/experimentalDialer/AndroidManifest.xml")
-    }
+    // Reuse the same protected Telecom components in both product transports.
+    val dialerManifest = "src/experimentalDialer/AndroidManifest.xml"
+    if (systemDialerDebug) sourceSets.getByName("debug").manifest.srcFile(dialerManifest)
+    if (systemDialerRelease) sourceSets.getByName("release").manifest.srcFile(dialerManifest)
 
     if (experimentalLlm) {
         sourceSets.getByName("debug") {

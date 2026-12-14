@@ -1,4 +1,8 @@
-# SIM integration — interim handoff
+# SIM integration — primary Android default dialer
+
+**Актуальное решение владельца, M95 (2026-12-14):** DP Call заменяет штатную звонилку как основную ROLE_DIALER. Ниже сохранена история первоначального interim handoff; companion — дополнительный режим для OEM-записи или явного выбора пользователя. [Текущий сборочный контракт](PRIMARY_DIALER.md).
+
+## История первоначальной интеграции
 
 The first cellular slice adds a separate SIM number dialog to the home screen. Input is transient, ASCII digits and common formatting, no P2P contact linking; explicit confirmation for USSD/MMI-like service strings; only ACTION_DIAL with escaped tel URI, never ACTION_CALL. No new phone permissions. Selected system dialer owns call confirmation, SIM selection and emergency routing. DP Call blocks handoff while its own conversation is active; a system dialer still manages actual call conflicts. No claim of SIM recording, call history, contact access, tracking, T9, automatic routing or own incoming-call UI.
 

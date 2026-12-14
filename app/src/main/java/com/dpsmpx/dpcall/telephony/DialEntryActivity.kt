@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import com.dpsmpx.dpcall.archive.DialEntryInput
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 
-/** Inert ACTION_DIAL entry. Only the opted-in experimental overlay exports it. */
+/** Inert ACTION_DIAL entry. Role-capable builds export it; setup never initiates a call. */
 class DialEntryActivity:ComponentActivity(){
     private data class Entry(val generation:Long,val number:String,val row:com.dpsmpx.dpcall.archive.PhoneContactCandidate?)
     private var entry by mutableStateOf<Entry?>(null)

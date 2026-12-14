@@ -32,7 +32,8 @@ internal object ContactSimNavigation {
     fun revoke(token:UUID)=handoff.revoke(token)
     fun take(intent:Intent,number:String):PhoneContactCandidate?{
         val token=runCatching{UUID.fromString(intent.getStringExtra(EXTRA))}.getOrNull()
-        intent.removeExtra(EXTRA)
+        // Preserve the scoped marker on the Intent. Activity recreation or replay must
+        // fail closed rather than turn a consumed contact action into ordinary dialing.
         return handoff.take(token,number)
     }
 }

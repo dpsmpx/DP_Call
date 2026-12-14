@@ -5,11 +5,13 @@ import xml.etree.ElementTree as ET
 
 A = "{http://schemas.android.com/apk/res/android}"
 BASE = "com.dpsmpx.dpcall"
-def check(root, experimental):
+def check(root, experimental, system_dialer=False):
     def require(condition, message):
         if not condition:
             raise ValueError(message)
+    require(not (experimental and system_dialer), "ambiguous variant")
     require(root.get("package") == BASE + (".debug" if experimental else ""), "unexpected package")
+    role_capable = experimental or system_dialer
     permissions = {e.get(A+"name") for e in root.findall("uses-permission")}
     app = root.find("application")
     require(app is not None, "missing application")
@@ -64,12 +66,12 @@ def check(root, experimental):
     require(dial is not None and receiver is not None, "missing dialer components")
     require(receiver.get(A+"exported") == "false", "exported action receiver")
     for permission in ("android.permission.CALL_PHONE", "android.permission.READ_CALL_LOG"):
-        require((permission in permissions) == experimental, "unexpected permission: "+permission)
+        require((permission in permissions) == role_capable, "unexpected permission: "+permission)
     require("android.permission.WRITE_CALL_LOG" not in permissions, "call log write permission")
     require("android.permission.CAPTURE_AUDIO_OUTPUT" not in permissions, "privileged audio permission")
     filters = [f for f in dial.findall("intent-filter")
                if any(a.get(A+"name")=="android.intent.action.DIAL" for a in f.findall("action"))]
-    if not experimental:
+    if not role_capable:
         require(screening is None and screening_ui is None, "normal APK advertises screening")
         require(service is None and not filters and dial.get(A+"exported")=="false", "normal APK advertises dialer")
         return
@@ -90,7 +92,9 @@ def check(root, experimental):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("manifest")
-    parser.add_argument("--experimental",action="store_true")
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--experimental",action="store_true")
+    modes.add_argument("--system-dialer",action="store_true")
     args=parser.parse_args()
-    check(ET.parse(args.manifest).getroot(),args.experimental)
-    print("Dialer manifest isolation verified:",args.manifest)
+    check(ET.parse(args.manifest).getroot(),args.experimental,args.system_dialer)
+    print("Dialer manifest contract verified:",args.manifest)

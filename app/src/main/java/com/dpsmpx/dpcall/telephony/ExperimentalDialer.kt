@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.archive.DialInput
 
-/** Explicit opt-in debug build only. Never request role on startup or in release. */
+/** Role capability is a build contract. Actual role activation always needs explicit Android consent. */
 internal object ExperimentalDialer{
     val enabled:Boolean get()=BuildConfig.EXPERIMENTAL_DIALER
     fun isHeld(context:Context):Boolean=enabled && runCatching{

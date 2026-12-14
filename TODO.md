@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M94 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M95 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -89,7 +89,9 @@
 - [x] M93: stable per-dialog PreDialChoiceSession, immediate invalidation on input/lifecycle/role/permission, exact rendered snapshot gating, no silent default after stale explicit token, explicit system choice and reselect after refresh, 14 JVM methods.
 - [x] M91–M93 full CI 49211542787 SUCCESS; fast-forward verified integration to a4b7691.
 - [x] M94: explicit direct directory/phonebook SIM confirmation, exact row/identity/mode/session/foreground revalidation; one-use process-local contact handoff, locked number and repeat validation at final internal dialer action, route/fallback chooser uses same handoff. 15 JVM methods, RU/EN.
-- [ ] Полный CI M94, physical fallback QA (OEM extras/causes/account/permissions).
+- [x] M94 CI 49216898936 FAILURE: missing kotlinx.coroutines.launch; fixed M95.
+- [x] M95 owner priority: primary default dialer, optional companion. Normal debug Standard/Tor role-capable; PR builds role-capable Standard/Tor release candidates with -PsystemDialer=true. Legacy release default remains gated until device QA and approval; isolated LLM debug unchanged. Internal keypad even before role, explicit role setup vs companion, no external handoff while held; scoped intent replay fails closed. 11 manifest Python regression methods; RU/EN.
+- [ ] Full CI M94–M95, device acceptance of primary default dialer and fallback (OEM extras/causes/account/permissions).
 - [ ] TEL-05: физическая проверка direct SIM M94 и pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto только после доказанной безопасности; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
 - [ ] TEL-06: физическая приёмка системного редактора (аккаунты, read-only, конфликты, SIM/OEM), юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  

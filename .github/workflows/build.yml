@@ -134,6 +134,7 @@ jobs:
           python3 scripts/test-score-diarization.py
           python3 scripts/test-prepare-robolectric-sdk.py
           python3 scripts/test-dialer-qa.py
+          python3 scripts/test-dialer-manifest.py
           python3 scripts/test-score-asr.py
           python3 scripts/test-local-llm-smoke.py
           python3 scripts/test-local-llm-benchmark.py
@@ -206,7 +207,11 @@ jobs:
           else
             echo "::notice::No release keystore in secrets: signing with the shared test key"
           fi
-          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 assembleRelease
+          dialer_args=()
+          # PR artifacts exercise both complete role-capable release candidates.
+          # No production promotion or publication is authorized by this build.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(-PsystemDialer=true); fi
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 "${dialer_args[@]}" assembleRelease
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Collect APKs
@@ -267,12 +272,14 @@ jobs:
           name: optimization-apk-size
           path: build/optimization/APK_SIZE.json
 
-      - name: Verify ordinary APK dialer isolation
+      - name: Verify release APK dialer contract
         run: |
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           for variant in standard tor; do
             "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
-            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml"
+            dialer_args=()
+            if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(--system-dialer); fi
+            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml" "${dialer_args[@]}"
             python3 scripts/verify-local-llm-qa.py --ordinary "app/build/outputs/apk/$variant/release/app-$variant-release.apk" --manifest "$RUNNER_TEMP/$variant-manifest.xml"
           done
 
