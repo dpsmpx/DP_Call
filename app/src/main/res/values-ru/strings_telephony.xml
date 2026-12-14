@@ -44,6 +44,9 @@
     <string name="phone_contacts_add_number">Добавить ещё номер</string>
     <string name="phone_contacts_export">Экспорт VCF</string>
     <string name="phone_contacts_export_confirm">Экспортировать все сохранённые номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
+    <string name="phone_contacts_export_selected">Экспорт показанных номеров (%1$d)</string>
+    <string name="phone_contacts_export_selected_confirm">Экспортировать только показанные номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
+    <string name="phone_contacts_export_changed">Подтверждение экспорта устарело или телефонная книга изменилась. Обновите список и подтвердите заново.</string>
     <string name="phone_contacts_exported">Контакты экспортированы.</string>
     <string name="phone_contacts_export_error">Ошибка экспорта. В выбранном хранилище мог остаться неполный файл.</string>
     <string name="directory_p2p">DP Call</string>

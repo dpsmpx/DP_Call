@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
@@ -42,9 +43,17 @@ class PhoneContactsActivity:ComponentActivity(){
     private var editing by mutableStateOf(false)
     private var editRow by mutableStateOf<PhoneContactCandidate?>(null)
     private var addingTo by mutableStateOf<PhoneContactCandidate?>(null)
-    private var confirmExport by mutableStateOf(false)
+    private var confirmExport by mutableStateOf<PhoneContactTransactions.ExportPlan?>(null)
+    private var pendingExport by mutableStateOf<PhoneContactTransactions.ExportPlan?>(null)
     private var exported by mutableStateOf(false)
-    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->uri?.let(::exportVCard)}
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->
+        val plan=pendingExport
+        pendingExport=null
+        if(uri!=null){
+            if(plan==null||busy)failure=R.string.phone_contacts_export_changed
+            else exportVCard(uri,plan)
+        }
+    }
     private var shortcutRow by mutableStateOf<PhoneContactCandidate?>(null)
     private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
     private var systemDraft by mutableStateOf<PhoneContactCandidate?>(null)
@@ -139,23 +148,47 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
-    private fun exportVCard(uri:Uri){
-        if(busy||saved.isEmpty())return
+    private fun prepareExport(selected:List<PhoneContactCandidate>){
+        if(busy||pendingExport!=null||preview!=null||!RouteForeground.isAllowed(this,lifecycle))return
+        failure=null;exported=false
+        try{confirmExport=PhoneContactTransactions.previewExport(saved,selected)}
+        catch(_:IllegalArgumentException){failure=R.string.phone_contacts_export_changed}
+    }
+    private fun chooseExportDestination(plan:PhoneContactTransactions.ExportPlan){
+        if(busy||pendingExport!=null||confirmExport!==plan||preview!=null||!RouteForeground.isAllowed(this,lifecycle))return
+        confirmExport=null
+        pendingExport=plan
+        try{exportPicker.launch("DP_Call_contacts.vcf")}
+        catch(_:Exception){pendingExport=null;failure=R.string.phone_contacts_export_error}
+    }
+    private fun exportVCard(uri:Uri,plan:PhoneContactTransactions.ExportPlan){
         busy=true;failure=null;exported=false
-        val snapshot=saved.toList()
         lifecycleScope.launch{
             try{
+                // Activity results may arrive before RESUMED. Never restore a plaintext
+                // export authorization from saved instance state or a previous activity.
+                val allowed=lifecycle.withResumed{RouteForeground.isAllowed(this@PhoneContactsActivity,lifecycle)}
+                if(!allowed){failure=R.string.phone_contacts_export_changed;return@launch}
                 val job=currentCoroutineContext().job
-                withContext(Dispatchers.IO){
-                    val bytes=VCardPhoneExport.encode(snapshot){job.ensureActive()}
+                val written=withContext(Dispatchers.IO){
+                    val selected=PhoneContactTransactions.validateExport(repository.list(),plan)
+                    val bytes=VCardPhoneExport.encode(selected){job.ensureActive()}
                     try{
+                        // Reject a changed directory even if the change happened while encoding.
+                        PhoneContactTransactions.validateExport(repository.list(),plan)
+                        val foreground=withContext(Dispatchers.Main.immediate){
+                            RouteForeground.isAllowed(this@PhoneContactsActivity,lifecycle)
+                        }
+                        if(!foreground)return@withContext false
                         job.ensureActive()
                         contentResolver.openOutputStream(uri,"wt")?.use{out->out.write(bytes);out.flush()}
                             ?:throw java.io.IOException("No destination")
+                        true
                     }finally{bytes.fill(0)}
                 }
-                exported=true
+                if(written)exported=true else failure=R.string.phone_contacts_export_changed
             }catch(e:CancellationException){throw e}
+            catch(_:IllegalArgumentException){failure=R.string.phone_contacts_export_changed}
             catch(_:Exception){failure=R.string.phone_contacts_export_error}
             finally{busy=false}
         }
@@ -277,12 +310,16 @@ class PhoneContactsActivity:ComponentActivity(){
                 confirmButton={TextButton(enabled=!busy,onClick={saveShortcut(row,favorite,slot)}){Text(stringResource(R.string.phone_contacts_save))}},
                 dismissButton={TextButton(enabled=!busy,onClick={shortcutRow=null}){Text(stringResource(R.string.archive_cancel))}})
         }
-        if(confirmExport)AlertDialog(onDismissRequest={confirmExport=false},
-            title={Text(stringResource(R.string.phone_contacts_export))},
-            text={Text(stringResource(R.string.phone_contacts_export_confirm,saved.size))},
-            confirmButton={TextButton(onClick={confirmExport=false;exportPicker.launch("DP_Call_contacts.vcf")}){
-                Text(stringResource(R.string.phone_contacts_export))}},
-            dismissButton={TextButton(onClick={confirmExport=false}){Text(stringResource(R.string.archive_cancel))}})
+        confirmExport?.let{plan->
+            AlertDialog(onDismissRequest={confirmExport=null},
+                title={Text(stringResource(R.string.phone_contacts_export))},
+                text={Text(stringResource(
+                    if(plan.selected.size==plan.expected.size)R.string.phone_contacts_export_confirm
+                    else R.string.phone_contacts_export_selected_confirm,plan.selected.size))},
+                confirmButton={TextButton(enabled=!busy&&pendingExport==null,onClick={chooseExportDestination(plan)}){
+                    Text(stringResource(R.string.phone_contacts_export))}},
+                dismissButton={TextButton(onClick={confirmExport=null}){Text(stringResource(R.string.archive_cancel))}})
+        }
         deleting?.let{row->
             AlertDialog(onDismissRequest={if(!busy)deleting=null},
                 title={Text(stringResource(R.string.phone_contacts_delete))},
@@ -317,8 +354,12 @@ class PhoneContactsActivity:ComponentActivity(){
                 }
                 if(current==null)TextButton(enabled=!busy,onClick=::refreshLocal){Text(stringResource(R.string.phone_contacts_refresh_local))}
                 if(current==null)SystemContactActions(!busy,systemDraft,onClearDraft={systemDraft=null})
-                if(current==null)TextButton(enabled=!busy&&saved.isNotEmpty(),onClick={confirmExport=true}){
+                if(current==null)TextButton(enabled=!busy&&pendingExport==null&&saved.isNotEmpty(),onClick={prepareExport(saved)}){
                     Text(stringResource(R.string.phone_contacts_export))}
+                if(current==null&&rows.isNotEmpty()&&rows.size<saved.size)
+                    TextButton(enabled=!busy&&pendingExport==null,onClick={prepareExport(rows)}){
+                        Text(stringResource(R.string.phone_contacts_export_selected,rows.size))
+                    }
                 if(exported)Text(stringResource(R.string.phone_contacts_exported))
                 failure?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
                 if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))

@@ -31,6 +31,30 @@ object PhoneContactTransactions {
         require(preview(live,plan.selected)==plan){"Invalid import plan"}
         return PhoneContactImport.merge(live,plan.selected)
     }
+    /** Freeze exactly the confirmed directory and selection, including local metadata. */
+    data class ExportPlan internal constructor(
+        val expected:List<PhoneContactCandidate>,
+        val selected:List<PhoneContactCandidate>
+    )
+    fun previewExport(existing:List<PhoneContactCandidate>,selected:List<PhoneContactCandidate>):ExportPlan{
+        require(existing.size<=PhoneContactImport.MAX_CONTACTS&&selected.isNotEmpty()&&selected.size<=existing.size)
+        val old=existing.toList()
+        val byNumber=old.associateBy{it.number}
+        require(byNumber.size==old.size){"Duplicate directory number"}
+        val seen=hashSetOf<String>()
+        val rows=selected.map{row->
+            require(seen.add(row.number)&&byNumber[row.number]==row){"Invalid export selection"}
+            require(PhoneContactImport.normalize(row)?.number==row.number){"Invalid export number"}
+            row
+        }
+        return ExportPlan(java.util.Collections.unmodifiableList(old),java.util.Collections.unmodifiableList(rows))
+    }
+    /** Do not expand a filtered export or substitute edited contacts after user confirmation. */
+    fun validateExport(live:List<PhoneContactCandidate>,plan:ExportPlan):List<PhoneContactCandidate>{
+        require(live==plan.expected){"Phonebook changed"}
+        require(previewExport(live,plan.selected)==plan){"Invalid export plan"}
+        return plan.selected
+    }
     fun requireCurrent(live:List<PhoneContactCandidate>,expected:PhoneContactCandidate){
         require(live.singleOrNull{it.number==expected.number}==expected){"Contact changed"}
     }

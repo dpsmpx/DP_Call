@@ -44,6 +44,9 @@
     <string name="phone_contacts_add_number">Add another number</string>
     <string name="phone_contacts_export">Export VCF</string>
     <string name="phone_contacts_export_confirm">Export all %1$d saved numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
+    <string name="phone_contacts_export_selected">Export shown numbers (%1$d)</string>
+    <string name="phone_contacts_export_selected_confirm">Export only these %1$d shown numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
+    <string name="phone_contacts_export_changed">Export authorization expired or the phonebook changed. Refresh and confirm again.</string>
     <string name="phone_contacts_exported">Contacts exported.</string>
     <string name="phone_contacts_export_error">Export failed. The destination may contain an incomplete file.</string>
     <string name="directory_p2p">DP Call</string>

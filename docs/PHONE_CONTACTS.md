@@ -30,3 +30,7 @@ M100: exact selected-import preview and counts (new/existing/duplicate), transac
 ## M101 — legacy vCard names
 
 M101: bounded vCard 2.1 quoted-printable FN/N only; explicit UTF-8, US-ASCII, Windows-1251 and ISO-8859-1, strict malformed hex/charset/duplicate parameter rejection, bounded soft line breaks, no swallowing next property, no encoded TEL or change to dialing semantics. Existing UTF-8 3.0/4.0 path and explicit M100 import confirmation retained. RU/EN and 12 new JVM test methods. Physical legacy SIM/OEM export acceptance pending. No new dependencies or permissions.
+
+## M102 — подтверждённый экспорт телефонной книги
+
+M102: explicit all/filtered phonebook VCF export, exact immutable confirmation snapshot and selected row count, process-local one-use document picker authorization, no replay after activity recreation or picker cancellation, strict fresh directory checks before and after bounded encoding, foreground/unlocked guard before destination write, no new data included after confirmation, localized stale/partial-write status, temporary encoded bytes cleared. 12 new JVM regression methods. Provider creation may leave an empty file on rejection; provider write is not atomic; a concurrent edit after final read does not alter frozen export bytes. No new dependencies or permissions; physical SAF/OEM QA pending.

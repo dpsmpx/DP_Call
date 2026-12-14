@@ -32,6 +32,60 @@ class PhoneContactTransactionsTest{
     @Test fun changedCountsRejected(){val plan=PhoneContactTransactions.preview(listOf(a),listOf(b));reject{PhoneContactTransactions.apply(listOf(a),plan.copy(added=2))}}
     @Test fun previewCopiesMutableInput(){val input=mutableListOf(b);val plan=PhoneContactTransactions.preview(listOf(a),input);input.clear();assertEquals(listOf(a,b),PhoneContactTransactions.apply(listOf(a),plan))}
     @Test fun invalidAndEmptySelectionRejected(){reject{PhoneContactTransactions.preview(emptyList(),emptyList())};reject{PhoneContactTransactions.preview(emptyList(),listOf(a.copy(number="*100#")))}}
+    @Test fun exportAllExact(){
+        val all=listOf(a,b,c)
+        assertEquals(all,PhoneContactTransactions.validateExport(all,PhoneContactTransactions.previewExport(all,all)))
+    }
+    @Test fun exportSelectionDoesNotExpand(){
+        val all=listOf(a,b,c)
+        assertEquals(listOf(c,a),PhoneContactTransactions.validateExport(all,PhoneContactTransactions.previewExport(all,listOf(c,a))))
+    }
+    @Test fun exportSelectionRoundTripsOnlySelectedNumbers(){
+        val all=listOf(a,b,c)
+        val plan=PhoneContactTransactions.previewExport(all,listOf(b))
+        val encoded=VCardPhoneExport.encode(PhoneContactTransactions.validateExport(all,plan))
+        assertEquals(listOf(b.number),VCardPhoneImport.read(encoded.inputStream()).rows.map{it.number})
+    }
+    @Test fun exportRejectsUnknownSelection(){
+        reject{PhoneContactTransactions.previewExport(listOf(a),listOf(b))}
+    }
+    @Test fun exportRejectsDuplicateSelectionAndDirectory(){
+        reject{PhoneContactTransactions.previewExport(listOf(a,b),listOf(a,a))}
+        reject{PhoneContactTransactions.previewExport(listOf(a,a),listOf(a))}
+    }
+    @Test fun exportRejectsEmptyOrUnsafeSelection(){
+        reject{PhoneContactTransactions.previewExport(listOf(a),emptyList())}
+        val unsafe=a.copy(number="*100#")
+        reject{PhoneContactTransactions.previewExport(listOf(unsafe),listOf(unsafe))}
+    }
+    @Test fun exportRejectsNewOrDeletedDirectoryRows(){
+        val plan=PhoneContactTransactions.previewExport(listOf(a,b),listOf(a))
+        reject{PhoneContactTransactions.validateExport(listOf(a,b,c),plan)}
+        reject{PhoneContactTransactions.validateExport(listOf(a),plan)}
+    }
+    @Test fun exportRejectsRenamedOrRelinkedRows(){
+        val plan=PhoneContactTransactions.previewExport(listOf(a,b),listOf(a))
+        reject{PhoneContactTransactions.validateExport(listOf(a.copy(name="Changed"),b),plan)}
+        reject{PhoneContactTransactions.validateExport(listOf(a.copy(peerLink=PhonePeerLink("A".repeat(51)+"0",1L)),b),plan)}
+    }
+    @Test fun exportRejectsStaleSelectedRow(){
+        reject{PhoneContactTransactions.previewExport(listOf(a.copy(favorite=true)),listOf(a))}
+    }
+    @Test fun exportRejectsReorderedDirectory(){
+        val plan=PhoneContactTransactions.previewExport(listOf(a,b),listOf(a))
+        reject{PhoneContactTransactions.validateExport(listOf(b,a),plan)}
+    }
+    @Test fun exportPlanDefensivelyCopiesInput(){
+        val all=mutableListOf(a,b)
+        val selected=mutableListOf(b)
+        val plan=PhoneContactTransactions.previewExport(all,selected)
+        all.clear();selected.clear()
+        assertEquals(listOf(b),PhoneContactTransactions.validateExport(listOf(a,b),plan))
+    }
+    @Test fun exportRejectsTamperedSelection(){
+        val plan=PhoneContactTransactions.previewExport(listOf(a,b),listOf(a))
+        reject{PhoneContactTransactions.validateExport(listOf(a,b),plan.copy(selected=listOf(c)))}
+    }
     @Test fun editExactRowOnly(){assertEquals("New",PhoneContactTransactions.edit(listOf(a),a,"New",a.number).single().name);reject{PhoneContactTransactions.edit(listOf(a.copy(favorite=true)),a,"New",a.number)}}
     @Test fun staleDeletionRejected(){reject{PhoneContactTransactions.remove(listOf(a.copy(name="Changed")),a)};assertTrue(PhoneContactTransactions.remove(listOf(a),a).isEmpty())}
     @Test fun duplicateExpectedRowRejected(){reject{PhoneContactTransactions.remove(listOf(a,a),a)}}
