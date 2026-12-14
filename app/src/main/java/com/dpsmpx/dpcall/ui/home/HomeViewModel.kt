@@ -1,6 +1,8 @@
 package com.dpsmpx.dpcall.ui.home
 
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.data.AppSettings
+import com.dpsmpx.dpcall.archive.HomeTab
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipDescription
@@ -44,7 +46,7 @@ data class HomeUiState(
     val incomingOfferInput: String = "",
     val incomingError: String? = null,
     /** 0 — контакты, 1 — журнал. */
-    val tab: Int = 0,
+    val tab: Int = HomeTab.RECENT.id,
     /** Код, полученный сканированием или из «Поделиться»: карточка «Позвонить / Сохранить». */
     val foundCode: String? = null
 )
@@ -69,13 +71,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(tab: Int) {
-        _uiState.update { it.copy(tab = tab) }
+        if (HomeTab.fromId(tab) != null) _uiState.update { it.copy(tab = tab) }
     }
 
     /** Пропущенные из уведомления: открываем сразу журнал. */
     fun showCallLog() = selectTab(1)
 
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _uiState = MutableStateFlow(HomeUiState(tab = AppSettings.get(application).homeLayout.value.start.id))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {

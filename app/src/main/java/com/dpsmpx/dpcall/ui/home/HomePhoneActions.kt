@@ -132,7 +132,7 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.lazy.LazyListScope
 
-internal fun LazyListScope.homePhoneActions(context: Context) {
+internal fun LazyListScope.homePhoneActions(context: Context, showTools: Boolean = true) {
     item(key = "sim-dial") {
         FilledTonalButton(onClick={context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))},modifier=Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Call,null)
@@ -140,12 +140,12 @@ internal fun LazyListScope.homePhoneActions(context: Context) {
             Text(stringResource(R.string.sim_dial_title))
         }
     }
-    item(key = "sim-capabilities") {
+    if(showTools) item(key = "sim-capabilities") {
         OutlinedButton(onClick={
             context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.ManagedCallsActivity::class.java))
         },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.managed_calls_title))}
     }
-    item(key = "phone-contacts") {
+    if(showTools) item(key = "phone-contacts") {
         OutlinedButton(onClick={
             context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.phone_contacts_title)) }

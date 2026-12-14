@@ -113,6 +113,7 @@ import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
+import com.dpsmpx.dpcall.archive.HomeTab
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhonePeerLink
@@ -202,6 +203,7 @@ fun HomeScreen(
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
     var showHelp by remember { mutableStateOf(false) }
     val appSettings = remember { AppSettings.get(context) }
+    val layout by appSettings.homeLayout.collectAsStateWithLifecycle()
     val onboardingShown by appSettings.onboardingShown.collectAsStateWithLifecycle()
     val relayStatus by RelaySignaling.status.collectAsStateWithLifecycle()
     val background by appSettings.backgroundListening.collectAsStateWithLifecycle()
@@ -227,8 +229,8 @@ fun HomeScreen(
         readinessOf(context, relayStatus.online, background, pathCheck, vendorSetupDone)
     }
     // Журнал открыт — пропущенные просмотрены.
-    LaunchedEffect(tab, unseenMissed) {
-        if (tab == 1 && unseenMissed > 0) {
+    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error) {
+        if (tab == HomeTab.RECENT.id && !state.isLoading && state.error == null && unseenMissed > 0) {
             appSettings.clearUnseenMissed()
             CallNotifications.clearMissedCalls(context)
         }
@@ -267,10 +269,11 @@ fun HomeScreen(
             else -> {
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(start = if(layout.compact) 8.dp else 16.dp,
+                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(if(layout.compact) 4.dp else 8.dp)
                 ) {
-                    homePhoneActions(context)
+                    homePhoneActions(context, layout.showPhoneTools)
                     item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,7 +309,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    item(key = "own-code") {
+                    if(layout.showOwnCode) item(key = "own-code") {
                         OwnCodeCard(
                                                         copied = state.copied,
                             onQr = { showQr = true },
@@ -323,24 +326,22 @@ fun HomeScreen(
                         )
                     }
                     item(key = "tabs") {
+                        val tabs = layout.tabs()
                         TabRow(
-                            selectedTabIndex = tab,
+                            selectedTabIndex = layout.indexOf(tab),
                             containerColor = Color.Transparent,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         ) {
-                            Tab(selected = tab == 0, onClick = { viewModel.selectTab(0) }, text = {
-                                Text(if (state.contacts.isEmpty() && phoneRows.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size + PhoneContactImport.groups(phoneRows).size))
-                            })
-                            Tab(selected = tab == 1, onClick = { viewModel.selectTab(1) }, text = {
-                                if (unseenMissed > 0 && tab != 1) {
-                                    Text(
-                                        stringResource(R.string.call_log_missed_count, unseenMissed),
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                } else {
-                                    Text(stringResource(R.string.call_log))
-                                }
-                            })
+                            tabs.forEach { entry ->
+                                Tab(selected = tab == entry.id, onClick = { viewModel.selectTab(entry.id) }, text = {
+                                    if(entry == HomeTab.CONTACTS) {
+                                        Text(if (state.contacts.isEmpty() && phoneRows.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size + PhoneContactImport.groups(phoneRows).size))
+                                    } else if (unseenMissed > 0 && tab != HomeTab.RECENT.id) {
+                                        Text(stringResource(R.string.call_log_missed_count, unseenMissed),
+                                            color = MaterialTheme.colorScheme.error)
+                                    } else Text(stringResource(R.string.call_log))
+                                })
+                            }
                         }
                     }
                     if (tab == 1) {

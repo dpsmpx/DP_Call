@@ -262,6 +262,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
                 }
+                HomeLayoutSettings(settings)
                 ContactRouteGlobalSettings()
                 PeerBlockSettings()
                 if (com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_DIALER && android.os.Build.VERSION.SDK_INT >= 29) {

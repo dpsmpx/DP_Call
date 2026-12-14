@@ -1,0 +1,9 @@
+<resources>
+    <string name="home_layout_title">Настройка главного экрана</string>
+    <string name="home_layout_start_hint">Стартовый раздел при следующем открытии приложения</string>
+    <string name="home_layout_recent_first">Журнал звонков первым</string>
+    <string name="home_layout_compact">Компактные отступы</string>
+    <string name="home_layout_own_code">Показывать карточку моего кода DP Call</string>
+    <string name="home_layout_phone_tools">Показывать дополнительные инструменты телефонии</string>
+    <string name="home_layout_reset">Сбросить настройки главного экрана</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="home_layout_title">Home screen layout</string>
+    <string name="home_layout_start_hint">Start section on next app opening</string>
+    <string name="home_layout_recent_first">Recent calls tab first</string>
+    <string name="home_layout_compact">Compact spacing</string>
+    <string name="home_layout_own_code">Show my DP Call code card</string>
+    <string name="home_layout_phone_tools">Show additional phone tools</string>
+    <string name="home_layout_reset">Reset home layout</string>
+</resources>

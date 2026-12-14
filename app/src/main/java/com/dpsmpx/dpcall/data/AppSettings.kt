@@ -1,6 +1,7 @@
 package com.dpsmpx.dpcall.data
 
 import com.dpsmpx.dpcall.BuildConfig
+import com.dpsmpx.dpcall.archive.HomeLayout
 import com.dpsmpx.dpcall.tor.TorBridges
 import android.content.Context
 import com.dpsmpx.dpcall.signaling.relay.RelayPool
@@ -19,6 +20,18 @@ data class UpdateInfo(val version: String, val url: String)
 /** Простые настройки приложения (SharedPreferences). */
 class AppSettings private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("call_settings", Context.MODE_PRIVATE)
+
+    private val _homeLayout = MutableStateFlow(HomeLayout.decode(
+        runCatching { prefs.getString("home_layout_v1", null) }.getOrNull()
+    ))
+    val homeLayout: StateFlow<HomeLayout> = _homeLayout.asStateFlow()
+
+    @Synchronized
+    fun updateHomeLayout(change: (HomeLayout) -> HomeLayout) {
+        val next = change(_homeLayout.value)
+        prefs.edit().putString("home_layout_v1", next.encode()).apply()
+        _homeLayout.value = next
+    }
 
     private val _backgroundListening = MutableStateFlow(prefs.getBoolean(KEY_BACKGROUND, true))
     /** Держать связь с релеями в фоне, чтобы звонки доходили при закрытом приложении. */
