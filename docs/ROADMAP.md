@@ -102,3 +102,7 @@ M102: explicit all/filtered phonebook VCF export, exact immutable confirmation s
 ## M103 — TEL-06 individual contact import selection
 
 M103: per-number import checkboxes and select/clear visible rows; all initially selected within each fresh scan, choices survive filter/search changes but only selected currently displayed rows are eligible for confirmation. Exact source/slot/group/number row identity, immutable exclusion snapshots, no stale/foreign or duplicate selection, reset on new scan and activity recreation, controls disabled while busy, READ_CONTACTS rechecked after asynchronous preview. Existing transactional M100 counts and no automatic linking retained; RU/EN and 14 JVM methods. No new dependencies/permissions; physical touch/accessibility/provider QA pending.
+
+## M104 — TEL-06 local number grouping
+
+M104: explicitly move one saved number to another local group or detach it, searchable target chooser and separate confirmation; exact frozen directory, source and destination row revalidation inside DataStore transaction; no implicit name-based merge, no whole-group move, duplicate/stale/invalid/same-group operations rejected; new group UUID only when needed. Names, numbers, provenance, shortcuts, favorites, P2P identity links and other rows remain unchanged except target group ID if newly grouped. RU/EN and 14 JVM methods; no new dependencies/permissions. M103 unit/lint and tooling SUCCESS at start, full CI pending; M104 stacked without promoting unverified work. Physical UI/device acceptance pending.
