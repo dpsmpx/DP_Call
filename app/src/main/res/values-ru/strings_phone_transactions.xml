@@ -1,0 +1,7 @@
+<resources>
+    <string name="phone_contacts_refresh_local">Обновить сохранённые контакты</string>
+    <string name="phone_contacts_accounts_unavailable">Сведения об аккаунтах недоступны. Неопределённые источники показаны как неизвестные.</string>
+    <string name="phone_contacts_import_confirm_title">Подтвердить выбранные контакты</string>
+    <string name="phone_contacts_import_confirm_summary">Выбрано: %1$d. Новых номеров: %2$d. Существующих номеров без изменений: %3$d. Повторов в выборе: %4$d. Импортируется только этот выбор.</string>
+    <string name="phone_contacts_import_changed">Телефонная книга изменилась или не сохранилась. Проверьте выбор повторно.</string>
+</resources>

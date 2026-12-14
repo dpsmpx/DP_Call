@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M99 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M100 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -98,7 +98,9 @@
 - [x] M97 full CI 49234012836 SUCCESS; exact verified fast-forward to e3bb522; M96 integration 49233401342 SUCCESS.
 - [x] M98: shared route chooser gate, exact revision-scoped one-use charge consent, pending microphone authorization guard, terminal permit non-replay, full monotonic 5s reservation before both auto dispatches, combined consume/place guard, revoke pending reverse on route changes. 15 JVM methods; nine new explicit physical QA cases.
 - [x] M99: independent bounded atomic screening files in noBackupFilesDir, whole-frame SHA-256, strict version/type/count/length parsing, fsync + exact read-back, read-only legacy migration, explicit empty dataset tombstone and legacy dataset cleanup on confirmed removal, corrupt fail-open, stale manual edit check. 14 JVM + 4 Robolectric methods, 4 physical QA cases.
-- [ ] Full CI M98–M99 and device acceptance of primary default dialer / both fallback directions (OEM extras/causes/account/permissions).
+- [x] M98 full CI 49239493242 SUCCESS, integrated 3c48cbf. M97 integration 49239132412 SUCCESS.
+- [x] M100: exact selected-import preview and counts (new/existing/duplicate), transactional snapshot revalidation, fresh local refresh, exact expected-row edits/append/delete, account-metadata unavailable indication, deterministic provider scan ordering, hard scan capacity, READ_CONTACTS recheck before provider import (not VCF), secure phonebook window. 15 JVM methods and four manual QA cases NOT_TESTED. Existing local names/links/shortcuts preserved. M98 full CI 49239493242 SUCCESS integrated 3c48cbf; M97 integration 49239132412 SUCCESS. M99 unit/lint success; full CI pending at branch start.
+- [ ] Full CI M99–M100 and device acceptance of primary default dialer / both fallback directions (OEM extras/causes/account/permissions).
 - [ ] TEL-05: физическая проверка direct SIM M94 и pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto SIM→P2P M96, физическая приёмка; auto P2P→SIM M97 требует явного согласия с неизвестной стоимостью, точной SIM и подтверждённой домашней сети; физическая приёмка; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
 - [ ] TEL-06: физическая приёмка системного редактора (аккаунты, read-only, конфликты, SIM/OEM), юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  

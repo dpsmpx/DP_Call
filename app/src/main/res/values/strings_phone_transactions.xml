@@ -1,0 +1,7 @@
+<resources>
+    <string name="phone_contacts_refresh_local">Refresh saved contacts</string>
+    <string name="phone_contacts_accounts_unavailable">Account metadata is unavailable. Unclassified sources are shown as unknown.</string>
+    <string name="phone_contacts_import_confirm_title">Confirm selected contacts</string>
+    <string name="phone_contacts_import_confirm_summary">Selected: %1$d. New numbers: %2$d. Existing numbers kept unchanged: %3$d. Duplicate entries in selection: %4$d. Only this selection is imported.</string>
+    <string name="phone_contacts_import_changed">The phonebook changed or could not be saved. Review the selection again.</string>
+</resources>
