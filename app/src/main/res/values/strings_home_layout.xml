@@ -8,4 +8,12 @@
     <string name="home_layout_reset">Reset home layout</string>
     <string name="home_layout_bottom_navigation">Navigation at the bottom</string>
     <string name="home_layout_add_contact">Show add-contact floating button</string>
+    <string name="home_layout_block_order">Content block order</string>
+    <string name="home_layout_block_order_hint">Move blocks up or down. Navigation, connection status and fallback notices remain in their fixed positions.</string>
+    <string name="home_layout_block_tools">Phone tools</string>
+    <string name="home_layout_block_code">My DP Call code</string>
+    <string name="home_layout_block_directory">Contacts or recent calls</string>
+    <string name="home_layout_block_hidden">Hidden</string>
+    <string name="home_layout_move_up">Up</string>
+    <string name="home_layout_move_down">Down</string>
 </resources>

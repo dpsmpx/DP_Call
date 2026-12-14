@@ -8,4 +8,12 @@
     <string name="home_layout_reset">Сбросить настройки главного экрана</string>
     <string name="home_layout_bottom_navigation">Навигация внизу экрана</string>
     <string name="home_layout_add_contact">Показывать плавающую кнопку добавления контакта</string>
+    <string name="home_layout_block_order">Порядок блоков содержимого</string>
+    <string name="home_layout_block_order_hint">Перемещайте блоки вверх и вниз. Навигация, состояние связи и предложения резервного вызова остаются на своих местах.</string>
+    <string name="home_layout_block_tools">Инструменты телефонии</string>
+    <string name="home_layout_block_code">Мой код DP Call</string>
+    <string name="home_layout_block_directory">Контакты или журнал</string>
+    <string name="home_layout_block_hidden">Скрыт</string>
+    <string name="home_layout_move_up">Вверх</string>
+    <string name="home_layout_move_down">Вниз</string>
 </resources>

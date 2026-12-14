@@ -115,6 +115,8 @@ import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
 import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.HomeBlock
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhonePeerLink
@@ -156,7 +158,7 @@ fun HomeScreen(
     val contactsScroll = rememberLazyListState()
     val recentScroll = rememberLazyListState()
     var directoryQuery by remember { mutableStateOf("") }
-    var directoryFilter by remember { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
+    var directoryFilter by rememberSaveable { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
     val phoneRepository = remember(context) { PhoneContactsRepository(context) }
     val phoneDirectory by phoneRepository.directory.collectAsStateWithLifecycle(initialValue = null)
     val phoneRows = phoneDirectory?.getOrNull().orEmpty()
@@ -292,7 +294,6 @@ fun HomeScreen(
                         end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = if(layout.showAddContact)96.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(if(layout.compact) 4.dp else 8.dp)
                 ) {
-                    homePhoneActions(context, layout.showPhoneTools)
                     item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -328,32 +329,38 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if(layout.showOwnCode) item(key = "own-code") {
-                        OwnCodeCard(
-                                                        copied = state.copied,
-                            onQr = { showQr = true },
-                            onCopy = { viewModel.copyCodeToClipboard() },
-                            onShare = {
-                                val code = state.identity?.value ?: return@OwnCodeCard
-                                // Получатель должен понять, что это и где взять приложение.
-                                shareText(
-                                    context,
-                                    context.getString(R.string.share_code_text, code, UpdateChecker.DIRECT_DOWNLOAD, UpdateChecker.RELEASES_PAGE),
-                                    context.getString(R.string.share_my_code)
+                    for(block in layout.visibleBlocks())when(block){
+                        HomeBlock.PHONE_TOOLS->homePhoneActions(context)
+                        HomeBlock.OWN_CODE->
+item(key = "own-code") {
+                                OwnCodeCard(
+                                                                copied = state.copied,
+                                    onQr = { showQr = true },
+                                    onCopy = { viewModel.copyCodeToClipboard() },
+                                    onShare = {
+                                        val code = state.identity?.value ?: return@OwnCodeCard
+                                        // Получатель должен понять, что это и где взять приложение.
+                                        shareText(
+                                            context,
+                                            context.getString(R.string.share_code_text, code, UpdateChecker.DIRECT_DOWNLOAD, UpdateChecker.RELEASES_PAGE),
+                                            context.getString(R.string.share_my_code)
+                                        )
+                                    }
                                 )
                             }
-                        )
-                    }
-                    if (tab == 1) {
-                        homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
-                            onAdd={viewModel.openAddDialog(it)},onClear={clearLogSnapshot=it})
-                    } else {
-                        homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
-                            shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
-                            onFilter={directoryFilter=it},onCall=onCall,onCombinedCall={routeContact=it},
-                            onRename={contactToRename=it},onDelete={contactToDelete=it},
-                            onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
-                            onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
+                        HomeBlock.DIRECTORY->{
+                            if (tab == 1) {
+                                homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
+                                    onAdd={viewModel.openAddDialog(it)},onClear={clearLogSnapshot=it})
+                            } else {
+                                homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
+                                    shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
+                                    onFilter={directoryFilter=it},onCall=onCall,onCombinedCall={routeContact=it},
+                                    onRename={contactToRename=it},onDelete={contactToDelete=it},
+                                    onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
+                                    onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
+                            }
+                        }
                     }
                 }
             }

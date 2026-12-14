@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.HomeLayout
 import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.HomeBlock
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.telephony.ManagedCallsActivity
 import com.dpsmpx.dpcall.telephony.PhoneContactsActivity
@@ -56,6 +57,9 @@ internal fun HomeLayoutSettings(settings:AppSettings){
     LayoutOption(stringResource(R.string.home_layout_add_contact),layout.showAddContact){
         value->settings.updateHomeLayout{it.copy(showAddContact=value)}
     }
+    HomeBlockOrderSettings(layout,onMove={block,delta->
+        settings.updateHomeLayout{it.moveBlock(block,delta)}
+    })
     TextButton(onClick={context.startActivity(Intent(context,ManagedCallsActivity::class.java))}){
         Text(stringResource(R.string.managed_calls_title))
     }
@@ -72,5 +76,32 @@ private fun LayoutOption(title:String,checked:Boolean,onChange:(Boolean)->Unit){
         .padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
         Text(title,Modifier.weight(1f))
         Switch(checked=checked,onCheckedChange=null)
+    }
+}
+
+@Composable
+private fun HomeBlockOrderSettings(layout:HomeLayout,onMove:(HomeBlock,Int)->Unit){
+    Text(stringResource(R.string.home_layout_block_order),style=MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.home_layout_block_order_hint),style=MaterialTheme.typography.bodySmall)
+    val blocks=layout.blockOrder.blocks
+    blocks.forEachIndexed{index,block->
+        val title=stringResource(when(block){
+            HomeBlock.PHONE_TOOLS->R.string.home_layout_block_tools
+            HomeBlock.OWN_CODE->R.string.home_layout_block_code
+            HomeBlock.DIRECTORY->R.string.home_layout_block_directory
+        })
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text(title)
+                if(block !in layout.visibleBlocks())Text(stringResource(R.string.home_layout_block_hidden),
+                    style=MaterialTheme.typography.bodySmall)
+            }
+            TextButton(enabled=index>0,onClick={onMove(block,-1)}){
+                Text(stringResource(R.string.home_layout_move_up))
+            }
+            TextButton(enabled=index<blocks.lastIndex,onClick={onMove(block,1)}){
+                Text(stringResource(R.string.home_layout_move_down))
+            }
+        }
     }
 }
