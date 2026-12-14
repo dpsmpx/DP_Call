@@ -6,4 +6,6 @@
     <string name="home_layout_own_code">Показывать карточку моего кода DP Call</string>
     <string name="home_layout_phone_tools">Показывать дополнительные инструменты телефонии</string>
     <string name="home_layout_reset">Сбросить настройки главного экрана</string>
+    <string name="home_layout_bottom_navigation">Навигация внизу экрана</string>
+    <string name="home_layout_add_contact">Показывать плавающую кнопку добавления контакта</string>
 </resources>

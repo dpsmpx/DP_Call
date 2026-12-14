@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
@@ -152,6 +153,8 @@ fun HomeScreen(
     var showQr by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
     val tab = state.tab
+    val contactsScroll = rememberLazyListState()
+    val recentScroll = rememberLazyListState()
     var directoryQuery by remember { mutableStateOf("") }
     var directoryFilter by remember { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
     val phoneRepository = remember(context) { PhoneContactsRepository(context) }
@@ -229,20 +232,35 @@ fun HomeScreen(
         readinessOf(context, relayStatus.online, background, pathCheck, vendorSetupDone)
     }
     // Журнал открыт — пропущенные просмотрены.
-    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error) {
-        if (tab == HomeTab.RECENT.id && !state.isLoading && state.error == null && unseenMissed > 0) {
+    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error, callLogState) {
+        if (tab == HomeTab.RECENT.id && !state.isLoading && state.error == null &&
+            callLogState is CallLogState.Ready && unseenMissed > 0) {
             appSettings.clearUnseenMissed()
             CallNotifications.clearMissedCalls(context)
         }
     }
 
+    val contactCount=remember(state.contacts,phoneRows){state.contacts.size+PhoneContactImport.groups(phoneRows).size}
+    val openDial:()->Unit={
+        context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))
+    }
+    val navigation: @Composable ()->Unit = {
+        HomeNavigation(layout=layout,tab=tab,contactCount=contactCount,unseenMissed=unseenMissed,
+            onSelect=viewModel::selectTab,onDial=openDial)
+    }
     Scaffold(
         topBar = {
-            HomeTopBar(onArchive={context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))},
-                onInvite={showInvite=true},onSettings={showSettings=true})
+            Column {
+                HomeTopBar(onArchive={context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))},
+                    onInvite={showInvite=true},onSettings={showSettings=true})
+                if(!layout.bottomNavigation)navigation()
+            }
+        },
+        bottomBar = {
+            if(layout.bottomNavigation)navigation()
         },
         floatingActionButton = {
-            if (!state.isLoading && state.error == null) {
+            if (layout.showAddContact && !state.isLoading && state.error == null) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         if(tab==0 && directoryFilter==ContactDirectorySearch.Filter.PHONE)
@@ -269,8 +287,9 @@ fun HomeScreen(
             else -> {
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
+                    state = if(tab==HomeTab.RECENT.id)recentScroll else contactsScroll,
                     contentPadding = PaddingValues(start = if(layout.compact) 8.dp else 16.dp,
-                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = 96.dp),
+                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = if(layout.showAddContact)96.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(if(layout.compact) 4.dp else 8.dp)
                 ) {
                     homePhoneActions(context, layout.showPhoneTools)
@@ -324,25 +343,6 @@ fun HomeScreen(
                                 )
                             }
                         )
-                    }
-                    item(key = "tabs") {
-                        val tabs = layout.tabs()
-                        TabRow(
-                            selectedTabIndex = layout.indexOf(tab),
-                            containerColor = Color.Transparent,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        ) {
-                            tabs.forEach { entry ->
-                                Tab(selected = tab == entry.id, onClick = { viewModel.selectTab(entry.id) }, text = {
-                                    if(entry == HomeTab.CONTACTS) {
-                                        Text(if (state.contacts.isEmpty() && phoneRows.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size + PhoneContactImport.groups(phoneRows).size))
-                                    } else if (unseenMissed > 0 && tab != HomeTab.RECENT.id) {
-                                        Text(stringResource(R.string.call_log_missed_count, unseenMissed),
-                                            color = MaterialTheme.colorScheme.error)
-                                    } else Text(stringResource(R.string.call_log))
-                                })
-                            }
-                        }
                     }
                     if (tab == 1) {
                         homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
