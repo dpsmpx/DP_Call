@@ -8,6 +8,8 @@ import android.os.Build
 import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.archive.LocalScreeningPolicy
 import com.dpsmpx.dpcall.archive.LocalScreeningPolicy.Rules
+import com.dpsmpx.dpcall.archive.ScreeningStorageCodec
+import java.io.File
 
 internal object ScreeningRole {
     fun available(context: Context): Boolean {
@@ -32,7 +34,9 @@ internal class LocalScreeningStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("local_call_screening", Context.MODE_PRIVATE)
 
-    fun read(): Rules? = runCatching {
+    private val file=AtomicScreeningFile(File(app.noBackupFilesDir,"screening-rules.v1"),ScreeningStorageCodec.RULES_LIMIT)
+
+    private fun legacy(): Rules? = runCatching {
         val all = prefs.all
         val enabled = if ("enabled" in all) all["enabled"] as Boolean else false
         val rows = if ("rules" in all) {
@@ -43,13 +47,16 @@ internal class LocalScreeningStore(context: Context) {
         LocalScreeningPolicy.decode(enabled, rows)
     }.getOrNull()
 
+    fun read():Rules? = synchronized(writer){
+        runCatching{val bytes=file.read();if(bytes==null)legacy() else ScreeningStorageCodec.decodeRules(bytes)}.getOrNull()
+    }
+
     fun update(transform: (Rules) -> Rules): Rules = synchronized(writer) {
         val current = read() ?: throw IllegalStateException("Unreadable rules")
         val next = transform(current)
         // Enabling or editing an active list requires the live role. Disabling is always permitted.
         if (next.enabled && !ScreeningRole.held(app)) throw IllegalStateException("Screening role not held")
-        check(prefs.edit().putBoolean("enabled", next.enabled)
-            .putStringSet("rules", LocalScreeningPolicy.encode(next)).commit())
+        file.write(ScreeningStorageCodec.encodeRules(next))
         next
     }
 

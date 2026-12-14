@@ -24,3 +24,9 @@ sha256: <64 lowercase hex characters>
 ## M88 — независимая фиксация снимков
 
 [Оценка источников и каталог](SCREENING_DATASET_SOURCES.md). Доступных проверенных снимков пока нет. Локальный импорт сохранён.
+
+## M99 — долговечность хранения
+
+M99: both screening stores now use independent versioned bounded AtomicFile snapshots in noBackupFilesDir; whole-frame SHA-256, strict parsing, serialized reads/writes, fsync and exact read-back. Read-only legacy fallback only when no new snapshot exists; explicit dataset removal commits empty state, does not resurrect old preferences. Corrupt manual rules fail open and are preserved. Manual edits reject stale state. 14 JVM + 4 Robolectric methods; four physical QA cases NOT_TESTED. M98 CI pending at branch start, M99 stacked without promoting unchecked code.
+
+SHA-256 проверяет случайное повреждение, не заменяет подпись источника или шифрование. Старые SharedPreferences не удаляются: это резерв исходных данных при миграции, но не используются поверх существующего нового снимка. Файл отсутствует до первого подтверждённого изменения. Сбой записи или проверки чтения не считается успехом. Android AtomicFile обеспечивает замену снимка, но испытание внезапного отключения питания на устройстве ещё не проведено. Ручные правила хранятся отдельно. При явном удалении базы записывается пустое состояние (tombstone), а не удаляется файл. Каталог источников остаётся пустым до подтверждения прав и качества.
