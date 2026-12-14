@@ -8,4 +8,11 @@
     <string name="phone_contacts_select_shown">Select shown</string>
     <string name="phone_contacts_clear_shown">Clear shown</string>
     <string name="phone_contacts_selection_hint">Only selected numbers in the current filter are imported. Hidden selections are remembered until a new scan.</string>
+    <string name="phone_contacts_group_manage">Manage number group</string>
+    <string name="phone_contacts_group_hint">Move this number into another local group or keep it separate. Names, numbers, sources, favorites, shortcuts and DP Call links stay unchanged.</string>
+    <string name="phone_contacts_group_separate">Keep separate</string>
+    <string name="phone_contacts_group_target">Choose a saved number in the destination group</string>
+    <string name="phone_contacts_group_selected">Destination: %1$s (%2$s)</string>
+    <string name="phone_contacts_group_separate_selected">Destination: separate number</string>
+    <string name="phone_contacts_group_changed">Could not change the group. Refresh the phonebook and try again.</string>
 </resources>

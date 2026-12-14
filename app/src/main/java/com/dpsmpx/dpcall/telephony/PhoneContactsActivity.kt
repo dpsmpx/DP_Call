@@ -59,6 +59,7 @@ class PhoneContactsActivity:ComponentActivity(){
     }
     private var shortcutRow by mutableStateOf<PhoneContactCandidate?>(null)
     private var deleting by mutableStateOf<PhoneContactCandidate?>(null)
+    private var groupEdit by mutableStateOf<PhoneGroupEdit?>(null)
     private var systemDraft by mutableStateOf<PhoneContactCandidate?>(null)
     private val vcardPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let(::scanVCard)}
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
@@ -232,6 +233,22 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
+    private fun changeGroup(session:PhoneGroupEdit,target:PhoneContactCandidate?){
+        if(busy||groupEdit!==session||preview!=null||!RouteForeground.isAllowed(this,lifecycle))return
+        busy=true;failure=null;added=null
+        groupEdit=null
+        lifecycleScope.launch{
+            try{
+                saved=withContext(Dispatchers.IO){
+                    val plan=PhoneContactGrouping.preview(session.rows,session.source,target)
+                    repository.changeGroup(plan)
+                    repository.list()
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_group_changed}
+            finally{busy=false}
+        }
+    }
     private fun deleteContact(row:PhoneContactCandidate){
         if(busy)return
         busy=true;failure=null;added=null
@@ -336,6 +353,10 @@ class PhoneContactsActivity:ComponentActivity(){
                 confirmButton={TextButton(enabled=!busy&&pendingExport==null,onClick={chooseExportDestination(plan)}){
                     Text(stringResource(R.string.phone_contacts_export))}},
                 dismissButton={TextButton(onClick={confirmExport=null}){Text(stringResource(R.string.archive_cancel))}})
+        }
+        groupEdit?.let{session->
+            PhoneContactGroupDialog(session,busy,onDismiss={groupEdit=null},
+                onConfirm={target->changeGroup(session,target)})
         }
         deleting?.let{row->
             AlertDialog(onDismissRequest={if(!busy)deleting=null},
@@ -453,6 +474,10 @@ class PhoneContactsActivity:ComponentActivity(){
                                         Text(stringResource(R.string.phone_shortcuts)+(if(row.favorite)" ★" else "")+(row.speedSlot?.let{" · $it"}?:""))
                                     }
                                 }
+                                if(current==null&&(row.groupId!=null||saved.size>1))
+                                    TextButton(enabled=!busy,onClick={
+                                        failure=null;groupEdit=PhoneGroupEdit(row,saved.toList())
+                                    }){Text(stringResource(R.string.phone_contacts_group_manage))}
                                 if(current==null)TextButton(enabled=!busy,onClick={systemDraft=row}){
                                     Text(stringResource(R.string.system_contacts_copy))
                                 }

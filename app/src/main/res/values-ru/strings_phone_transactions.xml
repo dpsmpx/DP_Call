@@ -8,4 +8,11 @@
     <string name="phone_contacts_select_shown">Выбрать показанные</string>
     <string name="phone_contacts_clear_shown">Снять показанные</string>
     <string name="phone_contacts_selection_hint">Импортируются только выбранные номера текущего фильтра. Выбор скрытых строк сохраняется до нового сканирования.</string>
+    <string name="phone_contacts_group_manage">Управление группой номеров</string>
+    <string name="phone_contacts_group_hint">Перенесите этот номер в другую локальную группу или оставьте отдельно. Имена, номера, источники, избранное, быстрый набор и связи DP Call не изменятся.</string>
+    <string name="phone_contacts_group_separate">Оставить отдельно</string>
+    <string name="phone_contacts_group_target">Выберите сохранённый номер в целевой группе</string>
+    <string name="phone_contacts_group_selected">Назначение: %1$s (%2$s)</string>
+    <string name="phone_contacts_group_separate_selected">Назначение: отдельный номер</string>
+    <string name="phone_contacts_group_changed">Не удалось изменить группу. Обновите телефонную книгу и повторите попытку.</string>
 </resources>
