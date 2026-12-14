@@ -12,7 +12,10 @@ import com.dpsmpx.dpcall.archive.PhoneContactSource
 import java.io.IOException
 
 internal data class ContactScan(val contacts:List<PhoneContactCandidate>,val simUnavailable:Boolean,
-    val accountsUnavailable:Boolean=false,val requiresPermission:Boolean=true)
+    val accountsUnavailable:Boolean=false,val requiresPermission:Boolean=true){
+    // Process-local identity; never persists a selection across provider scans.
+    val selectionIdentity=Any()
+}
 
 internal class PhoneContactSources(private val resolver:ContentResolver) {
     fun scan(cancel:()->Unit):ContactScan {

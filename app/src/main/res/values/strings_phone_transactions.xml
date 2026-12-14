@@ -4,4 +4,8 @@
     <string name="phone_contacts_import_confirm_title">Confirm selected contacts</string>
     <string name="phone_contacts_import_confirm_summary">Selected: %1$d. New numbers: %2$d. Existing numbers kept unchanged: %3$d. Duplicate entries in selection: %4$d. Only this selection is imported.</string>
     <string name="phone_contacts_import_changed">The phonebook changed or could not be saved. Review the selection again.</string>
+    <string name="phone_contacts_selection_count">Selected among shown: %1$d of %2$d</string>
+    <string name="phone_contacts_select_shown">Select shown</string>
+    <string name="phone_contacts_clear_shown">Clear shown</string>
+    <string name="phone_contacts_selection_hint">Only selected numbers in the current filter are imported. Hidden selections are remembered until a new scan.</string>
 </resources>

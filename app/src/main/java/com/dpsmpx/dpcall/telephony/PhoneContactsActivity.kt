@@ -11,6 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -101,6 +104,9 @@ class PhoneContactsActivity:ComponentActivity(){
     private fun prepareImport(rows:List<PhoneContactCandidate>){
         val current=preview?:return
         if(busy||rows.isEmpty()||!RouteForeground.isAllowed(this,lifecycle))return
+        if(!PhoneImportSelection.create(current.contacts).containsExact(rows)){
+            failure=R.string.phone_contacts_import_changed;return
+        }
         if(current.requiresPermission&&ContextCompat.checkSelfPermission(this,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
             preview=null;failure=R.string.phone_contacts_permission;return
         }
@@ -109,7 +115,11 @@ class PhoneContactsActivity:ComponentActivity(){
             try{
                 val selected=rows.toList()
                 val plan=withContext(Dispatchers.IO){PhoneContactTransactions.preview(repository.list(),selected)}
-                if(preview===current&&RouteForeground.isAllowed(this@PhoneContactsActivity,lifecycle))importPlan=plan
+                if(preview===current&&RouteForeground.isAllowed(this@PhoneContactsActivity,lifecycle)){
+                    if(current.requiresPermission&&ContextCompat.checkSelfPermission(this@PhoneContactsActivity,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
+                        preview=null;failure=R.string.phone_contacts_permission
+                    }else importPlan=plan
+                }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_error}
             finally{busy=false}
@@ -257,6 +267,13 @@ class PhoneContactsActivity:ComponentActivity(){
                 ContactDirectorySearch.matchesPhone(it,query)}.sortedWith(compareBy<PhoneContactCandidate>({!it.favorite},{it.name.lowercase()},{it.number}))
         }
         val groups=remember(rows){PhoneContactImport.groups(rows)}
+        // A new scan has a different identity even when its rows happen to be equal.
+        var selection by remember(current?.selectionIdentity){
+            mutableStateOf(current?.let{PhoneImportSelection.create(it.contacts)})
+        }
+        val selectedRows=remember(rows,selection){
+            selection?.selectedRows(rows).orEmpty()
+        }
         if(editing){
             val old=editRow
             val anchor=addingTo
@@ -379,20 +396,31 @@ class PhoneContactsActivity:ComponentActivity(){
                     }
                 }
                 if(current==null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    FilterChip(selected=favoritesOnly,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
+                    FilterChip(selected=favoritesOnly,enabled=!busy,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
                         label={Text(stringResource(R.string.phone_favorites))})
-                    FilterChip(selected=assignedOnly,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
+                    FilterChip(selected=assignedOnly,enabled=!busy,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
                         label={Text(stringResource(R.string.phone_speed_dial))})
                 }
-                OutlinedTextField(query,{query=it.take(256)},singleLine=true,modifier=Modifier.fillMaxWidth(),
+                OutlinedTextField(query,{query=it.take(256)},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
                     label={Text(stringResource(R.string.phone_contacts_search))})
                 if(current!=null){
+                    Text(stringResource(R.string.phone_contacts_selection_count,selectedRows.size,rows.size),
+                        style=MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        Button(enabled=!busy&&rows.isNotEmpty(),onClick={prepareImport(rows)}){
-                            Text(stringResource(R.string.phone_contacts_import,rows.size))
+                        TextButton(enabled=!busy&&selectedRows.size<rows.size,onClick={
+                            selection=selection?.setVisible(rows,true)
+                        }){Text(stringResource(R.string.phone_contacts_select_shown))}
+                        TextButton(enabled=!busy&&selectedRows.isNotEmpty(),onClick={
+                            selection=selection?.setVisible(rows,false)
+                        }){Text(stringResource(R.string.phone_contacts_clear_shown))}
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        Button(enabled=!busy&&selectedRows.isNotEmpty(),onClick={prepareImport(selectedRows)}){
+                            Text(stringResource(R.string.phone_contacts_import,selectedRows.size))
                         }
                         TextButton(enabled=!busy,onClick={preview=null;importPlan=null;filter=null;query=""}){Text(stringResource(R.string.archive_cancel))}
                     }
+                    Text(stringResource(R.string.phone_contacts_selection_hint),style=MaterialTheme.typography.bodySmall)
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -401,10 +429,25 @@ class PhoneContactsActivity:ComponentActivity(){
                             Column(Modifier.padding(12.dp)){
                                 Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
                                 for(row in group.rows){
-                                if(row.name!=group.rows.first().name)Text(row.name)
-                                Text(row.number)
-                                Text(stringResource(sourceLabel(row.source))+
-                                    (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                                if(current!=null){
+                                    val checked=selection?.isSelected(row)==true
+                                    Row(Modifier.fillMaxWidth().toggleable(value=checked,enabled=!busy,
+                                        role=Role.Checkbox,onValueChange={value->selection=selection?.setVisible(listOf(row),value)})
+                                        .padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Checkbox(checked=checked,onCheckedChange=null,enabled=!busy)
+                                        Column(Modifier.weight(1f).padding(start=8.dp)){
+                                            Text(row.name)
+                                            Text(row.number)
+                                            Text(stringResource(sourceLabel(row.source))+
+                                                (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }else{
+                                    if(row.name!=group.rows.first().name)Text(row.name)
+                                    Text(row.number)
+                                    Text(stringResource(sourceLabel(row.source))+
+                                        (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                                }
                                 if(current==null){
                                     TextButton(enabled=!busy,onClick={failure=null;shortcutRow=row}){
                                         Text(stringResource(R.string.phone_shortcuts)+(if(row.favorite)" ★" else "")+(row.speedSlot?.let{" · $it"}?:""))

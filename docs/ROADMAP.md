@@ -98,3 +98,7 @@ M101: bounded vCard 2.1 quoted-printable FN/N only; explicit UTF-8, US-ASCII, Wi
 ## M102 — TEL-06 confirmed contact export
 
 M102: explicit all/filtered phonebook VCF export, exact immutable confirmation snapshot and selected row count, process-local one-use document picker authorization, no replay after activity recreation or picker cancellation, strict fresh directory checks before and after bounded encoding, foreground/unlocked guard before destination write, no new data included after confirmation, localized stale/partial-write status, temporary encoded bytes cleared. 12 new JVM regression methods. Provider creation may leave an empty file on rejection; provider write is not atomic; a concurrent edit after final read does not alter frozen export bytes. No new dependencies or permissions; physical SAF/OEM QA pending.
+
+## M103 — TEL-06 individual contact import selection
+
+M103: per-number import checkboxes and select/clear visible rows; all initially selected within each fresh scan, choices survive filter/search changes but only selected currently displayed rows are eligible for confirmation. Exact source/slot/group/number row identity, immutable exclusion snapshots, no stale/foreign or duplicate selection, reset on new scan and activity recreation, controls disabled while busy, READ_CONTACTS rechecked after asynchronous preview. Existing transactional M100 counts and no automatic linking retained; RU/EN and 14 JVM methods. No new dependencies/permissions; physical touch/accessibility/provider QA pending.
