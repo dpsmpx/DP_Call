@@ -50,6 +50,12 @@ internal fun HomeLayoutSettings(settings:AppSettings){
     LayoutOption(stringResource(R.string.home_layout_phone_tools),layout.showPhoneTools){
         value->settings.updateHomeLayout{it.copy(showPhoneTools=value)}
     }
+    LayoutOption(stringResource(R.string.home_layout_bottom_navigation),layout.bottomNavigation){
+        value->settings.updateHomeLayout{it.copy(bottomNavigation=value)}
+    }
+    LayoutOption(stringResource(R.string.home_layout_add_contact),layout.showAddContact){
+        value->settings.updateHomeLayout{it.copy(showAddContact=value)}
+    }
     TextButton(onClick={context.startActivity(Intent(context,ManagedCallsActivity::class.java))}){
         Text(stringResource(R.string.managed_calls_title))
     }

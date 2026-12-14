@@ -6,4 +6,6 @@
     <string name="home_layout_own_code">Show my DP Call code card</string>
     <string name="home_layout_phone_tools">Show additional phone tools</string>
     <string name="home_layout_reset">Reset home layout</string>
+    <string name="home_layout_bottom_navigation">Navigation at the bottom</string>
+    <string name="home_layout_add_contact">Show add-contact floating button</string>
 </resources>
