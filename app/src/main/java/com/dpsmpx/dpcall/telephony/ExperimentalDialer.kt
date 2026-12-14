@@ -50,7 +50,8 @@ internal object ExperimentalDialer{
     fun place(context:Context,raw:String,confirmedCode:String?=null,
               selection:com.dpsmpx.dpcall.archive.PreDialAccountSelection<android.telecom.PhoneAccountHandle>?=null,
               token:java.util.UUID?=null,
-              fallbackPeer:com.dpsmpx.dpcall.archive.PhonePeerLink?=null):Boolean{
+              fallbackPeer:com.dpsmpx.dpcall.archive.PhonePeerLink?=null,
+              automaticConsent:Boolean=false):Boolean{
         val dest=DialInput.parse(raw)?:return false
         if(dest.kind==DialInput.Kind.SERVICE_CODE&&confirmedCode!=dest.value)return false
         if(!isHeld(context))return false
@@ -65,7 +66,7 @@ internal object ExperimentalDialer{
                 extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
             }
             // Optional suggestion metadata must never prevent an ordinary call.
-            val attempt=runCatching{SimFallbackBridge.arm(context,dest.value,fallbackPeer)}
+            val attempt=runCatching{SimFallbackBridge.arm(context,dest.value,fallbackPeer,automaticConsent)}
                 .getOrElse{SimFallbackBridge.clear();null}
             if(attempt!=null)extras.putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS,
                 Bundle().apply{putString(SimFallbackBridge.TOKEN,attempt.toString())})

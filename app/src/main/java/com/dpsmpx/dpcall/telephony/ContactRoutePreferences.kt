@@ -19,6 +19,8 @@ internal class ContactRoutePreferences(context: Context) {
         prefs.getBoolean("fallback_peer_busy",false),prefs.getBoolean("fallback_peer_rejected",false))
     fun reverseReasons()=com.dpsmpx.dpcall.archive.FallbackReasons(suggestReverseFallback(),
         prefs.getBoolean("fallback_sim_busy",false),false)
+    fun autoReverse():Boolean=prefs.getBoolean("auto_reverse_technical",false)
+    fun setAutoReverse(enabled:Boolean){prefs.edit().putBoolean("auto_reverse_technical",enabled).apply();SimFallbackBridge.clear()}
     fun setPeerBusy(enabled:Boolean){prefs.edit().putBoolean("fallback_peer_busy",enabled).apply()}
     fun setPeerRejected(enabled:Boolean){prefs.edit().putBoolean("fallback_peer_rejected",enabled).apply()}
     fun setSimBusy(enabled:Boolean){prefs.edit().putBoolean("fallback_sim_busy",enabled).apply();SimFallbackBridge.clear()}

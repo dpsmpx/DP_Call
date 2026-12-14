@@ -39,13 +39,16 @@ internal object SimFallbackBridge{
     fun idleTelecom(context:Context):Boolean=runCatching{
         context.getSystemService(TelecomManager::class.java)?.isInCall==false
     }.getOrDefault(false)
-    fun arm(context:Context,number:String,peer:PhonePeerLink?):UUID?{
+    fun arm(context:Context,number:String,peer:PhonePeerLink?,automaticConsent:Boolean=false):UUID?{
         clear()
         if(peer==null||!ExperimentalDialer.isHeld(context)||!ContactRoutePreferences(context).reverseReasons().any()||
             !SimFallbackTracker.permits(ContactRoutePreferences(context).effective(peer))||
             CallManager.uiState.value.state!=CallState.IDLE||CarrierTransport.active||
             ManagedCallUiBridge.occupiesCallSession()||!idleTelecom(context)||!nonEmergency(context,number))return null
-        return tracker.arm(number,peer,CallManager.generation,SystemClock.elapsedRealtime(),UUID.randomUUID(),ContactRoutePreferences(context).reverseReasons())?.token
+        val prefs=ContactRoutePreferences(context)
+        val reasons=prefs.reverseReasons()
+        val automatic=automaticConsent&&AutomaticReversePolicy.consentAvailable(prefs.autoReverse(),reasons.technical,peer,prefs.effective(peer))
+        return tracker.arm(number,peer,CallManager.generation,SystemClock.elapsedRealtime(),UUID.randomUUID(),reasons,automatic)?.token
     }
     @SuppressLint("MissingPermission")
     fun observe(context:Context,call:Call,row:ManagedCallSnapshot,alone:Boolean){
@@ -74,6 +77,8 @@ internal object SimFallbackBridge{
         sync();handler.removeCallbacks(expire)
         if(result!=null)handler.postDelayed(expire,60_000L)
     }
+    fun beginAutomatic(expected:SimFallbackTracker.Offer):Boolean=
+        tracker.beginAutomatic(expected,SystemClock.elapsedRealtime())
     fun take(expected:SimFallbackTracker.Offer):Boolean{
         val result=tracker.take(expected,SystemClock.elapsedRealtime())
         sync();if(result)handler.removeCallbacks(expire);return result

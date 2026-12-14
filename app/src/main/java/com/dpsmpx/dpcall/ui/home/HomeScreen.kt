@@ -362,6 +362,10 @@ fun HomeScreen(
     directSimRow?.let { row ->
         com.dpsmpx.dpcall.telephony.ContactSimDialog(row,onDismiss={directSimRow=null})
     }
+    val reverseOffer by com.dpsmpx.dpcall.telephony.SimFallbackBridge.offer.collectAsStateWithLifecycle()
+    AutomaticReverseCountdown(reverseOffer,allow=onboardingShown&&!showHelp&&!showSettings&&!showQr&&!showInvite&&
+        !showVendorSetup&&!showConnectionCheck&&!showCarrier&&!roomActive&&!state.showAddDialog&&!state.showIncomingDialog&&
+        routeContact==null&&directSimRow==null&&linkRow==null&&contactToDelete==null&&contactToRename==null&&clearLogSnapshot==null)
     routeContact?.let { contact ->
         ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
             onP2p = onRoutedCall, onDismiss = { routeContact = null })

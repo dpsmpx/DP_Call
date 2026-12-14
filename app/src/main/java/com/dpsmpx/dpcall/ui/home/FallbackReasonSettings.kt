@@ -16,10 +16,15 @@ internal fun FallbackReasonSettings(prefs:ContactRoutePreferences){
     var peerBusy by remember(prefs){mutableStateOf(prefs.forwardReasons().busy)}
     var peerRejected by remember(prefs){mutableStateOf(prefs.forwardReasons().rejected)}
     var simBusy by remember(prefs){mutableStateOf(prefs.reverseReasons().busy)}
+    var automatic by remember(prefs){mutableStateOf(prefs.autoReverse())}
     Text(stringResource(R.string.fallback_extra_notice),style=MaterialTheme.typography.bodySmall)
     ReasonSwitch(R.string.fallback_peer_busy,peerBusy){prefs.setPeerBusy(it);peerBusy=it}
     ReasonSwitch(R.string.fallback_peer_rejected,peerRejected){prefs.setPeerRejected(it);peerRejected=it}
-    if(ExperimentalDialer.enabled)ReasonSwitch(R.string.fallback_sim_busy,simBusy){prefs.setSimBusy(it);simBusy=it}
+    if(ExperimentalDialer.enabled){
+        ReasonSwitch(R.string.fallback_sim_busy,simBusy){prefs.setSimBusy(it);simBusy=it}
+        ReasonSwitch(R.string.auto_reverse_setting,automatic){prefs.setAutoReverse(it);automatic=it}
+        Text(stringResource(R.string.auto_reverse_setting_notice),style=MaterialTheme.typography.bodySmall)
+    }
 }
 @Composable
 private fun ReasonSwitch(label:Int,checked:Boolean,onChange:(Boolean)->Unit){

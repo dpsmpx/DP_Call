@@ -54,6 +54,7 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
     var permissionPending by remember{mutableStateOf(false)}
     var dispatched by remember{mutableStateOf(false)}
     var validatingContact by remember{mutableStateOf(false)}
+    var automaticConsent by remember(contactScope){mutableStateOf(false)}
     val contactValidationScope=rememberCoroutineScope()
     var managed by remember{mutableStateOf(ExperimentalDialer.isHeld(context))}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -62,7 +63,7 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
     var foregroundGeneration by remember{mutableStateOf(0L)}
     val accountSession=remember(initial){com.dpsmpx.dpcall.archive.PreDialChoiceSession<android.telecom.PhoneAccountHandle>()}
     var accountState by remember(accountSession){mutableStateOf(accountSession.snapshot)}
-    fun invalidateAccounts(){accountState=accountSession.invalidate()}
+    fun invalidateAccounts(){accountState=accountSession.invalidate();automaticConsent=false}
     fun changeInput(next:String){
         if(contactScope!=null||validatingContact)return
         if(next!=input)invalidateAccounts()
@@ -109,6 +110,12 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
     val renderedAccounts=accountState
     val renderedInput=input
     val renderedManaged=managed
+    val renderedConsent=automaticConsent
+    val routePrefs=remember(context){ContactRoutePreferences(context)}
+    fun consentAvailable():Boolean=managed&&contactScope?.peerLink?.let{peer->
+        com.dpsmpx.dpcall.archive.AutomaticReversePolicy.consentAvailable(routePrefs.autoReverse(),
+            routePrefs.reverseReasons().technical,peer,routePrefs.effective(peer))
+    }==true
     val accountOptions=renderedAccounts.options
     val selectedAccount=renderedAccounts.selected
     val accountsChecked=renderedAccounts.checked
@@ -132,18 +139,19 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
     val editing=!permissionPending&&!dispatched&&!validatingContact
     val numberEditing=editing&&contactScope==null
     fun currentRender():Boolean=active&&foregroundGeneration==generation&&input==renderedInput&&
-        managed==renderedManaged&&accountSession.current(renderedAccounts)&&foreground()&&!permissionPending&&!dispatched&&!validatingContact
+        managed==renderedManaged&&automaticConsent==renderedConsent&&accountSession.current(renderedAccounts)&&foreground()&&!permissionPending&&!dispatched&&!validatingContact
     fun refreshAccounts() {
         if(!currentRender()||!managed||!ExperimentalDialer.isHeld(context))return
         val offered=PreDialSimAccounts.read(context,input)
         if(!currentRender()||!ExperimentalDialer.isHeld(context)){invalidateAccounts();return}
+        automaticConsent=false
         accountState=accountSession.refresh(renderedAccounts,input,offered.isNotEmpty(),offered.map{it.handle}){handle->
             offered.singleOrNull{it.handle==handle}?.label
         }
     }
     fun chooseAccount(token:java.util.UUID?){
         if(currentRender()&&ExperimentalDialer.isHeld(context)==managed){
-            accountState=accountSession.choose(renderedAccounts,token);failed=false
+            accountState=accountSession.choose(renderedAccounts,token);automaticConsent=false;failed=false
         }
     }
     fun prefill(row:PhoneContactCandidate,expectedIndex:DialContactIndex?,expectedInput:String){
@@ -183,7 +191,7 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
                 confirmedCode=null
                 val chosen = selectedAccount
                 val peer=contactScope?.peerLink ?: if(contactScope==null&&active&&foregroundGeneration==generation)directory?.getOrNull()?.exactPeer(input) else null
-                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSession.selection,chosen,peer))onDismiss()
+                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSession.selection,chosen,peer,renderedConsent&&consentAvailable()))onDismiss()
                 else {
                     dispatched=false;failed=true
                     if(chosen!=null)invalidateAccounts()
@@ -208,7 +216,7 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
         val expectedForeground=foregroundGeneration
         validatingContact=true
         fun stillCurrent()=active&&foregroundGeneration==expectedForeground&&input==row.number&&
-            accountSession.current(renderedAccounts)&&CallManager.generation==expectedGeneration&&
+            automaticConsent==renderedConsent&&accountSession.current(renderedAccounts)&&CallManager.generation==expectedGeneration&&
             ExperimentalDialer.isHeld(context)==renderedManaged&&foreground()&&!permissionPending&&!dispatched
         contactValidationScope.launch{
             try{
@@ -297,6 +305,10 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
                 } else if (selectedAccount!=null && !renderedAccounts.ready) {
                     Text(stringResource(R.string.predial_sim_stale),color=MaterialTheme.colorScheme.error)
                     TextButton(enabled=editing&&active,onClick={chooseAccount(null)}) { Text(stringResource(R.string.predial_sim_system)) }
+                }
+                if(consentAvailable())Row{
+                    Checkbox(checked=renderedConsent,enabled=editing,onCheckedChange={if(currentRender())automaticConsent=it})
+                    Text(stringResource(R.string.auto_reverse_consent),modifier=Modifier.padding(top=10.dp))
                 }
                 if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
                     Row {

@@ -5,19 +5,20 @@ import java.util.UUID
 
 /** Main-thread, process-local correlation. No guessing from call history or number alone. */
 class SimFallbackTracker {
-    data class Attempt(val token:UUID,val number:String,val peer:PhonePeerLink,val generation:Int,val started:Long,val reasons:FallbackReasons)
+    data class Attempt(val token:UUID,val number:String,val peer:PhonePeerLink,val generation:Int,val started:Long,val reasons:FallbackReasons,val automatic:Boolean=false)
     data class Offer(val attempt:Attempt,val expires:Long,val cause:FallbackCause)
     private var attempt:Attempt?=null
     private var binding:UUID?=null
     private var setupSeen=false
     private var terminal:FallbackCause?=null
+    private var automaticStarted=false
     var offer:Offer?=null
         private set
-    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=null;offer=null}
-    fun arm(number:String,peer:PhonePeerLink,generation:Int,now:Long,token:UUID,reasons:FallbackReasons=FallbackReasons()):Attempt?{
+    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=null;offer=null;automaticStarted=false}
+    fun arm(number:String,peer:PhonePeerLink,generation:Int,now:Long,token:UUID,reasons:FallbackReasons=FallbackReasons(),automatic:Boolean=false):Attempt?{
         clear()
         if(!peer.valid() || LocalScreeningPolicy.number(number)!=number || now<0 || !reasons.any())return null
-        return Attempt(token,number,peer,generation,now,reasons).also{attempt=it}
+        return Attempt(token,number,peer,generation,now,reasons,automatic&&reasons.technical).also{attempt=it}
     }
     fun observe(id:UUID,token:UUID?,number:String?,phase:ManagedCallPhase,outgoing:Boolean,
                 simAccount:Boolean,neverConnected:Boolean,ordinary:Boolean,cause:FallbackCause?,alone:Boolean,now:Long,
@@ -42,6 +43,11 @@ class SimFallbackTracker {
         val result=if(current!=null&&binding==id&&cause!=null&&alone&&now>=current.started&&
             now-current.started<=120_000L)Offer(current,now+60_000L,cause) else null
         clear();offer=result;return result
+    }
+    fun beginAutomatic(expected:Offer,now:Long):Boolean{
+        if(offer!=expected||automaticStarted||!AutomaticReversePolicy.canBegin(expected,now))return false
+        automaticStarted=true
+        return true
     }
     fun take(expected:Offer,now:Long):Boolean{
         if(offer!=expected||now<expected.attempt.started||now>=expected.expires)return false

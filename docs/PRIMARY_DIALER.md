@@ -14,3 +14,5 @@
 ## Приёмка
 
 Проверить реальные входящие и исходящие SIM1/2, блокировку экрана, уведомления, DTMF, удержание/конференцию, mute/аудиомаршрут, историю, отозванную роль, P2P overlap, разрешения, emergency только в согласованной лаборатории, восстановление прежней роли. OEM capture/stock recording и companion отдельно. Android role не гарантирует privileged audio. Physical QA NOT RUN. Не считать CI доказательством работы на телефоне. Следующий функциональный блок: TEL-05 явное предварительное согласие и строго ограниченный автоматический fallback; исключить неизвестный тариф, неоднозначное завершение, параллельный вызов. 
+
+M96: complete M95 build CI SUCCESS; automatic SIM→P2P scoped technical-only candidate implemented ([условия](SIM_REVERSE_FALLBACK.md#m96--ограниченный-автоматический-повтор)). Auto paid SIM remains disabled due to unknown tariff. Physical acceptance pending.
