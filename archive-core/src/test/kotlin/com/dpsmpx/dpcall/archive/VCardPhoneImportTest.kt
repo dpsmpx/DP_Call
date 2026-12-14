@@ -31,9 +31,60 @@ class VCardPhoneImportTest {
         assertEquals(1,r.rows.size)
     }
     @Test fun unsupportedEncodingAndTruncationFail(){
-        assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:=41\r\nTEL:123","2.1"))}
+        assertThrows(IOException::class.java){scan(card("FN;ENCODING=BASE64:QQ==\r\nTEL:123","2.1"))}
         assertThrows(IOException::class.java){scan("BEGIN:VCARD\nVERSION:3.0\nTEL:123")}
         assertThrows(IOException::class.java){scan(card("TEL:123","9.0"))}
+    }
+    @Test fun legacyUtf8Name(){
+        val r=scan(card("FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=98=D0=B2=D0=B0=D0=BD\r\nTEL:123","2.1"))
+        assertEquals("Иван",r.rows.single().name)
+    }
+    @Test fun legacyWindows1251(){
+        val r=scan(card("FN;encoding=quoted-printable;charset=windows-1251:=CF=F0=E8=E2=E5=F2\r\nTEL:123","2.1"))
+        assertEquals("Привет",r.rows.single().name)
+    }
+    @Test fun legacyLatin1AndStructuredName(){
+        val r=scan(card("N;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Dupont;Andr=E9;;;\r\nTEL:123","2.1"))
+        assertEquals("Dupont André",r.rows.single().name)
+    }
+    @Test fun legacySoftBreakAndFold(){
+        val r=scan(card("FN;ENCODING=QUOTED-PRINTABLE:=D0=98=\r\n=D0=B2=\r\n =D0=B0=D0=BD\r\nTEL:123\r\nTEL:456","2.1"))
+        assertEquals(listOf("123","456"),r.rows.map{it.number})
+        assertTrue(r.rows.all{it.name=="Иван"})
+        assertEquals(r.rows[0].groupId,r.rows[1].groupId)
+    }
+    @Test fun legacyAsciiAndLowercaseHex(){
+        val r=scan(card("FN;ENCODING=QUOTED-PRINTABLE;CHARSET=US-ASCII:A=2c B\r\nTEL:123","2.1"))
+        assertEquals("A, B",r.rows.single().name)
+    }
+    @Test fun legacyMalformedHexFails(){
+        for(name in listOf("=GG","=A","=FF","Иван")){
+            assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:$name\r\nTEL:123","2.1"))}
+        }
+    }
+    @Test fun legacyUnknownCharsetFails(){
+        assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-16:=41\r\nTEL:123","2.1"))}
+    }
+    @Test fun duplicateEncodingOrCharsetFails(){
+        for(params in listOf("ENCODING=7BIT;ENCODING=QUOTED-PRINTABLE","CHARSET=UTF-8;CHARSET=UTF-8")){
+            assertThrows(IOException::class.java){scan(card("FN;$params:A\r\nTEL:123","2.1"))}
+        }
+    }
+    @Test fun encodedTelephoneNeverDecoded(){
+        assertThrows(IOException::class.java){scan(card("FN:A\r\nTEL;ENCODING=QUOTED-PRINTABLE:=31=32=33","2.1"))}
+    }
+    @Test fun quotedPrintableOutsideV21Rejected(){
+        for(version in listOf("3.0","4.0")){
+            assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:=41\r\nTEL:123",version))}
+        }
+    }
+    @Test fun softBreakCannotConsumeNextProperty(){
+        assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:=41=\r\nTEL:123","2.1"))}
+        assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:=41=","2.1"))}
+    }
+    @Test fun softBreakStillBounded(){
+        val a="A".repeat(40000)
+        assertThrows(IOException::class.java){scan(card("FN;ENCODING=QUOTED-PRINTABLE:$a=\r\n$a\r\nTEL:123","2.1"))}
     }
     @Test fun lineLengthAndCancellationBounded(){
         assertThrows(IOException::class.java){scan(card("PHOTO:"+"x".repeat(65536)))}
