@@ -5,22 +5,23 @@ import java.util.UUID
 
 /** Main-thread, process-local correlation. No guessing from call history or number alone. */
 class SimFallbackTracker {
-    data class Attempt(val token:UUID,val number:String,val peer:PhonePeerLink,val generation:Long,val started:Long)
-    data class Offer(val attempt:Attempt,val expires:Long)
+    data class Attempt(val token:UUID,val number:String,val peer:PhonePeerLink,val generation:Int,val started:Long,val reasons:FallbackReasons)
+    data class Offer(val attempt:Attempt,val expires:Long,val cause:FallbackCause)
     private var attempt:Attempt?=null
     private var binding:UUID?=null
     private var setupSeen=false
-    private var terminal=false
+    private var terminal:FallbackCause?=null
     var offer:Offer?=null
         private set
-    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=false;offer=null}
-    fun arm(number:String,peer:PhonePeerLink,generation:Long,now:Long,token:UUID):Attempt?{
+    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=null;offer=null}
+    fun arm(number:String,peer:PhonePeerLink,generation:Int,now:Long,token:UUID,reasons:FallbackReasons=FallbackReasons()):Attempt?{
         clear()
-        if(!peer.valid() || LocalScreeningPolicy.number(number)!=number || now<0)return null
-        return Attempt(token,number,peer,generation,now).also{attempt=it}
+        if(!peer.valid() || LocalScreeningPolicy.number(number)!=number || now<0 || !reasons.any())return null
+        return Attempt(token,number,peer,generation,now,reasons).also{attempt=it}
     }
     fun observe(id:UUID,token:UUID?,number:String?,phase:ManagedCallPhase,outgoing:Boolean,
-                simAccount:Boolean,neverConnected:Boolean,ordinary:Boolean,technicalError:Boolean,alone:Boolean,now:Long){
+                simAccount:Boolean,neverConnected:Boolean,ordinary:Boolean,cause:FallbackCause?,alone:Boolean,now:Long,
+                liveReasons:FallbackReasons=FallbackReasons()){
         offer=null
         val current=attempt?:return
         if(now<current.started || now-current.started>120_000L || token!=current.token ||
@@ -28,16 +29,18 @@ class SimFallbackTracker {
             !alone || (binding!=null && binding!=id)){clear();return}
         if(binding==null)binding=id
         when(phase){
-            ManagedCallPhase.NEW,ManagedCallPhase.SELECT_ACCOUNT -> if(terminal)clear()
-            ManagedCallPhase.CONNECTING,ManagedCallPhase.DIALING -> if(terminal)clear() else setupSeen=true
-            ManagedCallPhase.DISCONNECTED -> if(setupSeen&&technicalError)terminal=true else clear()
+            ManagedCallPhase.NEW,ManagedCallPhase.SELECT_ACCOUNT -> if(terminal!=null)clear()
+            ManagedCallPhase.CONNECTING,ManagedCallPhase.DIALING -> if(terminal!=null)clear() else setupSeen=true
+            ManagedCallPhase.DISCONNECTED -> if(setupSeen&&cause!=null&&
+                current.reasons.intersect(liveReasons).permits(cause)&&(terminal==null||terminal==cause))terminal=cause else clear()
             else -> clear()
         }
     }
     fun removed(id:UUID,alone:Boolean,now:Long):Offer?{
         val current=attempt
-        val result=if(current!=null&&binding==id&&terminal&&alone&&now>=current.started&&
-            now-current.started<=120_000L)Offer(current,now+60_000L) else null
+        val cause=terminal
+        val result=if(current!=null&&binding==id&&cause!=null&&alone&&now>=current.started&&
+            now-current.started<=120_000L)Offer(current,now+60_000L,cause) else null
         clear();offer=result;return result
     }
     fun take(expected:Offer,now:Long):Boolean{

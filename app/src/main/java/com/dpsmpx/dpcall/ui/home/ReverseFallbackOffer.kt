@@ -35,7 +35,7 @@ internal fun ReverseFallbackOffer(onChoose:(Contact)->Unit){
     val scope=rememberCoroutineScope()
     var busy by remember(offer){mutableStateOf(false)}
     val current=offer?:return
-    fun eligible():Boolean=ExperimentalDialer.isHeld(context)&&prefs.suggestReverseFallback()&&
+    fun eligible():Boolean=ExperimentalDialer.isHeld(context)&&prefs.reverseReasons().permits(current.cause)&&
         CallManager.generation==current.attempt.generation&&CallManager.uiState.value.state==CallState.IDLE&&
         !ManagedCallUiBridge.occupiesCallSession()&&!CarrierTransport.active&&
         RouteForeground.isAllowed(context,lifecycle)&&SimFallbackBridge.idleTelecom(context)&&
@@ -43,7 +43,7 @@ internal fun ReverseFallbackOffer(onChoose:(Contact)->Unit){
     if(!lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)||managed.owner!=null||
         call.state!=CallState.IDLE||!eligible())return
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(stringResource(R.string.reverse_fallback_notice),style=MaterialTheme.typography.bodySmall)
+        Text(stringResource(if(current.cause==com.dpsmpx.dpcall.archive.FallbackCause.BUSY) R.string.reverse_fallback_busy_notice else R.string.reverse_fallback_notice),style=MaterialTheme.typography.bodySmall)
         OutlinedButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={
             if(!busy&&eligible()){
                 val expectedEpoch=epoch.capture()

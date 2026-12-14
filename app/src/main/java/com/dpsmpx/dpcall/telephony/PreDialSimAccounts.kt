@@ -28,7 +28,7 @@ internal object PreDialSimAccounts {
                 val account = telecom.getPhoneAccount(handle) ?: return@mapNotNull null
                 if (account.isEnabled && account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) &&
                     account.supportsUriScheme(PhoneAccount.SCHEME_TEL))
-                    Offered(handle, account.label?.toString()) else null
+                    Offered(handle, listOfNotNull(account.label?.toString()?.take(40),SimRoamingNotice.label(context,handle)).joinToString(" · ")) else null
             }
         } catch (_: RuntimeException) { emptyList() }
     }

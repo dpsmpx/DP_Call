@@ -56,7 +56,7 @@ internal fun RouteFallbackPanel(state: CallUiState) {
     val same = live === state && CallManager.generation == expectedGeneration
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && RouteForeground.isAllowed(context, lifecycle)
     val options = if (known) RouteFallbackPolicy.simChoices(identity, prefs.effective(identity),
-        directory?.getOrNull().orEmpty(), prefs.suggestFallback(), same, managed.owner == null, foreground,
+        directory?.getOrNull().orEmpty(), prefs.forwardReasons().permits(state.fallbackCause), same, managed.owner == null, foreground,
         carrier.phase != "off") else emptyList()
 
     LaunchedEffect(foreground, same) { if (!foreground || !same) open = false }
@@ -70,7 +70,12 @@ internal fun RouteFallbackPanel(state: CallUiState) {
             title = { Text(stringResource(R.string.route_fallback_offer)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.route_fallback_notice))
+                    Text(stringResource(when(state.fallbackCause){
+                        com.dpsmpx.dpcall.archive.FallbackCause.BUSY -> R.string.fallback_peer_busy_notice
+                        com.dpsmpx.dpcall.archive.FallbackCause.REJECTED -> R.string.fallback_peer_rejected_notice
+                        else -> R.string.route_fallback_notice
+                    }))
+                    Text(stringResource(R.string.fallback_tariff_unknown),style=MaterialTheme.typography.bodySmall)
                     for (choice in options) {
                         OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                             if (!busy && RouteForeground.isAllowed(context,lifecycle)) {
@@ -83,7 +88,7 @@ internal fun RouteFallbackPanel(state: CallUiState) {
                                             .singleOrNull()?.let { it.code == identity.code && it.createdAt == identity.createdAt } == true
                                         val current = CallManager.uiState.value
                                         val allowed = freshKnown && choice in RouteFallbackPolicy.simChoices(identity, prefs.effective(identity), freshRows,
-                                            prefs.suggestFallback(), current === state && CallManager.generation == expectedGeneration && current.state == CallState.FAILED,
+                                            prefs.forwardReasons().permits(state.fallbackCause), current === state && CallManager.generation == expectedGeneration && current.state == CallState.FAILED,
                                             !ManagedCallUiBridge.occupiesCallSession(), RouteForeground.isAllowed(context, lifecycle), CarrierTransport.active)
                                         val number = choice.number
                                         if (allowed && epoch.valid(expectedEpoch) && number != null && SystemDialer.open(context, number)) {

@@ -51,5 +51,6 @@ data class CallUiState(
     val recordingDiagnostics: RecordingDiagnostics? = null,
     /** Local identity snapshot; never serialized in signaling. Only terminal technical failure enables a suggestion. */
     val routePeerCreatedAt: Long? = null,
-    val fallbackPeerCreatedAt: Long? = null
+    val fallbackPeerCreatedAt: Long? = null,
+    val fallbackCause: com.dpsmpx.dpcall.archive.FallbackCause? = null
 )

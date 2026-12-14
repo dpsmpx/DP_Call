@@ -41,11 +41,11 @@ internal object SimFallbackBridge{
     }.getOrDefault(false)
     fun arm(context:Context,number:String,peer:PhonePeerLink?):UUID?{
         clear()
-        if(peer==null||!ExperimentalDialer.isHeld(context)||!ContactRoutePreferences(context).suggestReverseFallback()||
+        if(peer==null||!ExperimentalDialer.isHeld(context)||!ContactRoutePreferences(context).reverseReasons().any()||
             !SimFallbackTracker.permits(ContactRoutePreferences(context).effective(peer))||
             CallManager.uiState.value.state!=CallState.IDLE||CarrierTransport.active||
             ManagedCallUiBridge.occupiesCallSession()||!idleTelecom(context)||!nonEmergency(context,number))return null
-        return tracker.arm(number,peer,CallManager.generation,SystemClock.elapsedRealtime(),UUID.randomUUID())?.token
+        return tracker.arm(number,peer,CallManager.generation,SystemClock.elapsedRealtime(),UUID.randomUUID(),ContactRoutePreferences(context).reverseReasons())?.token
     }
     @SuppressLint("MissingPermission")
     fun observe(context:Context,call:Call,row:ManagedCallSnapshot,alone:Boolean){
@@ -63,8 +63,9 @@ internal object SimFallbackBridge{
                 d.connectTimeMillis==0L&&row.timing.startedAtMs==null,
                 !row.conference&&!row.hasParent&&row.participantCount==0&&
                     !d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)&&ExperimentalDialer.isHeld(context)&&
-                    ContactRoutePreferences(context).suggestReverseFallback()&&row.number?.let{nonEmergency(context,it)}==true,
-                d.disconnectCause?.code==DisconnectCause.ERROR,alone,SystemClock.elapsedRealtime())
+                    row.number?.let{nonEmergency(context,it)}==true,
+                FallbackCausePolicy.sim(d.disconnectCause?.code==DisconnectCause.ERROR,d.disconnectCause?.code==DisconnectCause.BUSY),
+                alone,SystemClock.elapsedRealtime(),ContactRoutePreferences(context).reverseReasons())
         }catch(_:RuntimeException){tracker.clear()}
         sync()
     }

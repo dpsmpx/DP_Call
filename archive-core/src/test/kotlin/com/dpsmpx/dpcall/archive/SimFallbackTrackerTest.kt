@@ -12,16 +12,16 @@ class SimFallbackTrackerTest{
     private val peer=PhonePeerLink("A".repeat(51)+"0",1L)
     private val token=UUID.randomUUID()
     private val id=UUID.randomUUID()
-    private fun arm()=tracker.arm(number,peer,7L,100L,token)
+    private fun arm()=tracker.arm(number,peer,7,100L,token)
     private fun observe(phase:ManagedCallPhase=DIALING,call:UUID=id,tag:UUID?=token,
                         raw:String?=number,outgoing:Boolean=true,sim:Boolean=true,never:Boolean=true,
                         ordinary:Boolean=true,error:Boolean=false,alone:Boolean=true,now:Long=200L)=
-        tracker.observe(call,tag,raw,phase,outgoing,sim,never,ordinary,error,alone,now)
+        tracker.observe(call,tag,raw,phase,outgoing,sim,never,ordinary,if(error)FallbackCause.TECHNICAL else null,alone,now)
     private fun end(){observe(DISCONNECTED,error=true);tracker.removed(id,true,300L)}
     @Test fun terminalTechnicalFailureAfterRemovalOffersOnce(){
         arm();observe();observe(DISCONNECTED,error=true);assertNull(tracker.offer)
         val offer=tracker.removed(id,true,300L)!!
-        assertEquals(peer,offer.attempt.peer);assertEquals(7L,offer.attempt.generation)
+        assertEquals(peer,offer.attempt.peer);assertEquals(7,offer.attempt.generation)
         assertTrue(tracker.take(offer,301L));assertFalse(tracker.take(offer,302L))
     }
     @Test fun missingTokenNeverCorrelates(){arm();observe(tag=null);end();assertNull(tracker.offer)}

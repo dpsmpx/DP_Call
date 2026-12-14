@@ -85,12 +85,19 @@ internal fun CallManager.finish(
     message: String,
     graceful: Boolean,
     showEnded: Boolean = true,
-    outcome: CallOutcome? = null
+    outcome: CallOutcome? = null,
+    routeCause: com.dpsmpx.dpcall.archive.FallbackCause? = null
 ) {
     val prev = _uiState.value
     AppLog.add(TAG, "finish: \"$message\" in state=${prev.state} telecomCause=$telecomCause")
     recordCall(prev, outcome)
     releaseResources(telecomCause, graceful)
+    val fallback = com.dpsmpx.dpcall.archive.FallbackCausePolicy.peerTerminal(!prev.isIncoming,prev.state.isActive,
+        prev.connectedAt,prev.routePeerCreatedAt,routeCause,com.dpsmpx.dpcall.telephony.ContactRoutePreferences(app).forwardReasons())
+    if (showEnded && fallback!=null && routeCause!=null) {
+        showFailure(prev.contactName,prev.contactCode,message,fallback,routeCause)
+        return
+    }
     if (!showEnded) {
         _uiState.update { freshState() }
         return
@@ -147,7 +154,8 @@ internal fun CallManager.fail(message: String, technicalRouteFailure: Boolean = 
     showFailure(prev.contactName, prev.contactCode, message, fallback)
 }
 
-internal fun CallManager.showFailure(name: String, code: String, message: String, fallbackCreatedAt: Long? = null) {
+internal fun CallManager.showFailure(name: String, code: String, message: String, fallbackCreatedAt: Long? = null,
+    fallbackCause: com.dpsmpx.dpcall.archive.FallbackCause = com.dpsmpx.dpcall.archive.FallbackCause.TECHNICAL) {
     _uiState.update {
         freshState().copy(
             state = CallState.FAILED,
@@ -155,6 +163,7 @@ internal fun CallManager.showFailure(name: String, code: String, message: String
             contactCode = code,
             errorMessage = message,
             fallbackPeerCreatedAt = fallbackCreatedAt,
+            fallbackCause = if(fallbackCreatedAt!=null)fallbackCause else null,
             statusMessage = app.getString(R.string.status_failed)
         )
     }

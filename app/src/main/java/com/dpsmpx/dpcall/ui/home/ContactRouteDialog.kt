@@ -62,6 +62,7 @@ internal fun ContactRouteGlobalSettings() {
     var mode by remember(prefs) { mutableStateOf(prefs.global()) }
     var suggestFallback by remember(prefs) { mutableStateOf(prefs.suggestFallback()) }
     var reverse by remember(prefs) { mutableStateOf(prefs.suggestReverseFallback()) }
+    FallbackReasonSettings(prefs)
     Text(stringResource(R.string.route_global_title), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.route_scope), style = MaterialTheme.typography.bodySmall)
     RouteModeMenu(mode, inherit = false, enabled = true) { next ->

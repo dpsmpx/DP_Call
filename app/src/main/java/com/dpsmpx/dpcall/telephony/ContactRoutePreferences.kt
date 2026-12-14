@@ -15,6 +15,13 @@ internal class ContactRoutePreferences(context: Context) {
     fun setSuggestFallback(enabled: Boolean) { prefs.edit().putBoolean("suggest_technical_fallback", enabled).apply() }
     fun suggestReverseFallback():Boolean=prefs.getBoolean("suggest_reverse_fallback",false)
     fun setSuggestReverseFallback(enabled:Boolean){prefs.edit().putBoolean("suggest_reverse_fallback",enabled).apply();if(!enabled)SimFallbackBridge.clear()}
+    fun forwardReasons()=com.dpsmpx.dpcall.archive.FallbackReasons(suggestFallback(),
+        prefs.getBoolean("fallback_peer_busy",false),prefs.getBoolean("fallback_peer_rejected",false))
+    fun reverseReasons()=com.dpsmpx.dpcall.archive.FallbackReasons(suggestReverseFallback(),
+        prefs.getBoolean("fallback_sim_busy",false),false)
+    fun setPeerBusy(enabled:Boolean){prefs.edit().putBoolean("fallback_peer_busy",enabled).apply()}
+    fun setPeerRejected(enabled:Boolean){prefs.edit().putBoolean("fallback_peer_rejected",enabled).apply()}
+    fun setSimBusy(enabled:Boolean){prefs.edit().putBoolean("fallback_sim_busy",enabled).apply();SimFallbackBridge.clear()}
     private fun key(identity: PhonePeerLink): String {
         require(identity.valid())
         return "peer_${identity.code}_${identity.createdAt}"

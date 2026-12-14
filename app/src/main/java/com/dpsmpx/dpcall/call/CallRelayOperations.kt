@@ -107,10 +107,12 @@ internal fun CallManager.onRelayMessageImpl(fromCode: String, message: CallMessa
             if (decoded != null && decoded.type == SignalType.ANSWER) applyRemoteAnswer(decoded)
         }
         CallMessage.REJECT -> if (current.state == CallState.WAITING_FOR_ANSWER) {
-            finish(DisconnectCause.REMOTE, app.getString(R.string.call_declined), graceful = false)
+            finish(DisconnectCause.REMOTE, app.getString(R.string.call_declined), graceful = false,
+                routeCause = com.dpsmpx.dpcall.archive.FallbackCause.REJECTED)
         }
         CallMessage.BUSY -> if (current.state == CallState.WAITING_FOR_ANSWER) {
-            finish(DisconnectCause.REMOTE, app.getString(R.string.peer_busy), graceful = false)
+            finish(DisconnectCause.REMOTE, app.getString(R.string.peer_busy), graceful = false,
+                routeCause = com.dpsmpx.dpcall.archive.FallbackCause.BUSY)
         }
         CallMessage.CANDIDATES -> message.signal?.lineSequence()?.filter { it.isNotBlank() }
             ?.take(SignalCodec.MAX_CANDIDATES)?.forEach { addRemoteCandidate(it) }

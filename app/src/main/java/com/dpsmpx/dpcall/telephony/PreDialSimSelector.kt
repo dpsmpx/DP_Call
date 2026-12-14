@@ -16,6 +16,7 @@ internal fun PreDialSimSelector(options: List<ManagedAccountChoice>, selected: U
                                 enabled: Boolean, onRefresh: () -> Unit, onSelect: (UUID?) -> Unit) {
     Text(stringResource(R.string.predial_sim_title), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.predial_sim_hint), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.fallback_tariff_unknown),style=MaterialTheme.typography.bodySmall)
     OutlinedButton(onClick = onRefresh, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.predial_sim_refresh))
     }
