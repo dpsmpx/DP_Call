@@ -32,8 +32,8 @@ internal fun AutomaticForwardCountdown(state:CallUiState,manualOpen:Boolean){
     val identity=p.row.peerLink?:return
     var remaining by remember(current){mutableStateOf<Int?>(null)}
     val manual by rememberUpdatedState(manualOpen)
-    fun eligible(expectedEpoch:Long,requireIdle:Boolean):Boolean =
-        !manual&&AutomaticForwardBridge.offer.value===current&&CallManager.uiState.value===state&&
+    fun eligible(expectedEpoch:Long,requireIdle:Boolean,requireOffer:Boolean=true):Boolean =
+        !manual&&(!requireOffer||AutomaticForwardBridge.offer.value===current)&&CallManager.uiState.value===state&&
             CallManager.generation==current.generation&&state.state==CallState.FAILED&&
             state.fallbackCause==FallbackCause.TECHNICAL&&state.fallbackPeerCreatedAt==identity.createdAt&&
             state.contactCode==identity.code&&SystemClock.elapsedRealtime()<current.expires&&
@@ -60,8 +60,8 @@ internal fun AutomaticForwardCountdown(state:CallUiState,manualOpen:Boolean){
             val rows=PhoneContactsRepository(context).list()
             val identities=ContactsRepository(context.applicationContext).getAllStrict().map{PhonePeerLink(it.code,it.createdAt)}
             if(eligible(expectedEpoch,true)&&ContactSimPolicy.allowed(p.row,rows,identities,
-                prefs.effective(identity),true,true)&&AutomaticForwardBridge.take(current)){
-                if(AutomaticForwardBridge.place(context,p))CallManager.dismiss()
+                prefs.effective(identity),true,true)){
+                if(AutomaticForwardBridge.place(context,current){eligible(expectedEpoch,true,false)})CallManager.dismiss()
             }
         }catch(e:CancellationException){throw e}
         catch(_:Exception){/* No automatic retry after an exception. Manual chooser remains. */}

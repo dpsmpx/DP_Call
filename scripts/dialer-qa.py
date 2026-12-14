@@ -54,6 +54,15 @@ MANUAL_CASES = (
     "screening_role_opt_in_and_revocation",
     "screening_exact_block_allow_and_system_log",
     "screening_hidden_emergency_timeout_fail_open",
+    "primary_dialer_ordinary_no_external_handoff",
+    "route_chooser_mutual_exclusion",
+    "fallback_forward_exact_sim_cost_consent",
+    "fallback_forward_terminal_and_one_shot",
+    "fallback_reverse_exact_token_and_terminal",
+    "fallback_countdown_cancel_and_background",
+    "fallback_role_network_account_change",
+    "fallback_busy_reject_and_no_chain",
+    "fallback_contact_relink_and_parallel_call",
 )
 
 def digest(path):

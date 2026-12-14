@@ -79,6 +79,10 @@ internal object SimFallbackBridge{
     }
     fun beginAutomatic(expected:SimFallbackTracker.Offer):Boolean=
         tracker.beginAutomatic(expected,SystemClock.elapsedRealtime())
+    fun takeAutomatic(expected:SimFallbackTracker.Offer):Boolean{
+        val result=tracker.takeAutomatic(expected,SystemClock.elapsedRealtime())
+        sync();if(result)handler.removeCallbacks(expire);return result
+    }
     fun take(expected:SimFallbackTracker.Offer):Boolean{
         val result=tracker.take(expected,SystemClock.elapsedRealtime())
         sync();if(result)handler.removeCallbacks(expire);return result

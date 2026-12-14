@@ -137,7 +137,8 @@ fun HomeScreen(
     onCall: (Contact) -> Unit,
     onAnswerOffer: (raw: String, onResult: (SignalResult) -> Unit) -> Unit,
     viewModel: HomeViewModel = viewModel(),
-    onRoutedCall: (Contact) -> Unit = onCall
+    onRoutedCall: (Contact) -> Unit = onCall,
+    canStartPeer:()->Boolean={true}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -363,12 +364,12 @@ fun HomeScreen(
         com.dpsmpx.dpcall.telephony.ContactSimDialog(row,onDismiss={directSimRow=null})
     }
     val reverseOffer by com.dpsmpx.dpcall.telephony.SimFallbackBridge.offer.collectAsStateWithLifecycle()
-    AutomaticReverseCountdown(reverseOffer,allow=onboardingShown&&!showHelp&&!showSettings&&!showQr&&!showInvite&&
+    AutomaticReverseCountdown(reverseOffer,canStartPeer=canStartPeer,allow=onboardingShown&&!showHelp&&!showSettings&&!showQr&&!showInvite&&
         !showVendorSetup&&!showConnectionCheck&&!showCarrier&&!roomActive&&!state.showAddDialog&&!state.showIncomingDialog&&
         routeContact==null&&directSimRow==null&&linkRow==null&&contactToDelete==null&&contactToRename==null&&clearLogSnapshot==null)
     routeContact?.let { contact ->
         ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
-            onP2p = onRoutedCall, onDismiss = { routeContact = null })
+            onP2p = onRoutedCall, onDismiss = { routeContact = null },canStartPeer=canStartPeer)
     }
     clearLogSnapshot?.let{expected->
         AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},

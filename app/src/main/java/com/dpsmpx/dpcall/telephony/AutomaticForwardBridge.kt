@@ -62,7 +62,7 @@ internal object AutomaticForwardBridge {
     }
     fun reserve(expected:AutomaticForwardTracker.Offer<PhoneAccountHandle>)=
         tracker.reserve(expected,SystemClock.elapsedRealtime())
-    fun take(expected:AutomaticForwardTracker.Offer<PhoneAccountHandle>):Boolean{
+    private fun take(expected:AutomaticForwardTracker.Offer<PhoneAccountHandle>):Boolean{
         val ok=tracker.take(expected,SystemClock.elapsedRealtime())
         if(ok)clear()
         return ok
@@ -70,7 +70,9 @@ internal object AutomaticForwardBridge {
     /** Called only after consuming a verified permit. Recheck actual Telecom idle, role,
      * account, non-emergency classification and home network immediately before placement. */
     @SuppressLint("MissingPermission")
-    fun place(context:Context,p:AutomaticForwardTracker.Permit<PhoneAccountHandle>):Boolean{
+    fun place(context:Context,expected:AutomaticForwardTracker.Offer<PhoneAccountHandle>,guard:()->Boolean):Boolean{
+        val p=expected.permit
+        if(!guard()||CallManager.generation!=expected.generation||!take(expected))return false
         val prefs=ContactRoutePreferences(context)
         val peer=p.row.peerLink?:return false
         if(!AutomaticForwardPolicy.eligible(prefs.autoForward(),prefs.forwardReasons().technical,true,
@@ -80,6 +82,8 @@ internal object AutomaticForwardBridge {
             accountMatches(context,p.row.number,p.account,p.network)))return false
         return runCatching{
             val telecom=context.getSystemService(TelecomManager::class.java)?:return false
+            if(!guard()||CallManager.generation!=expected.generation||!ExperimentalDialer.isHeld(context)||
+                !ExperimentalDialer.canCall(context)||!SimFallbackBridge.idleTelecom(context))return false
             SimFallbackBridge.clear() // no automatic reverse arm, no retry chain
             telecom.placeCall(Uri.fromParts("tel",p.row.number,null),Bundle().apply{
                 putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,p.account)

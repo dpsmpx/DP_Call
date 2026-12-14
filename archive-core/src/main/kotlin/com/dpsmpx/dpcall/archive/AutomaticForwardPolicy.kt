@@ -16,14 +16,18 @@ object AutomaticForwardPolicy {
 
 /** Only an explicitly armed outgoing attempt may yield an offer. No chain or persistence. */
 class AutomaticForwardTracker<T:Any>{
-    data class Permit<T:Any>(val row:PhoneContactCandidate,val account:T,val network:String,
-                            val generation:Int,val callId:String,val started:Long)
+    class Permit<T:Any> internal constructor(val row:PhoneContactCandidate,val account:T,val network:String,
+                            val generation:Int,val callId:String,val started:Long){
+        private var publishable=false
+        internal fun authorize(){publishable=true}
+        internal fun claimPublication():Boolean=publishable.also{publishable=false}
+    }
     data class Offer<T:Any>(val permit:Permit<T>,val generation:Int,val expires:Long)
     private var armed:Permit<T>?=null
-    private var reserved=false
+    private var reservedAt:Long?=null
     var offer:Offer<T>?=null
         private set
-    fun clear(){armed=null;offer=null;reserved=false}
+    fun clear(){armed=null;offer=null;reservedAt=null}
     fun arm(row:PhoneContactCandidate,account:T,network:String,generation:Int,callId:String,now:Long):Boolean{
         clear()
         if(!ContactSimPolicy.canonical(row)||row.peerLink?.valid()!=true||
@@ -37,20 +41,23 @@ class AutomaticForwardTracker<T:Any>{
         clear()
         return p?.takeIf{it.generation==generation&&it.callId==callId&&it.row.peerLink==peer&&
             outgoing&&active&&connectedAt==0L&&technical&&now>=it.started&&now-it.started<=AutomaticForwardPolicy.ATTEMPT_MS}
+            ?.also{it.authorize()}
     }
     fun publish(p:Permit<T>,generation:Int,now:Long):Offer<T>?{
+        if(!p.claimPublication())return null
         clear()
         if(generation!=p.generation+1||now<p.started||now-p.started>AutomaticForwardPolicy.ATTEMPT_MS)return null
         return Offer(p,generation,now+AutomaticForwardPolicy.OFFER_MS).also{offer=it}
     }
     fun reserve(expected:Offer<T>,now:Long):Boolean{
-        if(offer!==expected||reserved||now<expected.expires-AutomaticForwardPolicy.OFFER_MS||
+        if(offer!==expected||reservedAt!=null||now<expected.expires-AutomaticForwardPolicy.OFFER_MS||
             now>=expected.expires-AutomaticForwardPolicy.COUNTDOWN_SECONDS*1000L)return false
-        reserved=true
+        reservedAt=now
         return true
     }
     fun take(expected:Offer<T>,now:Long):Boolean{
-        if(offer!==expected||!reserved||now<expected.expires-AutomaticForwardPolicy.OFFER_MS||now>=expected.expires)return false
+        val began=reservedAt?:return false
+        if(offer!==expected||now<began||now-began<AutomaticForwardPolicy.COUNTDOWN_SECONDS*1000L||now>=expected.expires)return false
         clear();return true
     }
 }

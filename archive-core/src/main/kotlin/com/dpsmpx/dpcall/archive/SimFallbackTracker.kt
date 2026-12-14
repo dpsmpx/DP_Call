@@ -11,10 +11,10 @@ class SimFallbackTracker {
     private var binding:UUID?=null
     private var setupSeen=false
     private var terminal:FallbackCause?=null
-    private var automaticStarted=false
+    private var automaticStartedAt:Long?=null
     var offer:Offer?=null
         private set
-    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=null;offer=null;automaticStarted=false}
+    fun clear(){attempt=null;binding=null;setupSeen=false;terminal=null;offer=null;automaticStartedAt=null}
     fun arm(number:String,peer:PhonePeerLink,generation:Int,now:Long,token:UUID,reasons:FallbackReasons=FallbackReasons(),automatic:Boolean=false):Attempt?{
         clear()
         if(!peer.valid() || LocalScreeningPolicy.number(number)!=number || now<0 || !reasons.any())return null
@@ -45,9 +45,14 @@ class SimFallbackTracker {
         clear();offer=result;return result
     }
     fun beginAutomatic(expected:Offer,now:Long):Boolean{
-        if(offer!=expected||automaticStarted||!AutomaticReversePolicy.canBegin(expected,now))return false
-        automaticStarted=true
+        if(offer!=expected||automaticStartedAt!=null||!AutomaticReversePolicy.canBegin(expected,now))return false
+        automaticStartedAt=now
         return true
+    }
+    fun takeAutomatic(expected:Offer,now:Long):Boolean{
+        val began=automaticStartedAt?:return false
+        if(now<began||now-began<AutomaticReversePolicy.COUNTDOWN_SECONDS*1000L)return false
+        return take(expected,now)
     }
     fun take(expected:Offer,now:Long):Boolean{
         if(offer!=expected||now<expected.attempt.started||now>=expected.expires)return false

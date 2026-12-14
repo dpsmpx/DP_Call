@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
                             onOnboardingDone = { requestStartupPermissions() },
                             onCall = { contact -> startPeer(contact, false) },
                             onRoutedCall = { contact -> startPeer(contact, true) },
+                            canStartPeer = { pendingMicAction == null && !outgoingPermissionPending },
                             onAnswerOffer = { raw, onResult ->
                                 withMicPermission { onResult(CallManager.handleSignal(raw, autoAccept = true)) }
                             }

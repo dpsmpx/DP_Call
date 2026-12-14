@@ -90,7 +90,8 @@ private fun freeSession(): Boolean = CallManager.uiState.value.state == CallStat
 @Composable
 internal fun ContactRouteDialog(
     contact: Contact, rows: List<PhoneContactCandidate>, repository: PhoneContactsRepository,
-    latestContacts: () -> List<Contact>, onP2p: (Contact) -> Unit, onDismiss: () -> Unit
+    latestContacts: () -> List<Contact>, onP2p: (Contact) -> Unit, onDismiss: () -> Unit,
+    canStartPeer:()->Boolean={true}
 ) {
     val context = LocalContext.current
     val identity = remember(contact.code, contact.createdAt) { PhonePeerLink(contact.code, contact.createdAt) }
@@ -99,6 +100,10 @@ internal fun ContactRouteDialog(
     val mode = override ?: prefs.global()
     val scope = rememberCoroutineScope()
     var busy by remember(identity) { mutableStateOf(false) }
+    val gate=remember(identity){com.dpsmpx.dpcall.archive.RouteChoiceGate()}
+    DisposableEffect(gate){onDispose{gate.invalidate()}}
+    fun begin():Long?=gate.begin()?.also{busy=true}
+    fun end(ticket:Long){if(gate.owns(ticket)){gate.end(ticket);busy=false}}
     var failed by remember(identity) { mutableStateOf(false) }
     val managed by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -116,7 +121,7 @@ internal fun ContactRouteDialog(
         if (busy || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context,lifecycle)) return
         val expectedEpoch = epoch.capture()
         val expectedGeneration = CallManager.generation
-        busy = true
+        val ticket=begin()?:return
         failed = false
         scope.launch {
             try {
@@ -127,7 +132,7 @@ internal fun ContactRouteDialog(
                 val allowed = peer != null && choice in ContactRoutePolicy.choices(identity, prefs.effective(identity),
                     freshRows, freeSession(), eligible(peer), RelaySignaling.status.value.online ||
                         (CarrierTransport.active && CarrierTransport.ready))
-                if (!allowed || peer == null || !epoch.valid(expectedEpoch) || CallManager.generation != expectedGeneration || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context, lifecycle)) { failed = true; return@launch }
+                if (!gate.owns(ticket) || !allowed || peer == null || !epoch.valid(expectedEpoch) || CallManager.generation != expectedGeneration || !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(context, lifecycle)) { failed = true; return@launch }
                 when (choice.transport) {
                     Transport.P2P -> { onDismiss(); onP2p(peer) }
                     Transport.SIM -> {
@@ -139,7 +144,7 @@ internal fun ContactRouteDialog(
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { failed = true }
-            finally { busy = false }
+            finally { end(ticket) }
         }
     }
     AlertDialog(
@@ -164,7 +169,8 @@ internal fun ContactRouteDialog(
                         Text(if (recommended) stringResource(R.string.route_recommended, label) else label)
                     }
                 }
-                AutomaticForwardConsent(contact,rows,mode,enabled=!busy,onStarted=onDismiss)
+                AutomaticForwardConsent(contact,rows,mode,enabled=!busy,onStarted=onDismiss,
+                    begin=::begin,owns=gate::owns,end=::end,canStartPeer=canStartPeer)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) Text(stringResource(R.string.route_changed), color = MaterialTheme.colorScheme.error)
             }

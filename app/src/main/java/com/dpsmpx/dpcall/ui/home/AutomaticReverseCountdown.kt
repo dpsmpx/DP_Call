@@ -22,16 +22,17 @@ import kotlinx.coroutines.delay
 
 /** No service/background retry. One visible, cancellable countdown; no rearming after disposal. */
 @Composable
-internal fun AutomaticReverseCountdown(offer:SimFallbackTracker.Offer?,allow:Boolean){
+internal fun AutomaticReverseCountdown(offer:SimFallbackTracker.Offer?,allow:Boolean,canStartPeer:()->Boolean={true}){
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val epoch=rememberRouteEpoch(lifecycle)
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val prefs=remember(context){ContactRoutePreferences(context)}
     val latestAllow by rememberUpdatedState(allow)
+    val latestCanStart by rememberUpdatedState(canStartPeer)
     val current=offer?:return
     var remaining by remember(current){mutableStateOf<Int?>(null)}
-    fun eligible(expectedEpoch:Long):Boolean=latestAllow&&SimFallbackBridge.offer.value==current&&
+    fun eligible(expectedEpoch:Long):Boolean=latestAllow&&latestCanStart()&&SimFallbackBridge.offer.value==current&&
         AutomaticReversePolicy.canContinue(current,SystemClock.elapsedRealtime(),prefs.autoReverse(),
             prefs.reverseReasons().technical,prefs.effective(current.attempt.peer),ExperimentalDialer.isHeld(context),
             CallManager.generation==current.attempt.generation&&CallManager.uiState.value.state==CallState.IDLE&&
@@ -53,7 +54,7 @@ internal fun AutomaticReverseCountdown(offer:SimFallbackTracker.Offer?,allow:Boo
                 .filter{it.code.equals(current.attempt.peer.code,ignoreCase=true)}.singleOrNull()
             if(peer!=null&&peer.code==current.attempt.peer.code&&peer.createdAt==current.attempt.peer.createdAt&&
                 SimFallbackTracker.linkedPeer(current.attempt.number,rows)==current.attempt.peer&&eligible(expectedEpoch)&&
-                SimFallbackBridge.take(current)){
+                SimFallbackBridge.takeAutomatic(current)){
                 // Main-thread synchronous dispatch after all fresh checks; token already consumed.
                 CallManager.startOutgoing(peer.name,peer.code)
             }
