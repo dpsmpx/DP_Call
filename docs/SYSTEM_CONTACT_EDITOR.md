@@ -9,3 +9,5 @@ URI выбора допускает только обычный Contacts Provide
 ## CI
 
 M86 исходный 49142859273 SUCCESS; повтор того же SHA 49147219562 отказал на Maven Central 429 (nativeruntime-dist-compat:1.0.16). M89 отдельно восстанавливает/сохраняет существующий артефакт перед тестами и разрешает его через обычный Gradle, не меняет версию Robolectric и не пропускает lint/tests. Первичная загрузка по-прежнему зависит от доступности Maven; CI pending.
+
+M100: local import and edit actions now use exact transaction snapshots; native contact editor remains explicit and does not claim persistence from RESULT_OK. Physical account selection/read-only/conflict acceptance remains pending.

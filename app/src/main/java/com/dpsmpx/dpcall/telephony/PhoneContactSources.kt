@@ -11,7 +11,8 @@ import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactSource
 import java.io.IOException
 
-internal data class ContactScan(val contacts:List<PhoneContactCandidate>,val simUnavailable:Boolean)
+internal data class ContactScan(val contacts:List<PhoneContactCandidate>,val simUnavailable:Boolean,
+    val accountsUnavailable:Boolean=false,val requiresPermission:Boolean=true)
 
 internal class PhoneContactSources(private val resolver:ContentResolver) {
     fun scan(cancel:()->Unit):ContactScan {
@@ -20,24 +21,28 @@ internal class PhoneContactSources(private val resolver:ContentResolver) {
             PhoneContactImport.normalize(row)?.let {
                 // Keep source distinctions in preview; persistence deduplicates by number.
                 rows.putIfAbsent("${it.source}:${it.simSlot}:${it.number}",it)
-                if(rows.size>PhoneContactImport.MAX_CONTACTS)throw IOException("Contact scan capacity exceeded")
+                if(rows.size>PhoneContactImport.MAX_CONTACTS)throw IllegalStateException("Contact scan capacity exceeded")
             }
         }
         val raw=HashMap<Long,PhoneContactSource>()
         val groups=HashMap<Long,String>()
-        resolver.query(ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(ContactsContract.RawContacts._ID,ContactsContract.RawContacts.ACCOUNT_TYPE),
-            "${ContactsContract.RawContacts.DELETED}=0",null,null)?.use{c->
-            while(c.moveToNext()){
-                cancel()
-                if(raw.size>=100_000)throw IOException("Contact account capacity exceeded")
-                raw[c.getLong(0)]=PhoneContactImport.source(c.getString(1))
-            }
-        }
+        val accountsUnavailable=try{
+            resolver.query(ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID,ContactsContract.RawContacts.ACCOUNT_TYPE),
+                "${ContactsContract.RawContacts.DELETED}=0",null,null)?.use{c->
+                while(c.moveToNext()){
+                    cancel()
+                    if(raw.size>=100_000)throw IllegalStateException("Contact account capacity exceeded")
+                    raw[c.getLong(0)]=PhoneContactImport.source(c.getString(1))
+                }
+                false
+            }?:true
+        }catch(e:SecurityException){raw.clear();true}
+         catch(e:IllegalArgumentException){raw.clear();true}
         resolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID),
-            null,null,null)?.use{c->
+            null,null,"${ContactsContract.CommonDataKinds.Phone._ID} ASC")?.use{c->
             while(c.moveToNext()){
                 cancel()
                 add(PhoneContactCandidate(c.getString(0).orEmpty(),c.getString(1).orEmpty(),
@@ -52,7 +57,7 @@ internal class PhoneContactSources(private val resolver:ContentResolver) {
             catch(e:IllegalArgumentException){true}
             catch(e:IOException){true}
         }
-        return ContactScan(rows.values.toList(),unavailable)
+        return ContactScan(rows.values.toList(),unavailable,accountsUnavailable)
     }
 
     @RequiresApi(31)

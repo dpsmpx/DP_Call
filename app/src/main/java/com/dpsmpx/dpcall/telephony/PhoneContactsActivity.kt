@@ -34,6 +34,7 @@ class PhoneContactsActivity:ComponentActivity(){
     private val repository by lazy{PhoneContactsRepository(this)}
     private var saved by mutableStateOf(emptyList<PhoneContactCandidate>())
     private var preview by mutableStateOf<ContactScan?>(null)
+    private var importPlan by mutableStateOf<PhoneContactTransactions.ImportPlan?>(null)
     private var busy by mutableStateOf(false)
     private var failure by mutableStateOf<Int?>(null)
     private var added by mutableStateOf<Int?>(null)
@@ -53,8 +54,19 @@ class PhoneContactsActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContent{DPCallTheme{Content()}}
         busy=true
+        lifecycleScope.launch{
+            try{saved=withContext(Dispatchers.IO){repository.list()}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_error}
+            finally{busy=false}
+        }
+    }
+    private fun refreshLocal(){
+        if(busy)return
+        busy=true;failure=null;importPlan=null
         lifecycleScope.launch{
             try{saved=withContext(Dispatchers.IO){repository.list()}}
             catch(e:CancellationException){throw e}
@@ -67,7 +79,7 @@ class PhoneContactsActivity:ComponentActivity(){
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
             permission.launch(Manifest.permission.READ_CONTACTS);return
         }
-        busy=true;failure=null;added=null;skipped=0
+        busy=true;failure=null;added=null;skipped=0;preview=null;importPlan=null
         lifecycleScope.launch{
             try{
                 val job=currentCoroutineContext().job
@@ -77,21 +89,42 @@ class PhoneContactsActivity:ComponentActivity(){
             finally{busy=false}
         }
     }
-    private fun commit(rows:List<PhoneContactCandidate>){
-        if(busy||rows.isEmpty())return
-        busy=true;failure=null;added=null
+    private fun prepareImport(rows:List<PhoneContactCandidate>){
+        val current=preview?:return
+        if(busy||rows.isEmpty()||!RouteForeground.isAllowed(this,lifecycle))return
+        if(current.requiresPermission&&ContextCompat.checkSelfPermission(this,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
+            preview=null;failure=R.string.phone_contacts_permission;return
+        }
+        busy=true;failure=null
         lifecycleScope.launch{
             try{
-                val result=withContext(Dispatchers.IO){repository.import(rows) to repository.list()}
-                added=result.first;saved=result.second;preview=null
+                val selected=rows.toList()
+                val plan=withContext(Dispatchers.IO){PhoneContactTransactions.preview(repository.list(),selected)}
+                if(preview===current&&RouteForeground.isAllowed(this@PhoneContactsActivity,lifecycle))importPlan=plan
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_error}
             finally{busy=false}
         }
     }
+    private fun commit(plan:PhoneContactTransactions.ImportPlan){
+        val current=preview?:return
+        if(busy||importPlan!==plan||!RouteForeground.isAllowed(this,lifecycle))return
+        if(current.requiresPermission&&ContextCompat.checkSelfPermission(this,Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED){
+            preview=null;importPlan=null;failure=R.string.phone_contacts_permission;return
+        }
+        busy=true;failure=null;added=null;importPlan=null
+        lifecycleScope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){repository.importConfirmed(plan) to repository.list()}
+                added=result.first;saved=result.second;preview=null
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failure=R.string.phone_contacts_import_changed}
+            finally{busy=false}
+        }
+    }
     private fun scanVCard(uri:Uri){
         if(busy)return
-        busy=true;failure=null;added=null;skipped=0;preview=null
+        busy=true;failure=null;added=null;skipped=0;preview=null;importPlan=null
         lifecycleScope.launch{
             try{
                 val job=currentCoroutineContext().job
@@ -100,7 +133,7 @@ class PhoneContactsActivity:ComponentActivity(){
                         ?:throw java.io.IOException("No vCard stream")
                 }
                 skipped=result.skippedNumbers
-                preview=ContactScan(result.rows,false)
+                preview=ContactScan(result.rows,false,requiresPermission=false)
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_vcf_error}
             finally{busy=false}
@@ -134,8 +167,8 @@ class PhoneContactsActivity:ComponentActivity(){
         lifecycleScope.launch{
             try{
                 saved=withContext(Dispatchers.IO){
-                    if(anchor!=null)repository.addNumber(anchor.number,number)
-                    else repository.edit(old?.number,name,number)
+                    if(anchor!=null)repository.appendExpected(anchor,number)
+                    else repository.editExpected(old,name,number)
                     repository.list()
                 }
                 editing=false;editRow=null;addingTo=null
@@ -161,7 +194,7 @@ class PhoneContactsActivity:ComponentActivity(){
         busy=true;failure=null;added=null
         lifecycleScope.launch{
             try{
-                saved=withContext(Dispatchers.IO){repository.remove(row.number);repository.list()}
+                saved=withContext(Dispatchers.IO){repository.removeExpected(row);repository.list()}
                 deleting=null
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failure=R.string.phone_contacts_error}
@@ -259,6 +292,13 @@ class PhoneContactsActivity:ComponentActivity(){
                 dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){
                     Text(stringResource(R.string.archive_cancel))}})
         }
+        importPlan?.let{plan->
+            AlertDialog(onDismissRequest={if(!busy)importPlan=null},
+                title={Text(stringResource(R.string.phone_contacts_import_confirm_title))},
+                text={Text(stringResource(R.string.phone_contacts_import_confirm_summary,plan.selected.size,plan.added,plan.retained,plan.duplicate))},
+                confirmButton={TextButton(enabled=!busy&&plan.added>0,onClick={commit(plan)}){Text(stringResource(R.string.done))}},
+                dismissButton={TextButton(enabled=!busy,onClick={importPlan=null}){Text(stringResource(R.string.cancel))}})
+        }
         Scaffold{padding->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(stringResource(R.string.phone_contacts_title),style=MaterialTheme.typography.titleLarge)
@@ -275,6 +315,7 @@ class PhoneContactsActivity:ComponentActivity(){
                         Text(stringResource(R.string.phone_contacts_new))
                     }
                 }
+                if(current==null)TextButton(enabled=!busy,onClick=::refreshLocal){Text(stringResource(R.string.phone_contacts_refresh_local))}
                 if(current==null)SystemContactActions(!busy,systemDraft,onClearDraft={systemDraft=null})
                 if(current==null)TextButton(enabled=!busy&&saved.isNotEmpty(),onClick={confirmExport=true}){
                     Text(stringResource(R.string.phone_contacts_export))}
@@ -283,6 +324,7 @@ class PhoneContactsActivity:ComponentActivity(){
                 if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))
                 added?.let{Text(stringResource(R.string.phone_contacts_added,it))}
                 if(current?.simUnavailable==true)Text(stringResource(R.string.phone_contacts_sim_unavailable))
+                if(current?.accountsUnavailable==true)Text(stringResource(R.string.phone_contacts_accounts_unavailable))
                 var menu by remember{mutableStateOf(false)}
                 Box{
                     OutlinedButton(onClick={menu=true},enabled=!busy){
@@ -305,10 +347,10 @@ class PhoneContactsActivity:ComponentActivity(){
                     label={Text(stringResource(R.string.phone_contacts_search))})
                 if(current!=null){
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        Button(enabled=!busy&&rows.isNotEmpty(),onClick={commit(rows)}){
+                        Button(enabled=!busy&&rows.isNotEmpty(),onClick={prepareImport(rows)}){
                             Text(stringResource(R.string.phone_contacts_import,rows.size))
                         }
-                        TextButton(enabled=!busy,onClick={preview=null;filter=null;query=""}){Text(stringResource(R.string.archive_cancel))}
+                        TextButton(enabled=!busy,onClick={preview=null;importPlan=null;filter=null;query=""}){Text(stringResource(R.string.archive_cancel))}
                     }
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
