@@ -367,7 +367,10 @@ object CallManager {
 
     /** Закрывает экран завершённого / неудачного звонка. */
     fun dismiss() {
-        if (!state.isActive) _uiState.update { freshState() }
+        if (!state.isActive) {
+            com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear()
+            _uiState.update { freshState() }
+        }
     }
 
     // ------------------------------------------------------------------ внутреннее
@@ -627,6 +630,7 @@ object CallManager {
 
     /** Освобождает ресурсы звонка и делает все отложенные колбэки недействительными. */
     internal fun releaseResources(telecomCause: Int, graceful: Boolean) {
+        com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear()
         generation++
         callJournalIds.clear()
         interruptIncomingConsent()

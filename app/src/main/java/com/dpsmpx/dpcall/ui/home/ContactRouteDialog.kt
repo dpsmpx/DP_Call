@@ -164,6 +164,7 @@ internal fun ContactRouteDialog(
                         Text(if (recommended) stringResource(R.string.route_recommended, label) else label)
                     }
                 }
+                AutomaticForwardConsent(contact,rows,mode,enabled=!busy,onStarted=onDismiss)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) Text(stringResource(R.string.route_changed), color = MaterialTheme.colorScheme.error)
             }

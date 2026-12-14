@@ -17,6 +17,7 @@ internal fun FallbackReasonSettings(prefs:ContactRoutePreferences){
     var peerRejected by remember(prefs){mutableStateOf(prefs.forwardReasons().rejected)}
     var simBusy by remember(prefs){mutableStateOf(prefs.reverseReasons().busy)}
     var automatic by remember(prefs){mutableStateOf(prefs.autoReverse())}
+    var forward by remember(prefs){mutableStateOf(prefs.autoForward())}
     Text(stringResource(R.string.fallback_extra_notice),style=MaterialTheme.typography.bodySmall)
     ReasonSwitch(R.string.fallback_peer_busy,peerBusy){prefs.setPeerBusy(it);peerBusy=it}
     ReasonSwitch(R.string.fallback_peer_rejected,peerRejected){prefs.setPeerRejected(it);peerRejected=it}
@@ -24,6 +25,8 @@ internal fun FallbackReasonSettings(prefs:ContactRoutePreferences){
         ReasonSwitch(R.string.fallback_sim_busy,simBusy){prefs.setSimBusy(it);simBusy=it}
         ReasonSwitch(R.string.auto_reverse_setting,automatic){prefs.setAutoReverse(it);automatic=it}
         Text(stringResource(R.string.auto_reverse_setting_notice),style=MaterialTheme.typography.bodySmall)
+        ReasonSwitch(R.string.auto_forward_setting,forward){prefs.setAutoForward(it);forward=it}
+        Text(stringResource(R.string.auto_forward_notice),style=MaterialTheme.typography.bodySmall)
     }
 }
 @Composable

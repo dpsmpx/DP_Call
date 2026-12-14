@@ -10,15 +10,17 @@ internal class ContactRoutePreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("contact_route_preferences", Context.MODE_PRIVATE)
     fun global(): ContactRoutePolicy.Mode = ContactRoutePolicy.parseMode(prefs.getString("global", null))
         ?: ContactRoutePolicy.defaultMode
-    fun setGlobal(mode: ContactRoutePolicy.Mode) { prefs.edit().putString("global", mode.name).apply() }
+    fun setGlobal(mode: ContactRoutePolicy.Mode) { prefs.edit().putString("global", mode.name).apply();AutomaticForwardBridge.clear() }
     fun suggestFallback(): Boolean = prefs.getBoolean("suggest_technical_fallback", true)
-    fun setSuggestFallback(enabled: Boolean) { prefs.edit().putBoolean("suggest_technical_fallback", enabled).apply() }
+    fun setSuggestFallback(enabled: Boolean) { prefs.edit().putBoolean("suggest_technical_fallback", enabled).apply();AutomaticForwardBridge.clear() }
     fun suggestReverseFallback():Boolean=prefs.getBoolean("suggest_reverse_fallback",false)
     fun setSuggestReverseFallback(enabled:Boolean){prefs.edit().putBoolean("suggest_reverse_fallback",enabled).apply();if(!enabled)SimFallbackBridge.clear()}
     fun forwardReasons()=com.dpsmpx.dpcall.archive.FallbackReasons(suggestFallback(),
         prefs.getBoolean("fallback_peer_busy",false),prefs.getBoolean("fallback_peer_rejected",false))
     fun reverseReasons()=com.dpsmpx.dpcall.archive.FallbackReasons(suggestReverseFallback(),
         prefs.getBoolean("fallback_sim_busy",false),false)
+    fun autoForward():Boolean=prefs.getBoolean("auto_forward_technical",false)
+    fun setAutoForward(enabled:Boolean){prefs.edit().putBoolean("auto_forward_technical",enabled).apply();AutomaticForwardBridge.clear()}
     fun autoReverse():Boolean=prefs.getBoolean("auto_reverse_technical",false)
     fun setAutoReverse(enabled:Boolean){prefs.edit().putBoolean("auto_reverse_technical",enabled).apply();SimFallbackBridge.clear()}
     fun setPeerBusy(enabled:Boolean){prefs.edit().putBoolean("fallback_peer_busy",enabled).apply()}
@@ -36,5 +38,6 @@ internal class ContactRoutePreferences(context: Context) {
         val k = key(identity)
         if (mode == null) edit.remove(k) else edit.putString(k, mode.name)
         edit.apply()
+        AutomaticForwardBridge.clear()
     }
 }

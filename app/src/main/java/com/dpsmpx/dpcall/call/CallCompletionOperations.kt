@@ -148,10 +148,12 @@ internal fun CallManager.fail(message: String, technicalRouteFailure: Boolean = 
     val prev = _uiState.value
     if (prev.state.isActive) sendToPeer(CallMessage.BYE)
     recordCall(prev, null)
+    val auto = com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.terminal(prev,technicalRouteFailure)
     releaseResources(DisconnectCause.LOCAL, graceful = false)
     val fallback = com.dpsmpx.dpcall.archive.RouteFallbackPolicy.failedPeer(
         !prev.isIncoming, prev.state.isActive, prev.connectedAt, technicalRouteFailure, prev.routePeerCreatedAt)
     showFailure(prev.contactName, prev.contactCode, message, fallback)
+    if(fallback!=null)com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.publish(auto)
 }
 
 internal fun CallManager.showFailure(name: String, code: String, message: String, fallbackCreatedAt: Long? = null,

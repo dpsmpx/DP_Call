@@ -57,7 +57,7 @@
 - [ ] **Отложено до полной функциональности:** Измерить размер APK/DEX, время сборки, RAM/CPU и энергопотребление по воспроизводимым сценариям.
 - [ ] **Отложено до полной функциональности:** Проверить реально используемые Compose icons/navigation, сериализацию, QR, тестовые зависимости; заменить небольшие обёртки собственными реализациями при наличии равнозначных проверок. Не удалять нужные компоненты ради числа зависимостей.
 
-## Активный функциональный блок M81–M96 — TEL-05 / TEL-06
+## Активный функциональный блок M81–M97 — TEL-05 / TEL-06
 - [x] Пять режимов выбора основного маршрута объединённого контакта, общая настройка и override по идентификатору/времени создания контакта.
 - [x] Явный выбор P2P или точного одобренного SIM-номера, проверка текущего состояния и свежих связей перед запуском. SIM через существующий ACTION_DIAL, не placeCall.
 - [x] RU/EN, 12 JVM регрессий, документация маршрутизации.
@@ -93,8 +93,10 @@
 - [x] M95 owner priority: primary default dialer, optional companion. Normal debug Standard/Tor role-capable; PR builds role-capable Standard/Tor release candidates with -PsystemDialer=true. Legacy release default remains gated until device QA and approval; isolated LLM debug unchanged. Internal keypad even before role, explicit role setup vs companion, no external handoff while held; scoped intent replay fails closed. 11 manifest Python regression methods; RU/EN.
 - [x] M94–M95 full CI 49218949226 SUCCESS; exact verified fast-forward to 996e928. M93 integration 49216501967 SUCCESS.
 - [x] M96: opt-in automatic SIM→P2P technical failure only, separate per-scoped-call consent, single short-lived reservation after verified removal, visible cancellable 5s countdown on Home, fresh link/mode/role/session/foreground epoch/relay/mic checks; consume before synchronous dispatch. 15 JVM methods, RU/EN. No automatic SIM charges; device QA pending.
-- [ ] Full CI M96, device acceptance of primary default dialer and fallback (OEM extras/causes/account/permissions).
-- [ ] TEL-05: физическая проверка direct SIM M94 и pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto SIM→P2P M96, физическая приёмка; auto P2P→SIM не разрешён при неизвестном тарифе, требует отдельного безопасного решения; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
+- [x] M96 full CI 49228053059 SUCCESS; exact fast-forward to 46dd708; M95 integration 49227563140 SUCCESS.
+- [x] M97: optional automatic P2P→SIM technical-only, per-call explicit unknown-charge consent, exact number and account, verified home PLMN/in-service/non-roaming, call ID/generation bound terminal, one-shot countdown, fresh directory/role/account/network/Telecom checks, no reverse chain. 15 JVM methods, RU/EN.
+- [ ] Full CI M97 and device acceptance of primary default dialer / both fallback directions (OEM extras/causes/account/permissions).
+- [ ] TEL-05: физическая проверка direct SIM M94 и pre-dial lifecycle M93, физическая проверка roaming indication и тарифов (цена неизвестна); дополнительные opt-in busy/reject M92; auto SIM→P2P M96, физическая приёмка; auto P2P→SIM M97 требует явного согласия с неизвестной стоимостью, точной SIM и подтверждённой домашней сети; физическая приёмка; обратное SIM→P2P предложение M91 для доказанного ERROR, OEM QA pending.
 - [ ] TEL-06: физическая приёмка системного редактора (аккаунты, read-only, конфликты, SIM/OEM), юридически и качественно пригодный набор данных для заполнения каталога (не блокирует ручной фильтр). M88 pinned GitHub download реализован, пустой каталог. M87 локальный формат/откат/исключения; M86 системная блокировка.
  
 ## Следующие функциональные этапы

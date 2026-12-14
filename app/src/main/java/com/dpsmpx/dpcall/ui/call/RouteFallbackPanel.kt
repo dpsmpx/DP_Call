@@ -59,9 +59,10 @@ internal fun RouteFallbackPanel(state: CallUiState) {
         directory?.getOrNull().orEmpty(), prefs.forwardReasons().permits(state.fallbackCause), same, managed.owner == null, foreground,
         carrier.phase != "off") else emptyList()
 
+    AutomaticForwardCountdown(state,manualOpen=open)
     LaunchedEffect(foreground, same) { if (!foreground || !same) open = false }
     if (options.isNotEmpty()) {
-        OutlinedButton(onClick = { open = true; failed = false }, enabled = !busy) {
+        OutlinedButton(onClick = { com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear();open = true; failed = false }, enabled = !busy) {
             Text(stringResource(R.string.route_fallback_offer))
         }
     }

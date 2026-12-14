@@ -79,8 +79,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CallManager.init(this)
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY)
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
                 outgoingEpoch.invalidate()
+                com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear()
+            }
         })
         enableEdgeToEdge()
         // При самом первом запуске сначала показываем инструкцию; разрешения — после неё.
