@@ -47,6 +47,7 @@ class ScreeningPersistenceTest {
         assertNotNull(store.read()!!.active)
         assertEquals(ScreeningDataset.State(),store.remove())
         assertEquals(ScreeningDataset.State(),ScreeningDatasetStore(context).read())
+        assertTrue(context.getSharedPreferences("screening_dataset_v1",Context.MODE_PRIVATE).all.isEmpty())
         assertEquals(LocalScreeningPolicy.Action.BLOCK,manual.read()!!.entries["+15550102030"])
     }
     @Test fun corruptDatasetExplicitRemovalCanRecover(){

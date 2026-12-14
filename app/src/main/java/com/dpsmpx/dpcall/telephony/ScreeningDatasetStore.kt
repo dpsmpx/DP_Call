@@ -44,7 +44,12 @@ internal class ScreeningDatasetStore(context: Context) {
     /** Explicit removal can recover from corrupt data, but cannot change manual rules. */
     fun remove(): State = synchronized(writer) {
         // Commit an explicit empty state. Deleting the new file would resurrect legacy data.
-        State().also{file.write(ScreeningStorageCodec.encodeDataset(it))}
+        val empty=State()
+        file.write(ScreeningStorageCodec.encodeDataset(empty))
+        // Only erase the old copy after the empty snapshot has been verified.
+        // If legacy cleanup fails, report the error; screening still sees the tombstone.
+        check(prefs.edit().clear().commit()){"Legacy dataset cleanup failed"}
+        empty
     }
     companion object { private val writer = Any() }
 }
