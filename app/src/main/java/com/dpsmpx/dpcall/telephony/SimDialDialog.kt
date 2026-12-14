@@ -57,18 +57,25 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     var active by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     var directory by remember{mutableStateOf<Result<DialContactIndex>?>(null)}
     var foregroundGeneration by remember{mutableStateOf(0L)}
-    DisposableEffect(lifecycle,context){
+    val accountSession=remember(initial){com.dpsmpx.dpcall.archive.PreDialChoiceSession<android.telecom.PhoneAccountHandle>()}
+    var accountState by remember(accountSession){mutableStateOf(accountSession.snapshot)}
+    fun invalidateAccounts(){accountState=accountSession.invalidate()}
+    fun changeInput(next:String){
+        if(next!=input)invalidateAccounts()
+        input=next;confirmedCode=null;failed=false
+    }
+    DisposableEffect(lifecycle,context,accountSession){
         val observer=LifecycleEventObserver{_,event->
-            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP){confirmedCode=null;active=false;directory=null;foregroundGeneration++}
+            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP){confirmedCode=null;active=false;directory=null;foregroundGeneration++;invalidateAccounts()}
             if(event==Lifecycle.Event.ON_RESUME){
                 active=true
                 val current=ExperimentalDialer.isHeld(context)
-                if(current!=managed)confirmedCode=null
+                if(current!=managed){confirmedCode=null;invalidateAccounts()}
                 managed=current
             }
         }
         lifecycle.addObserver(observer)
-        onDispose{lifecycle.removeObserver(observer)}
+        onDispose{accountSession.invalidate();lifecycle.removeObserver(observer)}
     }
     val repository=remember(context){PhoneContactsRepository(context)}
     val generation=foregroundGeneration
@@ -95,14 +102,12 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
     val russian=LocalConfiguration.current.locales[0].language=="ru"
     val destination=remember(input){DialInput.parse(input)}
     val confirmed=destination?.value==confirmedCode&&confirmedCode!=null
-    // Input, foreground epoch and displayed role scope all account tokens.
-    val accountSelection = remember(input, generation, managed) {
-        com.dpsmpx.dpcall.archive.PreDialAccountSelection<android.telecom.PhoneAccountHandle>()
-    }
-    var accountOptions by remember(accountSelection) { mutableStateOf<List<com.dpsmpx.dpcall.archive.ManagedAccountChoice>>(emptyList()) }
-    var selectedAccount by remember(accountSelection) { mutableStateOf<java.util.UUID?>(null) }
-    var accountsChecked by remember(accountSelection) { mutableStateOf(false) }
-    DisposableEffect(accountSelection) { onDispose { accountSelection.clear() } }
+    val renderedAccounts=accountState
+    val renderedInput=input
+    val renderedManaged=managed
+    val accountOptions=renderedAccounts.options
+    val selectedAccount=renderedAccounts.selected
+    val accountsChecked=renderedAccounts.checked
     // Telecom arbitrates calls, including emergencies, in default-dialer mode.
     // The handoff-only mode keeps its existing P2P busy gate.
     val available=managed||call.state==CallState.IDLE
@@ -110,6 +115,7 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
         permissionPending=false;failed=!granted
         // A permission result is never a fresh service-code confirmation.
         confirmedCode=null
+        invalidateAccounts()
         val current=ExperimentalDialer.isHeld(context)
         if(current!=managed)confirmedCode=null
         managed=current
@@ -120,24 +126,30 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
             context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false
     }.getOrDefault(false)
     val editing=!permissionPending&&!dispatched
+    fun currentRender():Boolean=active&&foregroundGeneration==generation&&input==renderedInput&&
+        managed==renderedManaged&&accountSession.current(renderedAccounts)&&foreground()&&!permissionPending&&!dispatched
     fun refreshAccounts() {
-        if (!foreground() || !editing || !managed || !ExperimentalDialer.isHeld(context)) return
-        val offered = PreDialSimAccounts.read(context, input)
-        accountOptions = accountSelection.offer(input, offered.isNotEmpty(), offered.map { it.handle }) { handle ->
-            offered.singleOrNull { it.handle == handle }?.label
+        if(!currentRender()||!managed||!ExperimentalDialer.isHeld(context))return
+        val offered=PreDialSimAccounts.read(context,input)
+        if(!currentRender()||!ExperimentalDialer.isHeld(context)){invalidateAccounts();return}
+        accountState=accountSession.refresh(renderedAccounts,input,offered.isNotEmpty(),offered.map{it.handle}){handle->
+            offered.singleOrNull{it.handle==handle}?.label
         }
-        selectedAccount = null
-        accountsChecked = true
+    }
+    fun chooseAccount(token:java.util.UUID?){
+        if(currentRender()&&ExperimentalDialer.isHeld(context)==managed){
+            accountState=accountSession.choose(renderedAccounts,token);failed=false
+        }
     }
     fun prefill(row:PhoneContactCandidate,expectedIndex:DialContactIndex?,expectedInput:String){
         if(foreground()&&!permissionPending&&!dispatched&&active&&expectedIndex!=null&&
             directory?.getOrNull()===expectedIndex&&input==expectedInput){
-            input=row.number;confirmedCode=null;failed=false
+            changeInput(row.number)
         }
     }
     fun digit(key:Char){
         val next=DialKeyPolicy.digit(input,key,foreground(),!permissionPending&&!dispatched)?:return
-        input=next;failed=false;confirmedCode=null
+        changeInput(next)
     }
     fun longPress(key:Char,expected:DialContactIndex?,expectedGeneration:Long){
         if(!active||foregroundGeneration!=expectedGeneration)return
@@ -146,19 +158,17 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
         prefill(row,expected,"")
     }
     fun open() {
+        if(!currentRender()||!accountSession.canDispatch(renderedAccounts)){failed=true;return}
         val liveManaged=ExperimentalDialer.isHeld(context)
         val action=DialActionPolicy.action(input,confirmedCode,managed,liveManaged,
             CallManager.uiState.value.state==CallState.IDLE,ExperimentalDialer.canCall(context),permissionPending,foreground(),dispatched)
-        if(managed!=liveManaged)confirmedCode=null
+        if(managed!=liveManaged){confirmedCode=null;invalidateAccounts()}
         managed=liveManaged
         when(action){
             DialActionPolicy.Action.REQUEST_PERMISSION->{
                 permissionPending=true
                 confirmedCode=null
-                accountSelection.clear()
-                accountOptions=emptyList()
-                selectedAccount=null
-                accountsChecked=false
+                invalidateAccounts()
                 runCatching{permission.launch(Manifest.permission.CALL_PHONE)}
                     .onFailure{permissionPending=false;failed=true}
             }
@@ -168,10 +178,10 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 confirmedCode=null
                 val chosen = selectedAccount
                 val peer=if(active&&foregroundGeneration==generation)directory?.getOrNull()?.exactPeer(input) else null
-                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSelection,chosen,peer))onDismiss()
+                if(foreground()&&ExperimentalDialer.place(context,input,code,accountSession.selection,chosen,peer))onDismiss()
                 else {
                     dispatched=false;failed=true
-                    if(chosen!=null){accountOptions=emptyList();accountsChecked=true}
+                    if(chosen!=null)invalidateAccounts()
                 }
             }
             DialActionPolicy.Action.HANDOFF->{
@@ -189,7 +199,7 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(if(managed)R.string.experimental_dial_notice else R.string.sim_dial_notice),style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(input,{input=it.take(DialInput.MAX_LENGTH+1);failed=false;confirmedCode=null},
+                OutlinedTextField(input,{changeInput(it.take(DialInput.MAX_LENGTH+1))},
                     enabled=editing,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                     label={Text(stringResource(R.string.sim_dial_number))},isError=input.isNotBlank()&&destination==null)
                 for(row in listOf("123","456","789","*0#")) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -223,9 +233,9 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick={if(input.isEmpty())input="+";confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing&&input.isEmpty()){Text("+")}
-                    TextButton(onClick={input=input.dropLast(1);failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing&&input.isNotEmpty()){Text("⌫")}
-                    TextButton(onClick={input="";failed=false;confirmedCode=null},modifier=Modifier.weight(1f),enabled=editing){Text(stringResource(R.string.sim_dial_clear))}
+                    OutlinedButton(onClick={if(input.isEmpty())changeInput("+")},modifier=Modifier.weight(1f),enabled=editing&&input.isEmpty()){Text("+")}
+                    TextButton(onClick={changeInput(input.dropLast(1))},modifier=Modifier.weight(1f),enabled=editing&&input.isNotEmpty()){Text("⌫")}
+                    TextButton(onClick={changeInput("")},modifier=Modifier.weight(1f),enabled=editing){Text(stringResource(R.string.sim_dial_clear))}
                 }
                 if(active&&directory?.isFailure==true)Text(stringResource(R.string.phone_contacts_error),style=MaterialTheme.typography.bodySmall)
                 if(input.isEmpty()&&editing&&index!=null){
@@ -257,9 +267,10 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 }
                 if (managed && active && android.os.Build.VERSION.SDK_INT >= 29 && destination?.kind == DialInput.Kind.NUMBER) {
                     PreDialSimSelector(accountOptions, selectedAccount, accountsChecked, editing,
-                        onRefresh = ::refreshAccounts, onSelect = { token ->
-                            if (foreground() && editing) { selectedAccount = token; failed = false }
-                        })
+                        onRefresh = ::refreshAccounts, onSelect = ::chooseAccount)
+                } else if (selectedAccount!=null && !renderedAccounts.ready) {
+                    Text(stringResource(R.string.predial_sim_stale),color=MaterialTheme.colorScheme.error)
+                    TextButton(enabled=editing&&active,onClick={chooseAccount(null)}) { Text(stringResource(R.string.predial_sim_system)) }
                 }
                 if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
                     Row {
@@ -272,7 +283,7 @@ internal fun SimDialDialog(initial:String="",onDismiss:()->Unit) {
                 if(failed)Text(stringResource(R.string.sim_dial_error),color=MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton={TextButton(enabled=editing&&available&&destination!=null&&(selectedAccount==null||accountOptions.any{it.token==selectedAccount})&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
+        confirmButton={TextButton(enabled=editing&&available&&destination!=null&&renderedAccounts.ready&&(destination.kind!=DialInput.Kind.SERVICE_CODE||confirmed),onClick=::open){
             Text(stringResource(if(managed)R.string.experimental_dial_call else R.string.sim_dial_open))}},
         dismissButton={TextButton(onClick=onDismiss,enabled=!dispatched){Text(stringResource(R.string.close))}})
 }

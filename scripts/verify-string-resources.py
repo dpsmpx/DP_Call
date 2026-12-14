@@ -5,6 +5,24 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
+def validate_plain_android_string(node,path):
+    # XML entity decoding happens before AAPT interprets Android string escapes.
+    # This targeted check covers plain-text apostrophes, not the full AAPT grammar.
+    # Styled resource spans are left to AAPT.
+    if len(node):
+        return
+    quoted=False
+    escaped=False
+    for char in node.text or "":
+        if escaped:
+            escaped=False
+        elif char=="\\":
+            escaped=True
+        elif char=='"':
+            quoted=not quoted
+        elif char=="'" and not quoted:
+            raise ValueError(f"{path}: {node.get('name')}: unescaped Android apostrophe")
+
 def inventory(directory):
     result={}
     for path in sorted(directory.glob("strings*.xml")):
@@ -17,6 +35,7 @@ def inventory(directory):
             name=node.get("name")
             if not name or name in result:
                 raise ValueError(f"{path}: missing/duplicate string name {name}")
+            validate_plain_android_string(node,path)
             # Ignore only resource-element indentation between siblings.
             node.tail=None
             result[name]=ET.tostring(node,encoding="unicode")

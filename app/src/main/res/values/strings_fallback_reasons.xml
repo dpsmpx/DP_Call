@@ -3,7 +3,7 @@
     <string name="fallback_peer_busy">Suggest SIM after P2P busy</string>
     <string name="fallback_peer_rejected">Suggest SIM after explicit P2P rejection</string>
     <string name="fallback_sim_busy">Suggest P2P after confirmed SIM busy</string>
-    <string name="fallback_peer_busy_notice">The peer reported busy. You may explicitly choose SIM; respect the other party's availability.</string>
+    <string name="fallback_peer_busy_notice">The peer reported busy. You may explicitly choose SIM; respect the availability of the other party.</string>
     <string name="fallback_peer_rejected_notice">The peer declined the P2P call. Use another route only when appropriate; no automatic retry.</string>
     <string name="reverse_fallback_busy_notice">The linked outgoing SIM call ended with a busy signal before connection. You can choose a route again.</string>
     <string name="fallback_tariff_unknown">Carrier charges are unknown. Check your tariff, destination and roaming before calling. No automatic SIM retry.</string>
