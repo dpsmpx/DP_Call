@@ -113,4 +113,8 @@
     <string name="home_saved_templates_delete">Удалить</string>
     <string name="home_saved_templates_name">Название шаблона</string>
     <string name="home_saved_templates_confirm_delete">Удалить шаблон «%1$s»?</string>
+    <string name="home_analysis_person">Упоминания людей (кандидаты)</string>
+    <string name="home_analysis_organization">Упоминания организаций (кандидаты)</string>
+    <string name="home_analysis_entities">Люди и организации</string>
+    <string name="home_analysis_entities_notice">Только буквальные упоминания из явных фраз, а не установленные личности. Имена без заглавных букв или неоднозначные упоминания могут быть пропущены. Контакты не изменяются.</string>
 </resources>

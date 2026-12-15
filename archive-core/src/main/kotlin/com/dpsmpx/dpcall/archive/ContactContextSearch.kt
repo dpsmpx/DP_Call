@@ -14,7 +14,9 @@ data class ContactContextReport(val excerpts:List<ContactContextExcerpt>,val eli
 object ContactContextSearch{
     const val MAX_RECORDS=8
     private val caps=linkedMapOf(NoteKind.KEYWORD to 2,NoteKind.SUMMARY to 2,NoteKind.DECISION to 1,
-        NoteKind.PROMISE to 1,NoteKind.REQUEST to 1,NoteKind.QUESTION to 1)
+        NoteKind.PROMISE to 1,NoteKind.REQUEST to 1,NoteKind.QUESTION to 1,
+        NoteKind.PERSON to 1,NoteKind.ORGANIZATION to 1)
+    const val MAX_EXCERPTS_PER_RECORD=10
 
     fun records(scope:HistoryContactScope,system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>?,
         links:List<CallRecordingAssociation>,catalog:List<ArchiveRecording>,guard:()->Unit={}):List<ArchiveRecording>{

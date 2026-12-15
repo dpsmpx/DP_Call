@@ -113,4 +113,8 @@
     <string name="home_saved_templates_delete">Delete</string>
     <string name="home_saved_templates_name">Template name</string>
     <string name="home_saved_templates_confirm_delete">Delete template «%1$s»?</string>
+    <string name="home_analysis_person">Person mentions (candidates)</string>
+    <string name="home_analysis_organization">Organization mentions (candidates)</string>
+    <string name="home_analysis_entities">People and organizations</string>
+    <string name="home_analysis_entities_notice">Literal mentions from explicit phrases only, not verified identities. Lowercase or ambiguous names may be missed. Contacts are not changed.</string>
 </resources>

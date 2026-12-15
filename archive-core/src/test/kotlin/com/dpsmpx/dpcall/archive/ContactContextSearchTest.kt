@@ -61,7 +61,7 @@ class ContactContextSearchTest{
         val report=ContactContextSearch.search(scope,rows,emptyList(),links,recs,0,{visited.add(it);transcript})
         assertTrue(report.limited);assertEquals(12,report.eligibleRecords)
         assertEquals(recs.takeLast(ContactContextSearch.MAX_RECORDS).reversed().map{it.id},visited)
-        assertTrue(report.excerpts.size<=ContactContextSearch.MAX_RECORDS*8)
+        assertTrue(report.excerpts.size<=ContactContextSearch.MAX_RECORDS*ContactContextSearch.MAX_EXCERPTS_PER_RECORD)
     }
     @Test fun cancellationAndRevocationPropagate(){
         assertThrows(CancellationException::class.java){

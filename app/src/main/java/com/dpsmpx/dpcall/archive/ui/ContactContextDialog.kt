@@ -15,6 +15,8 @@ import java.util.UUID
 
 private fun contextKindLabel(kind:NoteKind)=when(kind){
     NoteKind.KEYWORD->R.string.archive_notes_keywords
+    NoteKind.PERSON->R.string.home_analysis_person
+    NoteKind.ORGANIZATION->R.string.home_analysis_organization
     NoteKind.SUMMARY->R.string.archive_notes_summary
     NoteKind.DECISION->R.string.archive_notes_decisions
     NoteKind.PROMISE->R.string.archive_notes_promises
@@ -34,6 +36,8 @@ internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,bu
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_contact_context_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_contact_context_notice),style=MaterialTheme.typography.bodySmall)
+            if(report?.excerpts?.any{it.note.kind==NoteKind.PERSON||it.note.kind==NoteKind.ORGANIZATION}==true)
+                Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(failed)Text(stringResource(R.string.archive_io_error),color=MaterialTheme.colorScheme.error)
             report?.let{result->

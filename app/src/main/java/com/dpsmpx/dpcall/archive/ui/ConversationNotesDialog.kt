@@ -22,6 +22,8 @@ private fun noteLabel(kind:NoteKind)=when(kind){
     NoteKind.AMOUNT->R.string.archive_notes_amounts
     NoteKind.ADDRESS->R.string.archive_notes_addresses
     NoteKind.KEYWORD->R.string.archive_notes_keywords
+    NoteKind.PERSON->R.string.home_analysis_person
+    NoteKind.ORGANIZATION->R.string.home_analysis_organization
 }
 
 @Composable
@@ -44,6 +46,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_notes_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_notes_notice),style=MaterialTheme.typography.bodySmall)
+            if(selected.any{it==NoteKind.PERSON||it==NoteKind.ORGANIZATION})Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
             if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(sourceChanged)Text(stringResource(R.string.home_search_source_changed),color=MaterialTheme.colorScheme.error)
             if(report==null){
@@ -86,6 +89,9 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                 }
                 TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.DETAILS.kinds)}){
                     Text(stringResource(R.string.home_analysis_details))
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.ENTITIES.kinds)}){
+                    Text(stringResource(R.string.home_analysis_entities))
                 }
                 LazyColumn(Modifier.heightIn(max=230.dp)){
                     items(NoteKind.entries.size){index->
