@@ -34,11 +34,12 @@ object ContactContextSearch{
         if(scope.includesPeer&&peers!=null){
             require(peers.size<=ArchivedPeerHistory.MAX_VIEW)
             // Ownership must be checked across ALL peers before applying the contact scope.
-            val index=PeerRecordingIndex(peers,uniqueRecords)
+            val index=PeerRecordingIndex(peers,catalog)
             for(peer in peers){
                 guard()
                 if(!scope.matchesPeer(peer))continue
                 for(record in index.recordings(peer)){
+                    if(byId[record.id]!=record)continue
                     timestamps[record.id]=maxOf(timestamps[record.id]?:0L,peer.startedAtMs)
                 }
             }

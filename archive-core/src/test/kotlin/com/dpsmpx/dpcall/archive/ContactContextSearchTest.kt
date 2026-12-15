@@ -31,6 +31,10 @@ class ContactContextSearchTest{
     @Test fun sameNameDifferentPeerExcluded(){assertEquals(listOf(sim),records(p=listOf(peer.copy(code="B".repeat(52)))))}
     @Test fun crossContactJournalAmbiguityRejected(){assertEquals(listOf(sim),records(p=listOf(peer,peer.copy(code="B".repeat(52)))))}
     @Test fun duplicateRecordingIdRejected(){assertEquals(listOf(p2p),records(r=listOf(sim,sim,p2p)))}
+    @Test fun ambiguousLaneNotResurrectedByDuplicateIdRemoval(){
+        val competing=record(p2p.p2pOrigin)
+        assertEquals(listOf(sim),records(r=listOf(sim,p2p,p2p,competing)))
+    }
     @Test fun duplicateSystemKeyRejected(){assertEquals(listOf(p2p),records(s=listOf(call,call)))}
     @Test fun duplicateRecordingLinksRejected(){assertEquals(listOf(p2p),records(l=listOf(link(),link())))}
     @Test fun p2pOriginNotAdmittedThroughSystemLink(){assertTrue(records(p=emptyList(),l=listOf(link(rec=p2p))).isEmpty())}
