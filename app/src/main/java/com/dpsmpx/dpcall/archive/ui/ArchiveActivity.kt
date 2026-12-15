@@ -85,6 +85,10 @@ class ArchiveActivity : ComponentActivity() {
     internal var positionMs by mutableIntStateOf(0)
     internal var durationMs by mutableIntStateOf(0)
     internal var speed by mutableFloatStateOf(1f)
+    internal var playbackRepeat by mutableStateOf<PlaybackRepeat?>(null)
+    internal var playbackSeeking by mutableStateOf(false)
+    internal var playbackSeekIssued=0L
+    internal var playbackResumeAfterSeek=false
     internal var generation = 0L
     internal var started = false
     internal var awaitingCredential = false
@@ -342,10 +346,10 @@ class ArchiveActivity : ComponentActivity() {
         setContent { DPCallTheme { Content() } }
         lifecycleScope.launch {
             while (isActive) {
-                delay(500)
+                delay(if(playbackRepeat!=null||playbackSeeking)100L else if(playing)250L else 500L)
                 if (unlocked && archive?.isAuthorized() != true) lock()
                 if(recoveryPermit!=null&&SystemClock.elapsedRealtime()>=recoveryDeadline)lock()
-                if (ready) runCatching { player?.let { positionMs = it.currentPosition; playing = it.isPlaying } }
+                if(ready)pollPlayback()
             }
         }
         lifecycleScope.launch{
@@ -385,6 +389,7 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onPause(){
         resumed=false
+        if(playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
         if(historySourceOperation||searchNavigationRunning)operation?.cancel()
