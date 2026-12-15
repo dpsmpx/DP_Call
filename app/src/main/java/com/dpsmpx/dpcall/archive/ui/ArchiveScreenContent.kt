@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -130,8 +131,10 @@ import kotlinx.coroutines.sync.withLock
                     onConfirm={confirmClear=false;changeQueue(false)},onDismiss={confirmClear=false})
                 if(transcribing)ArchiveTranscriptionProgress(asrSegments,onCancel={operation?.cancel()})
                 ArchiveModeSelector(!taskMode&&!searchMode&&selectedTranscript==null,searchMode,taskMode,busy,
-                    onRecordings={taskMode=false;searchMode=false;selectedTranscript=null;hits=emptyList();searched=false},
-                    onSearch={taskMode=false;searchMode=true;selectedTranscript=null;hits=emptyList();searched=false},
+                    onRecordings={taskMode=false;searchMode=false;selectedTranscript=null;clearSearchNavigation()},
+                    onSearch={if(searchReturn)returnToSearch()else{
+                        taskMode=false;searchMode=true;selectedTranscript=null;clearSearchNavigation()
+                    }},
                     onTasks=::showTasks)
                 if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     ArchiveImportPanel(busy,storageUsage,storageThresholds,requestedHistoryScope!=null,
@@ -177,6 +180,9 @@ import kotlinx.coroutines.sync.withLock
                 } else if (selected != null) {
                     val (record, transcript) = selected
                     Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    if(searchReturn)TextButton(enabled=!busy,onClick=::returnToSearch){
+                        Text(stringResource(R.string.home_search_back))
+                    }
                     var normalize by remember(record.id){mutableStateOf(false)}
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         Checkbox(checked=normalize,onCheckedChange={normalize=it},enabled=!busy)
@@ -294,7 +300,18 @@ import kotlinx.coroutines.sync.withLock
                             if(visibleSegments.isEmpty() && transcript.segments.isNotEmpty()) Text(stringResource(R.string.archive_speaker_no_segments))
                         }
                         if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
-                        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val transcriptListState=remember(record.id){LazyListState()}
+                        val anchor=searchAnchor
+                        LaunchedEffect(record.id,anchor,visibleSegments,suggestions){
+                            if(anchor!=null&&suggestions==null){
+                                val target=visibleSegments.indexOf(anchor)
+                                if(target>=0){
+                                    transcriptListState.scrollToItem(target)
+                                    searchAnchor=null
+                                }
+                            }
+                        }
+                        LazyColumn(Modifier.weight(1f),state=transcriptListState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if(suggestions!=null) items(suggestions.items,key={it.proposal.id.toString()}) { candidate ->
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(10.dp)) {
@@ -349,7 +366,9 @@ import kotlinx.coroutines.sync.withLock
                             else status=R.string.archive_io_error
                         },onDismiss=::clearQuestion)
                     ArchiveSearchPanel(rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
-                        onInvalidate={hits=emptyList();searched=false},onSearch=::searchTranscripts,onPlay=::playAt)
+                        input=searchInput,position=searchPosition,onInput=::updateSearchInput,
+                        onSearch={query,phrase,file,speaker->searchTranscripts(query,phrase,file,speaker)},
+                        onCancel={if(searchNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)
                 } else {
                     ArchiveRecordingsPanel(this@Content,rows,busy,
                         canBatch=!asrQueueUnavailable&&pendingQueue==null,confirmBatch=confirmBatch,

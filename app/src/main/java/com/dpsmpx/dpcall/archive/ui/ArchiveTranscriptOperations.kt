@@ -67,6 +67,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.loadTranscript(record: ArchiveRecording) {
+    clearSearchNavigation()
     clearQuestion()
     conversationNotes=null
     signalQuality=null
@@ -144,24 +145,90 @@ internal fun ArchiveActivity.changeSpeaker(record:ArchiveRecording,index:Int,seg
 }
 
 
-internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String,speaker:Int) {
+internal fun ArchiveActivity.clearSearchNavigation(){
+    searchInput=ArchiveSearchInput();searchPosition=ArchiveSearchPosition()
+    searchReturn=false;searchAnchor=null
+    invalidateSearchResults()
+}
+internal fun ArchiveActivity.invalidateSearchResults(){
+    hits=emptyList();searched=false;searchPosition=ArchiveSearchPosition()
+    searchMetadataFailures=0;searchTranscriptFailures=0
+}
+internal fun ArchiveActivity.updateSearchInput(input:ArchiveSearchInput){
+    if(busy||input==searchInput)return
+    searchInput=input
+    invalidateSearchResults()
+}
+internal fun ArchiveActivity.returnToSearch(){
+    if(busy||!resumed||!searchReturn||archive?.isAuthorized()!=true||!callsPermitArchive())return
+    clearQuestion()
+    conversationNotes=null;suggestionBatch=null;suggestionRecord=null
+    selectedTranscript=null;searchAnchor=null;searchReturn=false
+    searchMode=true
+    // Do not display a potentially stale result list after returning from an editor.
+    val input=searchInput
+    val position=searchPosition
+    searchTranscripts(input.query,input.phraseOnly,input.fileQuery,input.speaker,position)
+}
+internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSearchPosition){
+    val active=archive?:return
+    if(busy||!resumed||!searchMode||!searched||hit !in hits||!active.isAuthorized()||!callsPermitArchive())return
+    val stamp=generation
+    busy=true;searchNavigationRunning=true;status=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val source=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                val record=active.inspectCatalog().records.singleOrNull{it.id==hit.recordingId}
+                val transcript=record?.let{active.transcript(it.id)}
+                val index=transcript?.let{ArchiveSearchNavigation.exactIndex(hit,it){job.ensureActive()
+                    if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive unavailable")
+                }}
+                if(record==null||transcript==null||index==null)null
+                else Triple(record,transcript,index)
+            }}
+            if(stamp==generation&&resumed&&searchMode&&active.isAuthorized()&&callsPermitArchive()){
+                if(source==null){invalidateSearchResults();status=R.string.home_search_source_changed}
+                else{
+                    clearQuestion();conversationNotes=null;signalQuality=null;asrPerformance=null
+                    suggestionBatch=null;suggestionRecord=null;taskProposal=null
+                    searchPosition=position
+                    searchReturn=true;searchAnchor=source.third
+                    searchMode=false;hits=emptyList();searched=false
+                    selectedTranscript=source.first to source.second
+                    speakerAvailable=false
+                }
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&resumed){invalidateSearchResults();status=R.string.home_search_source_changed}}
+        finally{if(stamp==generation){busy=false;searchNavigationRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String,speaker:Int,
+    restore:ArchiveSearchPosition=ArchiveSearchPosition()) {
     val active = archive ?: return
-    if (busy || query.isBlank() || !active.isAuthorized()) return
+    if (busy || !resumed || !searchMode || query.isBlank() || !active.isAuthorized()||!callsPermitArchive()) return
+    val input=ArchiveSearchInput(query,phraseOnly,fileQuery,speaker)
     val stamp = generation
+    searchInput=input
     busy = true
-    hits = emptyList()
-    searched = false
+    searchNavigationRunning=true
+    invalidateSearchResults()
     status = null
     operation = lifecycleScope.launch {
         val worker = currentCoroutineContext().job
         try {
             val result = withContext(Dispatchers.IO) {
                 val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.inspectCatalog().records,fileQuery).map { it.id }.toSet()
-                active.searchAvailableTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive })
+                active.searchAvailableTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive||!callsPermitArchive() })
             }
-            if (stamp == generation && active.isAuthorized()) { hits = result.hits; searchMetadataFailures=result.metadataFailures; searchTranscriptFailures=result.transcriptFailures; searched = true }
+            if (stamp == generation && resumed && searchMode && searchInput==input && active.isAuthorized()&&callsPermitArchive()) {
+                hits = result.hits; searchMetadataFailures=result.metadataFailures; searchTranscriptFailures=result.transcriptFailures
+                searchPosition=restore.clamped(hits.size);searched = true
+            }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { if (stamp == generation) status = R.string.archive_io_error }
-        finally { if (stamp == generation) busy = false }
+        catch (_: Exception) { if (stamp == generation&&resumed) status = R.string.archive_io_error }
+        finally { if (stamp == generation){busy = false;searchNavigationRunning=false} }
     }
 }

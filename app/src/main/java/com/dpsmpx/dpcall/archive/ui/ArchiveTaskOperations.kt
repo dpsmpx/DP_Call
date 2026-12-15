@@ -149,8 +149,7 @@ internal fun ArchiveActivity.showTasks() {
     conversationNotes=null
     searchMode=false
     selectedTranscript=null
-    hits=emptyList()
-    searched=false
+    clearSearchNavigation()
     taskMode=true
     suggestionBatch=null
     suggestionRecord=null
