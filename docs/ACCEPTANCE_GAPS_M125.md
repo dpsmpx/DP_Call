@@ -31,3 +31,5 @@ M131: explicit conservative digital-silence skip; physical playback timing and d
 M132/M133: separate license coverage artifact and manual encrypted recording titles/tags with optional search. Native license completeness and automatic title/tag suggestions remain open.
 
 M134/M135: local lexical recording label suggestions implemented with exact cited source quotes and bounded scan coverage, current source revalidation on playback. Manual acceptance and physical QA remain required; no semantic summarization or persistent automatic labels.
+
+M136: distinct detailed chronological extractive outline and preset (24 excerpts), unchanged compact summary, source playback and local export. Representative sampling only; semantic quality on real Russian conversations and manual acceptance remain open.

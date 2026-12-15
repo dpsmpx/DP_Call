@@ -231,4 +231,6 @@
     <string name="home_recording_suggest_coverage">Просмотрено %1$d из %2$d реплик; пропущено длинных: %3$d.</string>
     <string name="home_recording_suggest_tag_source">%1$s — встречается в %2$d просмотренных репликах</string>
     <string name="home_recording_suggest_open_source">Источник: %1$d мс (закрыть редактор без сохранения)</string>
+    <string name="home_analysis_outline">Подробный хронологический конспект</string>
+    <string name="home_analysis_outline_notice">До %1$d характерных исходных реплик по ходу разговора; повторения и часть фрагментов пропускаются. Это не полная расшифровка и не проверенные факты.</string>
 </resources>

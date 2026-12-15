@@ -232,4 +232,6 @@
     <string name="home_recording_suggest_coverage">Scanned %1$d of %2$d segments; long segments omitted: %3$d.</string>
     <string name="home_recording_suggest_tag_source">%1$s — observed in %2$d scanned segments</string>
     <string name="home_recording_suggest_open_source">Play source at %1$d ms (close editor; unsaved edits discarded)</string>
+    <string name="home_analysis_outline">Detailed chronological outline</string>
+    <string name="home_analysis_outline_notice">Up to %1$d representative original excerpts across the transcript; repetitions and some passages are omitted. Not a complete transcript or verified summary.</string>
 </resources>
