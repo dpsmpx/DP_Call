@@ -61,4 +61,8 @@
     <string name="home_contact_details_remove_favorite">Убрать номер из избранного</string>
     <string name="home_contact_details_peer_call">Выбрать способ звонка</string>
     <string name="home_contact_details_all_history">Открыть историю контакта (защищённую)</string>
+    <string name="home_peer_add_favorite">Добавить DP-контакт в избранное</string>
+    <string name="home_peer_remove_favorite">Убрать DP-контакт из избранного</string>
+    <string name="home_favorites_empty">Нет избранных контактов, соответствующих фильтрам.</string>
+    <string name="home_favorites_show_all">Показать все контакты</string>
 </resources>

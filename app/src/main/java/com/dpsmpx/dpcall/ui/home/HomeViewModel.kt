@@ -3,6 +3,7 @@ package com.dpsmpx.dpcall.ui.home
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.DirectoryPeer
 import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import android.app.Application
 import android.content.ClipData
@@ -290,6 +291,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val name = newName.trim()
         if (name.isBlank()) return
         viewModelScope.launch { contactsRepo.updateName(code, name) }
+    }
+
+    fun updatePeerFavorite(expected:DirectoryPeer,favorite:Boolean,onFailed:()->Unit){
+        viewModelScope.launch{if(contactsRepo.updateFavorite(expected,favorite).isFailure)onFailed()}
     }
 
     private companion object {

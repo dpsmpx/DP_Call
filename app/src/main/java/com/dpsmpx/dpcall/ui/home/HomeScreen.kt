@@ -115,6 +115,7 @@ import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
 import com.dpsmpx.dpcall.archive.ContactCardSnapshot
+import com.dpsmpx.dpcall.archive.DirectoryFavorites
 import com.dpsmpx.dpcall.archive.HomeTab
 import com.dpsmpx.dpcall.archive.HomeBlock
 import com.dpsmpx.dpcall.archive.RecentHistoryFilter
@@ -170,27 +171,31 @@ fun HomeScreen(
     val recentScroll = rememberLazyListState()
     var directoryQuery by remember { mutableStateOf("") }
     var directoryFilter by rememberSaveable { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
+    var favoritesOnly by rememberSaveable{mutableStateOf(false)}
     val phoneRepository = remember(context) { PhoneContactsRepository(context) }
     val phoneDirectory by phoneRepository.directory.collectAsStateWithLifecycle(initialValue = null)
     val phoneRows = phoneDirectory?.getOrNull().orEmpty()
-    val peerEntries=remember(state.contacts){state.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name)}}
+    val peerEntries=remember(state.contacts){state.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name,it.favorite)}}
     val peerByIdentity=remember(state.contacts){state.contacts.associateBy{PhonePeerLink(it.code,it.createdAt)}}
-    val projection=remember(peerEntries,phoneRows,directoryQuery,directoryFilter){
-        if(directoryFilter==ContactDirectorySearch.Filter.ALL)PhonePeerAssociation.project(peerEntries,phoneRows,directoryQuery)
+    val projection=remember(peerEntries,phoneRows,directoryQuery,directoryFilter,favoritesOnly){
+        if(directoryFilter==ContactDirectorySearch.Filter.ALL)
+            DirectoryFavorites.project(PhonePeerAssociation.project(peerEntries,phoneRows,directoryQuery),favoritesOnly)
         else null
     }
-    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter,projection) {
+    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter,projection,favoritesOnly,peerEntries) {
         when(directoryFilter){
             ContactDirectorySearch.Filter.PHONE->emptyList()
             ContactDirectorySearch.Filter.ALL->projection?.peers.orEmpty().mapNotNull{peerByIdentity[it.identity]}
-            ContactDirectorySearch.Filter.P2P->state.contacts.filter{ContactDirectorySearch.matchesPeer(it.name,it.code,directoryQuery)}
+            ContactDirectorySearch.Filter.P2P->DirectoryFavorites.peers(peerEntries.filter{
+                ContactDirectorySearch.matchesPeer(it.name,it.identity.code,directoryQuery)
+            },favoritesOnly).mapNotNull{peerByIdentity[it.identity]}
         }
     }
-    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter,projection) {
+    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter,projection,favoritesOnly) {
         when(directoryFilter){
             ContactDirectorySearch.Filter.P2P->emptyList()
             ContactDirectorySearch.Filter.ALL->projection?.phones.orEmpty()
-            ContactDirectorySearch.Filter.PHONE->ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery)
+            ContactDirectorySearch.Filter.PHONE->DirectoryFavorites.groups(ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery),favoritesOnly)
         }
     }
     val combined=projection?.combined.orEmpty()
@@ -199,7 +204,7 @@ fun HomeScreen(
     var contactDetails by remember{mutableStateOf<ContactCardSnapshot?>(null)}
     fun detailsUnavailable(){Toast.makeText(context,R.string.home_contact_details_unavailable,Toast.LENGTH_SHORT).show()}
     fun openPeerDetails(contact:Contact){
-        val peer=DirectoryPeer(PhonePeerLink(contact.code,contact.createdAt),contact.name)
+        val peer=DirectoryPeer(PhonePeerLink(contact.code,contact.createdAt),contact.name,contact.favorite)
         contactDetails=if(phoneDirectory?.isSuccess==true)ContactCardSnapshot.forPeer(peer,peerEntries,phoneRows)else null
         if(contactDetails==null)detailsUnavailable()
     }
@@ -422,6 +427,7 @@ item(key = "own-code") {
                                     onRename={contactToRename=it},onDelete={contactToDelete=it},
                                     onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
                                     onPeerDetails=::openPeerDetails,onPhoneDetails=::openPhoneDetails,
+                                    favoritesOnly=favoritesOnly,onFavoritesOnly={favoritesOnly=it},
                                     onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
                             }
                         }
@@ -444,7 +450,7 @@ item(key = "own-code") {
             phoneDirectory?.isSuccess==true&&card.matches(peerEntries,phoneRows)
         }
         fun act(action:()->Unit){
-            val livePeers=viewModel.uiState.value.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name)}
+            val livePeers=viewModel.uiState.value.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name,it.favorite)}
             if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)||phoneDirectory?.isSuccess!=true||
                 !card.matches(livePeers,phoneRows)){
                 contactDetails=null;detailsUnavailable();return
@@ -463,7 +469,9 @@ item(key = "own-code") {
             onHistory={act{contactHistory(card.peer?.identity?.code,card.rows.map{it.number})}},
             onNumberHistory={row->act{contactHistory(null,listOf(row.number))}},
             onLink={row->act{editLink(row)}},
-            onFavorite={row->act{
+            onPeerFavorite={act{
+                card.peer?.let{peer->viewModel.updatePeerFavorite(peer,!peer.favorite,::detailsUnavailable)}
+            }},onFavorite={row->act{
                 linkScope.launch{
                     try{phoneRepository.updateShortcut(row,!row.favorite,row.speedSlot)}
                     catch(e:CancellationException){throw e}

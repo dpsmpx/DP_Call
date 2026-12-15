@@ -61,4 +61,8 @@
     <string name="home_contact_details_remove_favorite">Remove number from favorites</string>
     <string name="home_contact_details_peer_call">Choose call route</string>
     <string name="home_contact_details_all_history">Open contact history (protected)</string>
+    <string name="home_peer_add_favorite">Add DP contact to favorites</string>
+    <string name="home_peer_remove_favorite">Remove DP contact from favorites</string>
+    <string name="home_favorites_empty">No favorites match the current filters.</string>
+    <string name="home_favorites_show_all">Show all contacts</string>
 </resources>

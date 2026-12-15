@@ -223,7 +223,7 @@ internal fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> U
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    contact.name,
+                    if(contact.favorite)"★ "+contact.name else contact.name,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

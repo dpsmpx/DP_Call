@@ -29,7 +29,7 @@ internal fun DirectoryPhoneCard(group:PhoneContactImport.Group,enabled:Boolean,
 internal fun DirectoryPhoneRow(row:PhoneContactCandidate,enabled:Boolean,
     onDial:(PhoneContactCandidate)->Unit,onLink:(PhoneContactCandidate)->Unit,onHistory:(PhoneContactCandidate)->Unit){
     Column(Modifier.fillMaxWidth()){
-        Text(row.name,style=MaterialTheme.typography.bodySmall)
+        Text(if(row.favorite)"★ "+row.name else row.name,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             Text(row.number,modifier=Modifier.weight(1f))
             TextButton(enabled=enabled,onClick={onDial(row)}){Text(stringResource(R.string.sim_dial_open))}

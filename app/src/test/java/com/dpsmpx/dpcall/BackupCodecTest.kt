@@ -31,6 +31,14 @@ class BackupCodecTest {
     }
 
     @Test
+    fun favoriteRoundTripAndLegacyDefault(){
+        val marked=contacts.mapIndexed{i,row->row.copy(favorite=i==0)}
+        assertEquals(marked,BackupCodec.decrypt(BackupCodec.encrypt(keys.secret,marked,password,fast),password).contacts)
+        // False is omitted by the existing default JSON encoding, as in old backups.
+        assertEquals(contacts,BackupCodec.decrypt(BackupCodec.encrypt(keys.secret,contacts,password,fast),password).contacts)
+    }
+
+    @Test
     fun defaultParametersRoundTrip() {
         val restored = BackupCodec.decrypt(BackupCodec.encrypt(keys.secret, emptyList(), password), password)
         assertEquals(keys.code, restored.keys.code)

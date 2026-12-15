@@ -140,7 +140,8 @@ internal fun LazyListScope.homeDirectoryItems(
     onCall: (Contact) -> Unit, onCombinedCall: (Contact) -> Unit, onRename: (Contact) -> Unit, onDelete: (Contact) -> Unit,
     onDialPhone: (PhoneContactCandidate) -> Unit, onEditLink: (PhoneContactCandidate) -> Unit,
     onHistory: (String?, List<String>) -> Unit, onPeerDetails:(Contact)->Unit,
-    onPhoneDetails:(PhoneContactImport.Group)->Unit,onAdd: () -> Unit, onInvite: () -> Unit
+    onPhoneDetails:(PhoneContactImport.Group)->Unit,favoritesOnly:Boolean,onFavoritesOnly:(Boolean)->Unit,
+    onAdd: () -> Unit, onInvite: () -> Unit
 ) {
     item(key = "directory-search") {
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -158,6 +159,8 @@ internal fun LazyListScope.homeDirectoryItems(
                         label={Text(stringResource(label))})
                 }
             }
+            androidx.compose.material3.FilterChip(selected=favoritesOnly,onClick={onFavoritesOnly(!favoritesOnly)},
+                label={Text(stringResource(R.string.phone_favorites))})
             if(directoryFilter!=ContactDirectorySearch.Filter.P2P && phoneDirectory?.isFailure==true)
                 Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
         }
@@ -196,7 +199,10 @@ internal fun LazyListScope.homeDirectoryItems(
     }
     if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
         item(key="empty"){
-            if(directoryQuery.isNotBlank())
+            if(favoritesOnly){
+                Text(stringResource(R.string.home_favorites_empty),modifier=Modifier.padding(16.dp))
+                TextButton(onClick={onFavoritesOnly(false)}){Text(stringResource(R.string.home_favorites_show_all))}
+            }else if(directoryQuery.isNotBlank())
                 Text(stringResource(R.string.directory_no_matches),modifier=Modifier.padding(16.dp))
             else if(directoryFilter==ContactDirectorySearch.Filter.PHONE)
                 TextButton(onClick={

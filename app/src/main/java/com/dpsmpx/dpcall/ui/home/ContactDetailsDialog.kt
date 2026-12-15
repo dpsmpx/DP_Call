@@ -31,7 +31,7 @@ private fun sourceLabel(source:PhoneContactSource)=when(source){
 internal fun ContactDetailsDialog(card:ContactCardSnapshot,current:Boolean,callFree:Boolean,
     onPeerCall:()->Unit,onDial:(PhoneContactCandidate)->Unit,onHistory:()->Unit,
     onNumberHistory:(PhoneContactCandidate)->Unit,onLink:(PhoneContactCandidate)->Unit,
-    onFavorite:(PhoneContactCandidate)->Unit,onDismiss:()->Unit){
+    onPeerFavorite:()->Unit,onFavorite:(PhoneContactCandidate)->Unit,onDismiss:()->Unit){
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_contact_details))},
         text={
             if(!current){
@@ -44,6 +44,9 @@ internal fun ContactDetailsDialog(card:ContactCardSnapshot,current:Boolean,callF
                             card.peer?.let{peer->
                                 Text(stringResource(R.string.peer_code),style=MaterialTheme.typography.labelMedium)
                                 SelectionContainer{Text(peer.identity.code)}
+                                TextButton(onClick=onPeerFavorite){
+                                    Text(stringResource(if(peer.favorite)R.string.home_peer_remove_favorite else R.string.home_peer_add_favorite))
+                                }
                                 if(CodeValidator.isValid(peer.identity.code)){
                                     OutlinedButton(enabled=callFree,onClick=onPeerCall,modifier=Modifier.fillMaxWidth()){
                                         Text(stringResource(R.string.home_contact_details_peer_call))

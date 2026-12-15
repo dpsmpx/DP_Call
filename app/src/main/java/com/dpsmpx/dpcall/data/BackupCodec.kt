@@ -62,7 +62,7 @@ object BackupCodec {
 
     /** Отдельная модель: у [Contact] есть проверки в init, а чужой файл может их нарушать. */
     @Serializable
-    private data class StoredContact(val code: String = "", val name: String = "", val createdAt: Long = 0)
+    private data class StoredContact(val code: String = "", val name: String = "", val createdAt: Long = 0, val favorite:Boolean=false)
 
     private const val KDF = "PBKDF2-HMAC-SHA256"
 
@@ -73,7 +73,7 @@ object BackupCodec {
         val plain = json.encodeToString(
             Plain(
                 secret = Base64.getEncoder().encodeToString(secret),
-                contacts = contacts.map { StoredContact(it.code, it.name, it.createdAt) }
+                contacts = contacts.map { StoredContact(it.code, it.name, it.createdAt,it.favorite) }
             )
         ).toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -133,7 +133,7 @@ object BackupCodec {
             .filter { it.name.isNotBlank() && it.code.isNotBlank() && it.code.length <= 64 }
             .distinctBy { it.code.uppercase() }
             .take(MAX_CONTACTS)
-            .map { Contact(code = it.code, name = it.name.take(100), createdAt = it.createdAt) }
+            .map { Contact(code = it.code, name = it.name.take(100), createdAt = it.createdAt, favorite=it.favorite) }
             .toList()
         return BackupContent(keys, contacts)
     }
