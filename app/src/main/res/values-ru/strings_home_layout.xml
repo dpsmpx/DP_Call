@@ -46,4 +46,10 @@
     <string name="home_history_redial_unavailable">Адресат изменился или недоступен. Звонок не начат.</string>
     <string name="home_missed_mark_all">Отметить все пропущенные как просмотренные (%1$d)</string>
     <string name="home_missed_changed">Появились новые пропущенные звонки. Проверьте обновлённый счётчик перед подтверждением.</string>
+    <string name="home_layout_show_recent_tab">Показывать вкладку журнала</string>
+    <string name="home_layout_show_contacts_tab">Показывать вкладку контактов</string>
+    <string name="home_layout_tab_visibility_hint">Скрытые вкладки доступны через меню разделов. Стартовый раздел и переходы из уведомлений остаются доступными.</string>
+    <string name="home_layout_sections">Разделы</string>
+    <string name="home_layout_sections_missed">Пропущенные: %1$d</string>
+    <string name="home_layout_current_section">Текущий</string>
 </resources>

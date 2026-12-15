@@ -42,6 +42,13 @@ internal fun HomeLayoutSettings(settings:AppSettings){
     LayoutOption(stringResource(R.string.home_layout_recent_first),layout.recentFirst){
         value->settings.updateHomeLayout{it.copy(recentFirst=value)}
     }
+    Text(stringResource(R.string.home_layout_tab_visibility_hint),style=MaterialTheme.typography.bodySmall)
+    LayoutOption(stringResource(R.string.home_layout_show_recent_tab),layout.showRecentTab){value->
+        settings.updateHomeLayout{it.setTabVisible(HomeTab.RECENT,value)}
+    }
+    LayoutOption(stringResource(R.string.home_layout_show_contacts_tab),layout.showContactsTab){value->
+        settings.updateHomeLayout{it.setTabVisible(HomeTab.CONTACTS,value)}
+    }
     LayoutOption(stringResource(R.string.home_layout_compact),layout.compact){
         value->settings.updateHomeLayout{it.copy(compact=value)}
     }

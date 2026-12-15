@@ -42,11 +42,25 @@ data class HomeLayout(
     val showPhoneTools:Boolean=true,
     val bottomNavigation:Boolean=true,
     val showAddContact:Boolean=true,
-    val blockOrder:HomeBlockOrder=HomeBlockOrder.TOOLS_CODE_DIRECTORY
+    val blockOrder:HomeBlockOrder=HomeBlockOrder.TOOLS_CODE_DIRECTORY,
+    val showRecentTab:Boolean=true,
+    val showContactsTab:Boolean=true
 ){
     fun tabs():List<HomeTab> = if(recentFirst) listOf(HomeTab.RECENT,HomeTab.CONTACTS)
         else listOf(HomeTab.CONTACTS,HomeTab.RECENT)
     fun indexOf(id:Int):Int = tabs().indexOfFirst{it.id==id}.coerceAtLeast(0)
+    /** Visibility is presentation only: all semantic destinations remain reachable. */
+    fun visibleTabs():List<HomeTab> = tabs().filter{
+        when(it){
+            HomeTab.RECENT->showRecentTab
+            HomeTab.CONTACTS->showContactsTab
+        }
+    }
+    fun hiddenTabs():List<HomeTab> = tabs().filter{it !in visibleTabs()}
+    fun setTabVisible(tab:HomeTab,visible:Boolean):HomeLayout=when(tab){
+        HomeTab.RECENT->copy(showRecentTab=visible)
+        HomeTab.CONTACTS->copy(showContactsTab=visible)
+    }
     fun visibleBlocks():List<HomeBlock> = blockOrder.blocks.filter{
         when(it){
             HomeBlock.PHONE_TOOLS->showPhoneTools
@@ -55,25 +69,33 @@ data class HomeLayout(
         }
     }
     fun moveBlock(block:HomeBlock,delta:Int):HomeLayout=copy(blockOrder=blockOrder.moved(block,delta))
-    fun encode():String = listOf("3",start.id.toString(),bit(recentFirst),bit(compact),
-        bit(showOwnCode),bit(showPhoneTools),bit(bottomNavigation),bit(showAddContact),blockOrder.wireId.toString()).joinToString(":")
+    fun encode():String = listOf("4",start.id.toString(),bit(recentFirst),bit(compact),
+        bit(showOwnCode),bit(showPhoneTools),bit(bottomNavigation),bit(showAddContact),blockOrder.wireId.toString(),
+        bit(showRecentTab),bit(showContactsTab)).joinToString(":")
     companion object{
         private fun bit(value:Boolean)=if(value)"1" else "0"
         fun decode(raw:String?):HomeLayout{
-            if(raw==null||raw.length !in listOf(11,15,17))return HomeLayout()
+            if(raw==null||raw.length !in listOf(11,15,17,21))return HomeLayout()
             val parts=raw.split(':')
             val version=parts.firstOrNull()
-            if(!((version=="1"&&parts.size==6)||(version=="2"&&parts.size==8)||(version=="3"&&parts.size==9)))return HomeLayout()
-            val flags=if(version=="3")parts.subList(1,8) else parts.drop(1)
+            if(!((version=="1"&&parts.size==6)||(version=="2"&&parts.size==8)||
+                (version=="3"&&parts.size==9)||(version=="4"&&parts.size==11)))return HomeLayout()
+            val flags=when(version){
+                "3"->parts.subList(1,8)
+                "4"->parts.subList(1,8)+parts.subList(9,11)
+                else->parts.drop(1)
+            }
             if(flags.any{it!="0"&&it!="1"})return HomeLayout()
             val start=HomeTab.fromId(parts[1].toInt())?:return HomeLayout()
-            val order=if(version=="3"){
+            val order=if(version=="3"||version=="4"){
                 val id=parts[8].toIntOrNull()?:return HomeLayout()
                 HomeBlockOrder.fromId(id)?:return HomeLayout()
             }else HomeBlockOrder.TOOLS_CODE_DIRECTORY
             return HomeLayout(start,parts[2]=="1",parts[3]=="1",parts[4]=="1",parts[5]=="1",
                 bottomNavigation=if(version=="1")true else parts[6]=="1",
-                showAddContact=if(version=="1")true else parts[7]=="1",blockOrder=order)
+                showAddContact=if(version=="1")true else parts[7]=="1",blockOrder=order,
+                showRecentTab=version!="4"||parts[9]=="1",
+                showContactsTab=version!="4"||parts[10]=="1")
         }
     }
 }
