@@ -132,10 +132,14 @@ class AuthorizedArchive(
         val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
         return AudioBookmarks.forRecord(store.updateAudioBookmark(record,expected,draft,check),record,check)
     }
-    fun audioWaveform(record:ArchiveRecording,cancelled:()->Boolean={false}):AudioWaveform{
+    fun audioWaveform(record:ArchiveRecording,cancelled:()->Boolean={false}):AudioWaveform=
+        withWaveformSource(record,cancelled){source,check->PcmWaveform.read(source,check)}
+
+    fun <T> withWaveformSource(record:ArchiveRecording,cancelled:()->Boolean={false},
+        read:(SeekableAudio,()->Unit)->T):T{
         val check=archiveCancellationCheck(::guard,cancelled,"Waveform cancelled")
         require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
-        return store.openAudio(record.id,check).use{PcmWaveform.read(it,check)}
+        return store.openAudio(record.id,check).use{source->read(source,check).also{check()}}
     }
 
     fun analysisTemplates(cancelled:()->Boolean={false}):List<SavedAnalysisTemplate>{

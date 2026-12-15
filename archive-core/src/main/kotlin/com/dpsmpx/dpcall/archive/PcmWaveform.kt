@@ -5,8 +5,10 @@ import java.io.IOException
 import java.util.Collections
 import kotlin.math.abs
 
-data class AudioWaveform(val durationMs:Long,val peaks:List<Int>){
-    init{require(durationMs>0&&peaks.size in 1..PcmWaveform.MAX_BINS&&peaks.all{it in 0..32768})}
+data class AudioWaveform(val durationMs:Long,val peaks:List<Int>,
+    val observed:List<Boolean> = List(peaks.size){true}){
+    init{require(durationMs>0&&peaks.size in 1..PcmWaveform.MAX_BINS&&peaks.all{it in 0..32768}&&
+        observed.size==peaks.size&&observed.any{it}&&peaks.indices.all{observed[it]||peaks[it]==0})}
 }
 
 /** Exact per-bin peaks over all PCM16 samples; no codec guessing, sampling or plaintext file. */

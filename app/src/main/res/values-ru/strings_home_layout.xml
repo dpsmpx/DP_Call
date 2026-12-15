@@ -131,9 +131,10 @@
     <string name="home_audio_bookmark_empty">Нет закладок</string>
     <string name="home_audio_bookmark_error">Закладки недоступны. Обновите список перед изменением.</string>
     <string name="home_audio_bookmark_delete">Удалить закладку «%1$s»?</string>
-    <string name="home_audio_waveform">Построить волну (PCM16 WAV)</string>
+    <string name="home_audio_waveform">Построить волну (локальный декодер)</string>
     <string name="home_audio_waveform_hint">Пиковая амплитуда реальных отсчётов; нажмите на столбец для перемотки. Волна не сохраняется в кеше.</string>
-    <string name="home_audio_waveform_error">Волна недоступна: неподдерживаемый формат WAV, превышен лимит или ошибка чтения.</string>
-    <string name="home_audio_waveform_scope">PCM16 WAV, до 64 МиБ аудиоданных; сжатые форматы пока не поддерживаются.</string>
+    <string name="home_audio_waveform_error">Волна недоступна: неподдерживаемый кодек, некорректная шкала времени, лимит обработки или ошибка чтения.</string>
+    <string name="home_audio_waveform_scope">Быстрый путь PCM16 WAV; остальные форматы — через декодер устройства. До 2 часов и 512 МиБ декодированного PCM, лимит декодирования 120 с.</string>
     <string name="home_audio_reload">Обновить</string>
+    <string name="home_audio_waveform_gaps">Пустые интервалы не содержат декодированных отсчётов; это не измеренная тишина.</string>
 </resources>

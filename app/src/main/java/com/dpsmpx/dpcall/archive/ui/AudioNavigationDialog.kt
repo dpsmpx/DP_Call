@@ -33,6 +33,7 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
             if(waveFailed)Text(stringResource(R.string.home_audio_waveform_error),color=MaterialTheme.colorScheme.error)
             wave?.let{data->
                 Text(stringResource(R.string.home_audio_waveform_hint),style=MaterialTheme.typography.bodySmall)
+                if(data.observed.any{!it})Text(stringResource(R.string.home_audio_waveform_gaps),style=MaterialTheme.typography.bodySmall)
                 val color=MaterialTheme.colorScheme.primary
                 val cursor=MaterialTheme.colorScheme.tertiary
                 Canvas(Modifier.fillMaxWidth().height(64.dp).pointerInput(data,busy,durationMs){
@@ -46,7 +47,10 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
                     val step=size.width/data.peaks.size
                     data.peaks.forEachIndexed{i,peak->
                         val x=(i+0.5f)*step;val half=peak/32768f*size.height/2f
-                        drawLine(color,Offset(x,size.height/2-half),Offset(x,size.height/2+half),strokeWidth=step.coerceAtLeast(1f))
+                        if(data.observed[i]){
+                            val h=half.coerceAtLeast(0.5f)
+                            drawLine(color,Offset(x,size.height/2-h),Offset(x,size.height/2+h),strokeWidth=step.coerceAtLeast(1f))
+                        }
                     }
                     val x=(positionMs.toDouble()/data.durationMs).coerceIn(0.0,1.0).toFloat()*size.width
                     drawLine(cursor,Offset(x,0f),Offset(x,size.height),strokeWidth=2f)

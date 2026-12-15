@@ -131,9 +131,10 @@
     <string name="home_audio_bookmark_empty">No bookmarks</string>
     <string name="home_audio_bookmark_error">Bookmarks unavailable. Reload before editing.</string>
     <string name="home_audio_bookmark_delete">Delete bookmark «%1$s»?</string>
-    <string name="home_audio_waveform">Build waveform (PCM16 WAV)</string>
+    <string name="home_audio_waveform">Build waveform (local decoder)</string>
     <string name="home_audio_waveform_hint">Peak amplitude from actual samples; tap a bar to seek. No saved waveform cache.</string>
-    <string name="home_audio_waveform_error">Waveform unavailable: unsupported WAV layout, size limit or read error.</string>
-    <string name="home_audio_waveform_scope">PCM16 WAV, at most 64 MiB of sample data; compressed formats not supported yet.</string>
+    <string name="home_audio_waveform_error">Waveform unavailable: unsupported codec, invalid timeline, processing limit or read error.</string>
+    <string name="home_audio_waveform_scope">PCM16 WAV fast path; other formats use the device decoder. Up to 2 hours and 512 MiB decoded PCM, 120 s processing limit for device decoding.</string>
     <string name="home_audio_reload">Reload</string>
+    <string name="home_audio_waveform_gaps">Blank bins contain no decoded samples; not measured silence.</string>
 </resources>

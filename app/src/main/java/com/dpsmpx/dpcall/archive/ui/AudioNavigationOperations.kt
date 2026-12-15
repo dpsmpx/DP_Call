@@ -3,6 +3,7 @@ package com.dpsmpx.dpcall.archive.ui
 
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.archive.platform.AndroidWaveformDecoder
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 
@@ -25,7 +26,11 @@ internal fun ArchiveActivity.saveAudioBookmark(record:ArchiveRecording,expected:
     audioNavigationWork(record,false){active,cancelled->active.updateAudioBookmark(record,expected,draft,cancelled)}
 }
 internal fun ArchiveActivity.loadAudioWaveform(record:ArchiveRecording){
-    audioNavigationWork(record,true){active,cancelled->active.audioWaveform(record,cancelled)}
+    val expectedDuration=durationMs.toLong()
+    if(expectedDuration<=0)return
+    audioNavigationWork(record,true){active,cancelled->
+        AndroidWaveformDecoder.read(active,record,expectedDuration,cancelled)
+    }
 }
 private fun ArchiveActivity.audioNavigationWork(record:ArchiveRecording,wave:Boolean,
     work:(AuthorizedArchive,()->Boolean)->Any){

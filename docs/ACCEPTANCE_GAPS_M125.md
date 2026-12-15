@@ -19,3 +19,5 @@ Next targeted block: verify and close UX-02 synchronized transcript navigation /
 M126: implemented current excerpt highlight, optional follow and repeat interval after player preparation. Device timing/seek/focus acceptance remains pending; not sample-accurate. Continue waveform/bookmarks/selected-range export review.
 
 M127: encrypted audio bookmarks and on-demand PCM16 WAV peak waveform implemented; compressed audio decoding, physical timing/SAF and full UX-02 acceptance remain pending.
+
+M128: bounded device-decoded PCM waveform with observed-bin coverage implemented. Actual supported codec set, long-recording resource use and ASR decode regression require device acceptance; no claim of universal compressed-format support.

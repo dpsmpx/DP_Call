@@ -155,7 +155,7 @@ import kotlinx.coroutines.sync.withLock
                         Text(stringResource(R.string.home_audio_navigation))
                     }
                     if(audioNavigationOpen)AudioNavigationDialog(record,positionMs,durationMs,audioBookmarks,audioWaveform,
-                        audioNavigationRunning||busy,audioNavigationFailed,audioWaveformFailed,
+                        audioNavigationRunning||busy||playbackSeeking,audioNavigationFailed,audioWaveformFailed,
                         onReload={reloadAudioBookmarks(record)},onWaveform={loadAudioWaveform(record)},
                         onSave={expected,draft->saveAudioBookmark(record,expected,draft)},
                         onSeek={ms->clearAudioNavigation();seekPlayback(ms)},onDismiss=::clearAudioNavigation)
