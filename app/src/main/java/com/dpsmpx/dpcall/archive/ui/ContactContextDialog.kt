@@ -18,6 +18,7 @@ private fun contextKindLabel(kind:NoteKind)=when(kind){
     NoteKind.PERSON->R.string.home_analysis_person
     NoteKind.ORGANIZATION->R.string.home_analysis_organization
     NoteKind.SUMMARY->R.string.archive_notes_summary
+    NoteKind.DETAIL->R.string.home_analysis_outline
     NoteKind.DECISION->R.string.archive_notes_decisions
     NoteKind.PROMISE->R.string.archive_notes_promises
     NoteKind.REQUEST->R.string.archive_notes_requests

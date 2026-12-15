@@ -14,6 +14,7 @@ import com.dpsmpx.dpcall.archive.*
 
 private fun noteLabel(kind:NoteKind)=when(kind){
     NoteKind.SUMMARY->R.string.archive_notes_summary
+    NoteKind.DETAIL->R.string.home_analysis_outline
     NoteKind.DECISION->R.string.archive_notes_decisions
     NoteKind.PROMISE->R.string.archive_notes_promises
     NoteKind.REQUEST->R.string.archive_notes_requests
@@ -49,6 +50,8 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_notes_notice),style=MaterialTheme.typography.bodySmall)
             if(selected.any{it==NoteKind.PERSON||it==NoteKind.ORGANIZATION})Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
+            if(NoteKind.DETAIL in selected)Text(stringResource(R.string.home_analysis_outline_notice,
+                RussianConversationNotes.DETAIL_SLOTS),style=MaterialTheme.typography.bodySmall)
             if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(sourceChanged)Text(stringResource(R.string.home_search_source_changed),color=MaterialTheme.colorScheme.error)
             if(report==null){
@@ -91,6 +94,9 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                 }
                 TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.DETAILS.kinds)}){
                     Text(stringResource(R.string.home_analysis_details))
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.OUTLINE.kinds)}){
+                    Text(stringResource(R.string.home_analysis_outline))
                 }
                 TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.ENTITIES.kinds)}){
                     Text(stringResource(R.string.home_analysis_entities))

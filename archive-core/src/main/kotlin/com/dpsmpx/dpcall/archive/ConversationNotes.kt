@@ -5,7 +5,7 @@ import com.dpsmpx.dpcall.archive.tasks.TaskSourceFingerprint
 import java.util.Locale
 import java.util.UUID
 
-enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD, PERSON, ORGANIZATION }
+enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD, PERSON, ORGANIZATION, DETAIL }
 data class NoteEvidence(val index:Int,val startMs:Long,val endMs:Long,val quote:String,val fingerprint:String)
 data class ConversationNote(val kind:NoteKind,val evidence:NoteEvidence,val keyword:String?=null)
 data class ConversationNotes(val recordingId:UUID,val notes:List<ConversationNote>,val totalSegments:Int,
@@ -18,6 +18,7 @@ object RussianConversationNotes{
     const val MAX_SCAN_CHARS=2_000_000
     const val MAX_PER_KIND=12
     private const val SUMMARY_SLOTS=6
+    const val DETAIL_SLOTS=24
     private const val MAX_VOCABULARY=2048
     private const val MAX_KEYWORDS=8
     private fun normal(text:String)=text.lowercase(Locale.ROOT).replace('ё','е')
@@ -38,6 +39,7 @@ object RussianConversationNotes{
         guard()
         val rows=transcript.segments
         val buckets=arrayOfNulls<Pick>(SUMMARY_SLOTS)
+        val detailBuckets=arrayOfNulls<Pick>(DETAIL_SLOTS)
         val categories=linkedMapOf<NoteKind,MutableList<Int>>()
         val seen=hashMapOf<NoteKind,MutableSet<String>>()
         val terms=HashMap<String,Term>()
@@ -81,6 +83,13 @@ object RussianConversationNotes{
                 else if(terms.size<MAX_VOCABULARY)terms[word]=Term(1,index)
                 else limited=true
             }
+            // The detailed outline samples more of the timeline than the compact summary.
+            // Keep the entire source quote (including uncertainty); never synthesize facts.
+            if(words.isNotEmpty()||found.isNotEmpty()){
+                val slot=(index.toLong()*DETAIL_SLOTS/rows.size).toInt().coerceAtMost(DETAIL_SLOTS-1)
+                val score=words.size.coerceAtMost(20)+found.size*12
+                if(score>(detailBuckets[slot]?.score?:-1))detailBuckets[slot]=Pick(index,score)
+            }
             if(words.size>=2||found.isNotEmpty()){
                 val slot=(index.toLong()*SUMMARY_SLOTS/rows.size).toInt().coerceAtMost(SUMMARY_SLOTS-1)
                 val score=words.size.coerceAtMost(20)+found.size*12
@@ -97,6 +106,12 @@ object RussianConversationNotes{
         val summarySeen=HashSet<String>()
         for(pick in buckets.filterNotNull()){
             if(summarySeen.add(normal(rows[pick.index].text)))result.add(ConversationNote(NoteKind.SUMMARY,evidence(pick.index)))
+        }
+        val detailSeen=HashSet<String>()
+        for(pick in detailBuckets.filterNotNull()){
+            guard()
+            if(detailSeen.add(normal(rows[pick.index].text)))
+                result.add(ConversationNote(NoteKind.DETAIL,evidence(pick.index)))
         }
         for(kind in NoteKind.entries){
             for(index in categories[kind].orEmpty())result.add(ConversationNote(kind,evidence(index)))

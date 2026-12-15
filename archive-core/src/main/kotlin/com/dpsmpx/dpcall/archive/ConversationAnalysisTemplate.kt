@@ -21,6 +21,8 @@ class ConversationAnalysisTemplate(kinds:Set<NoteKind>){
         val ALL=ConversationAnalysisTemplate(NoteKind.entries.toSet())
         val COMMITMENTS=ConversationAnalysisTemplate(setOf(NoteKind.DECISION,NoteKind.PROMISE,NoteKind.REQUEST,NoteKind.QUESTION))
         val DETAILS=ConversationAnalysisTemplate(setOf(NoteKind.DATE,NoteKind.AMOUNT,NoteKind.ADDRESS))
+        /** Separate detailed outline without changing existing saved category selections. */
+        val OUTLINE=ConversationAnalysisTemplate(setOf(NoteKind.DETAIL))
         val ENTITIES=ConversationAnalysisTemplate(setOf(NoteKind.PERSON,NoteKind.ORGANIZATION))
     }
 }
