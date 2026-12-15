@@ -30,8 +30,10 @@ internal class ArchiveConversationAnalysis(
         return RussianConversationNotes.analyze(id,current,check)
     }
 
-    fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport{
-        val check=archiveCancellationCheck(guard,cancelled,"Contact context cancelled")
+    private data class ContactSources(val catalog:CatalogInspection,val system:List<SystemCallEntry>,
+        val links:List<CallRecordingAssociation>,val peers:List<PeerHistoryEntry>?)
+
+    private fun contactSources(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,check:()->Unit):ContactSources{
         check()
         val catalog=store.inspectCatalog(check)
         val system=store.readSystemHistory(check)
@@ -41,8 +43,31 @@ internal class ArchiveConversationAnalysis(
         }catch(e:java.util.concurrent.CancellationException){throw e}
         catch(e:SecurityException){throw e}
         catch(_:Exception){check();null}
-        return ContactContextSearch.search(scope,system,peers,links,catalog.records,catalog.metadataFailures,
-            read={id->store.readTranscript(id,check)},guard=check).also{check()}
+        check()
+        return ContactSources(catalog,system,links,peers)
+    }
+
+    fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport{
+        val check=archiveCancellationCheck(guard,cancelled,"Contact context cancelled")
+        val sources=contactSources(scope,recent,check)
+        return ContactContextSearch.search(scope,sources.system,sources.peers,sources.links,sources.catalog.records,
+            sources.catalog.metadataFailures,read={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
+    fun questionContact(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,question:String,fileQuery:String="",
+        cancelled:()->Boolean={false}):ContactQuestionReport{
+        val check=archiveCancellationCheck(guard,cancelled,"Contact question cancelled")
+        val s=contactSources(scope,recent,check)
+        return ContactQuestionSearch.search(scope,s.system,s.peers,s.links,s.catalog.records,
+            s.catalog.metadataFailures,question,fileQuery,read={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
+    fun contactQuestionSource(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,hit:ArchiveQuestionMatch,
+        cancelled:()->Boolean={false}):ArchiveRecording?{
+        val check=archiveCancellationCheck(guard,cancelled,"Contact source cancelled")
+        val s=contactSources(scope,recent,check)
+        return ContactQuestionSearch.currentSource(scope,s.system,s.peers,s.links,s.catalog.records,
+            hit,read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
 
     fun questionConversation(id:UUID,question:String,cancelled:()->Boolean={false}):QuestionReport{

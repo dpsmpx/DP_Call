@@ -83,4 +83,7 @@
     <string name="home_private_notes_error">Не удалось загрузить или сохранить заметки. Закройте и откройте повторно.</string>
     <string name="home_private_notes_saved">Есть сохранённая заметка</string>
     <string name="home_private_notes_discard">Отменить несохранённые изменения?</string>
+    <string name="home_contact_question_title">Поиск по разговорам с этим контактом</string>
+    <string name="home_contact_question_notice">Поиск только по явно связанным записям выбранного контакта. Результаты — цитаты из источников, а не сгенерированные ответы. Личные заметки не участвуют в поиске. Данные не покидают устройство.</string>
+    <string name="home_contact_question_source_changed">Источник или привязка изменились. Повторите поиск, чтобы открыть актуальную цитату.</string>
 </resources>

@@ -68,6 +68,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.clearQuestion(){
     clearContactContext()
+    clearContactQuestion()
     clearPrivateContactNotes()
     questionOpen=false;questionReport=null;questionFailed=false
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
@@ -75,6 +76,77 @@ internal fun ArchiveActivity.clearQuestion(){
 }
 internal fun ArchiveActivity.clearContactContext(){
     contactContextOpen=false;contactContextReport=null;contactContextFailed=false
+}
+
+internal fun ArchiveActivity.clearContactQuestion(){
+    contactQuestionOpen=false;clearContactQuestionResult()
+}
+internal fun ArchiveActivity.clearContactQuestionResult(){
+    contactQuestionReport=null;contactQuestionFailed=false;contactQuestionSourceChanged=false
+}
+internal fun ArchiveActivity.openContactQuestion(){
+    if(busy||!resumed||!showSystemHistory||!unifiedHistory||activeHistoryScope==null||
+        archive?.isAuthorized()!=true||!callsPermitArchive())return
+    clearContactQuestionResult();contactQuestionOpen=true
+}
+private suspend fun ArchiveActivity.contactQuestionRecent(scope:HistoryContactScope):List<PeerHistoryEntry>?=
+    if(scope.includesPeer)try{recentPeerSnapshot()}
+        catch(e:CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){null}
+    else null
+internal fun ArchiveActivity.askContactQuestion(question:String,fileQuery:String){
+    val active=archive?:return
+    val scope=activeHistoryScope?:return
+    if(busy||!resumed||!contactQuestionOpen||!showSystemHistory||!unifiedHistory||
+        !active.isAuthorized()||!callsPermitArchive())return
+    if(question.isBlank()||question.length>RussianQuestionRetriever.MAX_QUERY||
+        fileQuery.length>ArchiveQuestionSearch.MAX_FILE_QUERY)return
+    val stamp=generation
+    clearContactQuestionResult();busy=true;analysisRunning=true
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.questionContact(scope,contactQuestionRecent(scope),question,fileQuery){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&contactQuestionOpen&&activeHistoryScope===scope&&
+                active.isAuthorized()&&callsPermitArchive())contactQuestionReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&contactQuestionOpen)contactQuestionFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+internal fun ArchiveActivity.openContactQuestionSource(hit:ArchiveQuestionMatch){
+    val active=archive?:return
+    val scope=activeHistoryScope?:return
+    val report=contactQuestionReport?:return
+    if(busy||!resumed||!contactQuestionOpen||!showSystemHistory||!unifiedHistory||
+        !active.isAuthorized()||!callsPermitArchive()||hit !in report.result.matches)return
+    val stamp=generation
+    busy=true;analysisRunning=true;contactQuestionSourceChanged=false
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        var record:ArchiveRecording?=null
+        try{
+            record=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.contactQuestionSource(scope,contactQuestionRecent(scope),hit){!job.isActive||!callsPermitArchive()}
+            }}
+            if(record==null&&stamp==generation&&contactQuestionOpen){
+                contactQuestionReport=null;contactQuestionSourceChanged=true
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&contactQuestionOpen){
+            contactQuestionReport=null;contactQuestionSourceChanged=true
+        }}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        val current=record
+        if(current!=null&&stamp==generation&&resumed&&contactQuestionOpen&&activeHistoryScope===scope&&
+            active.isAuthorized()&&callsPermitArchive()){
+            closeSystemHistory()
+            loadTranscript(current)
+        }
+    }
 }
 
 internal fun ArchiveActivity.clearPrivateContactNotes(){

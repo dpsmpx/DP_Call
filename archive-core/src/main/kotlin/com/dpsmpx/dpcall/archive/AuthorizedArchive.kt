@@ -238,6 +238,14 @@ class AuthorizedArchive(
     fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport=
         analysis.contactContext(scope,recent,cancelled)
 
+    fun questionContact(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,question:String,fileQuery:String="",
+        cancelled:()->Boolean={false}):ContactQuestionReport=
+        analysis.questionContact(scope,recent,question,fileQuery,cancelled)
+
+    fun contactQuestionSource(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,hit:ArchiveQuestionMatch,
+        cancelled:()->Boolean={false}):ArchiveRecording?=
+        analysis.contactQuestionSource(scope,recent,hit,cancelled)
+
     fun questionConversation(id:UUID,question:String,cancelled:()->Boolean={false}):QuestionReport=
         analysis.questionConversation(id,question,cancelled)
 

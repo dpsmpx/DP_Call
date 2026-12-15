@@ -301,8 +301,9 @@ private fun ArchiveActivity.openHistoryRedial(intent:Intent){
     catch(_:RuntimeException){status=R.string.home_history_redial_unavailable}
 }
 
-private fun ArchiveActivity.closeSystemHistory(){
+internal fun ArchiveActivity.closeSystemHistory(){
     clearContactContext()
+    clearContactQuestion()
     clearPrivateContactNotes()
     activeHistoryScope=null
     activeHistorySource=HistorySource.ALL
@@ -331,6 +332,12 @@ private fun ArchiveActivity.closeSystemCallLinks(){
 }
 
 @Composable internal fun ArchiveActivity.SystemHistoryDialog(){
+    if(contactQuestionOpen){
+        ContactQuestionDialog(contactQuestionReport,contactQuestionFailed,contactQuestionSourceChanged,busy,
+            onQuery=::askContactQuestion,onClear=::clearContactQuestionResult,onSource=::openContactQuestionSource,
+            onDismiss={if(!busy)clearContactQuestion()},onCancel={operation?.cancel();clearContactQuestionResult()})
+        return
+    }
     if(privateNotesOpen){
         val scope=activeHistoryScope
         if(scope!=null)PrivateContactNotesDialog(scope,privateNotesRows,privateNotesFailed,busy,
@@ -362,7 +369,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
             protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
             onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
             onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
-            onClearScope={activeHistoryScope=null},onContactContext=::analyzeContactContext,onPrivateNotes=::openPrivateContactNotes,
+            onClearScope={activeHistoryScope=null},onContactContext=::analyzeContactContext,onPrivateNotes=::openPrivateContactNotes,onContactQuestion=::openContactQuestion,
             onManage={activeHistoryScope=null;unifiedHistory=false},
             onLinks={entry->openSystemCallLinks(entry)},
             onSystemRedial=::redialSystemHistory,onPeerRedial=::redialPeerHistory,
