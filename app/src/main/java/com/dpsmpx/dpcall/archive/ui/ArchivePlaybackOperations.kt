@@ -88,14 +88,16 @@ internal fun ArchiveActivity.closePlayer() {
 
 private fun ArchiveActivity.requestPlaybackFocus(): Boolean {
     if(!callsPermitArchive())return false
+    val owner=player?:return false
     val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setOnAudioFocusChangeListener { change ->
-            if (change < 0) {
+            if (change < 0&&player===owner) {
                 cancelPlaybackRepeat(pause=true)
-                runCatching { player?.pause() }; playing = false
+                val lost=focus
                 focus=null
+                lost?.let{runCatching{audioManager.abandonAudioFocusRequest(it)}}
             }
         }.build()
     if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
@@ -142,7 +144,7 @@ internal fun ArchiveActivity.openPlayback(record: ArchiveRecording, startAtMs: L
                         if(loop!=null&&!loop.contains(positionMs.toLong())){
                             cancelPlaybackRepeat(pause=true)
                             status=R.string.archive_playback_error
-                        }else if(resume&&loop!=null&&resumed&&active.isAuthorized()&&callsPermitArchive()&&focus!=null){
+                        }else if(resume&&resumed&&active.isAuthorized()&&callsPermitArchive()&&focus!=null){
                             completed.start();playing=true
                         }else playing=completed.isPlaying
                     }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
@@ -183,7 +185,10 @@ internal fun ArchiveActivity.togglePlayback() {
                 restartPlaybackRepeat(resume=true)
                 return
             }
-            if (positionMs >= durationMs && durationMs > 0) p.seekTo(0L,MediaPlayer.SEEK_CLOSEST)
+            if(positionMs>=durationMs&&durationMs>0){
+                beginPlaybackSeek(0,resumeRepeat=true)
+                return
+            }
             p.start(); playing = true
         }
     } catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
