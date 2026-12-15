@@ -68,12 +68,60 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.clearQuestion(){
     clearContactContext()
+    clearPrivateContactNotes()
     questionOpen=false;questionReport=null;questionFailed=false
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     relatedOpen=false;relatedReport=null;relatedFailed=false
 }
 internal fun ArchiveActivity.clearContactContext(){
     contactContextOpen=false;contactContextReport=null;contactContextFailed=false
+}
+
+internal fun ArchiveActivity.clearPrivateContactNotes(){
+    privateNotesOpen=false;privateNotesRows=null;privateNotesFailed=false
+}
+
+internal fun ArchiveActivity.openPrivateContactNotes(){
+    val active=archive?:return
+    val scope=activeHistoryScope?:return
+    if(busy||!resumed||!showSystemHistory||!unifiedHistory||!active.isAuthorized()||!callsPermitArchive())return
+    val stamp=generation
+    privateNotesOpen=true;privateNotesRows=null;privateNotesFailed=false
+    busy=true;analysisRunning=true
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val rows=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.contactNotes(scope){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&privateNotesOpen&&activeHistoryScope===scope&&active.isAuthorized()&&callsPermitArchive())
+                privateNotesRows=rows
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&privateNotesOpen)privateNotesFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.savePrivateContactNote(key:PrivateContactNoteKey,expected:PrivateContactNote?,text:String?){
+    val active=archive?:return
+    val scope=activeHistoryScope?:return
+    val rows=privateNotesRows?:return
+    if(busy||!resumed||!privateNotesOpen||!showSystemHistory||!unifiedHistory||!active.isAuthorized()||
+        !callsPermitArchive()||!scope.allowsNote(key)||rows.singleOrNull{it.key==key}!=expected)return
+    val stamp=generation
+    busy=true;analysisRunning=true;privateNotesFailed=false
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val next=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.updateContactNote(scope,key,expected,text){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&privateNotesOpen&&activeHistoryScope===scope&&active.isAuthorized()&&callsPermitArchive())
+                privateNotesRows=next
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&privateNotesOpen){privateNotesFailed=true;privateNotesRows=null}}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
 }
 
 internal fun ArchiveActivity.analyzeContactContext(){

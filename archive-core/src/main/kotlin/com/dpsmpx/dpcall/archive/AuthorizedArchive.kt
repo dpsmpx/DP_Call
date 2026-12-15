@@ -122,6 +122,17 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun contactNotes(scope:HistoryContactScope,cancelled:()->Boolean={false}):List<PrivateContactNote>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Contact notes cancelled")
+        return store.readContactNotes(check).filter{check();scope.allowsNote(it.key)}.also{check()}
+    }
+    fun updateContactNote(scope:HistoryContactScope,key:PrivateContactNoteKey,expected:PrivateContactNote?,text:String?,
+        cancelled:()->Boolean={false}):List<PrivateContactNote>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Contact notes cancelled")
+        check();require(scope.allowsNote(key))
+        return store.updateContactNote(key,expected,text,check).filter{check();scope.allowsNote(it.key)}.also{check()}
+    }
+
     fun peerHistory(cancelled:()->Boolean={false}):List<PeerHistoryEntry> =
         store.readPeerHistory{guard();if(cancelled())throw java.util.concurrent.CancellationException("Peer history cancelled")}
     fun savePeerHistory(recent:List<PeerHistoryEntry>,cancelled:()->Boolean={false}):List<PeerHistoryEntry> =

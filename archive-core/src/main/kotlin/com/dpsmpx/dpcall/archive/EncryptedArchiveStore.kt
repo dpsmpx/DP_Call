@@ -388,6 +388,13 @@ class EncryptedArchiveStore(
     )=ledgers.updateTasks(guard,change)
 
     @Synchronized
+    internal fun readContactNotes(guard:()->Unit)=ledgers.readContactNotes(guard)
+
+    @Synchronized
+    internal fun updateContactNote(key:PrivateContactNoteKey,expected:PrivateContactNote?,text:String?,guard:()->Unit)=
+        ledgers.updateContactNote(key,expected,text,guard)
+
+    @Synchronized
     internal fun readPeerHistory(guard:()->Unit)=ledgers.readPeerHistory(guard)
 
     @Synchronized
@@ -457,6 +464,9 @@ class EncryptedArchiveStore(
     fun discardInterruptedImports(): Int {
         var count = 0
         Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".contact-notes-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".peer-history-*.part").use { files ->

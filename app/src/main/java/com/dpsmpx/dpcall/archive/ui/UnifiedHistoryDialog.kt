@@ -37,7 +37,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,protectedRows:List<PeerHistoryEntry>,recentRows:List<PeerHistoryEntry>?,autoArchive:Boolean,onAutoArchive:(Boolean)->Unit,
     onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
     onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onSystemRedial:(SystemCallEntry)->Unit,
-    onPeerRedial:(PeerHistoryEntry)->Unit,onContactContext:()->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
+    onPeerRedial:(PeerHistoryEntry)->Unit,onContactContext:()->Unit,onPrivateNotes:()->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
     var managePeers by remember{mutableStateOf(false)}
     var showStats by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
@@ -64,6 +64,7 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                 if(scope!=null){
                     Text(stringResource(R.string.contact_history_scope_hint),style=MaterialTheme.typography.bodySmall)
                     TextButton(enabled=!busy,onClick=onContactContext){Text(stringResource(R.string.home_contact_context_title))}
+                    TextButton(enabled=!busy,onClick=onPrivateNotes){Text(stringResource(R.string.home_private_notes_title))}
                     TextButton(enabled=!busy,onClick=onClearScope){Text(stringResource(R.string.contact_history_show_all))}
                 }
                 Text(stringResource(R.string.peer_history_archived_count,peerArchivedCount,ArchivedPeerHistory.MAX_ENTRIES),style=MaterialTheme.typography.bodySmall)

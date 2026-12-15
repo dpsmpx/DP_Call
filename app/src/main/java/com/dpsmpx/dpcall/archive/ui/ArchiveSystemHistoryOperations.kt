@@ -303,6 +303,7 @@ private fun ArchiveActivity.openHistoryRedial(intent:Intent){
 
 private fun ArchiveActivity.closeSystemHistory(){
     clearContactContext()
+    clearPrivateContactNotes()
     activeHistoryScope=null
     activeHistorySource=HistorySource.ALL
     requestedHistoryScope=null
@@ -330,6 +331,13 @@ private fun ArchiveActivity.closeSystemCallLinks(){
 }
 
 @Composable internal fun ArchiveActivity.SystemHistoryDialog(){
+    if(privateNotesOpen){
+        val scope=activeHistoryScope
+        if(scope!=null)PrivateContactNotesDialog(scope,privateNotesRows,privateNotesFailed,busy,
+            onSave=::savePrivateContactNote,onDismiss={if(!busy)clearPrivateContactNotes()},
+            onCancel={operation?.cancel();clearPrivateContactNotes()})
+        return
+    }
     if(contactContextOpen){
         ContactContextDialog(contactContextReport,contactContextFailed,busy,
             onSource={id->
@@ -354,7 +362,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
             protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
             onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
             onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
-            onClearScope={activeHistoryScope=null},onContactContext=::analyzeContactContext,
+            onClearScope={activeHistoryScope=null},onContactContext=::analyzeContactContext,onPrivateNotes=::openPrivateContactNotes,
             onManage={activeHistoryScope=null;unifiedHistory=false},
             onLinks={entry->openSystemCallLinks(entry)},
             onSystemRedial=::redialSystemHistory,onPeerRedial=::redialPeerHistory,
