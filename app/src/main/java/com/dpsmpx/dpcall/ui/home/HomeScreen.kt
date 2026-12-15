@@ -117,6 +117,11 @@ import com.dpsmpx.dpcall.archive.ContactDirectorySearch
 import com.dpsmpx.dpcall.archive.HomeTab
 import com.dpsmpx.dpcall.archive.HomeBlock
 import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.MissedHistoryAttention
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
 import com.dpsmpx.dpcall.data.toPeerHistory
@@ -229,14 +234,18 @@ fun HomeScreen(
     val onboardingShown by appSettings.onboardingShown.collectAsStateWithLifecycle()
     val relayStatus by RelaySignaling.status.collectAsStateWithLifecycle()
     val background by appSettings.backgroundListening.collectAsStateWithLifecycle()
-    val unseenMissed by appSettings.unseenMissed.collectAsStateWithLifecycle()
+    val missedCounter by appSettings.missedCounter.collectAsStateWithLifecycle()
+    val unseenMissed=missedCounter.count
     val storedUpdate by appSettings.availableUpdate.collectAsStateWithLifecycle()
     val update = remember(storedUpdate) { UpdateChecker.pendingUpdate(context, storedUpdate) }
     // Разрешения и ограничения меняются в системных настройках — перечитываем при возврате.
     var resumes by remember { mutableIntStateOf(0) }
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var resumed by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     LifecycleResumeEffect(Unit) {
         resumes++
-        onPauseOrDispose { }
+        resumed=true
+        onPauseOrDispose { resumed=false }
     }
     val pathCheck by PathProbe.result.collectAsStateWithLifecycle()
     val restriction by NetworkRestriction.state.collectAsStateWithLifecycle()
@@ -250,12 +259,32 @@ fun HomeScreen(
     val readiness = remember(relayStatus.online, background, resumes, pathCheck, vendorSetupDone) {
         readinessOf(context, relayStatus.online, background, pathCheck, vendorSetupDone)
     }
-    // Журнал открыт — пропущенные просмотрены.
-    LaunchedEffect(tab, unseenMissed, state.isLoading, state.error, callLogState,historyFilter) {
-        if (tab == HomeTab.RECENT.id && !state.isLoading && state.error == null &&
-            callLogState is CallLogState.Ready && !historyFilter.active && unseenMissed > 0) {
-            appSettings.clearUnseenMissed()
-            CallNotifications.clearMissedCalls(context)
+    // Opening a tab or applying a filter never acknowledges missed calls.
+    val ready=!state.isLoading&&state.error==null&&callLogState is CallLogState.Ready
+    val hasUpdate=update!=null
+    LaunchedEffect(state.missedRequest,tab,ready,resumed,layout,hasUpdate){
+        val request=state.missedRequest?:return@LaunchedEffect
+        if(!MissedHistoryAttention.canNavigate(tab,ready,resumed))return@LaunchedEffect
+        historyQuery=""
+        historyDirection=RecentHistoryFilter.Direction.ALL
+        historyOutcome=PeerHistoryOutcome.MISSED
+        val anchor=MissedHistoryAttention.recentFiltersIndex(layout,hasUpdate)
+        snapshotFlow{recentScroll.layoutInfo.totalItemsCount}.first{it>anchor}
+        recentScroll.scrollToItem(anchor)
+        // Consume only once the intended keyed item is actually in the viewport.
+        snapshotFlow{recentScroll.layoutInfo.visibleItemsInfo.any{it.key==MissedHistoryAttention.FILTERS_KEY}}.first{it}
+        viewModel.completeMissedRequest(request)
+    }
+    val renderedMissed=missedCounter
+    val acknowledgeMissed:()->Unit={
+        val live=viewModel.uiState.value
+        if(MissedHistoryAttention.canAcknowledge(live.tab,!live.isLoading&&live.error==null&&
+                viewModel.callLogState.value is CallLogState.Ready,
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),renderedMissed.count)){
+            val ok=appSettings.acknowledgeUnseenMissed(renderedMissed){
+                CallNotifications.clearMissedCalls(context)
+            }
+            if(!ok)Toast.makeText(context,R.string.home_missed_changed,Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -371,6 +400,7 @@ item(key = "own-code") {
                                     onAdd={viewModel.openAddDialog(it)},filter=historyFilter,visibleIndices=historyIndices,
                                     onQuery={historyQuery=it.take(256)},onDirection={historyDirection=it},onOutcome={historyOutcome=it},
                                     onReset={historyQuery="";historyDirection=RecentHistoryFilter.Direction.ALL;historyOutcome=null},
+                                    unseenMissed=unseenMissed,onAcknowledgeMissed=acknowledgeMissed,
                                     onClear={clearLogSnapshot=it})
                             } else {
                                 homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,

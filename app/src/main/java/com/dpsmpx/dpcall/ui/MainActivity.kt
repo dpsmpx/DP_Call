@@ -16,7 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.app.NotificationManagerCompat
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -27,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.dpsmpx.dpcall.call.CallManager
-import com.dpsmpx.dpcall.call.CallNotifications
 import com.dpsmpx.dpcall.call.ListenService
 import com.dpsmpx.dpcall.call.RelaySignaling
 import com.dpsmpx.dpcall.call.SignalResult
@@ -155,9 +153,11 @@ class MainActivity : ComponentActivity() {
                 val trusted = intent.getStringExtra(EXTRA_INTENT_TOKEN) == AppSettings.get(this).intentToken
                 intent.action = Intent.ACTION_MAIN
                 intent.removeExtra(EXTRA_INTENT_TOKEN)
-                homeViewModel.showCallLog()
-                // Кнопка действия, в отличие от нажатия на само уведомление, его не снимает.
-                if (trusted && code != null) NotificationManagerCompat.from(this).cancel(code, CallNotifications.MISSED_NOTIFICATION_ID)
+                intent.removeExtra(EXTRA_CODE)
+                intent.removeExtra(EXTRA_NAME)
+                intent.data=null
+                // Only our own notification requests missed filtering; opening never marks all as read.
+                homeViewModel.showCallLog(missed=trusted&&!callBack)
                 if (callBack && trusted && code != null && CodeValidator.isValid(code) &&
                     !CallManager.uiState.value.state.isActive
                 ) {

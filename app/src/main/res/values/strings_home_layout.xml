@@ -44,4 +44,6 @@
     <string name="home_history_redial_system">Open dial pad with this number</string>
     <string name="home_history_redial_peer">Open P2P call confirmation</string>
     <string name="home_history_redial_unavailable">History destination changed or is unavailable. No call was started.</string>
+    <string name="home_missed_mark_all">Mark all missed calls as read (%1$d)</string>
+    <string name="home_missed_changed">New missed calls arrived. Review the updated count before marking as read.</string>
 </resources>

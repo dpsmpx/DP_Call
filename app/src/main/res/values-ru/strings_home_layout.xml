@@ -44,4 +44,6 @@
     <string name="home_history_redial_system">Открыть набор этого номера</string>
     <string name="home_history_redial_peer">Открыть подтверждение P2P-вызова</string>
     <string name="home_history_redial_unavailable">Адресат изменился или недоступен. Звонок не начат.</string>
+    <string name="home_missed_mark_all">Отметить все пропущенные как просмотренные (%1$d)</string>
+    <string name="home_missed_changed">Появились новые пропущенные звонки. Проверьте обновлённый счётчик перед подтверждением.</string>
 </resources>
