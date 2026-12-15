@@ -14,7 +14,7 @@ class MissedHistoryAttentionTest{
         val a=MissedCounter.restore(Int.MAX_VALUE);val b=a.incremented()
         assertEquals(Int.MAX_VALUE,b.count);assertNotSame(a,b);assertNull(b.acknowledge(a))
     }
-    @Test fun exactPositiveSnapshotClears(){val a=MissedCounter.restore(2);assertEquals(0,a.acknowledge(a)?.count)}
+    @Test fun exactPositiveSnapshotClears(){val a=MissedCounter.restore(2);assertEquals(0,a.acknowledge(a)!!.count)}
     @Test fun emptyCounterCannotBeAcknowledged(){val a=MissedCounter.restore(0);assertNull(a.acknowledge(a))}
     @Test fun newerEventCannotBeClearedByStaleButton(){
         val a=MissedCounter.restore(2);assertNull(a.incremented().acknowledge(a))

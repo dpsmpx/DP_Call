@@ -22,5 +22,5 @@ object MissedHistoryAttention{
      * DIRECTORY (tools are two items), protected-history shortcut, then filters. */
     fun recentFiltersIndex(layout:HomeLayout,hasUpdate:Boolean):Int=
         2+(if(hasUpdate)1 else 0)+layout.visibleBlocks().takeWhile{it!=HomeBlock.DIRECTORY}
-            .sumOf{if(it==HomeBlock.PHONE_TOOLS)2 else 1}+1
+            .map{if(it==HomeBlock.PHONE_TOOLS)2 else 1}.sum()+1
 }
