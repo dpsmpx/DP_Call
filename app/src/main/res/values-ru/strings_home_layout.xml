@@ -137,4 +137,11 @@
     <string name="home_audio_waveform_scope">Быстрый путь PCM16 WAV; остальные форматы — через декодер устройства. До 2 часов и 512 МиБ декодированного PCM, лимит декодирования 120 с.</string>
     <string name="home_audio_reload">Обновить</string>
     <string name="home_audio_waveform_gaps">Пустые интервалы не содержат декодированных отсчётов; это не измеренная тишина.</string>
+    <string name="home_range_export">Экспорт выбранного фрагмента</string>
+    <string name="home_range_start">Начало (мс)</string>
+    <string name="home_range_end">Конец (мс)</string>
+    <string name="home_range_current">Текущая позиция</string>
+    <string name="home_range_notice">Аудио: только PCM16 WAV, до 64 МиБ на фрагмент. Текст: только полностью входящие реплики с исходными временными метками. Пустые выборки отклоняются.</string>
+    <string name="home_range_export_warning">Экспорт подтверждённого диапазона в незашифрованный файл %1$s. Провайдер может хранить или синхронизировать файл; отмена может оставить неполный файл. Подтвердите экспорт.</string>
+    <string name="home_range_export_failed">Фрагмент недоступен: нет полностью входящих реплик, неподдерживаемый WAV, неверные границы или изменённый источник.</string>
 </resources>

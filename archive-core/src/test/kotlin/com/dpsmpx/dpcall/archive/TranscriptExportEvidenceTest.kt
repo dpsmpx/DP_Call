@@ -41,7 +41,7 @@ class TranscriptExportEvidenceTest{
     }
     @Test fun originalRecognitionNotExported(){
         val edited=TranscriptCorrections.edit(base,0,TaskSourceFingerprint.of(row),"исправлено")
-        for(format in TranscriptExportFormat.entries){
+        for(format in TranscriptExportFormat.transcriptFormats){
             val text=export(format,edited)
             assertTrue(text.contains("исправлено"));assertFalse(text.contains("цитата"))
         }

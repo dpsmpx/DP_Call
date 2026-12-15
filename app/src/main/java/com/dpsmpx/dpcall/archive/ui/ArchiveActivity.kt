@@ -111,7 +111,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var backupSelection by mutableStateOf<BackupSelection?>(null)
     internal var backupPicker:BackupAction?=null
     internal data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long,
-        val analysis:AnalysisExportPlan?=null)
+        val analysis:AnalysisExportPlan?=null,val range:RangeExportPlan?=null)
     internal data class TextExportSelection(val request:TextExportRequest,val uri:Uri)
     internal var textExportPicker:TextExportRequest?=null
     internal var textExportSelection by mutableStateOf<TextExportSelection?>(null)
@@ -300,6 +300,7 @@ class ArchiveActivity : ComponentActivity() {
     internal val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){acceptTextExport(TranscriptExportFormat.JSON,it)}
     internal val srtPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")){acceptTextExport(TranscriptExportFormat.SRT,it)}
     internal val vttPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")){acceptTextExport(TranscriptExportFormat.VTT,it)}
+    internal val wavPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")){acceptTextExport(TranscriptExportFormat.WAV,it)}
     internal val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
     }

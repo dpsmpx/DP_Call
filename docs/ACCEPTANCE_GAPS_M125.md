@@ -21,3 +21,5 @@ M126: implemented current excerpt highlight, optional follow and repeat interval
 M127: encrypted audio bookmarks and on-demand PCM16 WAV peak waveform implemented; compressed audio decoding, physical timing/SAF and full UX-02 acceptance remain pending.
 
 M128: bounded device-decoded PCM waveform with observed-bin coverage implemented. Actual supported codec set, long-recording resource use and ASR decode regression require device acceptance; no claim of universal compressed-format support.
+
+M129: selected-range export implemented for PCM16 WAV and wholly contained transcript cues; compressed audio excerpt export and physical SAF/seek acceptance remain pending.

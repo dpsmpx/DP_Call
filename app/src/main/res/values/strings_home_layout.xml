@@ -137,4 +137,11 @@
     <string name="home_audio_waveform_scope">PCM16 WAV fast path; other formats use the device decoder. Up to 2 hours and 512 MiB decoded PCM, 120 s processing limit for device decoding.</string>
     <string name="home_audio_reload">Reload</string>
     <string name="home_audio_waveform_gaps">Blank bins contain no decoded samples; not measured silence.</string>
+    <string name="home_range_export">Export selected range</string>
+    <string name="home_range_start">Start (ms)</string>
+    <string name="home_range_end">End (ms)</string>
+    <string name="home_range_current">Use playback position</string>
+    <string name="home_range_notice">Audio: PCM16 WAV only, maximum 64 MiB per excerpt. Text: only fully contained utterances; original recording timecodes are retained. Empty selections are rejected.</string>
+    <string name="home_range_export_warning">Export the confirmed range as unencrypted %1$s. The provider may store or sync the file; cancellation can leave an incomplete file. Confirm export.</string>
+    <string name="home_range_export_failed">Range unavailable: no fully contained utterances, unsupported WAV, invalid bounds or changed source.</string>
 </resources>
