@@ -6,9 +6,12 @@ import java.util.UUID
 
 /** Explicit snapshot of identifiers selected by the user, not proof of identity. */
 class HistoryContactScope private constructor(private val peer:String?,private val numbers:Set<String>){
+    val includesPeer:Boolean get()=peer!=null
+    fun matchesPeer(entry:PeerHistoryEntry):Boolean=peer!=null&&entry.code.uppercase(Locale.ROOT)==peer
+    fun matchesSystem(entry:SystemCallEntry):Boolean=entry.number!=null&&entry.number in numbers
     fun matches(row:UnifiedHistoryRow):Boolean=when(row){
-        is UnifiedHistoryRow.Peer->peer!=null&&row.entry.code.uppercase(Locale.ROOT)==peer
-        is UnifiedHistoryRow.System->row.entry.number!=null&&row.entry.number in numbers
+        is UnifiedHistoryRow.Peer->matchesPeer(row.entry)
+        is UnifiedHistoryRow.System->matchesSystem(row.entry)
     }
     companion object{
         fun create(peer:String?,numbers:List<String>):HistoryContactScope?{

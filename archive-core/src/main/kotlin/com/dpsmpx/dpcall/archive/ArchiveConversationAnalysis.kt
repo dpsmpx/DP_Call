@@ -30,6 +30,21 @@ internal class ArchiveConversationAnalysis(
         return RussianConversationNotes.analyze(id,current,check)
     }
 
+    fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport{
+        val check=archiveCancellationCheck(guard,cancelled,"Contact context cancelled")
+        check()
+        val catalog=store.inspectCatalog(check)
+        val system=store.readSystemHistory(check)
+        val links=store.systemCallLinks(check)
+        val peers=if(!scope.includesPeer||recent==null)null else try{
+            ArchivedPeerHistory.view(store.readPeerHistory(check),recent,check)
+        }catch(e:java.util.concurrent.CancellationException){throw e}
+        catch(e:SecurityException){throw e}
+        catch(_:Exception){check();null}
+        return ContactContextSearch.search(scope,system,peers,links,catalog.records,catalog.metadataFailures,
+            read={id->store.readTranscript(id,check)},guard=check).also{check()}
+    }
+
     fun questionConversation(id:UUID,question:String,cancelled:()->Boolean={false}):QuestionReport{
         val check=archiveCancellationCheck(guard,cancelled,"Question cancelled")
         check()

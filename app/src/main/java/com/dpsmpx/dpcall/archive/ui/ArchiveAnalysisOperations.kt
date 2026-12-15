@@ -67,10 +67,41 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.clearQuestion(){
+    clearContactContext()
     questionOpen=false;questionReport=null;questionFailed=false
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     relatedOpen=false;relatedReport=null;relatedFailed=false
 }
+internal fun ArchiveActivity.clearContactContext(){
+    contactContextOpen=false;contactContextReport=null;contactContextFailed=false
+}
+
+internal fun ArchiveActivity.analyzeContactContext(){
+    val active=archive?:return
+    val scope=activeHistoryScope?:return
+    if(busy||!resumed||!showSystemHistory||!unifiedHistory||!active.isAuthorized()||!callsPermitArchive())return
+    val stamp=generation
+    contactContextOpen=true;contactContextReport=null;contactContextFailed=false
+    busy=true;analysisRunning=true
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                val recent=if(scope.includesPeer)try{recentPeerSnapshot()}
+                    catch(e:CancellationException){throw e}
+                    catch(e:SecurityException){throw e}
+                    catch(_:Exception){null}
+                else null
+                active.contactContext(scope,recent){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&contactContextOpen&&activeHistoryScope===scope&&
+                active.isAuthorized()&&callsPermitArchive())contactContextReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&contactContextOpen)contactContextFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
 internal fun ArchiveActivity.findRelated(record:ArchiveRecording,fileQuery:String){
     val active=archive?:return
     if(busy||!resumed||!relatedOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return

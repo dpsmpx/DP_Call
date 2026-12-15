@@ -65,4 +65,12 @@
     <string name="home_peer_remove_favorite">Remove DP contact from favorites</string>
     <string name="home_favorites_empty">No favorites match the current filters.</string>
     <string name="home_favorites_show_all">Show all contacts</string>
+    <string name="home_contact_context_title">Contact topics and conversation notes</string>
+    <string name="home_contact_context_notice">Local extractive snapshot of explicitly associated recordings, independent of history filters. Quotes are candidates, not verified facts. No data is sent or saved by this analysis.</string>
+    <string name="home_contact_context_coverage">Linked recordings: %1$d; visited: %2$d; transcripts analyzed: %3$d; missing: %4$d; failures: %5$d; metadata errors: %6$d.</string>
+    <string name="home_contact_context_limits">Bounded analysis or excerpt selection: results may be incomplete.</string>
+    <string name="home_contact_context_peer_unavailable">P2P history unavailable or conflicting. P2P recordings were not analyzed.</string>
+    <string name="home_contact_context_empty">No matching excerpts in the analyzed recordings.</string>
+    <string name="home_contact_context_source">Open current transcript</string>
+    <string name="home_contact_context_time">Source: %1$s · %2$d s</string>
 </resources>

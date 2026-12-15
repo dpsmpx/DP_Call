@@ -302,6 +302,7 @@ private fun ArchiveActivity.openHistoryRedial(intent:Intent){
 }
 
 private fun ArchiveActivity.closeSystemHistory(){
+    clearContactContext()
     activeHistoryScope=null
     activeHistorySource=HistorySource.ALL
     requestedHistoryScope=null
@@ -329,6 +330,16 @@ private fun ArchiveActivity.closeSystemCallLinks(){
 }
 
 @Composable internal fun ArchiveActivity.SystemHistoryDialog(){
+    if(contactContextOpen){
+        ContactContextDialog(contactContextReport,contactContextFailed,busy,
+            onSource={id->
+                if(!busy&&resumed&&archive?.isAuthorized()==true&&callsPermitArchive()){
+                    closeSystemHistory()
+                    navigateRelated(id,null)
+                }
+            },onDismiss={if(!busy)clearContactContext()},onCancel={operation?.cancel();clearContactContext()})
+        return
+    }
     ArchiveSystemHistoryDialog(historyPreview,systemHistory,historyDirectory,historyLinkCounts,
         unifiedHistory,historyContactsUnavailable,historyAdded,busy,
         canScan={ExperimentalDialer.isHeld(this@SystemHistoryDialog)},onScan=::scanSystemHistory,
@@ -343,7 +354,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
             protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
             onPeerPlayback={record->closeSystemHistory();openPlayback(record)},
             onPeerTranscript={record->closeSystemHistory();loadTranscript(record)},
-            onClearScope={activeHistoryScope=null},
+            onClearScope={activeHistoryScope=null},onContactContext=::analyzeContactContext,
             onManage={activeHistoryScope=null;unifiedHistory=false},
             onLinks={entry->openSystemCallLinks(entry)},
             onSystemRedial=::redialSystemHistory,onPeerRedial=::redialPeerHistory,

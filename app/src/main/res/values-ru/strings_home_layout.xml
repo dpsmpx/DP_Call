@@ -65,4 +65,12 @@
     <string name="home_peer_remove_favorite">Убрать DP-контакт из избранного</string>
     <string name="home_favorites_empty">Нет избранных контактов, соответствующих фильтрам.</string>
     <string name="home_favorites_show_all">Показать все контакты</string>
+    <string name="home_contact_context_title">Темы и конспект разговоров контакта</string>
+    <string name="home_contact_context_notice">Локальная выборка из явно связанных записей, независимо от фильтров истории. Цитаты — кандидаты, а не проверенные факты. Анализ не отправляет и не сохраняет данные.</string>
+    <string name="home_contact_context_coverage">Связанных записей: %1$d; просмотрено: %2$d; расшифровок проанализировано: %3$d; отсутствует: %4$d; ошибок: %5$d; ошибок метаданных: %6$d.</string>
+    <string name="home_contact_context_limits">Ограниченный анализ или выборка цитат: результаты могут быть неполными.</string>
+    <string name="home_contact_context_peer_unavailable">История P2P недоступна или противоречива. Записи P2P не анализировались.</string>
+    <string name="home_contact_context_empty">В проанализированных записях нет подходящих цитат.</string>
+    <string name="home_contact_context_source">Открыть текущую расшифровку</string>
+    <string name="home_contact_context_time">Источник: %1$s · %2$d с</string>
 </resources>
