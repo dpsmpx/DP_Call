@@ -248,6 +248,13 @@ class AuthorizedArchive(
     fun analyzeTemplate(id:UUID,template:ConversationAnalysisTemplate,cancelled:()->Boolean={false}):ConversationNotes=
         analysis.analyzeTemplate(id,template,cancelled)
 
+    fun prepareAnalysisExport(record:ArchiveRecording,template:ConversationAnalysisTemplate,report:ConversationNotes,
+        format:TranscriptExportFormat,cancelled:()->Boolean={false}):AnalysisExportPlan=
+        analysis.prepareAnalysisExport(record,template,report,format,cancelled)
+
+    fun resolveAnalysisExport(plan:AnalysisExportPlan,cancelled:()->Boolean={false}):ByteArray=
+        analysis.resolveAnalysisExport(plan,cancelled)
+
     fun currentNoteSource(record:ArchiveRecording,note:ConversationNote,cancelled:()->Boolean={false}):Boolean=
         analysis.currentNoteSource(record,note,cancelled)
 

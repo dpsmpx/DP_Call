@@ -117,4 +117,6 @@
     <string name="home_analysis_organization">Organization mentions (candidates)</string>
     <string name="home_analysis_entities">People and organizations</string>
     <string name="home_analysis_entities_notice">Literal mentions from explicit phrases only, not verified identities. Lowercase or ambiguous names may be missed. Contacts are not changed.</string>
+    <string name="home_analysis_export">Export analysis</string>
+    <string name="home_analysis_export_warning">Export the selected analysis as unencrypted %1$s. Includes candidate quotes, source recording ID and timecodes, not the full transcript. The destination provider may store or sync the file; cancellation can leave an incomplete file. Confirm export.</string>
 </resources>

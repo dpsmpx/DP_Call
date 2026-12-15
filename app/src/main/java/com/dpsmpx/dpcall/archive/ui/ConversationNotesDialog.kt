@@ -31,11 +31,13 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     saved:List<SavedAnalysisTemplate>?,savedFailed:Boolean,onRefresh:()->Unit,
     onSave:(SavedAnalysisTemplate?,AnalysisTemplateDraft?)->Unit,
     onAnalyze:(ConversationAnalysisTemplate)->Unit,onClear:()->Unit,onOpen:(ConversationNote)->Unit,
+    onExport:(ConversationAnalysisTemplate,ConversationNotes,TranscriptExportFormat)->Unit,
     onCancel:()->Unit,onDismiss:()->Unit){
     var selected by remember{mutableStateOf(ConversationAnalysisTemplate.ALL.kinds)}
     var kind by remember(report){mutableStateOf<NoteKind?>(null)}
     var menu by remember{mutableStateOf(false)}
     var savedMenu by remember{mutableStateOf(false)}
+    var exportMenu by remember{mutableStateOf(false)}
     var editing by remember{mutableStateOf<SavedAnalysisTemplate?>(null)}
     var naming by remember{mutableStateOf(false)}
     var deleting by remember{mutableStateOf<SavedAnalysisTemplate?>(null)}
@@ -116,6 +118,18 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                         selected.sortedBy{it.ordinal}.forEach{item->
                             DropdownMenuItem(text={Text(stringResource(noteLabel(item))+" ("+report.notes.count{it.kind==item}+")")},
                                 onClick={kind=item;menu=false})
+                        }
+                    }
+                }
+                Box{
+                    TextButton(enabled=!running&&report.notes.isNotEmpty(),onClick={exportMenu=true}){
+                        Text(stringResource(R.string.home_analysis_export))
+                    }
+                    DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
+                        TranscriptExportFormat.entries.forEach{format->
+                            DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={
+                                exportMenu=false;onExport(ConversationAnalysisTemplate(selected),report,format)
+                            })
                         }
                     }
                 }

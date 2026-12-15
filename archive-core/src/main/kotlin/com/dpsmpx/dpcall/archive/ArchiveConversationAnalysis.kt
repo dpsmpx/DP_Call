@@ -36,6 +36,24 @@ internal class ArchiveConversationAnalysis(
         return template.select(RussianConversationNotes.analyze(id,current,check),current,check).also{check()}
     }
 
+    fun prepareAnalysisExport(record:ArchiveRecording,template:ConversationAnalysisTemplate,report:ConversationNotes,
+        format:TranscriptExportFormat,cancelled:()->Boolean={false}):AnalysisExportPlan{
+        val check=archiveCancellationCheck(guard,cancelled,"Analysis export cancelled")
+        check()
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        val current=analyzeTemplate(record.id,template,cancelled)
+        require(current==report){"Analysis changed"}
+        return AnalysisExport.prepare(current,template,format,check).also{check()}
+    }
+
+    fun resolveAnalysisExport(plan:AnalysisExportPlan,cancelled:()->Boolean={false}):ByteArray{
+        val check=archiveCancellationCheck(guard,cancelled,"Analysis export cancelled")
+        check()
+        require(store.inspectCatalog(check).records.count{it.id==plan.recordingId}==1)
+        val current=analyzeTemplate(plan.recordingId,plan.template,cancelled)
+        return AnalysisExport.resolve(plan,current,check).also{check()}
+    }
+
     fun currentNoteSource(record:ArchiveRecording,note:ConversationNote,cancelled:()->Boolean={false}):Boolean{
         val check=archiveCancellationCheck(guard,cancelled,"Note source cancelled")
         check()

@@ -47,7 +47,7 @@ object TranscriptExport{
         }
         guard();out.flush();guard()
     }
-    private fun markdown(text:String):String=buildString{
+    internal fun markdown(text:String):String=buildString{
         for(ch in text){
             if(ch.code==96||ch in "\\*_{}[]<>()#+-.!|~&")append('\\')
             append(ch)
@@ -57,7 +57,7 @@ object TranscriptExport{
         val seconds=ms/1000
         return java.lang.String.format(java.util.Locale.ROOT,"%02d:%02d:%02d.%03d",seconds/3600,seconds/60%60,seconds%60,ms%1000)
     }
-    private fun quoted(out:Writer,text:String,guard:()->Unit){
+    internal fun quoted(out:Writer,text:String,guard:()->Unit){
         guard();out.write("\"")
         for((i,ch) in text.withIndex()){
             if(i%1024==0)guard()

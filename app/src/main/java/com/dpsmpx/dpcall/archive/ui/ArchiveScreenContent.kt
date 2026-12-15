@@ -291,6 +291,7 @@ import kotlinx.coroutines.sync.withLock
                             onAnalyze={template->analyzeConversation(record,template)},
                             onClear={conversationNotes=null;notesSourceChanged=false},
                             onOpen={note->openConversationNote(record,note)},
+                            onExport={template,report,format->chooseAnalysisExport(record,template,report,format)},
                             onCancel={operation?.cancel()},onDismiss=::clearQuestion)
                         Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                         val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}

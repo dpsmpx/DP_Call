@@ -98,7 +98,8 @@ class ArchiveActivity : ComponentActivity() {
     internal var status by mutableStateOf<Int?>(null)
     internal var backupSelection by mutableStateOf<BackupSelection?>(null)
     internal var backupPicker:BackupAction?=null
-    internal data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long)
+    internal data class TextExportRequest(val id:UUID,val format:TranscriptExportFormat,val root:String,val issued:Long,
+        val analysis:AnalysisExportPlan?=null)
     internal data class TextExportSelection(val request:TextExportRequest,val uri:Uri)
     internal var textExportPicker:TextExportRequest?=null
     internal var textExportSelection by mutableStateOf<TextExportSelection?>(null)

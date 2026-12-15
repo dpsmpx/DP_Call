@@ -92,6 +92,40 @@ internal fun ArchiveActivity.chooseTextExport(record:ArchiveRecording,format:Tra
         }
     }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
 }
+internal fun ArchiveActivity.chooseAnalysisExport(record:ArchiveRecording,template:ConversationAnalysisTemplate,
+    report:ConversationNotes,format:TranscriptExportFormat){
+    val active=archive?:return
+    if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+        selectedTranscript?.first!=record||conversationNotes!=report||textExportPicker!=null||backupPicker!=null)return
+    val stamp=generation
+    busy=true;analysisRunning=true;status=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        var plan:AnalysisExportPlan?=null
+        try{
+            plan=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.prepareAnalysisExport(record,template,report,format){!job.isActive||!callsPermitArchive()}
+            }}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        val prepared=plan?:return@launch
+        if(stamp!=generation||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+            conversationNotes!=report||selectedTranscript?.first!=record||textExportPicker!=null||backupPicker!=null)return@launch
+        val request=TextExportRequest(record.id,format,vault.archiveRoot.absolutePath,SystemClock.elapsedRealtime(),prepared)
+        // The handoff contains only a category selection, identifier and digest.
+        lock()
+        textExportPicker=request
+        try{
+            val name="DP_Call_analysis."+format.extension
+            when(format){
+                TranscriptExportFormat.TXT->textPicker.launch(name)
+                TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
+                TranscriptExportFormat.JSON->jsonPicker.launch(name)
+            }
+        }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
+    }
+}
 private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
     val active=archive?:return
     if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||textExportSelection!=selection)return
@@ -108,9 +142,28 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
             withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
                 val cancelled={!job.isActive||!callsPermitArchive()||!active.isAuthorized()}
                 if(cancelled())throw CancellationException("Export cancelled")
-                requireNotNull(active.transcript(request.id))
-                (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192).use{
-                    active.exportTranscript(request.id,request.format,it,cancelled)
+                val plan=request.analysis
+                if(plan!=null){
+                    require(plan.recordingId==request.id&&plan.format==request.format)
+                    // Resolve before touching destination; no stale report is written.
+                    val bytes=active.resolveAnalysisExport(plan,cancelled)
+                    try{
+                        if(cancelled())throw CancellationException("Export cancelled")
+                        (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).use{out->
+                            var offset=0
+                            while(offset<bytes.size){
+                                if(cancelled())throw CancellationException("Export cancelled")
+                                val n=minOf(8192,bytes.size-offset);out.write(bytes,offset,n);offset+=n
+                            }
+                            if(cancelled())throw CancellationException("Export cancelled")
+                            out.flush()
+                        }
+                    }finally{bytes.fill(0)}
+                }else{
+                    requireNotNull(active.transcript(request.id))
+                    (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192).use{
+                        active.exportTranscript(request.id,request.format,it,cancelled)
+                    }
                 }
                 if(cancelled())throw CancellationException("Export cancelled")
             }}
@@ -123,5 +176,6 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
 @Composable internal fun ArchiveActivity.TextExportControls(){
     val selection=textExportSelection?:return
     ArchiveTextExportControls(selection.request.format.extension,unlocked,busy,awaitingCredential,
+        analysis=selection.request.analysis!=null,
         onExport={runTextExport(selection)},onCancel={textExportSelection=null})
 }
