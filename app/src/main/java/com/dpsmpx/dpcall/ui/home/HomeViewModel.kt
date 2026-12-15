@@ -48,6 +48,7 @@ data class HomeUiState(
     val incomingError: String? = null,
     /** 0 — контакты, 1 — журнал. */
     val tab: Int = HomeTab.RECENT.id,
+    val missedRequest:Long?=null,
     /** Код, полученный сканированием или из «Поделиться»: карточка «Позвонить / Сохранить». */
     val foundCode: String? = null
 )
@@ -76,11 +77,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(tab: Int) {
-        if (HomeTab.fromId(tab) != null) _uiState.update { it.copy(tab = tab) }
+        if (HomeTab.fromId(tab) != null) _uiState.update { it.copy(tab=tab,missedRequest=null) }
     }
 
-    /** Пропущенные из уведомления: открываем сразу журнал. */
-    fun showCallLog() = selectTab(1)
+    private var missedSequence=0L
+    /** Notification navigation is transient and independent of visual tab order. */
+    fun showCallLog(missed:Boolean=false){
+        val request=if(missed)++missedSequence else null
+        _uiState.update{it.copy(tab=HomeTab.RECENT.id,missedRequest=request)}
+    }
+
+    fun completeMissedRequest(expected:Long){
+        _uiState.update{if(it.missedRequest==expected)it.copy(missedRequest=null)else it}
+    }
 
     private val _uiState = MutableStateFlow(HomeUiState(tab = AppSettings.get(application).homeLayout.value.start.id))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()

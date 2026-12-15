@@ -33,7 +33,7 @@ internal fun HomeNavigation(
                         if(entry==HomeTab.CONTACTS){
                             Text(if(contactCount==0)stringResource(R.string.contacts)
                                 else stringResource(R.string.contacts_count,contactCount))
-                        }else if(unseenMissed>0&&tab!=HomeTab.RECENT.id){
+                        }else if(unseenMissed>0){
                             Text(stringResource(R.string.call_log_missed_count,unseenMissed),
                                 color=MaterialTheme.colorScheme.error)
                         }else Text(stringResource(R.string.call_log))

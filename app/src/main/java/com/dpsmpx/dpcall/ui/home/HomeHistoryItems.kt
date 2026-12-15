@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
 import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.MissedHistoryAttention
 import com.dpsmpx.dpcall.archive.HistorySource
 import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
@@ -141,7 +142,8 @@ internal fun LazyListScope.homeHistoryItems(
     callLogKeys: List<String>, onCall: (Contact) -> Unit, onKnownCall: (Contact) -> Unit, onAdd: (String) -> Unit,
     filter:RecentHistoryFilter,visibleIndices:List<Int>,onQuery:(String)->Unit,
     onDirection:(RecentHistoryFilter.Direction)->Unit,onOutcome:(PeerHistoryOutcome?)->Unit,
-    onReset:()->Unit,onClear: (RecentHistorySelection<CallLogEntry>) -> Unit
+    onReset:()->Unit,unseenMissed:Int,onAcknowledgeMissed:()->Unit,
+    onClear: (RecentHistorySelection<CallLogEntry>) -> Unit
 ) {
     item(key="protected-history"){
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -161,8 +163,15 @@ internal fun LazyListScope.homeHistoryItems(
                 modifier=Modifier.fillMaxWidth().padding(vertical=24.dp))
         }
     }else {
-        item(key="recent-filters"){
-            HomeRecentFilters(filter,visibleIndices.size,callLog.size,onQuery,onDirection,onOutcome,onReset)
+        item(key=MissedHistoryAttention.FILTERS_KEY){
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                HomeRecentFilters(filter,visibleIndices.size,callLog.size,onQuery,onDirection,onOutcome,onReset)
+                if(unseenMissed>0){
+                    TextButton(onClick=onAcknowledgeMissed,modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.home_missed_mark_all,unseenMissed))
+                    }
+                }
+            }
         }
     }
     if(callLogState !is CallLogState.Ready)return
