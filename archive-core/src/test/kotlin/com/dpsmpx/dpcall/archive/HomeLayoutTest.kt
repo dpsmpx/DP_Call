@@ -29,7 +29,7 @@ class HomeLayoutTest{
     @Test fun v2MigrationRetainsNewOptions(){
         assertEquals(HomeLayout(bottomNavigation=false,showAddContact=false),HomeLayout.decode("2:1:1:0:1:1:0:0"))
     }
-    @Test fun encodeUsesVersionThree(){assertTrue(HomeLayout().encode().startsWith("3:"))}
+    @Test fun encodeUsesVersionFour(){assertTrue(HomeLayout().encode().startsWith("4:"))}
     @Test fun allBlockOrdersCompleteAndDistinct(){
         val orders=HomeBlockOrder.entries
         assertEquals(6,orders.map{it.blocks}.toSet().size)

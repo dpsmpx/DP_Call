@@ -46,4 +46,10 @@
     <string name="home_history_redial_unavailable">History destination changed or is unavailable. No call was started.</string>
     <string name="home_missed_mark_all">Mark all missed calls as read (%1$d)</string>
     <string name="home_missed_changed">New missed calls arrived. Review the updated count before marking as read.</string>
+    <string name="home_layout_show_recent_tab">Show recent calls tab</string>
+    <string name="home_layout_show_contacts_tab">Show contacts tab</string>
+    <string name="home_layout_tab_visibility_hint">Hidden tabs remain available in the sections menu. The start section and missed-call shortcuts still work.</string>
+    <string name="home_layout_sections">Sections</string>
+    <string name="home_layout_sections_missed">Missed: %1$d</string>
+    <string name="home_layout_current_section">Current</string>
 </resources>
