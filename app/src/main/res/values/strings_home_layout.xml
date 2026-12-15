@@ -73,4 +73,14 @@
     <string name="home_contact_context_empty">No matching excerpts in the analyzed recordings.</string>
     <string name="home_contact_context_source">Open current transcript</string>
     <string name="home_contact_context_time">Source: %1$s · %2$d s</string>
+    <string name="home_private_notes_title">Private contact notes</string>
+    <string name="home_private_notes_hint">Notes belong to the exact selected DP code or phone number, not a name or changing group. Stored only in the encrypted archive. Do not record secrets unnecessarily.</string>
+    <string name="home_private_notes_pick">Select an identifier</string>
+    <string name="home_private_notes_text">Your note</string>
+    <string name="home_private_notes_limit">Maximum 4096 UTF-8 bytes (%1$d used).</string>
+    <string name="home_private_notes_remove">Delete note</string>
+    <string name="home_private_notes_confirm_remove">Delete this saved note? This does not change call history or contacts.</string>
+    <string name="home_private_notes_error">Notes could not be loaded or saved. Close and reopen before retrying.</string>
+    <string name="home_private_notes_saved">Saved note exists</string>
+    <string name="home_private_notes_discard">Discard unsaved changes?</string>
 </resources>

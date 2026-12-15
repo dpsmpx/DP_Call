@@ -16,6 +16,27 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
     private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
     private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
 
+    private val notesContext="dp-call-archive-v1:private-contact-notes".toByteArray(Charsets.UTF_8)
+    fun readContactNotes(guard:()->Unit):List<PrivateContactNote>{
+        guard()
+        val file=root.resolve("contact-notes.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>PrivateContactNotesCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid contact notes file")
+        return io.read(file,notesContext,PrivateContactNotesCodec.MAX_BYTES,guard){
+            PrivateContactNotesCodec.read(it,guard)
+        }
+    }
+    fun updateContactNote(key:PrivateContactNoteKey,expected:PrivateContactNote?,text:String?,guard:()->Unit):List<PrivateContactNote>{
+        val current=readContactNotes(guard)
+        val next=PrivateContactNotes.update(current,key,expected,text,guard)
+        if(next==current)return current
+        io.write(root.resolve("contact-notes.enc"),".contact-notes-",notesContext,PrivateContactNotesCodec.MAX_BYTES,guard){
+            PrivateContactNotesCodec.write(next,it,guard)
+        }
+        return next
+    }
+
     fun readTasks(guard:()->Unit):PrivateTaskLedger{
         guard()
         val file=root.resolve("tasks.enc")

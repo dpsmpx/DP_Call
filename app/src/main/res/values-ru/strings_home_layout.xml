@@ -73,4 +73,14 @@
     <string name="home_contact_context_empty">В проанализированных записях нет подходящих цитат.</string>
     <string name="home_contact_context_source">Открыть текущую расшифровку</string>
     <string name="home_contact_context_time">Источник: %1$s · %2$d с</string>
+    <string name="home_private_notes_title">Личные заметки контакта</string>
+    <string name="home_private_notes_hint">Заметка относится к конкретному DP-коду или номеру, а не имени или изменяемой группе. Хранится только в зашифрованном архиве. Не записывайте секреты без необходимости.</string>
+    <string name="home_private_notes_pick">Выберите идентификатор</string>
+    <string name="home_private_notes_text">Ваша заметка</string>
+    <string name="home_private_notes_limit">Не более 4096 байт UTF-8 (использовано %1$d).</string>
+    <string name="home_private_notes_remove">Удалить заметку</string>
+    <string name="home_private_notes_confirm_remove">Удалить эту сохранённую заметку? История звонков и контакты не изменятся.</string>
+    <string name="home_private_notes_error">Не удалось загрузить или сохранить заметки. Закройте и откройте повторно.</string>
+    <string name="home_private_notes_saved">Есть сохранённая заметка</string>
+    <string name="home_private_notes_discard">Отменить несохранённые изменения?</string>
 </resources>
