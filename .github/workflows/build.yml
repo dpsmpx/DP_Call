@@ -146,6 +146,7 @@ jobs:
           python3 scripts/test-llm-device-acceptance.py
           python3 scripts/test-verify-string-resources.py
           python3 scripts/test-measure-apk-size.py
+          python3 scripts/test-license-audit.py
           python3 scripts/verify-string-resources.py --res app/src/main/res
 
       - name: Unit tests and lint
@@ -256,6 +257,23 @@ jobs:
             echo "prerelease=${prerelease}"
             echo "notes=${notes}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Audit packaged license coverage
+        run: |
+          mkdir -p build/license-audit
+          python3 scripts/license-audit.py \
+            --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
+            --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
+            --commit "$(git rev-parse HEAD)" --output build/license-audit/LICENSE_AUDIT.json \
+            > build/license-audit/LICENSE_AUDIT.txt
+          cat build/license-audit/LICENSE_AUDIT.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload license audit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: license-audit
+          path: build/license-audit/*
+          if-no-files-found: error
 
       - name: Measure APK and DEX sizes
         run: |

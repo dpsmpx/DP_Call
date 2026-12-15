@@ -1,4 +1,14 @@
 import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.file.DirectoryProperty
+import javax.xml.parsers.DocumentBuilderFactory
+import java.util.zip.ZipFile
+import java.util.Locale
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -305,6 +315,174 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
+}
+
+// Build-specific offline About inventory. Maven metadata is descriptive, not a legal
+// certification; missing declarations remain explicitly unverified.
+abstract class GenerateAboutNotices : DefaultTask() {
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+}
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    val capital=variant.name.replaceFirstChar{it.uppercaseChar()}
+    val runtime=configurations.named(variant.name+"RuntimeClasspath")
+    val tor=variant.productFlavors.any{it.second=="tor"}
+    val task=tasks.register<GenerateAboutNotices>("generate"+capital+"AboutNotices") {
+        destination.set(layout.buildDirectory.dir("generated/about/"+variant.name))
+        // Track the actual artifact set. Do not query unchanged Maven metadata
+        // or redownload native artifacts on every incremental build.
+        inputs.files(runtime,webrtcOriginal)
+        if(tor)inputs.files(torNative)
+        inputs.files(rootProject.file("LICENSE"),rootProject.file("LICENSES/MIT-DP-Call.txt"),
+            rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream"))
+        if(tor)inputs.file(file("src/tor/TOR-ANDROID-LICENSE"))
+        inputs.property("aboutVariant",variant.name)
+        inputs.property("experimentalLlm",experimentalLlm)
+        inputs.property("runtimeComponents",runtime.map{cfg->cfg.incoming.resolutionResult.allComponents
+            .map{it.id.displayName}.sorted()})
+        doLast {
+            val root=destination.get().asFile
+            root.deleteRecursively();root.mkdirs()
+            val about=root.resolve("about");about.mkdirs()
+            val modules=runtime.get().incoming.resolutionResult.allComponents
+                .mapNotNull{it.id as? ModuleComponentIdentifier}
+                .distinctBy{it.displayName}.sortedBy{it.displayName}
+            val poms=project.dependencies.createArtifactResolutionQuery()
+                .forComponents(modules)
+                .withArtifacts(MavenModule::class.java,MavenPomArtifact::class.java).execute()
+            val licenses=mutableMapOf<String,String>()
+            val factory=DocumentBuilderFactory.newInstance().apply{
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)
+                setFeature("http://xml.org/sax/features/external-general-entities",false)
+                setFeature("http://xml.org/sax/features/external-parameter-entities",false)
+                isExpandEntityReferences=false
+            }
+            for(component in poms.resolvedComponents){
+                val pom=component.getArtifacts(MavenPomArtifact::class.java)
+                    .filterIsInstance<ResolvedArtifactResult>().firstOrNull()?.file?:continue
+                val declared=runCatching{
+                    require(pom.length()<=2L*1024*1024)
+                    val doc=factory.newDocumentBuilder().parse(pom)
+                    val children=doc.documentElement.childNodes
+                    val node=(0 until children.length).map{children.item(it)}
+                        .filterIsInstance<org.w3c.dom.Element>().firstOrNull{it.tagName=="licenses"}
+                    if(node==null)emptyList() else {
+                        val entries=node.getElementsByTagName("license")
+                        (0 until entries.length).mapNotNull { i ->
+                            val item=entries.item(i) as org.w3c.dom.Element
+                            val name=item.getElementsByTagName("name").item(0)?.textContent?.trim().orEmpty()
+                            val url=item.getElementsByTagName("url").item(0)?.textContent?.trim().orEmpty()
+                            listOf(name,url).filter{it.isNotBlank()}.joinToString(" — ").take(1024).ifBlank{null}
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                if(declared.isNotEmpty())licenses[component.id.displayName]=declared.joinToString("; ")
+            }
+            fun fallback(id:ModuleComponentIdentifier):String?=when{
+                id.group.startsWith("androidx.")->"Apache-2.0 (AndroidX project)"
+                id.group=="org.jetbrains.kotlin"||id.group=="org.jetbrains.kotlinx"->"Apache-2.0 (Kotlin project)"
+                id.group=="com.squareup.okhttp3"||id.group=="com.squareup.okio"->"Apache-2.0 (Square project)"
+                id.group=="com.alphacephei"&&id.module=="vosk-android"->"Apache-2.0 (Vosk API)"
+                id.group=="com.google.zxing"||id.group=="com.journeyapps"->"Apache-2.0 (ZXing project)"
+                else->null
+            }
+            about.resolve("maven.txt").writeText(buildString{
+                appendLine("Resolved runtime module graph — "+variant.name)
+                appendLine("POM declarations; fallback project attribution where explicit. Missing metadata is not a license grant.")
+                for(id in modules){
+                    appendLine();appendLine(id.displayName)
+                    appendLine(licenses[id.displayName]?:fallback(id)?.let{"UNVERIFIED POM — "+it}?:"UNVERIFIED — no direct license metadata")
+                }
+                appendLine();appendLine("Local / repacked artifacts (not represented by Maven component IDs):")
+                appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")
+                appendLine("carrier/mobile"+(if(tor)"-tor" else "")+".aar — see carrier-licenses.txt for actual Go dependency notices")
+                if(tor)appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
+                if(experimentalLlm&&variant.buildType=="debug")appendLine("llama.cpp / ggml — MIT; pinned experimental native backend, see llama-LICENSE.txt")
+            })
+            about.resolve("coverage.tsv").bufferedWriter().use{out->
+                out.appendLine("kind\tcomponent\tstatus")
+                for(id in modules)out.appendLine("maven\t"+id.displayName+"\t"+
+                    (if(id.displayName in licenses)"POM_DECLARED" else "UNVERIFIED_POM"))
+            }
+            // Exact source notices from repository and already resolved binary archives.
+            rootProject.file("LICENSE").copyTo(about.resolve("project-GPL-3.0.txt"),overwrite=true)
+            rootProject.file("LICENSES/MIT-DP-Call.txt").copyTo(about.resolve("historical-MIT.txt"),overwrite=true)
+            rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream").copyTo(about.resolve("getstream.txt"),overwrite=true)
+            if(tor)file("src/tor/TOR-ANDROID-LICENSE").copyTo(about.resolve("tor-wrapper.txt"),overwrite=true)
+            val binaryFiles=(runtime.get().incoming.artifacts.artifactFiles.files+
+                webrtcOriginal.files+(if(tor)torNative.files else emptySet())).filter{it.isFile&&(it.extension=="aar"||it.extension=="jar")}
+                .sortedBy{it.name}
+            var copied=0L
+            val limit=16L*1024*1024
+            val temp=temporaryDir
+            val coverage=about.resolve("coverage.tsv")
+            coverage.appendText("native\tWebRTC bundled native third-party notices\tREVIEW_REQUIRED\n"+
+                "native\tVosk and JNA bundled native third-party notices\tREVIEW_REQUIRED\n"+
+                "native\tGo runtime and gomobile generated binding graph\tREVIEW_REQUIRED\n")
+            if(tor)coverage.appendText("native\tTor Android native dependencies and bridges\tREVIEW_REQUIRED\n")
+            if(experimentalLlm&&variant.buildType=="debug")coverage.appendText("native\tllama.cpp and ggml native third-party notices\tREVIEW_REQUIRED\n")
+            about.resolve("binary-notices.txt").bufferedWriter().use{out->
+                out.appendLine("Original LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files, including nested AAR classes.jar and libs/*.jar.")
+                val seen=HashSet<String>()
+                fun scan(binary:File,label:String,depth:Int):Int{
+                    var found=0
+                    ZipFile(binary).use{zip->
+                        for(entry in zip.entries().asSequence().filter{!it.isDirectory}.sortedBy{it.name}){
+                            val n=entry.name.substringAfterLast('/').uppercase(Locale.ROOT)
+                            val entryLabel=label+" / "+entry.name
+                            val notice=n.startsWith("LICENSE")||n.startsWith("NOTICE")||n.startsWith("COPYING")||
+                                n.startsWith("COPYRIGHT")||n.startsWith("THIRD_PARTY")||n=="PATENTS"||n=="AUTHORS"||
+                                n=="AL2.0"||n=="LGPL2.1"||n=="DEPENDENCIES"
+                            if(notice){
+                                if(entry.size !in 1L..(2L*1024*1024)){
+                                    out.appendLine("UNVERIFIED — empty or oversized notice: "+entryLabel)
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_SIZE\n")
+                                    continue
+                                }
+                                val bytes=zip.getInputStream(entry).use{it.readNBytes((entry.size+1).toInt())}
+                                require(bytes.size.toLong()==entry.size)
+                                val digest=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
+                                out.appendLine();out.appendLine(entryLabel)
+                                if(digest in seen){
+                                    out.appendLine("Identical notice already included; SHA-256 "+digest)
+                                }else if(entry.size>limit-copied){
+                                    out.appendLine("UNVERIFIED — notice exceeds aggregate limit")
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_LIMIT\n")
+                                    continue
+                                }else{
+                                    seen.add(digest);copied+=bytes.size
+                                    out.appendLine("SHA-256 "+digest);out.appendLine(String(bytes,Charsets.UTF_8))
+                                }
+                                found++
+                            }else if(depth==0&&entry.name.endsWith(".jar",ignoreCase=true)){
+                                if(entry.size !in 1L..(128L*1024*1024)){
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_NESTED_SIZE\n");continue
+                                }
+                                val nested=File.createTempFile("about-nested-",".jar",temp)
+                                try{
+                                    zip.getInputStream(entry).use{input->
+                                        nested.outputStream().use{target->
+                                            val buffer=ByteArray(32768)
+                                            var count=0L
+                                            while(true){
+                                                val read=input.read(buffer);if(read<0)break
+                                                count+=read;require(count<=entry.size);target.write(buffer,0,read)
+                                            }
+                                            require(count==entry.size)
+                                        }
+                                    }
+                                    found+=scan(nested,entryLabel,depth+1)
+                                }finally{nested.delete()}
+                            }
+                        }
+                    }
+                    coverage.appendText("binary\t"+label+"\t"+(if(found>0)"NOTICE_FOUND" else "NO_EMBEDDED_NOTICE")+"\n")
+                    return found
+                }
+                for(binary in binaryFiles)scan(binary,binary.name,0)
+            }
+        }
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task,GenerateAboutNotices::destination)
 }
 
 val webrtcPatchDir = layout.buildDirectory.dir("webrtc-java-patch")

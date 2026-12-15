@@ -20,7 +20,8 @@ import com.dpsmpx.dpcall.archive.*
 internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durationMs:Int,rows:List<AudioBookmark>?,
     wave:AudioWaveform?,busy:Boolean,failed:Boolean,waveFailed:Boolean,onReload:()->Unit,onWaveform:()->Unit,
     onSave:(AudioBookmark?,AudioBookmarkDraft?)->Unit,onSeek:(Int)->Unit,
-    onExport:(AudioExportRange,TranscriptExportFormat)->Unit,onDismiss:()->Unit){
+    onExport:(AudioExportRange,TranscriptExportFormat)->Unit,onDismiss:()->Unit,
+    silence:SilenceMap?,silenceFailed:Boolean,onSilence:()->Unit){
     var editing by remember(record.id){mutableStateOf<AudioBookmark?>(null)}
     var naming by remember(record.id){mutableStateOf(false)}
     var deleting by remember(record.id){mutableStateOf<AudioBookmark?>(null)}
@@ -58,6 +59,9 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
                     drawLine(cursor,Offset(x,0f),Offset(x,size.height),strokeWidth=2f)
                 }
             }
+            TextButton(enabled=!busy&&DecodedWaveformAccumulator.supportedDuration(durationMs.toLong()),onClick=onSilence){Text(stringResource(R.string.home_silence_scan))}
+            if(silenceFailed)Text(stringResource(R.string.home_silence_failed),color=MaterialTheme.colorScheme.error)
+            silence?.let{Text(stringResource(R.string.home_silence_result,it.intervals.size),style=MaterialTheme.typography.bodySmall)}
             TextButton(enabled=!busy&&durationMs>0,onClick={rangeOpen=true}){Text(stringResource(R.string.home_range_export))}
             Text(stringResource(R.string.home_audio_bookmarks),style=MaterialTheme.typography.titleSmall)
             if(failed)Text(stringResource(R.string.home_audio_bookmark_error),color=MaterialTheme.colorScheme.error)

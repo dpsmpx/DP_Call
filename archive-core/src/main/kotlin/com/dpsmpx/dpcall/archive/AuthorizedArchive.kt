@@ -263,9 +263,30 @@ class AuthorizedArchive(
         return RangeExportPlan(record.id,record.sha256,range,format,digest)
     }
 
+    /** Handoff contains no PCM. Decoder support and exact coverage are checked
+     * only in the authenticated export operation, before destination creation. */
+    fun prepareDecodedRangeExport(record:ArchiveRecording,range:AudioExportRange,
+        cancelled:()->Boolean={false}):RangeExportPlan{
+        val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
+        require(range.endMs<=DecodedWaveformAccumulator.MAX_DURATION_MS)
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        check()
+        return RangeExportPlan(record.id,record.sha256,range,TranscriptExportFormat.WAV,record.sha256,true)
+    }
+
+    fun <T> withDecodedRangeSource(plan:RangeExportPlan,cancelled:()->Boolean={false},
+        read:(SeekableAudio,()->Unit)->T):T{
+        val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
+        require(plan.decodedAudio&&plan.format.isAudio&&plan.digest==plan.audioHash)
+        val record=requireNotNull(store.inspectCatalog(check).records.singleOrNull{it.id==plan.recordingId})
+        require(record.sha256==plan.audioHash)
+        return store.openAudio(record.id,check).use{source->read(source,check).also{check()}}
+    }
+
     /** Validate and resolve before the caller opens the destination. */
     fun writeRangeExport(plan:RangeExportPlan,open:()->OutputStream,cancelled:()->Boolean={false}){
         val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
+        require(!plan.decodedAudio)
         val record=requireNotNull(store.inspectCatalog(check).records.singleOrNull{it.id==plan.recordingId})
         require(record.sha256==plan.audioHash)
         if(plan.format.isAudio){

@@ -43,6 +43,7 @@ import com.dpsmpx.dpcall.archive.tasks.*
 import java.time.LocalDate
 import java.util.UUID
 import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
+import com.dpsmpx.dpcall.archive.platform.AndroidRangeDecoder
 import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
 import com.dpsmpx.dpcall.archive.platform.ArchiveBackupFiles
 import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
@@ -140,7 +141,10 @@ internal fun ArchiveActivity.chooseRangeExport(record:ArchiveRecording,range:Aud
         var plan:RangeExportPlan?=null
         try{
             plan=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
-                active.prepareRangeExport(record,range,format){!job.isActive||!callsPermitArchive()}
+                val cancelled={!job.isActive||!callsPermitArchive()}
+                if(format.isAudio&&!record.displayName.endsWith(".wav",ignoreCase=true))
+                    active.prepareDecodedRangeExport(record,range,cancelled)
+                else active.prepareRangeExport(record,range,format,cancelled)
             }}
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation)status=R.string.home_range_export_failed}
@@ -175,10 +179,12 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
                 val range=request.range
                 if(range!=null){
                     require(range.recordingId==request.id&&range.format==request.format&&plan==null)
-                    active.writeRangeExport(range,{
+                    val open={
                         if(cancelled())throw CancellationException("Export cancelled")
                         (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192)
-                    },cancelled)
+                    }
+                    if(range.decodedAudio)AndroidRangeDecoder.write(active,range,open,cancelled)
+                    else active.writeRangeExport(range,open,cancelled)
                 }else if(plan!=null){
                     require(plan.recordingId==request.id&&plan.format==request.format)
                     // Resolve before touching destination; no stale report is written.

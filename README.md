@@ -150,3 +150,7 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 [Создание комнат и подключение](docs/ROOM_CALLS.md).
 
 [Проверка правил RuStore и рисков Tor](docs/RUSTORE_REVIEW.md): выпуск на GitHub не означает соответствия правилам магазина.
+
+### About / О программе
+
+Settings → About shows the installed version, transport flavor, developer, repository, runtime Maven module inventory, embedded binary and Go notices, and the project license. POM license metadata is descriptive; missing metadata and incomplete native notices require review before release. See [license inventory](docs/ABOUT_LICENSES.md).
