@@ -140,6 +140,7 @@ jobs:
           python3 scripts/test-local-llm-benchmark.py
           python3 scripts/test-local-llm-qa.py
           python3 scripts/test-select-native-qa.py
+          python3 scripts/test-prepare-llama-source.py
           python3 scripts/test-summarize-llm-evidence.py
           python3 scripts/test-compare-ranked-evidence.py
           python3 scripts/test-llm-device-acceptance.py
@@ -339,27 +340,21 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
+          restore-keys: |
+            dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
 
       - name: Prepare pinned llama.cpp source
         if: steps.llm-scope.outputs.run == 'true'
         run: |
-          src="$RUNNER_TEMP/dpcall-llama-source"
-          pin=d3146f2b56c2db4711ac8391871c9e529d1946d7
-          if [ ! -d "$src/.git" ]; then
-            git init "$src"
-            git -C "$src" fetch --no-tags --depth=1 https://github.com/ggml-org/llama.cpp "$pin"
-            git -C "$src" checkout --detach FETCH_HEAD
-          fi
-          test "$(git -C "$src" rev-parse HEAD)" = "$pin"
-          test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+          python3 scripts/prepare-llama-source.py "$RUNNER_TEMP/dpcall-llama-source"
 
       - name: Save pinned llama.cpp before compilation
         if: steps.llm-scope.outputs.run == 'true' && steps.llm-source.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
 
       - name: Compile host reference and ARM64 JNI
         if: steps.llm-scope.outputs.run == 'true'
