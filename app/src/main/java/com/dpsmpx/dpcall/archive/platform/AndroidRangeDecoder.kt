@@ -14,7 +14,7 @@ internal object AndroidRangeDecoder{
     private const val DEADLINE_MS=120_000L
 
     private fun pass(archive:AuthorizedArchive,plan:RangeExportPlan,output:OutputStream?,
-        cancelled:()->Boolean):DecodedRangePcm.Result{
+        cancelled:()->Boolean,expected:DecodedRangePcm.Result?=null):DecodedRangePcm.Result{
         val started=SystemClock.elapsedRealtime()
         fun check(){
             if(cancelled())throw CancellationException("Range export cancelled")
@@ -24,6 +24,7 @@ internal object AndroidRangeDecoder{
             DecodedRangePcm(plan.range,output,guard).use{collector->
                 try{
                     AndroidPcmDecoder.decodeRaw(source,{guard();false}){pcm,rate,channels,pts->
+                        if(expected!=null)require(rate==expected.rate&&channels==expected.channels){"Decoded format changed"}
                         collector.accept(pcm,rate,channels,pts)
                         if(collector.complete)throw Complete()
                     }
@@ -39,7 +40,7 @@ internal object AndroidRangeDecoder{
         open().use{out->
             if(cancelled()||!archive.isAuthorized())throw CancellationException("Range export cancelled")
             out.write(expected.wavHeader())
-            val actual=pass(archive,plan,out,cancelled)
+            val actual=pass(archive,plan,out,cancelled,expected)
             require(actual==expected){"Decoded range changed"}
             if(cancelled()||!archive.isAuthorized())throw CancellationException("Range export cancelled")
             out.flush()

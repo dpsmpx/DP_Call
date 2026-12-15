@@ -333,6 +333,8 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
         inputs.files(rootProject.file("LICENSE"),rootProject.file("LICENSES/MIT-DP-Call.txt"),
             rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream"))
         if(tor)inputs.file(file("src/tor/TOR-ANDROID-LICENSE"))
+        inputs.property("aboutVariant",variant.name)
+        inputs.property("experimentalLlm",experimentalLlm)
         inputs.property("runtimeComponents",runtime.map{cfg->cfg.incoming.resolutionResult.allComponents
             .map{it.id.displayName}.sorted()})
         doLast {
@@ -342,7 +344,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
             val modules=runtime.get().incoming.resolutionResult.allComponents
                 .mapNotNull{it.id as? ModuleComponentIdentifier}
                 .distinctBy{it.displayName}.sortedBy{it.displayName}
-            val poms=dependencies.createArtifactResolutionQuery()
+            val poms=project.dependencies.createArtifactResolutionQuery()
                 .forComponents(modules.map{it as org.gradle.api.artifacts.component.ComponentIdentifier})
                 .withArtifacts(MavenModule::class.java,MavenPomArtifact::class.java).execute()
             val licenses=mutableMapOf<String,String>()
@@ -386,7 +388,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 appendLine("POM declarations; fallback project attribution where explicit. Missing metadata is not a license grant.")
                 for(id in modules){
                     appendLine();appendLine(id.displayName)
-                    appendLine(licenses[id.displayName]?:fallback(id)?:"UNVERIFIED — no direct license metadata")
+                    appendLine(licenses[id.displayName]?:fallback(id)?.let{"UNVERIFIED POM — "+it}?:"UNVERIFIED — no direct license metadata")
                 }
                 appendLine();appendLine("Local / repacked artifacts (not represented by Maven component IDs):")
                 appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")

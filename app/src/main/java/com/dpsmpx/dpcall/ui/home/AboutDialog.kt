@@ -55,7 +55,7 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
                 Text(stringResource(R.string.about_models),style=MaterialTheme.typography.bodySmall)
                 Text(REPOSITORY,style=MaterialTheme.typography.bodySmall)
                 TextButton(onClick={open(REPOSITORY)}){Text(stringResource(R.string.about_repository))}
-                TextButton(onClick={open(REPOSITORY+"/blob/main/LICENSE")}){Text(stringResource(R.string.about_license_source))}
+                TextButton(onClick={open(REPOSITORY+"/blob/feature/optimization-o3/LICENSE")}){Text(stringResource(R.string.about_license_source))}
                 if(linkFailed)Text(stringResource(R.string.about_link_failed),color=MaterialTheme.colorScheme.error)
                 HorizontalDivider()
                 Text(stringResource(R.string.about_components),style=MaterialTheme.typography.titleMedium)
