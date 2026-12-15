@@ -132,56 +132,62 @@ internal fun ArchiveActivity.openSystemHistory(initialSource:HistorySource){
 
 private fun ArchiveActivity.scanSystemHistory(){
     val active=archive?:return
-    if(busy||!active.isAuthorized()||!ExperimentalDialer.isHeld(this))return
+    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||!ExperimentalDialer.isHeld(this))return
     if(!SystemCallLogSource.allowed(this)){
         lock()
         historyPermission.launch(Manifest.permission.READ_CALL_LOG)
         return
     }
     val stamp=generation
-    busy=true;historyPreview=null;historyAdded=null
+    busy=true;historySourceOperation=true;historyPreview=null;historyAdded=null
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
         try{
             val result=withContext(Dispatchers.IO){
                 SystemCallLogSource.scan(applicationContext){
                     job.ensureActive()
-                    if(!active.isAuthorized())throw SecurityException("Archive locked")
+                    if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive locked")
                 }
             }
-            if(stamp==generation&&active.isAuthorized())historyPreview=result
+            if(stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive()&&SystemCallLogSource.allowed(this@scanSystemHistory))historyPreview=result
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation)status=R.string.system_history_denied}
-        finally{if(stamp==generation)busy=false}
+        finally{if(stamp==generation){busy=false;historySourceOperation=false}}
     }
 }
 
-private fun ArchiveActivity.importSystemHistory(selected:List<SystemCallEntry>?=null){
+private fun ArchiveActivity.importSystemHistory(plan:SystemHistoryImportPlan){
     val active=archive?:return
     val preview=historyPreview?:return
-    val selectedKeys=selected?.mapTo(HashSet()){SystemCallHistory.key(it)}
-    // Use the current preview as the authority, never caller-supplied row data.
-    val entries=if(selectedKeys==null)preview.entries else preview.entries.filter{SystemCallHistory.key(it) in selectedKeys}
-    if(entries.isEmpty())return
-    if(busy||!active.isAuthorized()||!SystemCallLogSource.allowed(this))return
+    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||!SystemCallLogSource.allowed(this))return
+    if(!plan.matchesPreview(preview.entries)||plan.expected!=systemHistory){
+        historyPreview=null;status=R.string.home_system_import_changed;return
+    }
     val stamp=generation
-    busy=true
+    busy=true;historySourceOperation=true;historyPreview=null
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
+        fun allowed()=job.isActive&&active.isAuthorized()&&callsPermitArchive()&&SystemCallLogSource.allowed(applicationContext)
+        fun checkAccess(){if(!allowed())throw SecurityException("History access lost")}
         try{
             val result=withContext(Dispatchers.IO){
+                // Re-read the provider explicitly; never silently replace a confirmed row with a new payload.
+                val fresh=SystemCallLogSource.scan(applicationContext,::checkAccess)
+                plan.validateSource(fresh.entries)
                 ArchiveActivity.WRITER.withLock{
-                    if(!SystemCallLogSource.allowed(applicationContext))throw SecurityException("Role lost")
-                    // Role rechecked before the commit guard returns; no automatic role/permission request.
-                    active.importSystemHistory(entries){!job.isActive||!active.isAuthorized()||!SystemCallLogSource.allowed(applicationContext)}
+                    checkAccess()
+                    val current=active.systemHistory{!allowed()}
+                    plan.validateArchive(current)
+                    active.importSystemHistory(plan.selected){!allowed()}
                 }
             }
-            if(stamp==generation&&active.isAuthorized()){
-                systemHistory=result.entries;historyAdded=result.added;historyPreview=null
+            if(stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive()){
+                systemHistory=result.entries;historyAdded=result.added
             }
         }catch(e:CancellationException){throw e}
+        catch(_:IllegalArgumentException){if(stamp==generation)status=R.string.home_system_import_changed}
         catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
-        finally{if(stamp==generation)busy=false}
+        finally{if(stamp==generation){busy=false;historySourceOperation=false}}
     }
 }
 

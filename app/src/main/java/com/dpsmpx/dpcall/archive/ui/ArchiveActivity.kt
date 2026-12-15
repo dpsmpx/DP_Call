@@ -148,6 +148,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var peerSaveFailed by mutableStateOf(false)
     internal var systemHistory by mutableStateOf(emptyList<SystemCallEntry>())
     internal var historyPreview by mutableStateOf<SystemCallLogScan?>(null)
+    internal var historySourceOperation=false
     internal var historyAdded by mutableStateOf<Int?>(null)
     internal var historyLinkTarget by mutableStateOf<SystemCallEntry?>(null)
     internal var historyLinks by mutableStateOf(emptyList<CallRecordingAssociation>())
@@ -361,6 +362,8 @@ class ArchiveActivity : ComponentActivity() {
         resumed=false
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
+        if(historySourceOperation)operation?.cancel()
+        historyPreview=null
         conversationNotes=null
         clearQuestion()
         if(recoveryPermit!=null)lock()
@@ -440,6 +443,7 @@ class ArchiveActivity : ComponentActivity() {
         peerSaveFailed=false
         systemHistory = emptyList()
         historyPreview = null
+        historySourceOperation=false
         historyAdded = null
         historyLinkTarget = null
         historyLinks = emptyList()

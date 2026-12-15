@@ -33,4 +33,12 @@
     <string name="home_history_remove_confirm">Удалить ровно %1$d из %2$d недавних P2P-звонков? Остальные недавние звонки и защищённый архив не изменятся.</string>
     <string name="home_history_sim_protected">История SIM (защищённая)</string>
     <string name="home_history_protected_hint">Общая история и история SIM открываются после разблокировки архива. До нового импорта показаны только ранее импортированные SIM-звонки.</string>
+    <string name="home_system_selected_count">Выбрано: %1$d из %2$d; показано выбранных: %3$d</string>
+    <string name="home_system_select_visible">Выбрать показанные</string>
+    <string name="home_system_clear_visible">Снять показанные</string>
+    <string name="home_system_import_selected">Импорт выбранных (%1$d)</string>
+    <string name="home_system_confirm_title">Импорт системных звонков</string>
+    <string name="home_system_confirm">Импортировать ровно %1$d выбранных звонков в защищённый архив? Новых: %2$d; уже сохранено: %3$d. Журнал Android не изменяется.</string>
+    <string name="home_system_import_changed">Системный журнал или архив изменился. Повторите сканирование перед импортом.</string>
+    <string name="home_system_import_capacity">Выбор превышает вместимость архива или недопустим.</string>
 </resources>
