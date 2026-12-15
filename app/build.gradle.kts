@@ -326,10 +326,15 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     val tor=variant.productFlavors.any{it.second=="tor"}
     val task=tasks.register<GenerateAboutNotices>("generate"+capital+"AboutNotices") {
         destination.set(layout.buildDirectory.dir("generated/about/"+variant.name))
-        dependsOn(runtime.map{it.buildDependencies})
-        if(tor)dependsOn(extractTorNative)
-        // Recompute cheap metadata for every invocation; Gradle caches artifact bytes.
-        outputs.upToDateWhen { false }
+        // Track the actual artifact set. Do not query unchanged Maven metadata
+        // or redownload native artifacts on every incremental build.
+        inputs.files(runtime,webrtcOriginal)
+        if(tor)inputs.files(torNative)
+        inputs.files(rootProject.file("LICENSE"),rootProject.file("LICENSES/MIT-DP-Call.txt"),
+            rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream"))
+        if(tor)inputs.file(file("src/tor/TOR-ANDROID-LICENSE"))
+        inputs.property("runtimeComponents",runtime.map{cfg->cfg.incoming.resolutionResult.allComponents
+            .map{it.id.displayName}.sorted()})
         doLast {
             val root=destination.get().asFile
             root.deleteRecursively();root.mkdirs()

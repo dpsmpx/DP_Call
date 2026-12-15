@@ -141,7 +141,7 @@
     <string name="home_range_start">Start (ms)</string>
     <string name="home_range_end">End (ms)</string>
     <string name="home_range_current">Use playback position</string>
-    <string name="home_range_notice">Audio: PCM16 WAV only, maximum 64 MiB per excerpt. Text: only fully contained utterances; original recording timecodes are retained. Empty selections are rejected.</string>
+    <string name="home_range_notice">Audio: lossless PCM16 WAV cut or device-supported compressed audio decoded to PCM16 WAV; up to 64 MiB per excerpt. Decoding requires continuous mono/stereo samples and a bounded timeline. Text: only fully contained utterances; original recording timecodes retained.</string>
     <string name="home_range_export_warning">Export the confirmed range as unencrypted %1$s. The provider may store or sync the file; cancellation can leave an incomplete file. Confirm export.</string>
-    <string name="home_range_export_failed">Range unavailable: no fully contained utterances, unsupported WAV, invalid bounds or changed source.</string>
+    <string name="home_range_export_failed">Range unavailable: no fully contained utterances, unsupported codec, invalid bounds or changed source.</string>
 </resources>
