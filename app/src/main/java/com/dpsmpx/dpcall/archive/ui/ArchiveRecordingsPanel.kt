@@ -21,12 +21,20 @@ internal fun ColumnScope.ArchiveRecordingsPanel(
     context: Context, rows: List<ArchiveRecording>, busy: Boolean, canBatch: Boolean,
     confirmBatch: List<UUID>?, onRequestBatch: (List<UUID>) -> Unit,
     onConfirmBatch: (List<UUID>) -> Unit, onDismissBatch: () -> Unit,
-    onPlay: (ArchiveRecording) -> Unit, onTranscript: (ArchiveRecording) -> Unit
+    onPlay: (ArchiveRecording) -> Unit, onTranscript: (ArchiveRecording) -> Unit,
+    labels:List<RecordingLabel>?,labelsFailed:Boolean,onLoadLabels:()->Unit,onEditLabel:(ArchiveRecording)->Unit
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
         singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
-    val filtered = remember(rows, query) { ArchiveCatalog.filter(rows, query) }
+    val labelMap=remember(labels){labels.orEmpty().associateBy{it.recordingId}}
+    if(labels==null)TextButton(enabled=!busy,onClick=onLoadLabels){Text(stringResource(R.string.home_recording_labels_load))}
+    else TextButton(enabled=!busy,onClick=onLoadLabels){Text(stringResource(R.string.home_audio_reload))}
+    if(labelsFailed)Text(stringResource(R.string.home_recording_labels_failed),color=MaterialTheme.colorScheme.error)
+    val filtered = remember(rows, query,labels) {
+        if(labels==null)ArchiveCatalog.filter(rows,query)
+        else RecordingLabels.filter(rows,labels,query)
+    }
     if (canBatch && filtered.isNotEmpty()) {
         Button(enabled = !busy && filtered.size <= PendingAsrQueue.MAX_RECORDS,
             onClick = { onRequestBatch(filtered.map { it.id }) }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
@@ -43,11 +51,17 @@ internal fun ColumnScope.ArchiveRecordingsPanel(
         items(filtered, key = { it.id.toString() }) { record ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
-                    Text(record.displayName, style = MaterialTheme.typography.bodyLarge)
+                    val label=labelMap[record.id]?.takeIf{it.audioHash==record.sha256}
+                    Text(label?.draft?.title?.takeIf{it.isNotBlank()}?:record.displayName, style = MaterialTheme.typography.bodyLarge)
+                    if(label!=null){
+                        if(label.draft.title.isNotBlank())Text(record.displayName,style=MaterialTheme.typography.bodySmall)
+                        if(label.draft.tags.isNotEmpty())Text(label.draft.tags.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { onPlay(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
                         TextButton(onClick = { onTranscript(record) }, enabled = !busy) { Text(stringResource(R.string.archive_transcript)) }
                     }
+                    TextButton(enabled=!busy,onClick={onEditLabel(record)}){Text(stringResource(R.string.home_recording_labels))}
                     Text(stringResource(R.string.archive_size,
                         android.text.format.Formatter.formatShortFileSize(context, record.byteCount),
                         DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),

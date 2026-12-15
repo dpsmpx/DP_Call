@@ -148,4 +148,11 @@
     <string name="home_silence_scan">Find digital silence</string>
     <string name="home_silence_failed">Silence scan unavailable: codec, timeline or resource limit.</string>
     <string name="home_silence_result">Digital silence intervals: %1$d. Enable skipping in the player. Quiet speech is not classified as silence.</string>
+    <string name="home_recording_labels">Title and tags</string>
+    <string name="home_recording_labels_load">Load titles and tags for search</string>
+    <string name="home_recording_labels_failed">Titles and tags unavailable. Reload before editing.</string>
+    <string name="home_recording_title">Title (optional)</string>
+    <string name="home_recording_tags">Tags, one per line</string>
+    <string name="home_recording_labels_hint">Private user-defined labels; they do not rename the source file. Up to 12 tags. Duplicate normalized tags are rejected.</string>
+    <string name="home_recording_labels_delete">Remove saved title and tags? Audio and transcript will remain unchanged.</string>
 </resources>

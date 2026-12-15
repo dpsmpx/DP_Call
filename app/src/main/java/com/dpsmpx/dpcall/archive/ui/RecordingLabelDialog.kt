@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+
+@Composable internal fun RecordingLabelDialog(record:ArchiveRecording,value:RecordingLabel?,loaded:Boolean,busy:Boolean,
+    failed:Boolean,onReload:()->Unit,onSave:(RecordingLabel?,RecordingLabelDraft?)->Unit,onDismiss:()->Unit){
+    var title by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.title.orEmpty())}
+    var tagText by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.tags?.joinToString("\n").orEmpty())}
+    var deleting by remember(record.id,value?.revision){mutableStateOf(false)}
+    val tags=tagText.lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toList()
+    val valid=RecordingLabels.validDraft(title,tags)
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_recording_labels))},
+        text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(record.displayName,style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.home_recording_labels_hint),style=MaterialTheme.typography.bodySmall)
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(failed)Text(stringResource(R.string.home_recording_labels_failed),color=MaterialTheme.colorScheme.error)
+            if(!loaded)TextButton(enabled=!busy,onClick=onReload){Text(stringResource(R.string.home_audio_reload))}
+            else{
+                OutlinedTextField(title,{title=it.take(RecordingLabels.MAX_TITLE_BYTES)},singleLine=true,enabled=!busy,
+                    label={Text(stringResource(R.string.home_recording_title))})
+                OutlinedTextField(tagText,{tagText=it.take(RecordingLabels.MAX_TAGS*(RecordingLabels.MAX_TAG_BYTES+1))},
+                    enabled=!busy,minLines=2,maxLines=5,label={Text(stringResource(R.string.home_recording_tags))})
+                if(value!=null)TextButton(enabled=!busy,onClick={deleting=true}){
+                    Text(stringResource(R.string.home_saved_templates_delete))
+                }
+            }
+        }},confirmButton={TextButton(enabled=loaded&&!busy&&valid,onClick={onSave(value,RecordingLabelDraft(title,tags))}){
+            Text(stringResource(R.string.phone_contacts_save))
+        }},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(R.string.close))}})
+    if(deleting&&value!=null&&!busy)AlertDialog(onDismissRequest={deleting=false},
+        text={Text(stringResource(R.string.home_recording_labels_delete))},
+        confirmButton={TextButton(onClick={deleting=false;onSave(value,null)}){
+            Text(stringResource(R.string.home_saved_templates_delete))
+        }},dismissButton={TextButton(onClick={deleting=false}){Text(stringResource(R.string.archive_cancel))}})
+}

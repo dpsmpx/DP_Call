@@ -182,6 +182,11 @@ import kotlinx.coroutines.sync.withLock
                             }
                         }
                     })
+                recordingLabelTarget?.let{record->
+                    RecordingLabelDialog(record,recordingLabelValue,recordingLabelLoaded,busy,recordingLabelFailed,
+                        onReload={readRecordingLabel(record)},onSave={expected,draft->saveRecordingLabel(record,expected,draft)},
+                        onDismiss=::closeRecordingLabel)
+                }
                 val selected = selectedTranscript
                 if (taskMode) {
                     ArchiveTaskPanel(taskLedger,rows,busy,remindersEnabled,confirmReminders,evidenceReview,removeTaskId,
@@ -194,6 +199,9 @@ import kotlinx.coroutines.sync.withLock
                 } else if (selected != null) {
                     val (record, transcript) = selected
                     Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    TextButton(enabled=!busy,onClick={openRecordingLabel(record)}){
+                        Text(stringResource(R.string.home_recording_labels))
+                    }
                     if(searchReturn)TextButton(enabled=!busy,onClick=::returnToSearch){
                         Text(stringResource(R.string.home_search_back))
                     }
@@ -427,7 +435,9 @@ import kotlinx.coroutines.sync.withLock
                     ArchiveRecordingsPanel(this@Content,rows,busy,
                         canBatch=!asrQueueUnavailable&&pendingQueue==null,confirmBatch=confirmBatch,
                         onRequestBatch={confirmBatch=it},onConfirmBatch={ids->confirmBatch=null;runBatch(ids)},
-                        onDismissBatch={confirmBatch=null},onPlay={openPlayback(it)},onTranscript=::loadTranscript)
+                        onDismissBatch={confirmBatch=null},onPlay={openPlayback(it)},onTranscript=::loadTranscript,
+                        labels=recordingLabelIndex,labelsFailed=recordingLabelIndexFailed,onLoadLabels=::loadRecordingLabels,
+                        onEditLabel=::openRecordingLabel)
                 }
             }
         }

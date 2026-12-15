@@ -90,6 +90,12 @@ class ArchiveActivity : ComponentActivity() {
     internal var playbackSkipSilence by mutableStateOf(false)
     internal var playbackSilenceFailed by mutableStateOf(false)
     internal var playbackSilenceTarget:SilenceSeek?=null
+    internal var recordingLabelTarget by mutableStateOf<ArchiveRecording?>(null)
+    internal var recordingLabelValue by mutableStateOf<RecordingLabel?>(null)
+    internal var recordingLabelLoaded by mutableStateOf(false)
+    internal var recordingLabelFailed by mutableStateOf(false)
+    internal var recordingLabelIndex by mutableStateOf<List<RecordingLabel>?>(null)
+    internal var recordingLabelIndexFailed by mutableStateOf(false)
     internal var audioNavigationOpen by mutableStateOf(false)
     internal var audioNavigationRunning by mutableStateOf(false)
     internal var audioBookmarks by mutableStateOf<List<AudioBookmark>?>(null)
@@ -403,6 +409,7 @@ class ArchiveActivity : ComponentActivity() {
     override fun onPause(){
         resumed=false
         clearAudioNavigation()
+        clearRecordingLabelState()
         clearPlaybackSilence()
         if(playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
         if(autoRunning){autoPaused=true;operation?.cancel()}
@@ -441,6 +448,7 @@ class ArchiveActivity : ComponentActivity() {
 
     internal fun lock(keepBackupSelection:Boolean=false) {
         generation++
+        clearRecordingLabelState()
         if(!keepBackupSelection){requestedHistoryScope=null;pendingHistoryLaunch=null}
         activeHistoryScope=null
         activeHistorySource=HistorySource.ALL

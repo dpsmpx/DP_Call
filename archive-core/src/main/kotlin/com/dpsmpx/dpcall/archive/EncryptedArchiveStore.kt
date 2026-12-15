@@ -388,6 +388,15 @@ class EncryptedArchiveStore(
     )=ledgers.updateTasks(guard,change)
 
     @Synchronized
+    internal fun readRecordingLabels(guard:()->Unit)=ledgers.readRecordingLabels(guard)
+
+    @Synchronized
+    internal fun updateRecordingLabel(record:ArchiveRecording,expected:RecordingLabel?,draft:RecordingLabelDraft?,guard:()->Unit):RecordingLabel?{
+        require(inspectCatalog(guard).records.singleOrNull{it.id==record.id}==record)
+        return ledgers.updateRecordingLabel(record,expected,draft,guard)
+    }
+
+    @Synchronized
     internal fun readAudioBookmarks(guard:()->Unit)=ledgers.readAudioBookmarks(guard)
 
     @Synchronized
@@ -480,6 +489,9 @@ class EncryptedArchiveStore(
     fun discardInterruptedImports(): Int {
         var count = 0
         Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".recording-labels-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".audio-bookmarks-*.part").use { files ->
