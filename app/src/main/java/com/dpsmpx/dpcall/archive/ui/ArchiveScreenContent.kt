@@ -276,6 +276,13 @@ import kotlinx.coroutines.sync.withLock
                         if(relatedOpen)RelatedConversationsDialog(relatedReport,analysisRunning,relatedFailed,
                             onSearch={findRelated(record,it)},onClear={relatedReport=null;relatedFailed=false},onCancel={operation?.cancel()},
                             onPlay={id,ms->navigateRelated(id,ms)},onOpen={id->navigateRelated(id,null)},onDismiss=::clearQuestion)
+                        TextButton(enabled=!busy,onClick={clearQuestion();comparisonOpen=true}){
+                            Text(stringResource(R.string.home_compare_title))
+                        }
+                        if(comparisonOpen)ConversationComparisonDialog(record,rows,comparisonReport,analysisRunning,comparisonFailed,
+                            onCompare={other->compareConversations(record,other)},
+                            onClear={comparisonReport=null;comparisonFailed=false},
+                            onCancel={operation?.cancel()},onDismiss=::clearQuestion)
                         if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
                         conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
                             ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})

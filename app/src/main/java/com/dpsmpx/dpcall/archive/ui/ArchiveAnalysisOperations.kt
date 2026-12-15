@@ -73,6 +73,7 @@ internal fun ArchiveActivity.clearQuestion(){
     questionOpen=false;questionReport=null;questionFailed=false
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     relatedOpen=false;relatedReport=null;relatedFailed=false
+    comparisonOpen=false;comparisonReport=null;comparisonFailed=false
 }
 internal fun ArchiveActivity.clearContactContext(){
     contactContextOpen=false;contactContextReport=null;contactContextFailed=false
@@ -218,6 +219,26 @@ internal fun ArchiveActivity.analyzeContactContext(){
                 active.isAuthorized()&&callsPermitArchive())contactContextReport=report
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation&&contactContextOpen)contactContextFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.compareConversations(first:ArchiveRecording,second:ArchiveRecording){
+    val active=archive?:return
+    if(busy||!resumed||!comparisonOpen||!active.isAuthorized()||!callsPermitArchive()||
+        selectedTranscript?.first!=first||first.id==second.id||rows.singleOrNull{it.id==second.id}!=second)return
+    val stamp=generation
+    busy=true;analysisRunning=true;comparisonReport=null;comparisonFailed=false
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.compareConversations(first,second){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&comparisonOpen&&selectedTranscript?.first==first&&
+                active.isAuthorized()&&callsPermitArchive())comparisonReport=report
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&comparisonOpen)comparisonFailed=true}
         finally{if(stamp==generation){busy=false;analysisRunning=false}}
     }
 }

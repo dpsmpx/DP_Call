@@ -255,6 +255,9 @@ class AuthorizedArchive(
     fun relatedConversations(id:UUID,fileQuery:String="",cancelled:()->Boolean={false}):RelatedConversationReport=
         analysis.relatedConversations(id,fileQuery,cancelled)
 
+    fun compareConversations(first:ArchiveRecording,second:ArchiveRecording,cancelled:()->Boolean={false}):ConversationComparison=
+        analysis.compareConversations(first,second,cancelled)
+
     /** Prepare only from current authenticated sources. No model invocation, storage or transport. */
     fun prepareEvidenceSelection(question:String,candidates:List<EvidenceCandidate>,
         cancelled:()->Boolean={false}):EvidenceSelectionRequest=

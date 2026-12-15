@@ -90,4 +90,15 @@
     <string name="home_search_back">К поиску (обновить результаты)</string>
     <string name="home_search_source_changed">Источник изменился или неоднозначен. Повторите поиск.</string>
     <string name="home_search_result_count">Показано результатов: %1$d (до 50)</string>
+    <string name="home_compare_title">Сравнение разговоров</string>
+    <string name="home_compare_notice">Совпадение нормализованных слов в просмотренных фрагментах, а не смысловая эквивалентность, проверенные факты или противоречия. Слово, найденное с одной стороны, может быть в непросмотренном тексте. Без генерации утверждений.</string>
+    <string name="home_compare_pick">Выберите вторую запись</string>
+    <string name="home_compare_choose_another">Выбрать другую запись</string>
+    <string name="home_compare_candidates">Показано %1$d из %2$d записей. Уточните имя файла.</string>
+    <string name="home_compare_coverage">%1$s: просмотрено %2$d из %3$d реплик; пропущено длинных: %4$d.</string>
+    <string name="home_compare_counts">Общих слов: %1$d; найдено только в первом: %2$d; только во втором: %3$d.</string>
+    <string name="home_compare_shared">Найдено в обоих разговорах</string>
+    <string name="home_compare_left">Найдено только в первой выборке</string>
+    <string name="home_compare_right">Найдено только во второй выборке</string>
+    <string name="home_compare_empty">В просмотренном тексте нет сопоставимых содержательных слов.</string>
 </resources>
