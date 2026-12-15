@@ -10,7 +10,7 @@ import java.util.UUID
 data class AudioExportRange(val startMs:Long,val endMs:Long){
     init{require(startMs>=0&&endMs>startMs&&endMs<=Int.MAX_VALUE.toLong())}
 }
-class RangeExportPlan internal constructor(val record:ArchiveRecording,val range:AudioExportRange,
+class RangeExportPlan internal constructor(val recordingId:UUID,val audioHash:String,val range:AudioExportRange,
     val format:TranscriptExportFormat,internal val digest:String)
 
 object RangeTranscriptExport{

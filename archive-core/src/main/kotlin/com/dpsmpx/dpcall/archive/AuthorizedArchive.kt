@@ -260,14 +260,14 @@ class AuthorizedArchive(
             WaveRangeExport.plan(it,range,check);record.sha256
         }else RangeTranscriptExport.digest(record.id,requireNotNull(store.readTranscript(record.id,check)),range,format,check)
         check()
-        return RangeExportPlan(record,range,format,digest)
+        return RangeExportPlan(record.id,record.sha256,range,format,digest)
     }
 
     /** Validate and resolve before the caller opens the destination. */
     fun writeRangeExport(plan:RangeExportPlan,open:()->OutputStream,cancelled:()->Boolean={false}){
         val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
-        val record=plan.record
-        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        val record=requireNotNull(store.inspectCatalog(check).records.singleOrNull{it.id==plan.recordingId})
+        require(record.sha256==plan.audioHash)
         if(plan.format.isAudio){
             require(plan.digest==record.sha256)
             store.openAudio(record.id,check).use{source->

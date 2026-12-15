@@ -174,7 +174,7 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
                 val plan=request.analysis
                 val range=request.range
                 if(range!=null){
-                    require(range.record.id==request.id&&range.format==request.format&&plan==null)
+                    require(range.recordingId==request.id&&range.format==request.format&&plan==null)
                     active.writeRangeExport(range,{
                         if(cancelled())throw CancellationException("Export cancelled")
                         (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192)
