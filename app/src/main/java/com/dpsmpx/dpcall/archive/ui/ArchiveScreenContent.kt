@@ -151,6 +151,14 @@ import kotlinx.coroutines.sync.withLock
                     ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,playbackSeeking,playbackRepeat!=null,
                         onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,
                         onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer)
+                    TextButton(enabled=ready&&!busy&&!playbackSeeking,onClick={openAudioNavigation(record)}){
+                        Text(stringResource(R.string.home_audio_navigation))
+                    }
+                    if(audioNavigationOpen)AudioNavigationDialog(record,positionMs,durationMs,audioBookmarks,audioWaveform,
+                        audioNavigationRunning||busy,audioNavigationFailed,audioWaveformFailed,
+                        onReload={reloadAudioBookmarks(record)},onWaveform={loadAudioWaveform(record)},
+                        onSave={expected,draft->saveAudioBookmark(record,expected,draft)},
+                        onSeek={ms->clearAudioNavigation();seekPlayback(ms)},onDismiss=::clearAudioNavigation)
                 }
                 val editor = privateEditor ?: taskProposal?.let { proposal ->
                     PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)

@@ -124,4 +124,16 @@
     <string name="home_playback_current">Текущая реплика</string>
     <string name="home_playback_repeat">Повторять реплику</string>
     <string name="home_playback_repeat_stop">Остановить повтор</string>
+    <string name="home_audio_navigation">Аудиозакладки и звуковая волна</string>
+    <string name="home_audio_bookmarks">Закладки</string>
+    <string name="home_audio_bookmark_add">Добавить в текущей позиции</string>
+    <string name="home_audio_bookmark_name">Название закладки</string>
+    <string name="home_audio_bookmark_empty">Нет закладок</string>
+    <string name="home_audio_bookmark_error">Закладки недоступны. Обновите список перед изменением.</string>
+    <string name="home_audio_bookmark_delete">Удалить закладку «%1$s»?</string>
+    <string name="home_audio_waveform">Построить волну (PCM16 WAV)</string>
+    <string name="home_audio_waveform_hint">Пиковая амплитуда реальных отсчётов; нажмите на столбец для перемотки. Волна не сохраняется в кеше.</string>
+    <string name="home_audio_waveform_error">Волна недоступна: неподдерживаемый формат WAV, превышен лимит или ошибка чтения.</string>
+    <string name="home_audio_waveform_scope">PCM16 WAV, до 64 МиБ аудиоданных; сжатые форматы пока не поддерживаются.</string>
+    <string name="home_audio_reload">Обновить</string>
 </resources>

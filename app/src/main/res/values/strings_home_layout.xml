@@ -124,4 +124,16 @@
     <string name="home_playback_current">Current audio excerpt</string>
     <string name="home_playback_repeat">Repeat excerpt</string>
     <string name="home_playback_repeat_stop">Stop repeating</string>
+    <string name="home_audio_navigation">Audio bookmarks and waveform</string>
+    <string name="home_audio_bookmarks">Bookmarks</string>
+    <string name="home_audio_bookmark_add">Add at current position</string>
+    <string name="home_audio_bookmark_name">Bookmark name</string>
+    <string name="home_audio_bookmark_empty">No bookmarks</string>
+    <string name="home_audio_bookmark_error">Bookmarks unavailable. Reload before editing.</string>
+    <string name="home_audio_bookmark_delete">Delete bookmark «%1$s»?</string>
+    <string name="home_audio_waveform">Build waveform (PCM16 WAV)</string>
+    <string name="home_audio_waveform_hint">Peak amplitude from actual samples; tap a bar to seek. No saved waveform cache.</string>
+    <string name="home_audio_waveform_error">Waveform unavailable: unsupported WAV layout, size limit or read error.</string>
+    <string name="home_audio_waveform_scope">PCM16 WAV, at most 64 MiB of sample data; compressed formats not supported yet.</string>
+    <string name="home_audio_reload">Reload</string>
 </resources>

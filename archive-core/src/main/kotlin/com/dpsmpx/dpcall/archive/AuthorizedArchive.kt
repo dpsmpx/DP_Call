@@ -122,6 +122,22 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun audioBookmarks(record:ArchiveRecording,cancelled:()->Boolean={false}):List<AudioBookmark>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        return AudioBookmarks.forRecord(store.readAudioBookmarks(check),record,check)
+    }
+    fun updateAudioBookmark(record:ArchiveRecording,expected:AudioBookmark?,draft:AudioBookmarkDraft?,
+        cancelled:()->Boolean={false}):List<AudioBookmark>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
+        return AudioBookmarks.forRecord(store.updateAudioBookmark(record,expected,draft,check),record,check)
+    }
+    fun audioWaveform(record:ArchiveRecording,cancelled:()->Boolean={false}):AudioWaveform{
+        val check=archiveCancellationCheck(::guard,cancelled,"Waveform cancelled")
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        return store.openAudio(record.id,check).use{PcmWaveform.read(it,check)}
+    }
+
     fun analysisTemplates(cancelled:()->Boolean={false}):List<SavedAnalysisTemplate>{
         val check=archiveCancellationCheck(::guard,cancelled,"Analysis templates cancelled")
         return store.readAnalysisTemplates(check).also{check()}
