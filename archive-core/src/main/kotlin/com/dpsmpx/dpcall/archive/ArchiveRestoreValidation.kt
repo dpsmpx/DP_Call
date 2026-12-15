@@ -18,6 +18,7 @@ object ArchiveRestoreValidation{
         store.readPeerHistory(guard)
         store.readContactNotes(guard)
         store.readAnalysisTemplates(guard)
+        store.readAudioBookmarks(guard)
         store.systemCallLinks(guard)
         store.pendingRecordings().validateCompleted(guard)
         guard()

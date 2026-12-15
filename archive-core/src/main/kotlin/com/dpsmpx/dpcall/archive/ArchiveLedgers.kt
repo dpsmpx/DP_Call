@@ -58,6 +58,25 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
         return next
     }
 
+    private val bookmarksContext="dp-call-archive-v1:audio-bookmarks".toByteArray(Charsets.UTF_8)
+    fun readAudioBookmarks(guard:()->Unit):List<AudioBookmark>{
+        guard()
+        val file=root.resolve("audio-bookmarks.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>AudioBookmarkCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid bookmarks file")
+        return io.read(file,bookmarksContext,AudioBookmarkCodec.MAX_BYTES,guard){AudioBookmarkCodec.read(it,guard)}
+    }
+    fun updateAudioBookmark(record:ArchiveRecording,expected:AudioBookmark?,draft:AudioBookmarkDraft?,guard:()->Unit):List<AudioBookmark>{
+        val current=readAudioBookmarks(guard)
+        val next=AudioBookmarks.update(current,record,expected,draft,guard)
+        if(next==current)return current
+        io.write(root.resolve("audio-bookmarks.enc"),".audio-bookmarks-",bookmarksContext,AudioBookmarkCodec.MAX_BYTES,guard){
+            AudioBookmarkCodec.write(next,it,guard)
+        }
+        return next
+    }
+
     fun readTasks(guard:()->Unit):PrivateTaskLedger{
         guard()
         val file=root.resolve("tasks.enc")

@@ -86,6 +86,14 @@ class ArchiveActivity : ComponentActivity() {
     internal var durationMs by mutableIntStateOf(0)
     internal var speed by mutableFloatStateOf(1f)
     internal var playbackRepeat by mutableStateOf<PlaybackRepeat?>(null)
+    internal var audioNavigationOpen by mutableStateOf(false)
+    internal var audioNavigationRunning by mutableStateOf(false)
+    internal var audioBookmarks by mutableStateOf<List<AudioBookmark>?>(null)
+    internal var audioNavigationFailed by mutableStateOf(false)
+    internal var audioWaveform by mutableStateOf<AudioWaveform?>(null)
+    internal var audioWaveformFailed by mutableStateOf(false)
+    internal var audioNavigationJob:Job?=null
+    internal var audioNavigationEpoch=0L
     internal var playbackSeeking by mutableStateOf(false)
     internal var playbackSeekIssued=0L
     internal var playbackResumeAfterSeek=false
@@ -389,6 +397,7 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onPause(){
         resumed=false
+        clearAudioNavigation()
         if(playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
