@@ -13,7 +13,7 @@ import java.util.UUID
 
 @Composable internal fun ArchiveTextExportControls(
     extension:String,unlocked:Boolean,busy:Boolean,awaitingCredential:Boolean,
-    analysis:Boolean=false,subtitle:Boolean=false,onExport:()->Unit,onCancel:()->Unit
+    analysis:Boolean=false,subtitle:Boolean=false,range:Boolean=false,onExport:()->Unit,onCancel:()->Unit
 ){
     if(!unlocked){
         Text(stringResource(R.string.archive_text_export_reauth))
@@ -21,6 +21,7 @@ import java.util.UUID
     }else if(!busy)AlertDialog(onDismissRequest={onCancel()},
         title={Text(stringResource(R.string.archive_text_export))},
         text={Text(stringResource(when{
+            range->R.string.home_range_export_warning
             analysis->R.string.home_analysis_export_warning
             subtitle->R.string.home_subtitle_export_warning
             else->R.string.archive_text_export_warning

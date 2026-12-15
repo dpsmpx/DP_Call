@@ -252,6 +252,36 @@ class AuthorizedArchive(
         return store.readTranscript(id,::guard)
     }
 
+    fun prepareRangeExport(record:ArchiveRecording,range:AudioExportRange,format:TranscriptExportFormat,
+        cancelled:()->Boolean={false}):RangeExportPlan{
+        val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        val digest=if(format.isAudio)store.openAudio(record.id,check).use{
+            WaveRangeExport.plan(it,range,check);record.sha256
+        }else RangeTranscriptExport.digest(record.id,requireNotNull(store.readTranscript(record.id,check)),range,format,check)
+        check()
+        return RangeExportPlan(record,range,format,digest)
+    }
+
+    /** Validate and resolve before the caller opens the destination. */
+    fun writeRangeExport(plan:RangeExportPlan,open:()->OutputStream,cancelled:()->Boolean={false}){
+        val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
+        val record=plan.record
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        if(plan.format.isAudio){
+            require(plan.digest==record.sha256)
+            store.openAudio(record.id,check).use{source->
+                val cut=WaveRangeExport.plan(source,plan.range,check)
+                check();open().use{WaveRangeExport.write(source,cut,it,check)}
+            }
+        }else{
+            val current=requireNotNull(store.readTranscript(record.id,check))
+            require(RangeTranscriptExport.digest(record.id,current,plan.range,plan.format,check)==plan.digest){"Transcript changed"}
+            check();open().use{RangeTranscriptExport.write(record.id,current,plan.range,plan.format,it,check)}
+        }
+        check()
+    }
+
     fun exportTranscript(id:UUID,format:TranscriptExportFormat,output:OutputStream,cancelled:()->Boolean={false}){
         val check=archiveCancellationCheck(::guard,cancelled,"Export cancelled")
         check()

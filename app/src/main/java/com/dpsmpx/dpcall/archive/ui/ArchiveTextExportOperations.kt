@@ -78,7 +78,7 @@ internal fun ArchiveActivity.acceptTextExport(format:TranscriptExportFormat,uri:
     }
 }
 internal fun ArchiveActivity.chooseTextExport(record:ArchiveRecording,format:TranscriptExportFormat){
-    if(busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id||
+    if(format.isAudio||busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id||
         selectedTranscript?.second==null||textExportPicker!=null||backupPicker!=null)return
     val request=TextExportRequest(record.id,format,vault.archiveRoot.absolutePath,SystemClock.elapsedRealtime())
     lock()
@@ -95,12 +95,13 @@ private fun ArchiveActivity.launchTextExportPicker(format:TranscriptExportFormat
         TranscriptExportFormat.JSON->jsonPicker.launch(name)
         TranscriptExportFormat.SRT->srtPicker.launch(name)
         TranscriptExportFormat.VTT->vttPicker.launch(name)
+        TranscriptExportFormat.WAV->wavPicker.launch(name)
     }
 }
 internal fun ArchiveActivity.chooseAnalysisExport(record:ArchiveRecording,template:ConversationAnalysisTemplate,
     report:ConversationNotes,format:TranscriptExportFormat){
     val active=archive?:return
-    if(format.isSubtitle||busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+    if(format !in TranscriptExportFormat.analysisFormats||busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
         selectedTranscript?.first!=record||conversationNotes!=report||textExportPicker!=null||backupPicker!=null)return
     val stamp=generation
     busy=true;analysisRunning=true;status=null
@@ -127,6 +128,33 @@ internal fun ArchiveActivity.chooseAnalysisExport(record:ArchiveRecording,templa
         }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
     }
 }
+internal fun ArchiveActivity.chooseRangeExport(record:ArchiveRecording,range:AudioExportRange,format:TranscriptExportFormat){
+    val active=archive?:return
+    if(busy||audioNavigationRunning||!audioNavigationOpen||!ready||!resumed||playbackSeeking||
+        !active.isAuthorized()||!callsPermitArchive()||playingRecord!=record||range.endMs>durationMs||
+        textExportPicker!=null||backupPicker!=null)return
+    val stamp=generation
+    busy=true;analysisRunning=true;status=null
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        var plan:RangeExportPlan?=null
+        try{
+            plan=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.prepareRangeExport(record,range,format){!job.isActive||!callsPermitArchive()}
+            }}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation)status=R.string.home_range_export_failed}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        val prepared=plan?:return@launch
+        if(stamp!=generation||!resumed||!audioNavigationOpen||playingRecord!=record||
+            !active.isAuthorized()||!callsPermitArchive()||textExportPicker!=null||backupPicker!=null)return@launch
+        val request=TextExportRequest(record.id,format,vault.archiveRoot.absolutePath,SystemClock.elapsedRealtime(),range=prepared)
+        lock()
+        textExportPicker=request
+        try{launchTextExportPicker(format,"DP_Call_excerpt."+format.extension)}
+        catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
+    }
+}
 private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
     val active=archive?:return
     if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||textExportSelection!=selection)return
@@ -144,7 +172,14 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
                 val cancelled={!job.isActive||!callsPermitArchive()||!active.isAuthorized()}
                 if(cancelled())throw CancellationException("Export cancelled")
                 val plan=request.analysis
-                if(plan!=null){
+                val range=request.range
+                if(range!=null){
+                    require(range.record.id==request.id&&range.format==request.format&&plan==null)
+                    active.writeRangeExport(range,{
+                        if(cancelled())throw CancellationException("Export cancelled")
+                        (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192)
+                    },cancelled)
+                }else if(plan!=null){
                     require(plan.recordingId==request.id&&plan.format==request.format)
                     // Resolve before touching destination; no stale report is written.
                     val bytes=active.resolveAnalysisExport(plan,cancelled)
@@ -182,5 +217,6 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
     val selection=textExportSelection?:return
     ArchiveTextExportControls(selection.request.format.extension,unlocked,busy,awaitingCredential,
         analysis=selection.request.analysis!=null,subtitle=selection.request.format.isSubtitle,
+        range=selection.request.range!=null,
         onExport={runTextExport(selection)},onCancel={textExportSelection=null})
 }

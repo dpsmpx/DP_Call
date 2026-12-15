@@ -19,12 +19,14 @@ import com.dpsmpx.dpcall.archive.*
 @Composable
 internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durationMs:Int,rows:List<AudioBookmark>?,
     wave:AudioWaveform?,busy:Boolean,failed:Boolean,waveFailed:Boolean,onReload:()->Unit,onWaveform:()->Unit,
-    onSave:(AudioBookmark?,AudioBookmarkDraft?)->Unit,onSeek:(Int)->Unit,onDismiss:()->Unit){
+    onSave:(AudioBookmark?,AudioBookmarkDraft?)->Unit,onSeek:(Int)->Unit,
+    onExport:(AudioExportRange,TranscriptExportFormat)->Unit,onDismiss:()->Unit){
     var editing by remember(record.id){mutableStateOf<AudioBookmark?>(null)}
     var naming by remember(record.id){mutableStateOf(false)}
     var deleting by remember(record.id){mutableStateOf<AudioBookmark?>(null)}
     var name by remember(record.id){mutableStateOf("")}
     var at by remember(record.id){mutableLongStateOf(0L)}
+    var rangeOpen by remember(record.id){mutableStateOf(false)}
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_audio_navigation))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -56,6 +58,7 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
                     drawLine(cursor,Offset(x,0f),Offset(x,size.height),strokeWidth=2f)
                 }
             }
+            TextButton(enabled=!busy&&durationMs>0,onClick={rangeOpen=true}){Text(stringResource(R.string.home_range_export))}
             Text(stringResource(R.string.home_audio_bookmarks),style=MaterialTheme.typography.titleSmall)
             if(failed)Text(stringResource(R.string.home_audio_bookmark_error),color=MaterialTheme.colorScheme.error)
             if(rows==null)TextButton(enabled=!busy,onClick=onReload){Text(stringResource(R.string.home_audio_reload))}
@@ -81,6 +84,7 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
                 }
             }
         }},confirmButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.close))}})
+    if(rangeOpen)RangeExportDialog(record,positionMs,durationMs,busy,onExport,{rangeOpen=false})
     if(naming&&!busy)AlertDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_audio_bookmark_name))},
         text={OutlinedTextField(name,{name=it.take(AudioBookmarks.MAX_NAME_BYTES)},singleLine=true)},
         confirmButton={TextButton(enabled=rows!=null&&AudioBookmarks.validName(name)&&(editing==null||editing in rows.orEmpty())&&at in 0L..durationMs.toLong(),

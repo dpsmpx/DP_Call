@@ -158,7 +158,8 @@ import kotlinx.coroutines.sync.withLock
                         audioNavigationRunning||busy||playbackSeeking,audioNavigationFailed,audioWaveformFailed,
                         onReload={reloadAudioBookmarks(record)},onWaveform={loadAudioWaveform(record)},
                         onSave={expected,draft->saveAudioBookmark(record,expected,draft)},
-                        onSeek={ms->clearAudioNavigation();seekPlayback(ms)},onDismiss=::clearAudioNavigation)
+                        onSeek={ms->clearAudioNavigation();seekPlayback(ms)},
+                        onExport={range,format->chooseRangeExport(record,range,format)},onDismiss=::clearAudioNavigation)
                 }
                 val editor = privateEditor ?: taskProposal?.let { proposal ->
                     PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)
@@ -233,7 +234,7 @@ import kotlinx.coroutines.sync.withLock
                         Box{
                             TextButton(enabled=!busy,onClick={exportMenu=true}){Text(stringResource(R.string.archive_text_export))}
                             DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
-                                TranscriptExportFormat.entries.forEach{format->DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={exportMenu=false;chooseTextExport(record,format)})}
+                                TranscriptExportFormat.transcriptFormats.forEach{format->DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={exportMenu=false;chooseTextExport(record,format)})}
                             }
                         }
                         Text(stringResource(if(transcript.diarization!=null) R.string.archive_speaker_experimental_notice else R.string.archive_speaker_manual_notice),style=MaterialTheme.typography.bodySmall)

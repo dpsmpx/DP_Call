@@ -8,10 +8,12 @@ import java.util.UUID
 
 enum class TranscriptExportFormat(val extension:String,val mime:String){
     TXT("txt","text/plain"), MARKDOWN("md","text/markdown"), JSON("json","application/json"),
-    SRT("srt","application/x-subrip"), VTT("vtt","text/vtt");
+    SRT("srt","application/x-subrip"), VTT("vtt","text/vtt"), WAV("wav","audio/wav");
+    val isAudio:Boolean get()=this==WAV
     val isSubtitle:Boolean get()=this==SRT||this==VTT
     companion object{
-        val analysisFormats:List<TranscriptExportFormat> get()=entries.filterNot{it.isSubtitle}
+        val transcriptFormats:List<TranscriptExportFormat> get()=entries.filterNot{it.isAudio}
+        val analysisFormats:List<TranscriptExportFormat> get()=transcriptFormats.filterNot{it.isSubtitle}
     }
 }
 
@@ -19,6 +21,7 @@ enum class TranscriptExportFormat(val extension:String,val mime:String){
 object TranscriptExport{
     fun write(id:UUID,value:LocalTranscript,format:TranscriptExportFormat,output:OutputStream,guard:()->Unit={}){
         guard()
+        require(!format.isAudio)
         if(format.isSubtitle){
             SubtitleExport.write(value,format,output,guard)
             return
