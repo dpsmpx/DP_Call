@@ -286,6 +286,8 @@ class ArchiveActivity : ComponentActivity() {
     internal val textPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){acceptTextExport(TranscriptExportFormat.TXT,it)}
     internal val markdownPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){acceptTextExport(TranscriptExportFormat.MARKDOWN,it)}
     internal val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){acceptTextExport(TranscriptExportFormat.JSON,it)}
+    internal val srtPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")){acceptTextExport(TranscriptExportFormat.SRT,it)}
+    internal val vttPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")){acceptTextExport(TranscriptExportFormat.VTT,it)}
     internal val backupExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         acceptBackupSelection(BackupAction.EXPORT,uri)
     }

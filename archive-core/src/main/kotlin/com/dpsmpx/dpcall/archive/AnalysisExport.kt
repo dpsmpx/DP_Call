@@ -38,6 +38,7 @@ object AnalysisExport{
     internal fun encode(report:ConversationNotes,template:ConversationAnalysisTemplate,format:TranscriptExportFormat,
         guard:()->Unit={}):ByteArray{
         guard()
+        require(!format.isSubtitle)
         require(report.notes.size<=MAX_NOTES&&report.totalSegments>=0&&report.scannedSegments>=0&&
             report.skippedLong>=0&&report.scannedSegments.toLong()+report.skippedLong<=report.totalSegments)
         val buffer=ByteArrayOutputStream()
