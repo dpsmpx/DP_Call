@@ -32,6 +32,11 @@ class DialContactIndex(rows:List<PhoneContactCandidate>){
                 Entry(row,row.number.filter{it in '0'..'9'},words,words.joinToString(""))
             }
     }
+    private val uniqueLinks=rows.groupBy{it.number}.mapNotNull{(number,matches)->
+        matches.singleOrNull()?.peerLink?.takeIf{it.valid()}?.let{number to it}
+    }.toMap()
+    fun exactPeer(raw:String):PhonePeerLink?=
+        DialInput.parse(raw)?.takeIf{it.kind==DialInput.Kind.NUMBER}?.value?.let(uniqueLinks::get)
     val shortcuts:List<PhoneContactCandidate> = PhoneContactShortcuts.assigned(entries.map{it.contact})
     fun shortcut(key:Char):PhoneContactCandidate? =
         if(key in '2'..'9')shortcuts.singleOrNull{it.speedSlot==key-'0'}else null

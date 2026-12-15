@@ -11,7 +11,8 @@ import kotlinx.serialization.Serializable
 data class Contact(
     val code: String,
     val name: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val favorite: Boolean = false
 ) {
     init {
         require(code.isNotBlank()) { "Contact code cannot be blank" }

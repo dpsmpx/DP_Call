@@ -72,6 +72,9 @@ class QaTests(unittest.TestCase):
     def test_manual_case_ids_unique_and_unverified(self):
         self.assertEqual(len(qa.MANUAL_CASES),len(set(qa.MANUAL_CASES)))
         self.assertIn("screen_off_and_stale_scoped_entry",qa.MANUAL_CASES)
+        self.assertTrue({"phone_import_exact_selection_and_counts","phone_import_account_metadata_unavailable","phone_import_partial_sim_and_permission_revocation","phone_import_stale_preview_and_local_edit"}.issubset(qa.MANUAL_CASES))
+        self.assertTrue({"screening_atomic_migration_and_reopen","screening_corrupt_snapshot_fail_open","screening_dataset_remove_legacy_no_resurrection","screening_storage_interrupted_write"}.issubset(qa.MANUAL_CASES))
+        self.assertTrue({"primary_dialer_ordinary_no_external_handoff","route_chooser_mutual_exclusion","fallback_forward_exact_sim_cost_consent","fallback_forward_terminal_and_one_shot","fallback_reverse_exact_token_and_terminal","fallback_countdown_cancel_and_background","fallback_role_network_account_change","fallback_busy_reject_and_no_chain","fallback_contact_relink_and_parallel_call"}.issubset(qa.MANUAL_CASES))
         self.assertTrue({"dial_entry_replacement_and_malformed_uri","dial_permission_consent_reset",
                          "dial_background_and_duplicate_dispatch","dial_t9_local_directory",
                          "dial_t9_prefill_only_and_stale_results","phone_shortcut_persistence_and_conflicts",

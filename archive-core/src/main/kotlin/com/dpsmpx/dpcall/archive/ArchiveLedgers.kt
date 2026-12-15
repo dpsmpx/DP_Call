@@ -16,6 +16,85 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
     private val historyContext="dp-call-archive-v1:system-call-history".toByteArray(Charsets.UTF_8)
     private val peerHistoryContext="dp-call-archive-v1:peer-history".toByteArray(Charsets.UTF_8)
 
+    private val notesContext="dp-call-archive-v1:private-contact-notes".toByteArray(Charsets.UTF_8)
+    fun readContactNotes(guard:()->Unit):List<PrivateContactNote>{
+        guard()
+        val file=root.resolve("contact-notes.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>PrivateContactNotesCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid contact notes file")
+        return io.read(file,notesContext,PrivateContactNotesCodec.MAX_BYTES,guard){
+            PrivateContactNotesCodec.read(it,guard)
+        }
+    }
+    fun updateContactNote(key:PrivateContactNoteKey,expected:PrivateContactNote?,text:String?,guard:()->Unit):List<PrivateContactNote>{
+        val current=readContactNotes(guard)
+        val next=PrivateContactNotes.update(current,key,expected,text,guard)
+        if(next==current)return current
+        io.write(root.resolve("contact-notes.enc"),".contact-notes-",notesContext,PrivateContactNotesCodec.MAX_BYTES,guard){
+            PrivateContactNotesCodec.write(next,it,guard)
+        }
+        return next
+    }
+
+    private val templatesContext="dp-call-archive-v1:analysis-templates".toByteArray(Charsets.UTF_8)
+    fun readAnalysisTemplates(guard:()->Unit):List<SavedAnalysisTemplate>{
+        guard()
+        val file=root.resolve("analysis-templates.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>SavedAnalysisTemplatesCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid analysis templates file")
+        return io.read(file,templatesContext,SavedAnalysisTemplatesCodec.MAX_BYTES,guard){
+            SavedAnalysisTemplatesCodec.read(it,guard)
+        }
+    }
+    fun updateAnalysisTemplate(expected:SavedAnalysisTemplate?,draft:AnalysisTemplateDraft?,guard:()->Unit):List<SavedAnalysisTemplate>{
+        val current=readAnalysisTemplates(guard)
+        val next=SavedAnalysisTemplates.update(current,expected,draft,guard)
+        if(next==current)return current
+        io.write(root.resolve("analysis-templates.enc"),".analysis-templates-",templatesContext,SavedAnalysisTemplatesCodec.MAX_BYTES,guard){
+            SavedAnalysisTemplatesCodec.write(next,it,guard)
+        }
+        return next
+    }
+
+    private val bookmarksContext="dp-call-archive-v1:audio-bookmarks".toByteArray(Charsets.UTF_8)
+    fun readAudioBookmarks(guard:()->Unit):List<AudioBookmark>{
+        guard()
+        val file=root.resolve("audio-bookmarks.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>AudioBookmarkCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid bookmarks file")
+        return io.read(file,bookmarksContext,AudioBookmarkCodec.MAX_BYTES,guard){AudioBookmarkCodec.read(it,guard)}
+    }
+    fun updateAudioBookmark(record:ArchiveRecording,expected:AudioBookmark?,draft:AudioBookmarkDraft?,guard:()->Unit):List<AudioBookmark>{
+        val current=readAudioBookmarks(guard)
+        val next=AudioBookmarks.update(current,record,expected,draft,guard)
+        if(next==current)return current
+        io.write(root.resolve("audio-bookmarks.enc"),".audio-bookmarks-",bookmarksContext,AudioBookmarkCodec.MAX_BYTES,guard){
+            AudioBookmarkCodec.write(next,it,guard)
+        }
+        return next
+    }
+
+    private val recordingLabelsContext="dp-call-archive-v1:recording-labels".toByteArray(Charsets.UTF_8)
+    fun readRecordingLabels(guard:()->Unit):List<RecordingLabel>{
+        guard()
+        val file=root.resolve("recording-labels.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>RecordingLabelCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid recording labels")
+        return io.read(file,recordingLabelsContext,RecordingLabelCodec.MAX_BYTES,guard){RecordingLabelCodec.read(it,guard)}
+    }
+    fun updateRecordingLabel(record:ArchiveRecording,expected:RecordingLabel?,draft:RecordingLabelDraft?,guard:()->Unit):RecordingLabel?{
+        val current=readRecordingLabels(guard)
+        val next=RecordingLabels.update(current,record,expected,draft,guard)
+        if(next!=current)io.write(root.resolve("recording-labels.enc"),".recording-labels-",recordingLabelsContext,RecordingLabelCodec.MAX_BYTES,guard){
+            RecordingLabelCodec.write(next,it,guard)
+        }
+        return RecordingLabels.forRecord(next,record,guard)
+    }
+
     fun readTasks(guard:()->Unit):PrivateTaskLedger{
         guard()
         val file=root.resolve("tasks.enc")

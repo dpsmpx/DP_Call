@@ -1,0 +1,13 @@
+<resources>
+    <string name="fallback_extra_notice">Дополнительные причины по желанию. Только предложения, без автоматических повторов.</string>
+    <string name="fallback_peer_busy">Предлагать SIM, если P2P-абонент занят</string>
+    <string name="fallback_peer_rejected">Предлагать SIM после явного отказа P2P</string>
+    <string name="fallback_sim_busy">Предлагать P2P при подтверждённом BUSY SIM</string>
+    <string name="fallback_peer_busy_notice">Абонент сообщил, что занят. Можно явно выбрать SIM с учётом доступности собеседника.</string>
+    <string name="fallback_peer_rejected_notice">Абонент отклонил P2P-вызов. Выбирайте другой маршрут только при необходимости; автоматического повтора нет.</string>
+    <string name="reverse_fallback_busy_notice">Связанный исходящий SIM-вызов завершился сигналом «занято» до соединения. Можно повторно выбрать маршрут.</string>
+    <string name="fallback_tariff_unknown">Стоимость у оператора неизвестна. Проверьте тариф, направление и роуминг перед звонком. Автоповтора SIM нет.</string>
+    <string name="fallback_roaming_reported">Роуминг обнаружен</string>
+    <string name="fallback_roaming_not_reported">Роуминг не сообщён</string>
+    <string name="fallback_roaming_unknown">Роуминг неизвестен</string>
+</resources>

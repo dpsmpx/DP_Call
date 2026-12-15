@@ -1,6 +1,8 @@
 package com.dpsmpx.dpcall.data
 
 import com.dpsmpx.dpcall.BuildConfig
+import com.dpsmpx.dpcall.archive.HomeLayout
+import com.dpsmpx.dpcall.archive.MissedCounter
 import com.dpsmpx.dpcall.tor.TorBridges
 import android.content.Context
 import com.dpsmpx.dpcall.signaling.relay.RelayPool
@@ -19,6 +21,18 @@ data class UpdateInfo(val version: String, val url: String)
 /** Простые настройки приложения (SharedPreferences). */
 class AppSettings private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("call_settings", Context.MODE_PRIVATE)
+
+    private val _homeLayout = MutableStateFlow(HomeLayout.decode(
+        runCatching { prefs.getString("home_layout_v1", null) }.getOrNull()
+    ))
+    val homeLayout: StateFlow<HomeLayout> = _homeLayout.asStateFlow()
+
+    @Synchronized
+    fun updateHomeLayout(change: (HomeLayout) -> HomeLayout) {
+        val next = change(_homeLayout.value)
+        prefs.edit().putString("home_layout_v1", next.encode()).apply()
+        _homeLayout.value = next
+    }
 
     private val _backgroundListening = MutableStateFlow(prefs.getBoolean(KEY_BACKGROUND, true))
     /** Держать связь с релеями в фоне, чтобы звонки доходили при закрытом приложении. */
@@ -149,19 +163,34 @@ class AppSettings private constructor(context: Context) {
         _missedNotices.value = enabled
     }
 
-    private val _unseenMissed = MutableStateFlow(prefs.getInt(KEY_UNSEEN_MISSED, 0))
-    /** Пропущенные звонки, которых пользователь ещё не видел в журнале. */
-    val unseenMissed: StateFlow<Int> = _unseenMissed.asStateFlow()
+    private val _missedCounter=MutableStateFlow(MissedCounter.restore(prefs.getInt(KEY_UNSEEN_MISSED,0)))
+    val missedCounter:StateFlow<MissedCounter> = _missedCounter.asStateFlow()
+    private val _unseenMissed=MutableStateFlow(_missedCounter.value.count)
+    /** Legacy count projection; use missedCounter for an exact acknowledgement. */
+    val unseenMissed:StateFlow<Int> = _unseenMissed.asStateFlow()
 
-    fun addUnseenMissed() = setUnseenMissed(_unseenMissed.value + 1)
+    @Synchronized
+    fun addUnseenMissed()=setMissedCounter(_missedCounter.value.incremented())
 
-    fun clearUnseenMissed() {
-        if (_unseenMissed.value != 0) setUnseenMissed(0)
+    @Synchronized
+    fun clearUnseenMissed(){
+        val current=_missedCounter.value
+        current.acknowledge(current)?.let(::setMissedCounter)
     }
 
-    private fun setUnseenMissed(count: Int) {
-        prefs.edit().putInt(KEY_UNSEEN_MISSED, count).apply()
-        _unseenMissed.value = count
+    /** Do not acknowledge a newer event or a stale same-count snapshot. */
+    @Synchronized
+    fun acknowledgeUnseenMissed(expected:MissedCounter,onAcknowledged:()->Unit):Boolean{
+        val next=_missedCounter.value.acknowledge(expected)?:return false
+        setMissedCounter(next)
+        onAcknowledged()
+        return true
+    }
+
+    private fun setMissedCounter(next:MissedCounter){
+        prefs.edit().putInt(KEY_UNSEEN_MISSED,next.count).apply()
+        _missedCounter.value=next
+        _unseenMissed.value=next.count
     }
 
     private val seenCallIds = LinkedHashSet(

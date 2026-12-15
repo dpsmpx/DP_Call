@@ -39,11 +39,14 @@
     <string name="phone_contacts_delete">Удалить</string>
     <string name="phone_contacts_delete_confirm">Удалить %1$s (%2$s) только из DP Call?</string>
     <string name="phone_contacts_edit_error">Некорректный номер, дубликат или контакт изменён.</string>
-    <string name="phone_contacts_vcf_error">Не удалось прочитать vCard. Используйте UTF-8 vCard 3.0/4.0 или простой UTF-8 2.1.</string>
+    <string name="phone_contacts_vcf_error">Не удалось прочитать vCard. Используйте UTF-8 vCard 3.0/4.0 или 2.1 (UTF-8 либо поддерживаемые имена quoted-printable).</string>
     <string name="phone_contacts_skipped">Пропущено неподдерживаемых номеров: %1$d</string>
     <string name="phone_contacts_add_number">Добавить ещё номер</string>
     <string name="phone_contacts_export">Экспорт VCF</string>
     <string name="phone_contacts_export_confirm">Экспортировать все сохранённые номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
+    <string name="phone_contacts_export_selected">Экспорт показанных номеров (%1$d)</string>
+    <string name="phone_contacts_export_selected_confirm">Экспортировать только показанные номера (%1$d) в незашифрованный файл vCard? Выбранное хранилище может быть общим или синхронизируемым.</string>
+    <string name="phone_contacts_export_changed">Подтверждение экспорта устарело или телефонная книга изменилась. Обновите список и подтвердите заново.</string>
     <string name="phone_contacts_exported">Контакты экспортированы.</string>
     <string name="phone_contacts_export_error">Ошибка экспорта. В выбранном хранилище мог остаться неполный файл.</string>
     <string name="directory_p2p">DP Call</string>
@@ -103,12 +106,12 @@
     <string name="dialer_notifications">Уведомления разрешены</string>
     <string name="dialer_fullscreen">Полноэкранные уведомления разрешены</string>
     <string name="dialer_system_fallback">Резервная предустановленная звонилка</string>
-    <string name="dialer_not_enabled">Активация роли отключена до проверки на устройствах. Все вызовы, включая экстренные, выполняются системной звонилкой.</string>
-    <string name="experimental_dialer_notice">Экспериментальная debug-звонилка. Используйте только на тестовом устройстве, не как основную повседневную звонилку. Сначала разрешите уведомления и полноэкранный режим. Перед удалением восстановите прежнюю звонилку. Реальные и экстренные вызовы на устройствах ещё не проверены.</string>
-    <string name="experimental_dialer_request">Запросить роль тестовой звонилки</string>
+    <string name="dialer_not_enabled">Эта прежняя или изолированная сборка не предоставляет роль звонилки. Для собственных SIM-вызовов используйте сборку DP Call с поддержкой роли.</string>
+    <string name="experimental_dialer_notice">DP Call предназначена для замены звонилки по умолчанию. Эта сборка ещё не прошла физическую приёмку: используйте тестовое устройство. Сначала разрешите уведомления и полноэкранный режим. Сохраните предустановленную экстренную звонилку и перед удалением DP Call восстановите прежнюю роль.</string>
+    <string name="experimental_dialer_request">Назначить DP Call звонилкой по умолчанию</string>
     <string name="experimental_dialer_settings">Изменить звонилку в настройках системы</string>
     <string name="experimental_dialer_error">Запрос роли недоступен. Проверьте разрешения уведомлений и полноэкранного режима.</string>
-    <string name="experimental_dial_notice">Экспериментальный прямой вызов через Android Telecom. Система выбирает аккаунт и обрабатывает экстренные вызовы.</string>
+    <string name="experimental_dial_notice">DP Call выполняет и обслуживает SIM-вызовы через Android Telecom. Система отвечает за выбор аккаунта и экстренные вызовы.</string>
     <string name="experimental_dial_call">Позвонить</string>
     <string name="managed_merge">Объединить звонки</string>
     <string name="managed_merge_confirm">Объединить два звонка в конференцию? Необходима поддержка оператора.</string>
@@ -233,4 +236,7 @@
     <string name="peer_history_recent_changed">Недавний журнал изменился или недоступен. Откройте его и подтвердите снова.</string>
     <string name="peer_history_recent_loading">Загрузка недавних звонков…</string>
     <string name="peer_history_recent_unavailable">Недавняя история звонков недоступна. Существующие данные не перезаписаны.</string>
+    <string name="primary_dialer_setup_notice">Назначьте DP Call звонилкой по умолчанию для собственных SIM-вызовов. До этого другую звонилку можно открыть только отдельным дополнительным действием ниже.</string>
+    <string name="primary_dialer_setup">Настроить DP Call</string>
+    <string name="primary_dialer_companion">Открыть другую звонилку (companion)</string>
 </resources>

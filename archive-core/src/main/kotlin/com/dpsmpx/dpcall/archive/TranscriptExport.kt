@@ -7,13 +7,25 @@ import java.io.Writer
 import java.util.UUID
 
 enum class TranscriptExportFormat(val extension:String,val mime:String){
-    TXT("txt","text/plain"), MARKDOWN("md","text/markdown"), JSON("json","application/json")
+    TXT("txt","text/plain"), MARKDOWN("md","text/markdown"), JSON("json","application/json"),
+    SRT("srt","application/x-subrip"), VTT("vtt","text/vtt"), WAV("wav","audio/wav");
+    val isAudio:Boolean get()=this==WAV
+    val isSubtitle:Boolean get()=this==SRT||this==VTT
+    companion object{
+        val transcriptFormats:List<TranscriptExportFormat> get()=entries.filterNot{it.isAudio}
+        val analysisFormats:List<TranscriptExportFormat> get()=transcriptFormats.filterNot{it.isSubtitle}
+    }
 }
 
 /** Explicit plaintext export; no original recognition, audio, contacts or tasks. */
 object TranscriptExport{
     fun write(id:UUID,value:LocalTranscript,format:TranscriptExportFormat,output:OutputStream,guard:()->Unit={}){
         guard()
+        require(!format.isAudio)
+        if(format.isSubtitle){
+            SubtitleExport.write(value,format,output,guard)
+            return
+        }
         val out=OutputStreamWriter(output,Charsets.UTF_8).buffered(8192)
         fun put(text:String){guard();out.write(text)}
         if(format==TranscriptExportFormat.JSON){
@@ -47,7 +59,7 @@ object TranscriptExport{
         }
         guard();out.flush();guard()
     }
-    private fun markdown(text:String):String=buildString{
+    internal fun markdown(text:String):String=buildString{
         for(ch in text){
             if(ch.code==96||ch in "\\*_{}[]<>()#+-.!|~&")append('\\')
             append(ch)
@@ -57,7 +69,7 @@ object TranscriptExport{
         val seconds=ms/1000
         return java.lang.String.format(java.util.Locale.ROOT,"%02d:%02d:%02d.%03d",seconds/3600,seconds/60%60,seconds%60,ms%1000)
     }
-    private fun quoted(out:Writer,text:String,guard:()->Unit){
+    internal fun quoted(out:Writer,text:String,guard:()->Unit){
         guard();out.write("\"")
         for((i,ch) in text.withIndex()){
             if(i%1024==0)guard()

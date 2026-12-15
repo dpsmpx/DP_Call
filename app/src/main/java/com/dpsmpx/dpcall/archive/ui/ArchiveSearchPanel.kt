@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.archive.*
+import java.util.UUID
+
+/** Query, results and return position stay in authenticated Activity memory only. */
+@Composable
+internal fun ColumnScope.ArchiveSearchPanel(
+    rows: List<ArchiveRecording>, hits: List<TranscriptHit>, busy: Boolean, searched: Boolean,
+    searchMetadataFailures: Int, searchTranscriptFailures: Int,
+    input:ArchiveSearchInput,position:ArchiveSearchPosition,onInput:(ArchiveSearchInput)->Unit,
+    onSearch: (String, Boolean, String, Int) -> Unit,onCancel:()->Unit,
+    onOpen:(TranscriptHit,ArchiveSearchPosition)->Unit
+) {
+    val textQuery=input.query
+    val fileQuery=input.fileQuery
+    val phraseOnly=input.phraseOnly
+    val speakerFilter=input.speaker
+    // Construct directly rather than rememberLazyListState (which saves state in Bundle).
+    val listState=remember(hits,position){val start=position.clamped(hits.size)
+        LazyListState(start.index,start.offset)}
+    OutlinedTextField(textQuery,{ onInput(input.copy(query=it.take(512))) },Modifier.fillMaxWidth(),
+        singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
+    OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
+        singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
+    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly)) },
+        label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
+    PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
+        { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
+        if(!busy)onInput(input.copy(speaker=it))
+    }
+    Button(onClick = { onSearch(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
+        Text(stringResource(R.string.archive_find))
+    }
+    if(busy)TextButton(onClick=onCancel){Text(stringResource(R.string.archive_cancel))}
+    if(searched)Text(stringResource(R.string.home_search_result_count,hits.size),style=MaterialTheme.typography.bodySmall)
+    if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
+    if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
+    val byId = remember(rows,hits) { ArchiveCatalog.recordsForHits(rows,hits) }
+    LazyColumn(Modifier.weight(1f),state=listState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        itemsIndexed(hits,key={index,_->index}) { _,hit ->
+            val record = byId[hit.recordingId]
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp)) {
+                    Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                    SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
+                    Text(hit.text)
+                    TextButton(enabled = !busy && record != null,onClick = {
+                        onOpen(hit,ArchiveSearchPosition(listState.firstVisibleItemIndex,listState.firstVisibleItemScrollOffset))
+                    }) {
+                        Text(archiveFormatTime(hit.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + stringResource(R.string.home_search_open_source))
+                    }
+                }
+            }
+        }
+    }
+}

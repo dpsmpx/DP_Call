@@ -1,0 +1,12 @@
+<resources>
+    <string name="system_contacts_title">Контакты Android</string>
+    <string name="system_contacts_notice">В редакторе Android выберите доступный аккаунт хранения и подтвердите сохранение. Контакты только для чтения, дубликаты и конфликты обрабатывает этот редактор. Локальные контакты DP Call остаются отдельными.</string>
+    <string name="system_contacts_create">Новый системный контакт</string>
+    <string name="system_contacts_choose">Выбрать контакт для изменения</string>
+    <string name="system_contacts_edit_confirm">Открыть выбранный в Android контакт для редактирования? DP Call не изменяет его поля автоматически.</string>
+    <string name="system_contacts_open">Открыть редактор</string>
+    <string name="system_contacts_copy">Копировать в контакты Android</string>
+    <string name="system_contacts_copy_confirm">Будут подставлены только имя и номер. Выберите аккаунт и подтвердите сохранение в Android. Код DP Call и другие приватные поля не передаются. Перед сохранением проверьте наличие контакта.</string>
+    <string name="system_contacts_error">Системный редактор недоступен, неверный выбор или данные контакта.</string>
+    <string name="system_contacts_return">Возврат из системного редактора. Сохранение не подтверждено. Для импорта новых записей повторите сканирование контактов.</string>
+</resources>

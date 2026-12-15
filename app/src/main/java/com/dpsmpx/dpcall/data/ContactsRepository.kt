@@ -7,6 +7,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dpsmpx.dpcall.domain.Contact
+import com.dpsmpx.dpcall.archive.DirectoryPeer
+import com.dpsmpx.dpcall.archive.PhonePeerLink
+import com.dpsmpx.dpcall.archive.DirectoryFavorites
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,11 +54,16 @@ class ContactsRepository(private val context: Context) {
             prefs[keyContacts] = json.encodeToString(transform(decode(prefs[keyContacts])))
         }
         Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
 
     suspend fun getAll(): List<Contact> = contactsFlow.first()
+
+    /** Route authorization must distinguish a corrupt directory from an empty directory. */
+    internal suspend fun getAllStrict(): List<Contact> = decode(context.contactsDataStore.data.first()[keyContacts])
 
     suspend fun add(contact: Contact): Result<Unit> = update { current ->
         if (current.any { it.code.equals(contact.code, ignoreCase = true) }) throw DuplicateContactException()
@@ -65,6 +74,12 @@ class ContactsRepository(private val context: Context) {
     suspend fun merge(contacts: List<Contact>): Result<Unit> = update { current ->
         val known = current.mapTo(HashSet()) { it.code.uppercase() }
         current + contacts.filter { known.add(it.code.uppercase()) }
+    }
+
+    suspend fun updateFavorite(expected:DirectoryPeer,favorite:Boolean):Result<Unit> = update{current->
+        val snapshots=current.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name,it.favorite)}
+        val index=DirectoryFavorites.exactPeerIndex(snapshots,expected)
+        current.mapIndexed{i,contact->if(i==index)contact.copy(favorite=favorite)else contact}
     }
 
     suspend fun remove(code: String): Result<Unit> = update { current ->

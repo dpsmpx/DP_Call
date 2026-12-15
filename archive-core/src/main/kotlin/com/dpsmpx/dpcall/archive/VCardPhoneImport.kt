@@ -6,13 +6,53 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
-/** Bounded local-only UTF-8 vCard 3.0/4.0 and plain UTF-8 2.1 subset.
+/** Bounded local-only UTF-8 vCard 3.0/4.0 and vCard 2.1 with legacy encoded names.
  * Unsupported encoded fields fail explicitly instead of silently corrupting names.
  * No URI fetches, photos, arbitrary attachments or remote account access. */
 object VCardPhoneImport {
     const val MAX_BYTES=8*1024*1024
     private const val MAX_LINE=64*1024
     private const val MAX_NUMBERS_PER_CARD=256
+    private val propertyPrefix=Regex("^[A-Za-z0-9.-]+(?:;[^:]*)?:")
+    private fun fieldType(key:String)=key.substringBefore(';').substringAfterLast('.').uppercase(java.util.Locale.ROOT)
+    private fun parameters(key:String,name:String):List<String> =
+        key.split(';').drop(1).filter{it.substringBefore('=').equals(name,true)}
+            .map{it.substringAfter('=',"").uppercase(java.util.Locale.ROOT)}
+    private fun quotedName(raw:CharSequence):Boolean {
+        val key=raw.toString().substringBefore(':')
+        return fieldType(key) in listOf("FN","N") &&
+            parameters(key,"ENCODING")==listOf("QUOTED-PRINTABLE")
+    }
+    private fun decodeLegacyName(value:String,charset:String):String {
+        val encoding=when(charset){
+            "UTF-8"->Charsets.UTF_8
+            "US-ASCII"->Charsets.US_ASCII
+            "WINDOWS-1251"->java.nio.charset.Charset.forName("windows-1251")
+            "ISO-8859-1"->Charsets.ISO_8859_1
+            else->throw IOException("Unsupported vCard name charset")
+        }
+        val out=java.io.ByteArrayOutputStream(value.length)
+        fun hex(c:Char):Int=when(c){
+            in '0'..'9'->c-'0'
+            in 'A'..'F'->c-'A'+10
+            in 'a'..'f'->c-'a'+10
+            else->throw IOException("Invalid quoted-printable hex")
+        }
+        var i=0
+        while(i<value.length){
+            val c=value[i++]
+            when {
+                c=='='->{
+                    if(i+1>=value.length)throw IOException("Truncated quoted-printable escape")
+                    out.write((hex(value[i]) shl 4) or hex(value[i+1]));i+=2
+                }
+                c in ' '..'~'||c=='\t'->out.write(c.code)
+                else->throw IOException("Non-ASCII quoted-printable name")
+            }
+        }
+        return encoding.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(out.toByteArray())).toString()
+    }
     data class Scan(val rows:List<PhoneContactCandidate>,val skippedNumbers:Int)
     fun read(input:InputStream,guard:()->Unit={}):Scan {
         val stream=input.buffered()
@@ -56,7 +96,7 @@ object VCardPhoneImport {
             if(split<1)throw IOException("Invalid vCard property")
             val key=raw.substring(0,split)
             val value=raw.substring(split+1)
-            val type=key.substringBefore(';').substringAfterLast('.').uppercase(java.util.Locale.ROOT)
+            val type=fieldType(key)
             if(type=="BEGIN"){
                 if(active||!value.equals("VCARD",true))throw IOException("Invalid vCard boundary")
                 active=true;version=null;formatted="";structured="";numbers.clear();return
@@ -76,14 +116,23 @@ object VCardPhoneImport {
                 active=false;return
             }
             if(type !in listOf("VERSION","FN","N","TEL"))return
-            val params=key.substringAfter(';',"").uppercase(java.util.Locale.ROOT)
-            if(params.split(';').any{it.startsWith("ENCODING=")&&it !in listOf("ENCODING=8BIT","ENCODING=7BIT")}||
-                params.split(';').any{it.startsWith("CHARSET=")&&it!="CHARSET=UTF-8"})
-                throw IOException("Unsupported vCard field encoding")
+            val encodings=parameters(key,"ENCODING")
+            val charsets=parameters(key,"CHARSET")
+            if(encodings.size>1||charsets.size>1)throw IOException("Duplicate vCard field parameters")
+            val encoding=encodings.singleOrNull()
+            val charset=charsets.singleOrNull()?:"UTF-8"
+            val decoded=if(encoding=="QUOTED-PRINTABLE"){
+                if(version!="2.1"||type !in listOf("FN","N"))throw IOException("Unsupported quoted-printable field")
+                decodeLegacyName(value,charset)
+            }else{
+                if(encoding!=null&&encoding !in listOf("7BIT","8BIT")||charset!="UTF-8")
+                    throw IOException("Unsupported vCard field encoding")
+                value
+            }
             when(type){
                 "VERSION"->{if(version!=null)throw IOException("Duplicate vCard version");version=value.trim()}
-                "FN"->formatted=unescape(value)
-                "N"->structured=unescape(value.replace(';',' ')).trim()
+                "FN"->formatted=unescape(decoded)
+                "N"->structured=unescape(decoded.replace(';',' ')).trim()
                 "TEL"->{
                     if(numbers.size>=MAX_NUMBERS_PER_CARD)throw IOException("Too many numbers in card")
                     // Reject parameters/extensions rather than changing dialing semantics.
@@ -98,7 +147,16 @@ object VCardPhoneImport {
             guard()
             var raw=line()?:break
             if(first){raw=raw.removePrefix("\uFEFF");first=false}
-            if(raw.startsWith(" ")||raw.startsWith("\t")){
+            val previous=pending
+            val folded=raw.startsWith(" ")||raw.startsWith("\t")
+            if(previous!=null&&previous.endsWith("=")&&quotedName(previous)){
+                // A malformed soft break must not consume the next property or card boundary.
+                if(!folded&&propertyPrefix.containsMatchIn(raw))throw IOException("Unterminated quoted-printable name")
+                val tail=if(folded)raw.substring(1) else raw
+                if(previous.length-1+tail.length>MAX_LINE)throw IOException("Folded vCard line limit")
+                previous.setLength(previous.length-1)
+                previous.append(tail)
+            }else if(folded){
                 val old=pending?:throw IOException("Orphan vCard folding")
                 if(old.length+raw.length-1>MAX_LINE)throw IOException("Folded vCard line limit")
                 old.append(raw.substring(1))

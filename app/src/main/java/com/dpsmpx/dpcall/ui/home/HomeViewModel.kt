@@ -1,6 +1,10 @@
 package com.dpsmpx.dpcall.ui.home
 
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.data.AppSettings
+import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.DirectoryPeer
+import com.dpsmpx.dpcall.archive.RecentHistorySelection
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipDescription
@@ -44,7 +48,8 @@ data class HomeUiState(
     val incomingOfferInput: String = "",
     val incomingError: String? = null,
     /** 0 — контакты, 1 — журнал. */
-    val tab: Int = 0,
+    val tab: Int = HomeTab.RECENT.id,
+    val missedRequest:Long?=null,
     /** Код, полученный сканированием или из «Поделиться»: карточка «Позвонить / Сохранить». */
     val foundCode: String? = null
 )
@@ -61,21 +66,33 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         callLogRepo.states.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallLogState.Loading)
 
     fun clearCallLog(expected:List<CallLogEntry>,onFailed:()->Unit) {
+        if(expected.isEmpty()){onFailed();return}
+        removeCallLog(RecentHistorySelection.create(expected,expected.indices.toList()),onFailed)
+    }
+    fun removeCallLog(selection:RecentHistorySelection<CallLogEntry>,onFailed:()->Unit) {
         viewModelScope.launch {
-            try{callLogRepo.removeSelected(expected.map{it.toPeerHistory()},expected.indices.toSet())}
+            try{callLogRepo.removeSelected(selection.expected.map{it.toPeerHistory()},selection.indices)}
             catch(e:CancellationException){throw e}
             catch(_:Exception){onFailed()}
         }
     }
 
     fun selectTab(tab: Int) {
-        _uiState.update { it.copy(tab = tab) }
+        if (HomeTab.fromId(tab) != null) _uiState.update { it.copy(tab=tab,missedRequest=null) }
     }
 
-    /** Пропущенные из уведомления: открываем сразу журнал. */
-    fun showCallLog() = selectTab(1)
+    private var missedSequence=0L
+    /** Notification navigation is transient and independent of visual tab order. */
+    fun showCallLog(missed:Boolean=false){
+        val request=if(missed)++missedSequence else null
+        _uiState.update{it.copy(tab=HomeTab.RECENT.id,missedRequest=request)}
+    }
 
-    private val _uiState = MutableStateFlow(HomeUiState())
+    fun completeMissedRequest(expected:Long){
+        _uiState.update{if(it.missedRequest==expected)it.copy(missedRequest=null)else it}
+    }
+
+    private val _uiState = MutableStateFlow(HomeUiState(tab = AppSettings.get(application).homeLayout.value.start.id))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
@@ -274,6 +291,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val name = newName.trim()
         if (name.isBlank()) return
         viewModelScope.launch { contactsRepo.updateName(code, name) }
+    }
+
+    fun updatePeerFavorite(expected:DirectoryPeer,favorite:Boolean,onFailed:()->Unit){
+        viewModelScope.launch{if(contactsRepo.updateFavorite(expected,favorite).isFailure)onFailed()}
     }
 
     private companion object {

@@ -5,7 +5,7 @@ import com.dpsmpx.dpcall.archive.tasks.TaskSourceFingerprint
 import java.util.Locale
 import java.util.UUID
 
-enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD }
+enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD, PERSON, ORGANIZATION }
 data class NoteEvidence(val index:Int,val startMs:Long,val endMs:Long,val quote:String,val fingerprint:String)
 data class ConversationNote(val kind:NoteKind,val evidence:NoteEvidence,val keyword:String?=null)
 data class ConversationNotes(val recordingId:UUID,val notes:List<ConversationNote>,val totalSegments:Int,
@@ -41,6 +41,7 @@ object RussianConversationNotes{
         val categories=linkedMapOf<NoteKind,MutableList<Int>>()
         val seen=hashMapOf<NoteKind,MutableSet<String>>()
         val terms=HashMap<String,Term>()
+        val mentions=LinkedHashMap<Pair<NoteKind,String>,Pair<Int,String>>()
         var scanned=0;var skipped=0;var chars=0;var limited=false
         for((index,row) in rows.withIndex()){
             guard()
@@ -64,6 +65,13 @@ object RussianConversationNotes{
                 if(normalized !in duplicates){
                     if(matches.size==MAX_PER_KIND)limited=true
                     else{matches.add(index);duplicates.add(normalized)}
+                }
+            }
+            for(mention in ExplicitEntityMentions.find(row.text,guard)){
+                val key=mention.kind to normal(mention.literal)
+                if(key !in mentions){
+                    if(mentions.keys.count{it.first==mention.kind}>=MAX_PER_KIND)limited=true
+                    else mentions[key]=index to mention.literal
                 }
             }
             val words=token.findAll(normalized).map{it.value}.filter{it !in stops}.toSet()
@@ -92,6 +100,10 @@ object RussianConversationNotes{
         }
         for(kind in NoteKind.entries){
             for(index in categories[kind].orEmpty())result.add(ConversationNote(kind,evidence(index)))
+        }
+        for((key,source) in mentions){
+            guard()
+            result.add(ConversationNote(key.first,evidence(source.first),source.second))
         }
         val keywords=terms.entries.filter{it.value.count>=2}
             .sortedWith(compareByDescending<Map.Entry<String,Term>>{it.value.count}.thenBy{it.key})

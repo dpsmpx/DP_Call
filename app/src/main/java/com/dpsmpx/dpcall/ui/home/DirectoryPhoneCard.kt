@@ -15,10 +15,11 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 @Composable
 internal fun DirectoryPhoneCard(group:PhoneContactImport.Group,enabled:Boolean,
     onLink:(PhoneContactCandidate)->Unit,onDial:(PhoneContactCandidate)->Unit,
-    onHistory:(PhoneContactCandidate)->Unit,onGroupHistory:()->Unit){
+    onHistory:(PhoneContactCandidate)->Unit,onGroupHistory:()->Unit,onDetails:(()->Unit)?=null){
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
+            if(onDetails!=null)TextButton(onClick=onDetails){Text(stringResource(R.string.home_contact_details))}
             if(group.rows.size>1)TextButton(onClick=onGroupHistory){Text(stringResource(R.string.contact_history_title))}
             for(row in group.rows)DirectoryPhoneRow(row,enabled,onDial,onLink,onHistory)
         }
@@ -28,7 +29,7 @@ internal fun DirectoryPhoneCard(group:PhoneContactImport.Group,enabled:Boolean,
 internal fun DirectoryPhoneRow(row:PhoneContactCandidate,enabled:Boolean,
     onDial:(PhoneContactCandidate)->Unit,onLink:(PhoneContactCandidate)->Unit,onHistory:(PhoneContactCandidate)->Unit){
     Column(Modifier.fillMaxWidth()){
-        Text(row.name,style=MaterialTheme.typography.bodySmall)
+        Text(if(row.favorite)"★ "+row.name else row.name,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             Text(row.number,modifier=Modifier.weight(1f))
             TextButton(enabled=enabled,onClick={onDial(row)}){Text(stringResource(R.string.sim_dial_open))}

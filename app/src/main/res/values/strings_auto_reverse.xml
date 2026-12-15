@@ -1,0 +1,7 @@
+<resources>
+    <string name="auto_reverse_setting">Allow automatic P2P retry after a confirmed SIM setup error</string>
+    <string name="auto_reverse_setting_notice">Off by default. Also enable technical SIM suggestions and consent separately before a linked call. Only one P2P retry, with a visible cancel countdown. Automatic paid SIM calls are not enabled.</string>
+    <string name="auto_reverse_consent">For this call only: if SIM setup fails before connection, allow one automatic P2P retry to the linked contact. P2P uses internet data and signaling. You can cancel during the five-second countdown.</string>
+    <string name="auto_reverse_title">Automatic P2P retry</string>
+    <string name="auto_reverse_countdown">The linked SIM call ended with a confirmed setup error. P2P retry in %1$d seconds. Cancel to stop it.</string>
+</resources>

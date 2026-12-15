@@ -1,0 +1,18 @@
+<resources>
+    <string name="phone_contacts_refresh_local">Обновить сохранённые контакты</string>
+    <string name="phone_contacts_accounts_unavailable">Сведения об аккаунтах недоступны. Неопределённые источники показаны как неизвестные.</string>
+    <string name="phone_contacts_import_confirm_title">Подтвердить выбранные контакты</string>
+    <string name="phone_contacts_import_confirm_summary">Выбрано: %1$d. Новых номеров: %2$d. Существующих номеров без изменений: %3$d. Повторов в выборе: %4$d. Импортируется только этот выбор.</string>
+    <string name="phone_contacts_import_changed">Телефонная книга изменилась или не сохранилась. Проверьте выбор повторно.</string>
+    <string name="phone_contacts_selection_count">Выбрано среди показанных: %1$d из %2$d</string>
+    <string name="phone_contacts_select_shown">Выбрать показанные</string>
+    <string name="phone_contacts_clear_shown">Снять показанные</string>
+    <string name="phone_contacts_selection_hint">Импортируются только выбранные номера текущего фильтра. Выбор скрытых строк сохраняется до нового сканирования.</string>
+    <string name="phone_contacts_group_manage">Управление группой номеров</string>
+    <string name="phone_contacts_group_hint">Перенесите этот номер в другую локальную группу или оставьте отдельно. Имена, номера, источники, избранное, быстрый набор и связи DP Call не изменятся.</string>
+    <string name="phone_contacts_group_separate">Оставить отдельно</string>
+    <string name="phone_contacts_group_target">Выберите сохранённый номер в целевой группе</string>
+    <string name="phone_contacts_group_selected">Назначение: %1$s (%2$s)</string>
+    <string name="phone_contacts_group_separate_selected">Назначение: отдельный номер</string>
+    <string name="phone_contacts_group_changed">Не удалось изменить группу. Обновите телефонную книгу и повторите попытку.</string>
+</resources>

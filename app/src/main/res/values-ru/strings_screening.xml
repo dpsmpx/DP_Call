@@ -1,0 +1,14 @@
+<resources>
+    <string name="screening_title">Нежелательные входящие звонки</string>
+    <string name="screening_notice">Экспериментальная локальная фильтрация. Правила совпадают только с точным номером, без подстановки кода страны и интернет-запросов. Android может не передавать вызовы из системных контактов без ранее выданного доступа к контактам. Скрытые, сервисные и экстренные номера, а также неизвестный экстренный статус пропускаются.</string>
+    <string name="screening_role_held">Роль фильтрации Android получена</string>
+    <string name="screening_role_missing">Роль фильтрации Android не получена; правила неактивны</string>
+    <string name="screening_request_role">Выбрать DP Call для фильтрации</string>
+    <string name="screening_enabled">Включить локальную фильтрацию</string>
+    <string name="screening_disable_saved">Отключить сохранённую настройку фильтрации</string>
+    <string name="screening_number">Обычный номер телефона (не менее 7 цифр)</string>
+    <string name="screening_block">Блокировать</string>
+    <string name="screening_allow">Разрешить</string>
+    <string name="screening_confirm">Сохранить правило для точного номера %1$s?</string>
+    <string name="screening_error">Не удалось прочитать или сохранить локальные правила. Существующие данные не заменены.</string>
+</resources>

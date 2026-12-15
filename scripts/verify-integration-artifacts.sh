@@ -37,12 +37,15 @@ for i, path in enumerate(sys.argv[1:]):
         names = apk.namelist()
         assert len(names) == len(set(names)), f"duplicate ZIP entry: {path}"
         assert apk.testzip() is None, f"ZIP CRC failure: {path}"
-        expected = {"AndroidManifest.xml", "classes.dex", "assets/carrier-licenses.txt"}
+        expected = {"AndroidManifest.xml", "classes.dex", "assets/carrier-licenses.txt", "assets/about/maven.txt",
+                    "assets/about/binary-notices.txt", "assets/about/coverage.tsv", "assets/about/project-GPL-3.0.txt",
+                    "assets/about/historical-MIT.txt", "assets/about/getstream.txt"}
         for abi in ("arm64-v8a", "armeabi-v7a"):
             for lib in ("libgojni.so", "libvosk.so", "libjnidispatch.so"):
                 expected.add(f"lib/{abi}/{lib}")
             if i == 1:
                 expected.add(f"lib/{abi}/libtor.so")
+                expected.add("assets/about/tor-wrapper.txt")
             else:
                 assert f"lib/{abi}/libtor.so" not in names, "Tor leaked into standard flavor"
         absent = expected.difference(names)

@@ -1,0 +1,7 @@
+<resources>
+    <string name="dataset_catalog_empty">Нет одобренных баз для загрузки. Доступны локальный импорт и ручные правила.</string>
+    <string name="dataset_catalog_title">Проверенные снимки GitHub</string>
+    <string name="dataset_catalog_item">%1$s · %2$s · %3$s</string>
+    <string name="dataset_catalog_confirm">Загрузить закреплённый снимок (%1$d байт) из репозитория проекта? Номера абонентов и локальные правила не отправляются. Установка требует отдельного подтверждения.</string>
+    <string name="dataset_catalog_download">Загрузить для просмотра</string>
+</resources>

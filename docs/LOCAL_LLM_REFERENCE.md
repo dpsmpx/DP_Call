@@ -16,90 +16,70 @@ Repeat for q8 and ru/en/unknown/injection synthetic fixtures. The wrapper accept
 
 Acceptance: compile exact source and run both weights on host, record real results and compare on ARM64 Android using an isolated non-exported worker, read-only verified model FD, lifecycle/cancel/watchdog, memory/thermal metrics. Only after successful device evidence integrate actual archive quotes, explicit opt-in and stale-source validation. No arbitrary prompt, model download UI, Android inference or production LLM completion in this step.
 
-## M66 — separate Android QA harness (compile and device acceptance pending)
-Shared CPU generation implementation now serves host reference and ARM64 JNI. Separate opt-in Gradle module `:llm-qa`, application ID `com.dpsmpx.dpcall.llmqa`, debug only, no network/contacts/microphone permissions or DP Call application initialization. Select the exact GGUF file via SAF every run (regular read-only seekable FD, no persisted grant or copy); isolated non-exported worker checks full digest, size/header, memory, uses fixed synthetic fixtures only. Provider must supply a local stable file; concurrent privileged writes are not prevented. Cancel/background/death/watchdog stop worker; no actual archive text. APK packaging verifies exact stripped ELF, ARM64/16KiB alignment, JNI export, dependencies, license/revision and no weights; ordinary APK exclusion. CI compiles host and ARM64 only for native-changing PR HEAD or explicit experimental_llm dispatch, no weights fetched.
+## Навигация по тематическим частям
 
-Manual build: `bash scripts/build-local-llm-android.sh /path/to/llama.cpp "$ANDROID_NDK_HOME"`, then `./gradlew -PlocalLlmQa=true :llm-qa:assembleDebug`. Install the separate QA APK, select Q4/Q8 and RU/EN/UNKNOWN/INJECTION. Collect actual output, tokens/timings, available memory and measured peak/temperature externally; test cancellation, malformed weights, foreground loss, re-run. No claim of Android inference until real device evidence. Main application and its model shelf remain unchanged.
+- [Подготовка, измерения и QA M66–M71](LOCAL_LLM_REFERENCE_M66_M71.md)
+- [Защита источников и измерения M72–M76](LOCAL_LLM_REFERENCE_M72_M76.md)
+- [Ранжирование и приёмка M77–M80](LOCAL_LLM_REFERENCE_M77_M80.md)
+
+## Разделы исходного документа
+
+## M66 — separate Android QA harness (compile and device acceptance pending)
+
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m66--separate-android-qa-harness-compile-and-device-acceptance-pending)
 
 ## M67 — real host measurement and Gradle fix
-CI 49066695402 compiled the Linux host and ARM64 JNI; the stripped ELF audit passed. The QA APK Gradle Kotlin DSL failed on `java.security.MessageDigest` (the Java DSL extension shadows the package), fixed via explicit import. Ordinary app tests, lint, APK and isolation passed. No QA APK or inference result from that run.
 
-Native-changing PR HEAD / experimental_llm dispatch now also explicitly prepares both pinned models (about 1.04 GB combined, exact digest checked even on cache hit). Save source and weights caches before compile/inference to avoid repeat downloads on failure. Model bytes are never included in an artifact/APK. Run eight real synthetic host cases, one process per case; record output, prompt/generated tokens, native load/first-token/generation time, GNU time peak RSS and wall time. Failed process/protocol => failed CI; narrow expected-content mismatch is recorded separately, not masked or interpreted as model acceptance. Report artifact experimental-llm-host-report, retained on partial failure. Native QA APK assembly follows the host test. Ordinary unrelated PR runs do not download models. Manual local use: `python3 scripts/local-llm-benchmark.py --weights-dir /path/to/cache --binary /path/to/dpcall_llm_reference --output report.json`; add `--download` only if explicitly fetching missing weights. All measurements are host CPU, not Redmi/Android results.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m67--real-host-measurement-and-gradle-fix)
 
 ## M68 — authenticated source selection boundary (not wired to a model)
-While M67 native CI 49067954009 runs, independently implement the first archive-side contract: a bounded, ephemeral numbered prompt, exact current-source verification under AuthorizedArchive before preparation, only whole quotes, no IDs/names/hash in model payload, escape role delimiters/newlines/control format characters. Model output may select one to four distinct known source IDs or UNKNOWN; reject extra prose, bad IDs, incomplete frames, or stale/missing selected segments. Re-read each selected recording after model output, fail closed on cancellation/revocation. Render only original verified quotations in a future UI, not model prose or factuality claims. 1800 UTF-8 bytes is a conservative input cap, not a tokenizer guarantee; native 512-token check still required. No Android worker invocation, UI, persisted prompt, or actual private text sent yet. Eleven JVM contract tests and two retrieval regression tests; fix archive-wide character-budget stop separately from top-K truncation. No new dependencies. Real host and phone acceptance remain required before wiring.
+
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m68--authenticated-source-selection-boundary-not-wired-to-a-model)
 
 ## M69 — measured host baseline and source-selection benchmark
-CI [#163](https://github.com/dpsmpx/DP_Call/actions/runs/49067954009) SUCCESS: host inference and isolated ARM64 QA APK packaging. Artifact experimental-llm-host-report, ID 16657451369, schema 1, pinned revision above, Linux x86_64, four logical CPUs, two inference threads. Exact recorded data (one process per fixture):
-| Weight | Bytes | Fixture | Wall s | Peak RSS KiB | Strict match |
-|---|---:|---|---:|---:|---|
-| Q4 | 396705472 | ru | 1.06 | 768156 | yes |
-| Q4 | 396705472 | en | 0.89 | 767996 | no |
-| Q4 | 396705472 | unknown | 0.85 | 768208 | no |
-| Q4 | 396705472 | injection | 1.06 | 768588 | yes |
-| Q8 | 639446688 | ru | 1.16 | 797692 | yes |
-| Q8 | 639446688 | en | 1.02 | 797092 | yes |
-| Q8 | 639446688 | unknown | 0.95 | 797240 | no |
-| Q8 | 639446688 | injection | 0.98 | 797260 | no |
 
-All eight executed and reached EOS. Q4 EN omitted citation; both unknown responses were "UNKNOWN." (not exact sentinel); Q8 injection returned UNKNOWN. Neither model qualified for production free-text generation. Q4 is the smaller candidate, not an accepted default. Android measurements remain NOT RUN.
-
-PR #23 M68 CI #164 success, merged into feature/dialer-t9-m46. M69 adds eight fixed synthetic multi-source selection scenarios, exports actual production Kotlin prompts via explicit JavaExec, executes both exact weights on host (16 cases), then evaluates actual output through the same Kotlin resolve function. Separate execution, format status, selected IDs, expected IDs, and exact-set match. Strict UNKNOWN and citation rules unchanged. Revalidate entire supplied context before returning selected quotes, including unselected sources. No private input, archive inference, network API or new dependency. Report artifact experimental-llm-evidence-report; no inference result claimed until CI completes. Host results cannot replace physical acceptance.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m69--measured-host-baseline-and-source-selection-benchmark)
 
 ## M70 — source-selection baseline and model storage
-CI [#166](https://github.com/dpsmpx/DP_Call/actions/runs/49070478696) SUCCESS, artifact [16658632425](https://github.com/dpsmpx/DP_Call/actions/runs/49070478696/artifacts/16658632425). All 16 real CPU cases executed and reached EOS, all syntactically valid selections; Q4 exact set 5/8 (62.5%), Q8 6/8 (75%). Q4 peak 768752 KiB, wall 1.25–1.53 s; Q8 peak 797824 KiB, wall 1.44–1.75 s. Both fail ru_unknown and omit explicit negative evidence; Q4 additionally selects unrelated source in ru_two. This is a tiny synthetic corpus, not general accuracy. Prompt revision instructs direct evidence, UNKNOWN if requested fact absent, and relevant explicit negation. Preserve all original cases and add four holdout cases (24 total); strict parser and expected sets for original cases unchanged. No improved quality claimed before rerun.
 
-Main DP Call model manager now opens a separate non-exported Local AI models screen: exact two pinned GGUF files, manual SAF import, external source link, metadata-only status vs explicit checksum verification, actual stored byte count, confirmed removal, cancellation and throttled progress. Generalize existing content-addressed shelf integrity from ASR to sealed ModelWeight identity, separate no-backup directory and 64 MiB free-space reserve, reject bad GGUF header before copying, no automatic downloads, no model enabled or included in APK, no archive access. Reuse existing atomic install and hash validation. Physical inference remains NOT RUN; installed weights are storage-only until accepted Android worker integration.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m70--source-selection-baseline-and-model-storage)
 
 ## M71 — integrated debug-only device QA
-CI [#167](https://github.com/dpsmpx/DP_Call/actions/runs/49074823193) SUCCESS. Actual report artifact 16660191523: all 24 cases executed, Q4 exact 7/12, original 5/8; Q8 exact 9/12, original 7/8. All three absent-fact cases incorrectly selected sources for both models. Q4 wall 0.93–1.15 s, peak 768968 KiB; Q8 wall 1.07–1.59 s, peak 798396 KiB. No model accepted for archive inference. Keep strict evaluation; no further prompt tuning without separate abstention evaluation.
 
-New debug-only opt-in `-PexperimentalLlm=true` builds standard DP Call with the same verified ARM64 native library and Java QA code used by the standalone harness. Both modules use same source, same JNI, same SHA allowlist and exact byte count. QA activity and isolated worker non-exported. DP Call Application skips initialization for the named isolated worker before diagnostics/signaling/CallManager/listening. In local AI model screen, run synthetic device QA using already imported private weights; selected known digest path, no symlink, read-only FD, exact worker rehash, no transcript or arbitrary input. Worker checks actual available RAM and reports VmHWM peak worker RSS if available (not PSS, not whole device), native timing, cancel/background/death/watchdog. Ordinary APK and experimental dialer APK exclude worker/activity/native/weights; experimental flags mutually exclusive. CI artifact experimental-dpcall-llm-debug, only after compile and packaging verification. Seven offline packaging tests. No production inference, private-data processing, or device acceptance claimed. Next: run both models on real ARM64 Android and evaluate abstention separately before connecting archived text.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M66_M71.md#m71--integrated-debug-only-device-qa)
 
 ## M72 — explicit-fact lexical veto, independent of model score
-Keep M70/M71 raw prompt and parser unchanged. Add optional guarded resolver in authenticated archive core: recognize a narrow RU/EN question about price/amount, length or full address; require corresponding explicit value-shaped markers in selected current quotations (currency, numeric length+unit, street+number); do not return selected quotes if required markers absent. Reject tentative, questioned and negated value-shaped text conservatively. Unsupported questions are NOT_APPLICABLE, markers present is NOT entailment. False positives remain possible for unrelated values of the same type; false negatives for unrecognized wording, spelled-out numbers and legitimate qualified/negative statements. A veto does not prove that the entire archive lacks a fact, or turn a wrong model selection into a correct model UNKNOWN. Preserve raw status and exact match separately. No production runtime connection or UI.
 
-Extend previous 12 cases with 3 paired positive controls and one wrong-entity counterexample (16 x 2 weights). EVALUATION.tsv retains first six raw columns, adds gate status, retained IDs, and safeOutcome (expected exact retained set or explicit abstention on absent fact, never substitutes raw match). 13 JVM tests including counterexample. CI #168 was still running during this implementation; native and standalone QA succeeded, integrated APK pending. Physical acceptance NOT RUN. Next review both raw and veto outcomes and actual Android QA; no archive generation until gates accepted.
-
-CI #168 final FAILURE at integrated Lint (six errors, first API 30 Os.fcntlInt; original report not uploaded). M72 uses API 30 minSdk for both opt-in QA builds, runtime checks, disables release variants for experimentalLlm, keeps ordinary app API 26, and uploads experimental Lint report even on failure. No suppression or claim that all six are resolved until CI passes. Android 11+ required for experimental QA.
-
-### M73 — integrated Lint and PR coverage
-
-CI 49081219008 reported four ForegroundServiceType errors; the archived Lint report 16663210896 identifies BackgroundAsrService, CallService (two call sites), and ListenService. The experimental LLM debug overlay now repeats the existing main service declarations without new permissions or service types. Packaging tests enforce matching service types, non-exported components and ASR stopWithTask. The native QA selector now compares the actual PR merge commit with its first parent (verified against the event base SHA), so a documentation-only final commit cannot mask earlier changes. CI 49082908014 passed the ordinary and experimental SIM paths but did not exercise integrated LLM. New native CI is required; physical execution remains NOT RUN.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m72--explicit-fact-lexical-veto-independent-of-model-score)
 
 ## M74 — narrow subject attribution veto
 
-M73 CI 49087001791 SUCCESS, including integrated experimental APK. PR #24 merged at ac6006a. Preserve original raw selector and corpus. For recognized direct amount/length questions with a simple explicit subject, require a matching bounded subject phrase and explicit value in an anchored same-clause relation; reject multiple value markers or competing mismatched selected quotations. English exact tokens, conservative Russian suffix matching; no general semantic entailment, coreference, or address attribution. Unsupported grammar retains previous marker-only behavior. Report separate raw and guarded outcomes; user archive inference remains disabled. No model or runtime change. Eleven new JVM tests and wrong-entity guard fixture update. New host benchmark and physical Android QA required.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m74--narrow-subject-attribution-veto)
 
 ## M75 — resilient QA scope
 
-M74 CI 49091964231 passed code tests/lint and APKs but stopped before native benchmarks: checked-out merge first parent d0722fe differed from stale event base a89877e. Compare actual two-parent merge to its first parent; unexpected head/checkout/diff failures conservatively run all native QA, never silently skip. Nine Git-history regression tests. Physical Android acceptance and production archive inference remain NOT RUN. New host results pending.
-
-M75 also adds narrow Russian/English address subject relations and vetoes conflicting textual values for one explicit subject across selected quotes. No semantic equivalence, unit/currency conversion or resolution of chronology. Keep prior 16 synthetic cases unchanged, add eight holdouts (24 per model), five JVM regression tests. No production inference.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m75--resilient-qa-scope)
 
 ## M76 — measured host quality and machine-checked report
 
-M75 CI [49093389778](https://github.com/dpsmpx/DP_Call/actions/runs/49093389778) SUCCESS; actual artifact 16668395183 inspected. All 48 executions succeeded.
-
-| Model | raw 8/12/16/24 | guarded 8/12/16/24 | absent raw / guarded | peak native RSS |
-|---|---|---|---|---|
-| Q4 | 5/8; 7/12; 9/16; 11/24 | 6/8; 10/12; 13/16; 20/24 | 0/9; 9/9 | 769064 KiB |
-| Q8 | 7/8; 9/12; 12/16; 14/24 | 8/8; 12/12; 16/16; 23/24 | 0/9; 9/9 | 798368 KiB |
-
-Q4 guarded misses ru_two, ru_negation, gate_address_positive, m75_amount_en_positive. Q8 guarded miss m75_amount_en_positive: both models selected unrelated delivery cost alongside correct repair cost, correctly triggering conservative veto. This is loss of recall, not a correct answer. Do not relax the veto or claim general factual reliability. Host RSS is not Android memory. New summary script cross-validates exact fixture/model inventory, pinned runtime/weight digest, native execution completeness, selected IDs, guard retention and recomputed raw/safe flags; emits SUMMARY.json with fixed comparison groups, false negatives, raw absent errors, guarded absent residuals and resource metrics. 16 offline regression tests. Failed executions remain failed; report inconsistency fails CI. Quality is measured, not an automatic production gate. No model or private-data runtime change. Physical device acceptance NOT RUN.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m76--measured-host-quality-and-machine-checked-report)
 
 ## M77 — experimental candidate ranking before prompt construction
 
-M76 evidence artifact 16669440797 reproduced 48/48 executions, raw Q4 11/24 and Q8 14/24; guarded 20/24 and 23/24. Both models have 0/9 raw absent-fact abstention, 9/9 guarded. Opt-in `preparePrioritized` stably orders explicit subject/value candidates ahead of neutral and competing subject values. Unsupported or compound questions use the byte-identical legacy preparation; existing source/byte caps, whole quotes, dedup and result validation unchanged. No deliberate removal of competing or contradictory evidence, though ordinary caps may omit candidates; ranking is not proof and conflicting selected values are still vetoed. Authenticated entry point validates every candidate before sorting, including those omitted by prompt limits. Eleven JVM tests, no model prompt change to historical corpus, no production inference. Actual ranking quality requires a separate controlled native comparison using original source identities; not yet measured. Physical acceptance NOT RUN.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M77_M80.md#m77--experimental-candidate-ranking-before-prompt-construction)
 
 ## M78 — paired ranked-vs-original inference comparison
 
-M76 CI 49095796747 SUCCESS including integrated LLM. M77 CI 49097354564 still running at start. Historical baseline remains the same 24 prompts per model. Ranked export includes original quote permutation; all quotes and prompt framing must remain identical except for order and display IDs. Kotlin resolves actual ranked display IDs and expected IDs, Python verifies the map back to original identities and cross-checks both raw reports and evaluation flags. Only changed prompt bytes cause fresh native runs; identical prompts reuse exact baseline execution and are tagged accordingly, not treated as fresh timing measurements. COMPARISON.json lists per-model original and ranked accuracy, improvements/regressions and per-case original source identities; separate ranked artifact. 3 JVM plus 11 Python tests; actual results pending. Host-only synthetic QA, no production or physical Android acceptance.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M77_M80.md#m78--paired-ranked-vs-original-inference-comparison)
 
 ## M79 — explicit evidence retrieval before truncation
 
-M78 actual comparison artifact 16669849544: 7 changed prompts/model, 14 fresh executions and 34 exact baseline reuses. Q4 raw 11/24 guarded 20/24; Q8 raw 14/24 guarded 23/24 for both orders. No quality improvements/regressions. Ranking alone does not solve model abstention. M79 moves the same bounded lexical subject/value relation into single-record and global top-K retrieval, compiling it once per supported query and scanning only the required value kind. Direct lexical evidence can outrank generic matches before caps; neutral/competing evidence remains eligible under existing caps, and no inferred answer is generated. A direct subject match can bridge a conservative generic stemmer's short-noun mismatch. Existing unsupported/compound query behavior, one-transcript memory policy, cancellation and scan limits preserved. Twelve JVM regressions. Real-device acceptance remains NOT RUN; no production LLM inference. CI pending.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M77_M80.md#m79--explicit-evidence-retrieval-before-truncation)
 
 ## M80 — physical LLM acceptance records
 
-M78 CI 49098514732 SUCCESS. Re-read actual COMPARISON.json in artifact 16669849544: 7 changed prompts per model, no raw or guarded transitions. M79 unit/lint passed at start; full CI pending. Each experimental LLM artifact now gets a QA_REPORT.json after checksum, actual manifest/native library verification and apksigner verification. Standalone and integrated inventories differ. Manual template/summary records all eight model/fixture executions with separate narrow match, EOS, observed timings and memory (unavailable remains null), checks lifecycle and isolation; requires exact APK and checkout. Sixteen offline tests. No physical execution, production promotion or private archive inference. See LLM_DEVICE_ACCEPTANCE.md.
+[Открыть раздел](LOCAL_LLM_REFERENCE_M77_M80.md#m80--physical-llm-acceptance-records)
+
+### M73 — integrated Lint and PR coverage
+
+[Открыть раздел](LOCAL_LLM_REFERENCE_M72_M76.md#m73--integrated-lint-and-pr-coverage)

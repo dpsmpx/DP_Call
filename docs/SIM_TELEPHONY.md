@@ -1,4 +1,8 @@
-# SIM integration — interim handoff
+# SIM integration — primary Android default dialer
+
+**Актуальное решение владельца, M95 (2026-12-14):** DP Call заменяет штатную звонилку как основную ROLE_DIALER. Ниже сохранена история первоначального interim handoff; companion — дополнительный режим для OEM-записи или явного выбора пользователя. [Текущий сборочный контракт](PRIMARY_DIALER.md).
+
+## История первоначальной интеграции
 
 The first cellular slice adds a separate SIM number dialog to the home screen. Input is transient, ASCII digits and common formatting, no P2P contact linking; explicit confirmation for USSD/MMI-like service strings; only ACTION_DIAL with escaped tel URI, never ACTION_CALL. No new phone permissions. Selected system dialer owns call confirmation, SIM selection and emergency routing. DP Call blocks handoff while its own conversation is active; a system dialer still manages actual call conflicts. No claim of SIM recording, call history, contact access, tracking, T9, automatic routing or own incoming-call UI.
 
@@ -6,68 +10,98 @@ Next: implement complete InCallService + ACTION_DIAL entry with Android ROLE_DIA
 
 CI: exact pinned instrumented Robolectric JAR recovery from existing Gradle cache, verified against Gradle content-addressed path and expected class entry, before falling back to ordinary dependency resolution. Avoid repeat Maven HEAD calls; no test disabling, no arbitrary mirror. Cache hashes check corruption, not independent publisher signatures. Two Python fixture tests and four input-validation JVM tests. Real SIM calls not tested.
 
+## Навигация по тематическим частям
+
+- [История K3–M7](SIM_TELEPHONY_HISTORY_K3_M7.md)
+- [История M8–M16](SIM_TELEPHONY_HISTORY_M8_M16.md)
+- [История M17–M20](SIM_TELEPHONY_HISTORY_M17_M20.md)
+
+## Разделы исходного документа
+
 ## K3 — managed Telecom lifecycle groundwork
-Official Android contracts: https://developer.android.com/reference/android/telecom/InCallService and https://developer.android.com/reference/android/telecom/Call . Separate ephemeral ManagedCallRegistry, state/capability-gated commands, fresh state recheck at dispatch, multi-call UUIDs, caller presentation privacy, restricted DTMF, stale-call rejection, cleanup without ending actual calls. Android adapter maps live Call state (API31 Details.state / legacy Call.state), registers/unregisters callbacks, excludes self-managed calls, bounds DTMF tone to 150ms and stops on state change/removal. ManagedInCallService lifecycle implemented but intentionally NOT registered in manifest; no role eligibility/request, incoming screen, notifications or real SIM capture yet. Managed calls are not assumed to be SIM-only. Seven JVM fixture tests; no physical call tests. Next: incoming/outgoing UI, secure action notification, role loss/unbind, dual-SIM and emergency behavior before enabling role. No new permissions.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#k3--managed-telecom-lifecycle-groundwork)
 
 ## SIM audio enhancement — owner requirement 2026-12-11
-Live uplink/downlink noise suppression, AEC, gain and clarity are required where a real supported audio path exists. Android public VOICE_CALL/uplink/downlink capture needs privileged CAPTURE_AUDIO_OUTPUT; ROLE_DIALER alone does not grant PCM access or injection. See https://developer.android.com/media/platform/sharing-audio-input and https://developer.android.com/reference/android/media/MediaRecorder.AudioSource . No competing recorder, no global audio mode/effect hacks, no fabricated support. Evaluate actual OEM/HAL/system integrations, capability-gated settings, HyperOS/VoLTE/VoWiFi/dual-SIM/headset QA. Offline improvement of imported recordings is separate. Contact import implementation described in PHONE_CONTACTS.md.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#sim-audio-enhancement--owner-requirement-2026-12-11)
 
 ## M1 — managed call UI groundwork and non-invasive audio capability report
-K16 CI 48782471655 and model audit 48782471688 SUCCESS. Added non-exported managed-call screen, real immutable adapter snapshots, service-generation owner gate for actions, stale owner rejection, callback publication, release on unbind/destroy without disconnecting calls, per-call answer/reject/hangup/hold/resume/DTMF controls driven by existing live-state checks. No simulated calls. Service still not registered; user-visible capability report works independently: telephony feature, default dialer, privileged capture permission, device AEC/NS/AGC availability (nullable), explicit lack of verified live SIM processing backend. No audio session creation, mode changes, hidden APIs, new permissions or role request. Official https://developer.android.com/develop/connectivity/telecom/dialer-app and https://developer.android.com/media/platform/sharing-audio-input . Six JVM tests, RU/EN. Next notification/fullscreen and endpoint controls, phone-account selection, role-loss, emergency routing and real-device acceptance before enabling service. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m1--managed-call-ui-groundwork-and-non-invasive-audio-capability-report)
 
 ## M2 — scoped system-call notification and audio routes
-M1 CI 48784806825 and model audit 48784806854 SUCCESS. Added deterministic incoming-priority notification selection, separate silent channels (Telecom owns ringtone), generic private notification content, immutable call/owner/action-scoped PendingIntents and non-exported receiver, live phase recheck, stale-owner rejection, permission and API34 fullscreen entitlement check. Fullscreen activity wakes/shows over lock screen only for a matching ringing call, no automatic answer, number hidden while device locked. Audio state from Telecom, API26–33 CallAudioState mask and API34+ actual CallEndpoint objects/OutcomeReceiver, no synthetic endpoints or optimistic state; global route/mute actions blocked during P2P activity and without role. Adapter service still unregistered and no role requested. Seven tests; real notification permission/channel/fullscreen, audio routes, device role loss and emergency tests still required. Official https://developer.android.com/reference/android/telecom/InCallService and https://developer.android.com/reference/android/telecom/CallEndpoint . No live SIM DSP backend. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m2--scoped-system-call-notification-and-audio-routes)
 
 ## M3 — call-scoped phone account choices and internal dial entry
-M2 CI 48787456347 and audit 48787456353 SUCCESS. Telecom SELECT_ACCOUNT extras: API29+ suggested account handles, legacy AVAILABLE_PHONE_ACCOUNTS fallback; opaque per-call choice tokens, exact fresh offer recheck, bounded choices, dedup and sanitized optional label, no slot inference or changing default account (phoneAccountSelected(handle,false)). UI selection locked-device disabled, role/owner guard. Internal non-exported ACTION_DIAL entry validates tel data and only prefills existing keypad, explicit confirmation and ACTION_DIAL handoff remain; fallback to preinstalled dialer if DP Call is default, avoid recursive self-target. Read-only role/notifications/fullscreen/fallback readiness report; no role request, no exported intent filter, service unregistered, no CALL_PHONE or new permissions. Android requires TelecomManager.placeCall for future default dialer including emergencies; current handoff deliberately leaves placement to system dialer. See https://developer.android.com/develop/connectivity/telecom/dialer-app and https://developer.android.com/reference/android/telecom/Call . Eight core tests. Next M4 explicit dev-only device acceptance path, role-loss, call conflicts, conference, and device test checklist; do not activate production role before acceptance. No live SIM DSP. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m3--call-scoped-phone-account-choices-and-internal-dial-entry)
 
 ## M4 — API compatibility and isolated experimental dialer
-M3 build 48789595005 failed lint NewApi on getSystemDialerPackage (API29). Guarded both references, old API readiness unknown; no lint suppression. Opt-in `:app:assembleStandardDebug -PexperimentalDialer` overlay registers dial entry/service and CALL_PHONE only in debug; explicit role request via system UI, notification/fullscreen prerequisites, no startup request; default-dialer placement via TelecomManager.placeCall without forced account, user confirmation and runtime permission, no automatic retry after permission. Telecom arbitrates concurrent calls and emergency routing; no custom emergency detection or actual emergency test. Role-loss receiver rechecks current role, releases without hangup; conference pair action only when offered and freshly active/held, confirmation. Four new core tests and hardware acceptance checklist EXPERIMENTAL_DIALER_QA.md. Ordinary CI verifies regular flavors, opt-in APK not yet built/tested. No live SIM DSP. Official https://developer.android.com/develop/connectivity/telecom/dialer-app . CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m4--api-compatibility-and-isolated-experimental-dialer)
 
 ## M5 — experimental APK CI and protected system history
-M4 build 48791136591 and audit 48791136609 SUCCESS. PR CI additionally assembles/lints opted-in StandardDebug, verifies signature and decoded manifest, checks normal release manifests for absence of role service, filters and restricted permissions; experimental APK uploaded separately, never in release dist. READ_CALL_LOG only debug overlay; explicit permission request with archive relock, current default role and permission required for scan/import. Bounded newest 5000 rows, presentation-gated normalized number, direction/date/duration and local provider identity, no cached names/account identifiers or provider writes. Explicit preview/save, encrypted DPC1 ledger with atomic replacement, max 20k rows, cancellation, provider ID+date dedup preserving existing copy, numeric search. System log is not proof of SIM origin; no automatic audio association. Eight core tests. Physical role/call/permission QA and actual live audio backend remain outstanding. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m5--experimental-apk-ci-and-protected-system-history)
 
 ## M6 — manual archive association
-Encrypted call-history rows can be manually linked to an imported audio item. No automatic match based on number, date or duration; one recording belongs to one call entry, one call may reference multiple items. Link metadata is encrypted separately and guarded by archive authorization; unlink and search supported. Association is only a user assertion, not proof of SIM origin or call identity. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m6--manual-archive-association)
 
 ## M7 — selective call-history import and filtering
-Base main b01b4cb, CI 48832510570 SUCCESS (ordinary unit tests/lint/APKs, experimental validation skipped). Imported and preview lists share type/number/hidden-number filters; explicit filtered import uses only current preview rows, keeps full import separate and existing archive data unchanged. Duplicate provider keys removed before preview, skipped count includes duplicates; reused IDs with different dates retained. Empty result message, RU/EN labels, close-dialog privacy cleanup and linear-time unlink candidate refresh. Four new JVM regression tests; CI pending. No new permissions or production dialer activation; real SIM/audio acceptance still required. Historical release/1.3.1 and fix/complete-tor-sources branches are divergent but previously integrated via squash per integration checkpoint; no historical branch remerge.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_K3_M7.md#m7--selective-call-history-import-and-filtering)
 
 ## M8 — live Telecom presentation and lifecycle hardening
-M7 PR #12 CI 48837701117 SUCCESS: ordinary tests/lint/APKs, experimental dialer validation, no publication. M8 binds notification-origin screen to matching live service/call and closes stale screens instead of following unrelated calls; only the current ringing target may wake the display. Keyguard-aware screen updates, hidden caller/account labels and no role/settings, keypad or conference confirmation on locked screen. Cancel obsolete notification when permission unavailable; release empty owner on adapter destroy/registration failure, distinguish actual bindings from temporarily unreadable snapshots, reduce conference snapshot mapping overhead. Three added core tests. Existing PR continued to avoid extra main release CI. No production role, new permissions or SIM PCM claim. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m8--live-telecom-presentation-and-lifecycle-hardening)
 
 ## M9 — explicit dialer readiness and permission recovery
-M8 CI 48840509331 SUCCESS including isolated experimental APK validation; no release publication. Experimental setup prepares silent notification channels without resetting user choices, reports incoming high importance and ongoing availability separately, provides explicit runtime notification permission and app/channel/fullscreen settings shortcuts, refreshes actual readiness after returning to foreground. Shared pure role gate requires both channels and notifications, rejects known missing role/fallback/fullscreen support; legacy unknown role/fallback allowed, API34+ fullscreen must be explicitly granted. Rechecks immediately before launching role request. Blocked notifications are cancelled, lower-priority incoming channel cannot request fullscreen. RU/EN and six policy tests. No automatic permission request or production role activation. CI pending; hardware acceptance still outstanding.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m9--explicit-dialer-readiness-and-permission-recovery)
 
 ## M10 — local contact display and archive navigation
-M9 CI 48845712149 SUCCESS including experimental APK; no release. Enrich saved/preview history in memory from the existing imported phonebook only, exact normalized number and unique contact required; private callers stay private, no suffix/country inference or P2P identity association, no saved name or new permission. Search by name or number, combine type/private/linked-only filters, keep linked-only out of scan previews. Load existing link counts once and refresh after explicit link/unlink; direct navigation to existing protected player without automatic playback; missing recording labeled without exposing internal UUID. Phonebook read failure preserves number search; clear contact index/counts on close/lock. Six core tests, RU/EN. No automatic recording association, no actual SIM PCM support, device QA outstanding. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m10--local-contact-display-and-archive-navigation)
 
 ## M11 — active call presentation and audio control availability
-M10 CI 48849150613 SUCCESS including isolated experimental APK; no release. Incoming-first deterministic call ordering, genuine API29+ direction (unknown on older Android), API30+ Telecom local contact display name only with visible validated number, bounded and stripped of control/format characters; locked screen retains redaction. Hide setup and diagnostics while calls exist; dismiss role confirmation on new call. Shared core phase/P2P policy drives both UI enabled state and service audio command gate; never optimistically change mute/route. Five regression tests, RU/EN. No clock fabricated from Telecom's periodically updated wall-clock connection timestamp; no new permissions, real SIM audio processing or device acceptance claim. Android API contract: https://developer.android.com/reference/android/telecom/Call.Details . CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m11--active-call-presentation-and-audio-control-availability)
 
 ## M12 — managed-call coexistence and archive privacy
-M11 CI 48852365772 SUCCESS, experimental validation passed; no release. Treat an owned managed Telecom session as occupied even while its snapshots are unreadable. Block new outgoing P2P, manual incoming offers and relay offers (existing BUSY protocol), recheck before accepting ringing; an arriving managed call declines an unanswered P2P ring, does not disconnect an established P2P call, interrupts recording and consent, blocks new recording/grants until session ends. Archive closes/revokes on either call type and rechecks at authentication result/password/open/playback/focus, no automatic unlock or playback. Core policy tests, RU/EN. Existing established-call audio coexistence is still subject to OS Telecom arbitration, not verified or forcibly rerouted. The ordinary handoff build cannot observe unmanaged stock-dialer calls via this bridge; no new permissions. CI pending, hardware QA outstanding.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m12--managed-call-coexistence-and-archive-privacy)
 
 ## M13 — observed connection duration and termination information
-M12 CI 48854548013 SUCCESS including experimental APK. M7–M12 integrated into main by fast-forward 90da56c, version remains 2.0.0 (tag already published). M13 records first observed ACTIVE/HOLDING in per-call ephemeral monotonic timing, counts holding, freezes on disconnecting/disconnected, handles repeated callbacks and backward clock values, never estimates unobserved connection time or persists duration. Live cards show explicitly observed duration with one-second tick only during connected phases, clear stale command feedback on phase change. Generic localized disconnect cause only from actual Telecom code, no provider-specific free text, no terminal actions and no changed scoped notification screen lifecycle. Six core tests. Ordinary and experimental separation unchanged. Physical device QA and SIM PCM access still unverified. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m13--observed-connection-duration-and-termination-information)
 
 ## M14 — conference topology and capability-gated commands
-M13 CI 48857744248 SUCCESS including experimental APK; main integration CI 48857570039 SUCCESS (ordinary checks; experimental step skipped on main). Observe real parent/children callbacks, mark participants and count actual child calls, prefer conference root among same-priority notification targets, preserve incoming priority, disallow pairing existing children as separate calls. Merge/swap/separate are explicit confirmed commands only when live Telecom capability, connected phase and topology permit, rechecked by registry at dispatch. No conference actions on lockscreen or notification. Stale callbacks from replaced bindings ignored; clear unregisters callbacks in one batch and stops tones without disconnecting calls. Four core tests, RU/EN. No new permissions or production role activation. CI pending; hardware multi-SIM/conference support depends on carrier and remains unverified.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m14--conference-topology-and-capability-gated-commands)
 
 ## M15 — acknowledged audio route requests
-M14 CI 48860247169 SUCCESS including isolated experimental APK. Both legacy route mask and API34+ endpoints use one pending route at a time; no optimistic selection, matching real route callback completes, unrelated callback leaves pending request, unavailable/ambiguous endpoint cancels, 5-second timeout and invocation/error recovery allow retry. Owner/sequence guard invalidates late asynchronous errors, timeout canceled on release; recheck current route and valid legacy mask, reject redundant mute. UI shows pending/no-route/failure states, indexes repeated device types within type and keeps actual selection. Seven pure regression tests, RU/EN, no new dependencies or permissions. Legacy Bluetooth remains a route category, not per-device selection. Actual device/BT/carrier behavior and live SIM PCM remain unverified. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m15--acknowledged-audio-route-requests)
 
 ## M16 — dial consent and account selection reliability
-M15 CI 48863548363 SUCCESS including experimental APK. Input over maximum stays invalid rather than silently truncating to a dialable number; explicit service-code confirmation bound to normalized code, checked at dispatch and direct placement. Refresh role on resume, reject stale role-mode tap, permission request serialized and never automatically places a call after grant. Strict known role/fallback on API29+, full-screen permission on API34+. Opaque account tokens consumed on submission, pending UI, refresh on changed offer/phase and five-second retry with fresh tokens; no default-account change, no forced account or emergency-number routing. Account labels bounded, strip controls/format and tolerate label lookup failure. New pure regression tests, RU/EN, no new dependencies/permissions. No physical SIM, MMI, emergency or carrier acceptance claimed. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M8_M16.md#m16--dial-consent-and-account-selection-reliability)
 
 ## M17 — permission lint repair and scoped account retry
-M16 CI 48865754555 FAILED: Android Lint MissingPermission on TelecomManager.placeCall (ExperimentalDialer.kt:56). Restore explicit runtime CALL_PHONE check and SecurityException handler, retain other runtime failure handling; no suppression. Scope account retry to consumed UUID; cancel pending callbacks on offer change, phase exit, binding removal/clear and immediate failure. Re-read actual Telecom phase/offer at timeout, never automatically resubmit. Handle rejected handler scheduling without dispatch, prevent stale self-managed snapshot actions, reset USSD consent when role changes, clear obsolete account command feedback. Three additional regression tests. No production role activation or release; M13–M17 remain in PR #13 until green. Device QA pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M17_M20.md#m17--permission-lint-repair-and-scoped-account-retry)
 
 ## M18 — evidence-based QA checkpoint
-M17 CI 48867279816 SUCCESS; M13–M17 integrated via fast-forward aa73160. Added read-only local/CI acceptance tooling: verify exact APK SHA256 entry, experimental manifest isolation and APK signature, record checkout SHA; optional one-device adb preflight with limited non-identifying fields, explicit unknown on errors. Report separates automated artifact checks from manual NOT_TESTED cases and does not change role, install APK or initiate calls. Fixture tests included in offline tooling CI. Updated roadmap and test procedure. No hardware acceptance, privileged audio backend or new release. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M17_M20.md#m18--evidence-based-qa-checkpoint)
 
 ## M19 — imported recording ASR preprocessing
-M18 CI 48869710259 and main CI 48869418363 SUCCESS. Local Android PCM decoder applies a bounded speech FIR before downsampling, preserves original recordings and transcript time origin, checks buffer ranges and cancellation, clears scratch data. Synthetic signal tests only; no live SIM PCM or claim of improved recognition accuracy. See ASR_VOSK.md. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M17_M20.md#m19--imported-recording-asr-preprocessing)
 
 ## M20 — optional imported audio adaptive gain
-M19 CI 48872508843 SUCCESS. Add default-off adaptive gain for single-record local ASR and ephemeral pre-gain PCM metrics, bounded gain and peak, silence preservation; no changes to source, batch or live SIM audio. See ASR_VOSK.md. CI pending.
+
+[Открыть раздел](SIM_TELEPHONY_HISTORY_M17_M20.md#m20--optional-imported-audio-adaptive-gain)

@@ -5,7 +5,7 @@ package com.dpsmpx.dpcall.archive
 data class PhonePeerLink(val code:String,val createdAt:Long){
     fun valid()=code.length==52&&code.all{it in "0123456789ABCDEFGHJKMNPQRSTVWXYZ"}&&createdAt>0
 }
-data class DirectoryPeer(val identity:PhonePeerLink,val name:String)
+data class DirectoryPeer(val identity:PhonePeerLink,val name:String,val favorite:Boolean=false)
 object PhonePeerAssociation{
     fun update(rows:List<PhoneContactCandidate>,expected:PhoneContactCandidate,
                target:PhonePeerLink?,available:Set<PhonePeerLink>):List<PhoneContactCandidate>{

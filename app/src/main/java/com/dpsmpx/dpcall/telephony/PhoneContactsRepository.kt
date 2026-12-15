@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhoneContactImport
+import com.dpsmpx.dpcall.archive.PhoneContactTransactions
+import com.dpsmpx.dpcall.archive.PhoneContactGrouping
 import com.dpsmpx.dpcall.archive.PhoneContactSource
 import com.dpsmpx.dpcall.archive.PhoneContactShortcuts
 import com.dpsmpx.dpcall.archive.PhonePeerLink
@@ -39,6 +41,22 @@ internal class PhoneContactsRepository(context:Context){
     val directory = store.data.map { prefs -> Result.success(decode(prefs[key])) }
         .catch { error -> if(error is CancellationException)throw error else emit(Result.failure(error)) }
     suspend fun list()=decode(store.data.first()[key])
+    suspend fun editExpected(expected:PhoneContactCandidate?,name:String,number:String){
+        store.edit{prefs->prefs[key]=encode(PhoneContactTransactions.edit(decode(prefs[key]),expected,name,number))}
+    }
+    suspend fun appendExpected(expected:PhoneContactCandidate,number:String){
+        store.edit{prefs->prefs[key]=encode(PhoneContactTransactions.append(decode(prefs[key]),expected,number))}
+    }
+    suspend fun changeGroup(plan:PhoneContactGrouping.Plan){
+        store.edit{prefs->prefs[key]=encode(PhoneContactGrouping.apply(decode(prefs[key]),plan))}
+    }
+    suspend fun removeExpected(expected:PhoneContactCandidate){
+        store.edit{prefs->prefs[key]=encode(PhoneContactTransactions.remove(decode(prefs[key]),expected))}
+    }
+    suspend fun importConfirmed(plan:PhoneContactTransactions.ImportPlan):Int{
+        store.edit{prefs->prefs[key]=encode(PhoneContactTransactions.apply(decode(prefs[key]),plan))}
+        return plan.added
+    }
     suspend fun edit(oldNumber:String?,name:String,number:String){
         store.edit{prefs->prefs[key]=encode(PhoneContactImport.edit(decode(prefs[key]),oldNumber,name,number))}
     }

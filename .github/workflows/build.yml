@@ -113,20 +113,40 @@ jobs:
           path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
           key: robolectric-sdk-v2-${{ runner.os }}-${{ hashFiles('scripts/prepare-robolectric-sdk.py') }}
 
+      # Cache the already-required native runtime separately from the SDK and Gradle action cache.
+      - name: Restore Robolectric native runtime
+        id: robolectric-native-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.16
+          key: robolectric-native-v1-${{ runner.os }}-1.0.16
+      - name: Prepare pinned Robolectric native runtime
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 :app:prepareRobolectricNativeRuntime
+      - name: Save Robolectric native runtime before test execution
+        if: steps.robolectric-native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.16
+          key: robolectric-native-v1-${{ runner.os }}-1.0.16
+
       - name: Offline tooling tests
         run: |
           python3 scripts/test-score-diarization.py
           python3 scripts/test-prepare-robolectric-sdk.py
           python3 scripts/test-dialer-qa.py
+          python3 scripts/test-dialer-manifest.py
           python3 scripts/test-score-asr.py
           python3 scripts/test-local-llm-smoke.py
           python3 scripts/test-local-llm-benchmark.py
           python3 scripts/test-local-llm-qa.py
           python3 scripts/test-select-native-qa.py
+          python3 scripts/test-prepare-llama-source.py
           python3 scripts/test-summarize-llm-evidence.py
           python3 scripts/test-compare-ranked-evidence.py
           python3 scripts/test-llm-device-acceptance.py
           python3 scripts/test-verify-string-resources.py
+          python3 scripts/test-measure-apk-size.py
+          python3 scripts/test-license-audit.py
           python3 scripts/verify-string-resources.py --res app/src/main/res
 
       - name: Unit tests and lint
@@ -147,6 +167,17 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
             app/build/reports/lint-results-*.html
+
+      # Compile the optional screenshot source only when its inputs change.
+      # This is not a screenshot run; ordinary tests do not resolve Roborazzi.
+      - name: Verify opt-in screenshot compilation
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- app/src/screenshots app/build.gradle.kts; then
+            echo "Screenshot build inputs unchanged"
+          else
+            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -Pscreenshots :app:compileStandardDebugUnitTestKotlin
+          fi
 
       # Релизная сборка. С секретами репозитория подписывается вашим ключом,
       # без них — общим тестовым ключом из репозитория (см. app/build.gradle.kts).
@@ -178,7 +209,11 @@ jobs:
           else
             echo "::notice::No release keystore in secrets: signing with the shared test key"
           fi
-          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 assembleRelease
+          dialer_args=()
+          # PR artifacts exercise both complete role-capable release candidates.
+          # No production promotion or publication is authorized by this build.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(-PsystemDialer=true); fi
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 "${dialer_args[@]}" assembleRelease
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Collect APKs
@@ -223,12 +258,47 @@ jobs:
             echo "notes=${notes}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Verify ordinary APK dialer isolation
+      - name: Audit packaged license coverage
+        run: |
+          mkdir -p build/license-audit
+          python3 scripts/license-audit.py \
+            --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
+            --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
+            --commit "$(git rev-parse HEAD)" --output build/license-audit/LICENSE_AUDIT.json \
+            > build/license-audit/LICENSE_AUDIT.txt
+          cat build/license-audit/LICENSE_AUDIT.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload license audit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: license-audit
+          path: build/license-audit/*
+          if-no-files-found: error
+
+      - name: Measure APK and DEX sizes
+        run: |
+          mkdir -p build/optimization
+          python3 scripts/measure-apk-size.py \
+            --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
+            --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
+            --commit "$(git rev-parse HEAD)" --output build/optimization/APK_SIZE.json > build/optimization/APK_SIZE.txt
+          cat build/optimization/APK_SIZE.txt
+          cat build/optimization/APK_SIZE.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK size measurements
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: optimization-apk-size
+          path: build/optimization/APK_SIZE.json
+
+      - name: Verify release APK dialer contract
         run: |
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           for variant in standard tor; do
             "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
-            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml"
+            dialer_args=()
+            if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(--system-dialer); fi
+            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml" "${dialer_args[@]}"
             python3 scripts/verify-local-llm-qa.py --ordinary "app/build/outputs/apk/$variant/release/app-$variant-release.apk" --manifest "$RUNNER_TEMP/$variant-manifest.xml"
           done
 
@@ -288,27 +358,21 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
+          restore-keys: |
+            dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
 
       - name: Prepare pinned llama.cpp source
         if: steps.llm-scope.outputs.run == 'true'
         run: |
-          src="$RUNNER_TEMP/dpcall-llama-source"
-          pin=d3146f2b56c2db4711ac8391871c9e529d1946d7
-          if [ ! -d "$src/.git" ]; then
-            git init "$src"
-            git -C "$src" fetch --no-tags --depth=1 https://github.com/ggml-org/llama.cpp "$pin"
-            git -C "$src" checkout --detach FETCH_HEAD
-          fi
-          test "$(git -C "$src" rev-parse HEAD)" = "$pin"
-          test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+          python3 scripts/prepare-llama-source.py "$RUNNER_TEMP/dpcall-llama-source"
 
       - name: Save pinned llama.cpp before compilation
         if: steps.llm-scope.outputs.run == 'true' && steps.llm-source.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
 
       - name: Compile host reference and ARM64 JNI
         if: steps.llm-scope.outputs.run == 'true'

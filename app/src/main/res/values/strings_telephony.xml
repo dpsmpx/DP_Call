@@ -39,11 +39,14 @@
     <string name="phone_contacts_delete">Delete</string>
     <string name="phone_contacts_delete_confirm">Delete %1$s (%2$s) from DP Call only?</string>
     <string name="phone_contacts_edit_error">Invalid number, duplicate or contact changed.</string>
-    <string name="phone_contacts_vcf_error">Unable to read vCard. Use UTF-8 vCard 3.0/4.0 or plain UTF-8 2.1.</string>
+    <string name="phone_contacts_vcf_error">Unable to read vCard. Use UTF-8 vCard 3.0/4.0 or 2.1 (UTF-8 or supported quoted-printable names).</string>
     <string name="phone_contacts_skipped">Unsupported numbers skipped: %1$d</string>
     <string name="phone_contacts_add_number">Add another number</string>
     <string name="phone_contacts_export">Export VCF</string>
     <string name="phone_contacts_export_confirm">Export all %1$d saved numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
+    <string name="phone_contacts_export_selected">Export shown numbers (%1$d)</string>
+    <string name="phone_contacts_export_selected_confirm">Export only these %1$d shown numbers to a plaintext vCard file? The selected destination may be shared or synced.</string>
+    <string name="phone_contacts_export_changed">Export authorization expired or the phonebook changed. Refresh and confirm again.</string>
     <string name="phone_contacts_exported">Contacts exported.</string>
     <string name="phone_contacts_export_error">Export failed. The destination may contain an incomplete file.</string>
     <string name="directory_p2p">DP Call</string>
@@ -103,12 +106,12 @@
     <string name="dialer_notifications">Notifications enabled</string>
     <string name="dialer_fullscreen">Fullscreen permission</string>
     <string name="dialer_system_fallback">Preinstalled dialer fallback</string>
-    <string name="dialer_not_enabled">Role activation is disabled in this build pending device tests. System dialer handles all placed calls, including emergencies.</string>
-    <string name="experimental_dialer_notice">Experimental debug dialer. Use only on a test device, not as your everyday dialer. Enable notifications and fullscreen access first; restore the original default dialer before uninstalling. Real calls and emergency handling are not device-verified.</string>
-    <string name="experimental_dialer_request">Request test dialer role</string>
+    <string name="dialer_not_enabled">This legacy or isolated build does not provide the default dialer role. Use a role-capable DP Call candidate for native cellular calls.</string>
+    <string name="experimental_dialer_notice">DP Call is designed to replace the default phone app. This candidate is not yet device-verified: use a test device until acceptance. Enable notifications and fullscreen access first. Keep the preinstalled emergency dialer available and restore the previous default before uninstalling.</string>
+    <string name="experimental_dialer_request">Set DP Call as default phone app</string>
     <string name="experimental_dialer_settings">Change default dialer in system settings</string>
     <string name="experimental_dialer_error">Role request unavailable. Check notification and fullscreen access.</string>
-    <string name="experimental_dial_notice">Experimental direct call through Android Telecom. The system selects the account and handles emergency routing.</string>
+    <string name="experimental_dial_notice">DP Call places and manages cellular calls through Android Telecom. The system handles account selection and emergency routing.</string>
     <string name="experimental_dial_call">Call</string>
     <string name="managed_merge">Merge calls</string>
     <string name="managed_merge_confirm">Merge these two calls into a conference? The carrier must support it.</string>
@@ -233,4 +236,7 @@
     <string name="peer_history_recent_changed">Recent journal changed or is unavailable. Reopen and confirm again.</string>
     <string name="peer_history_recent_loading">Loading recent calls…</string>
     <string name="peer_history_recent_unavailable">Recent call history is unavailable. Existing data has not been replaced.</string>
+    <string name="primary_dialer_setup_notice">Set DP Call as your default phone app for native SIM calls. Until then, another phone app can be opened only by choosing the optional companion action below.</string>
+    <string name="primary_dialer_setup">Set up DP Call</string>
+    <string name="primary_dialer_companion">Open another phone app (companion)</string>
 </resources>

@@ -1,6 +1,6 @@
 # Roadmap — DP Call
 
-**Приоритет владельца (13.12.2026):** сначала завершить полное ТЗ основной версии. Адаптация RuStore — только после этого, без ограничений текущей функциональности и без параллельного flavor. **Текущий этап: оптимизация и модульность; развитие функций временно приостановлено.**
+**Приоритет владельца (13.12.2026):** сначала завершить полное ТЗ основной версии. Адаптация RuStore — только после этого, без ограничений текущей функциональности и без параллельного flavor. **Текущий этап: реализация полного ТЗ, начиная с TEL-05. Оптимизация производительности только после завершения функциональности.**
 
 - [Активный TODO и очередность работ](../TODO.md)
 - [Полное ТЗ архива и SIM](CALL_ARCHIVE_TZ.md), [статус MVP](CALL_ARCHIVE_MVP.md)
@@ -12,13 +12,227 @@
 
 M77 интеграционный CI 49100008963, M78 49098514732, M79 49100196042, M80 49101303452 — SUCCESS. Все изменения сохранены в ветках; физическая приёмка Android не проводилась. Основной APK не активирует экспериментальный SIM role или LLM-воркер. Локальный анализ сохраняет исходные цитаты, защитные ограничения и локальность данных. Ранжирование prompts не улучшило измеренный результат Q4/Q8. См. историю и фактические CI.
 
-## Очередность после оптимизации
+## Очередность после структурной реорганизации
 
-1. Интеграция проверенных изменений и устранение регрессий, измеримые бюджетные проверки.
+1. Интеграция проверенных изменений и устранение структурных регрессий без отдельного этапа оптимизации производительности.
 2. Завершение требований SIM, записи разговоров, ASR, архива, локального анализа и физической матрицы приёмки.
-3. Подготовка полного стабильного выпуска по согласованному процессу.
+3. После полной функциональности — измерения и оптимизация производительности, затем подготовка стабильного выпуска по согласованному процессу.
 4. Только после завершения основного проекта — отдельное исследование и адаптация RuStore.
 
 Не считать зелёный CI подтверждением работы на реальном телефоне; не ослаблять защитные проверки.
 
-O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI pending. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
+O1 CI 49106102874 SUCCESS; integrated via PR #29, e83cfa9. M78–M80 commits preserved. O2: sidecar storage modularization and exact resource split; CI 49108719231 SUCCESS. See [TODO](../TODO.md) and [optimization audit](OPTIMIZATION.md).
+
+O3: modular HomeScreen/CallManager/ArchiveActivity UI, navigation dependency cleanup and screenshot compile gate. O2 passed offline tooling, unit/lint and ordinary APK at O3 start; full CI pending. See TODO and optimization audit.
+
+O4: O2 complete SUCCESS, integrated 5b2a1e7; O3 ordinary/experimental SIM APK, unit/lint and screenshot compile step passed at O4 start. O4 modularizes call screen, remote ICE bookkeeping and system history dialog; see TODO and optimization audit.
+
+O5: O3/O4 CI SUCCESS; O4 integrated in O3 (56bd766), combined CI running. Split authorized archive analysis/search and private task UI; see TODO and optimization audit.
+
+O6: O3/O4 integration and O5 CI SUCCESS; O5 integrated into O3 at c08455d. Optimize transcript top-K, extract call rate-limit and playback UI, add actual APK size measurements in CI. See TODO and optimization audit.
+
+O7: extract unlock/ASR presentation and defer queue lookup map until needed. O6 ordinary checks and size report succeeded; full LLM CI still running at start. See TODO and optimization audit. No release.
+
+O8: seven archive UI components and primitive hearing-statistics window; 3120 local Kotlin reference comparisons PASS, Android CI pending. Combined O5 CI 49117049859 SUCCESS. No change to release workflow or functionality. See TODO and optimization audit.
+
+O9: O6/O7 full CI SUCCESS, O8 unit/lint SUCCESS at start. Extract search/catalog UI, bound recording lookup to hit IDs, reuse filter regex, expose exact APK size summary in logs. See TODO and optimization audit. No release.
+
+O10: O8 full CI SUCCESS; O9 unit/lint, APK and size report SUCCESS at start. Extract signaling history, streaming legacy hash and retry budget; 10 JVM regressions pending. Integrate main's RuStore documentation as historical reference only.
+
+## Справочное исследование RuStore (из main, 13.12.2026)
+
+**Решение владельца от 13.12.2026 (приоритет над предложениями ниже):** сначала полностью реализовать основную версию DP Call по общей дорожной карте и ТЗ. До её завершения не ограничивать функции требованиями RuStore, не создавать отдельную сборку, ветку разработки, flavor или параллельный план реализации RuStore. Адаптация и повторная проверка правил магазина — отдельный последующий этап. Исследование ниже сохраняется как справочный материал, а не требования к текущей реализации.
+
+[Исследование и план выпуска RuStore](RUSTORE_RELEASE_PLAN.md) · [Риски и правила](RUSTORE_REVIEW.md).
+
+O11: O9/O10 full CI SUCCESS. Inline singleton posting and canonical speaker lookup; eight regression methods pending. Exact O9/O10 APK/DEX comparison in OPTIMIZATION.md. Consolidated PR targets O3 integration branch, not main.
+
+## Завершение структурной реорганизации
+
+O11 CI 49126199454 SUCCESS. Разделены ArchiveActivity, CallManager, HomeScreen, HomeExtras и семь документов. Состояние, Android lifecycle, ключ подписи, логика и защитные проверки сохранены. Дальнейшая оптимизация производительности отложена по решению владельца. Новые функции — после проверки этого пакета.
+
+M81: структурный CI 49130614945 SUCCESS, интеграция #40 e9e1237 с идентичным деревом. Реализован явный выбор маршрута объединённого контакта с глобальным и индивидуальным режимом. Автоповтор не реализован; [статус TEL-05](CONTACT_ROUTING.md). CI M81 pending.
+
+M82: M81 unit/lint SUCCESS, full CI pending at start. Extend chooser to saved peer cards and known history redial. Optional explicit SIM proposal after terminal pre-connect ICE/DTLS failure only, fresh identity/link/session and foreground guards; no automatic call. See [TEL-05](CONTACT_ROUTING.md).
+
+M83: M81/M82 and structural integration full CI SUCCESS. Explicit optional pre-call SIM account selection in experimental dialer API29+, scoped one-use choice, unchanged account list and exact input recheck; emergency/service/system routes unchanged. CI pending. [Details](CONTACT_ROUTING.md).
+
+M84: M83 Android unit/lint, APK and experimental dialer SUCCESS; native QA pending at start. Local P2P incoming block rules and settings, silent relay offer/missed suppression and explicit manual rejection after signature validation. [TEL-06](CALL_BLOCKING.md). SIM screening remains separate. CI M84 pending.
+
+M85: M83 full CI 49138227417 SUCCESS. Both parallel M84 branches consolidated with original parents, independent P2P block list and SIM screening preserved. Added bounded explicit local rules file import, immutable preview and existing manual rules priority. [SIM screening](LOCAL_CALL_SCREENING.md). Full integration CI pending; no release.
+
+M86: both M84 Android checks and M85 unit/lint SUCCESS. Add separate Android system blocked-number status, explicit confirmed single insert through BlockedNumberContract, fail-closed writes and native management/unblocking. No implicit sync with local rules, no public datasets. CI pending. [Details](LOCAL_CALL_SCREENING.md).
+
+M87: both M84 full CI SUCCESS, M85 Android checks and M86 unit/lint SUCCESS at start. Local dataset import with bounded exact-number payload, metadata and digest verification, explicit rights acknowledgement, separate inactive snapshots and rollback/remove; manual rule priority. No bundled data or remote download. CI pending. [Format](SCREENING_DATASET.md).
+
+M88: M85/M86 full CI SUCCESS. Fix M87 Kotlin cross-module nullable property smart casts using local immutable references. Add source-reviewed pinned catalog and bounded explicit HTTPS GitHub snapshot download for preview; no approved datasets after FTC/FCC source assessment. [Source review](SCREENING_DATASET_SOURCES.md). CI pending.
+
+M89: M88 Android unit/lint SUCCESS, APK pending; identical M86 rerun failed Maven HTTP 429 on existing Robolectric native runtime. Add explicit pinned runtime artifact warm/cache (not new test dependency), no weakened checks. Android contact create/edit via explicit native editor and copy of name/number, strict picked URI validation, no provider write permission or save claim. [System contacts](SYSTEM_CONTACT_EDITOR.md). Full CI pending.
+
+M90: M88/M89 full CI SUCCESS, integrated exact 24c686d. Notification callback shows explicit card; known QR/carrier/found actions use route chooser. Strict live peer identity/mode, session/generation and foreground epoch checks; permission grant never initiates outgoing call. Reverse SIM fallback remains pending until reliable terminal Telecom outcome. CI pending.
+
+M91: M89 integration full CI SUCCESS, M90 Android checks SUCCESS. Conservative opt-in reverse SIM technical failure suggestion, one-use in-process attempt token, exact linked number, managed SIM account, no connected/unknown/multi-call path, terminal ERROR and actual detach, short-lived explicit fresh route chooser. No automatic retry or external handoff inference. CI pending. [Details](SIM_REVERSE_FALLBACK.md).
+
+M92: M90 integration CI SUCCESS; M91 compilation Int/Long mismatch corrected to actual generation Int. Independent optional typed BUSY/REJECT for peer and BUSY for managed SIM, explicit proposals only, frozen/live reason intersection, per-account roaming indicator and unknown tariff warning. CI pending. No automatic fallback.
+
+M93: M92 resource compilation failure (unescaped English apostrophe) fixed without weakened checks; targeted plain-string apostrophe check and 5 Python regressions. Stable pre-dial account session invalidated synchronously on lifecycle/input/role/permission changes; stale explicit account never silently falls back to default. 14 JVM regressions. CI pending.
+
+M94: M91–M93 full CI SUCCESS, integrated exact a4b7691. Explicit direct SIM confirmation in home and phonebook, exact fresh row and linked identity/mode checks, ephemeral scoped internal handoff, fixed contact number and revalidation on final placement. External ACTION_DIAL remains a user-controlled handoff. 15 JVM methods, CI pending.
+
+M95: owner clarified default dialer is the primary product; companion only optional. Fix missing coroutine launch in M94. Default ordinary Standard/Tor debug role-capable; PR Standard/Tor release candidate packaging uses -PsystemDialer=true. Validate actual APK role/permissions and isolated LLM; no production promotion without physical QA and approval. Internal dial entry remains primary before role setup, explicit companion action only, never handoff while role held. Scoped Intent replay/recreation fails closed. 11 Python manifest regressions. CI pending.
+
+M96: M94–M95 full CI SUCCESS, integrated 996e928. Optional one-shot automatic SIM→P2P technical-only retry, global and per-call explicit consent, short reservation window, visible 5s cancel countdown, fresh identity/mode/role/session/epoch/network/mic checks before token consumption and synchronous outgoing P2P. Never auto paid SIM. 15 JVM methods; full CI/device acceptance pending.
+
+M97: M96 full CI SUCCESS and integrated 46dd708. Automatic forward SIM retry restricted to explicit per-call cost consent, exact linked row and chosen SIM, known in-service home network, exact P2P attempt and preconnect technical terminal, one-shot cancellable 5s countdown, strict live revalidation, no chain. Unknown tariff never treated as free. 15 JVM methods; CI/device QA pending.
+
+M98: M97 full CI SUCCESS; integrated e3bb522. Shared chooser dispatch lock, one-use exact consent/revision, no auto P2P while another microphone authorization is pending, non-replayable terminal permit, elapsed full countdown and consumed placement API. Nine explicit physical TEL-05 cases remain NOT_TESTED; 15 JVM regressions. CI pending. Next TEL-06 durability and system contact acceptance.
+
+M99: both screening stores now use independent versioned bounded AtomicFile snapshots in noBackupFilesDir; whole-frame SHA-256, strict parsing, serialized reads/writes, fsync and exact read-back. Read-only legacy fallback only when no new snapshot exists; explicit dataset removal commits empty state, does not resurrect old preferences. Corrupt manual rules fail open and are preserved. Manual edits reject stale state. 14 JVM + 4 Robolectric methods; four physical QA cases NOT_TESTED. M98 CI pending at branch start, M99 stacked without promoting unchecked code.
+
+M100: exact selected-import preview and counts (new/existing/duplicate), transactional snapshot revalidation, fresh local refresh, exact expected-row edits/append/delete, account-metadata unavailable indication, deterministic provider scan ordering, hard scan capacity, READ_CONTACTS recheck before provider import (not VCF), secure phonebook window. 15 JVM methods and four manual QA cases NOT_TESTED. Existing local names/links/shortcuts preserved. M98 full CI 49239493242 SUCCESS integrated 3c48cbf; M97 integration 49239132412 SUCCESS. M99 unit/lint success; full CI pending at branch start.
+
+## M101 — TEL-06 legacy contact import
+
+M101: bounded vCard 2.1 quoted-printable FN/N only; explicit UTF-8, US-ASCII, Windows-1251 and ISO-8859-1, strict malformed hex/charset/duplicate parameter rejection, bounded soft line breaks, no swallowing next property, no encoded TEL or change to dialing semantics. Existing UTF-8 3.0/4.0 path and explicit M100 import confirmation retained. RU/EN and 12 new JVM test methods. Physical legacy SIM/OEM export acceptance pending. No new dependencies or permissions.
+
+## M102 — TEL-06 confirmed contact export
+
+M102: explicit all/filtered phonebook VCF export, exact immutable confirmation snapshot and selected row count, process-local one-use document picker authorization, no replay after activity recreation or picker cancellation, strict fresh directory checks before and after bounded encoding, foreground/unlocked guard before destination write, no new data included after confirmation, localized stale/partial-write status, temporary encoded bytes cleared. 12 new JVM regression methods. Provider creation may leave an empty file on rejection; provider write is not atomic; a concurrent edit after final read does not alter frozen export bytes. No new dependencies or permissions; physical SAF/OEM QA pending.
+
+## M103 — TEL-06 individual contact import selection
+
+M103: per-number import checkboxes and select/clear visible rows; all initially selected within each fresh scan, choices survive filter/search changes but only selected currently displayed rows are eligible for confirmation. Exact source/slot/group/number row identity, immutable exclusion snapshots, no stale/foreign or duplicate selection, reset on new scan and activity recreation, controls disabled while busy, READ_CONTACTS rechecked after asynchronous preview. Existing transactional M100 counts and no automatic linking retained; RU/EN and 14 JVM methods. No new dependencies/permissions; physical touch/accessibility/provider QA pending.
+
+## M104 — TEL-06 local number grouping
+
+M104: explicitly move one saved number to another local group or detach it, searchable target chooser and separate confirmation; exact frozen directory, source and destination row revalidation inside DataStore transaction; no implicit name-based merge, no whole-group move, duplicate/stale/invalid/same-group operations rejected; new group UUID only when needed. Names, numbers, provenance, shortcuts, favorites, P2P identity links and other rows remain unchanged except target group ID if newly grouped. RU/EN and 14 JVM methods; no new dependencies/permissions. M103 unit/lint and tooling SUCCESS at start, full CI pending; M104 stacked without promoting unverified work. Physical UI/device acceptance pending.
+
+## M105 — UX-01 configurable home layout
+
+M105: UX-01 first configurable home layout: default Recent tab and recent-first order, independent startup contacts/recent choice, reversible tab order, optional compact list spacing, optional own-code and secondary phone tools blocks, reset defaults. Stable semantic tab IDs keep missed-call notification navigation independent of visual order. Settings, archive, readiness/fallback warnings and keypad remain accessible; secondary phone tools also have settings shortcuts. Settings stored as one bounded versioned value with safe fallback; changes to startup preference apply to next HomeViewModel, not current tab. RU/EN and 14 JVM methods. M103/M104 full CI SUCCESS and exact fast-forward to 2d2ba5f. No dependencies or permissions added; UI/device QA pending. Remaining UX-01: additional layout ordering and navigation persistence.
+
+## M106 — UX-01 fixed navigation and layout migration
+
+M106: UX-01 fixed top/bottom navigation with a persistent internal keypad action (including loading/error), stable Recent/Contacts semantic IDs and independent tab order, optional add-contact FAB, separate remembered lazy-list positions, no persistence of search text, missed-call acknowledgement only when recent data is Ready. Existing phone tools remain reachable in settings; P2P add remains in directory/QR flows. Versioned layout v2 migrates v1 settings with bottom navigation/FAB defaults, strict malformed fallback and reset. RU/EN and 10 new JVM methods, expanded all-option combinations; no dependencies/permissions. M105 Android unit/lint and APK contracts SUCCESS at start, native CI still in progress; stacked on M105 without promoting unchecked work. Physical navigation, large-font and device QA pending.
+
+## M107 — UX-01 reorderable home content blocks
+
+M107: UX-01 reorder three content blocks with six explicit stable permutations, up/down controls with boundaries, independent visibility, fixed readiness/update/fallback prefix and permanent navigation; directory always rendered; save and restore non-sensitive directory source filter in instance state while keeping search text in memory only. Strict v3 layout migration from v1/v2 preserves existing choices and defaults, bounded malformed fallback and reset; RU/EN and 12 new JVM tests, 768 v3 configuration combinations. M105 full CI 49293160513 and M106 full CI 49296213980 SUCCESS; working branch fast-forward to 906e29a. No dependency or permission changes; physical accessibility and scroll QA pending.
+
+## M108 — UX-01 recent P2P history filters
+
+M108: UX-01 recent P2P search by saved/current contact name and DP code, direction and outcome filters, explicit result count, reset and empty states. Direction/outcome restored only in instance state; search text not serialized. Filtered deletion freezes full recent snapshot and exact original indices with explicit confirmation; DataStore compare-and-remove rejects concurrent changes, including identical legacy rows; protected archive unchanged. Missed-call acknowledgement withheld on filtered views. RU/EN and 15 JVM tests. M107 full CI 49306576073 SUCCESS; exact verified fast-forward to af4d8de. No new dependencies/permissions. SIM and protected combined history remain in authenticated archive; no claim of unified unprotected history. Physical UI/device acceptance pending.
+
+## M109 — UX-01 direct protected history navigation
+
+M109: UX-01 direct protected combined and SIM-only history entry from home journal; contact history uses the same direct navigation after normal archive authentication. Single bounded random process-local token, 30s handoff, consumed once; wrong/expired/replayed token cannot recover scope or source; no identifier or authorization in intent extras. Source preselection is presentation-only; contact scope remains exact. Defer until authenticated, resumed, idle and calls permit; lock/credential cancellation clear pending state, no restoration from saved instance state; explicit history launch precedes unrelated automatic import. Existing role/permission-gated SIM import unchanged; only previously imported SIM calls appear until import. RU/EN and 12 new JVM tests. M108 full CI 49343677334 SUCCESS; exact verified fast-forward to 1d0ac95. No new dependencies/permissions; device credential/lifecycle and physical SIM acceptance pending.
+
+## M110 — TEL-04 exact system history import
+
+M110: TEL-04/UX-01 exact system call history import. Per-row selection, select/clear visible, counts, explicit all-selected or filtered-selected confirmation, projected new/existing counts and capacity guard. Immutable confirmed archive/preview/selected snapshots, no key-only substitution, fresh explicit provider scan verifies exact selected payloads before protected archive commit; archive revision rechecked under writer lock; role/permission/authorization/call guard through operation. Cancel source operations and discard preview when leaving foreground; no writes to Android call log. Provider may include non-SIM system-managed calls; a provider change after final scan cannot alter frozen selected rows. RU/EN and 14 JVM methods. M109 full CI 49348673891 SUCCESS; exact verified fast-forward to 0333346. No new dependencies/permissions; device/provider and physical QA pending.
+
+## M111 — UX-01 explicit repeat call from protected history
+
+M111: UX-01 explicit repeat-call entry in unified history and saved system call list; system rows open internal inert ACTION_DIAL with exact canonical ordinary number, peer rows open existing explicit DP-code confirmation card only for cryptographically valid current-format codes. Hidden/invalid numbers, service codes, legacy/invalid peer codes and stale/missing rows cannot supply a target. Exact system key+payload and peer snapshot membership rechecked on tap; no preview redial, no inferred identities, no automatic fallback or dispatch. Requires authenticated foreground idle archive and call coexistence; revoke archive before handoff and finish on successful navigation. Remove consumed code extra in MainActivity. Existing dialer and P2P confirmation flow remain authoritative. RU/EN and 14 JVM methods; no new dependencies/permissions. M110 full CI 49467976941 SUCCESS; verified fast-forward to 0f5584e. Physical dialer, credential, SIM/account and P2P QA pending.
+
+## M112 — UX-01 missed call navigation and acknowledgement
+
+M112: UX-01 explicit missed-call acknowledgement instead of automatic clearing on Recent entry. Badge remains visible on selected Recent tab; only foreground Ready journal can acknowledge the exact rendered process-local counter snapshot. Counter increments and compare/reset serialized; saturated count and same-count stale snapshot protected; no journal deletion. User acknowledgement clears existing missed notifications using the current main-thread flow; Android notification delivery is not an atomic storage transaction. Trusted missed notification selects semantic Recent tab, clears prior query/direction and applies missed outcome, scrolls to keyed filters across all content block permutations, consumes transient request only after visible. Manual tab changes cancel request; callback notification still opens explicit card and does not programmatically cancel newer notification for the same peer. Remove consumed private extras/data; no automatic call. RU/EN and 14 JVM methods. M111 unit/lint and APK contract SUCCESS at start, full native CI pending; stacked on exact M111 without advancing working branch. No new dependencies/permissions; physical notification/navigation QA pending.
+
+## M113 — UX-01 configurable tab visibility
+
+M113: UX-01 independent Recent/Contacts tab visibility, hidden destinations always accessible in a compact sections menu, both hidden supported, semantic current/start/notification targets unchanged, missed counter remains reachable and visible when Recent hidden, no false selected indicator. Persistent keypad and settings unaffected. Version 4 bounded layout encoding with v1/v2/v3 migrations, invalid input fallback and default reset. RU/EN and 14 new JVM methods, all 3072 v4 configuration combinations. M111 full CI 49475168146 SUCCESS and exact verified fast-forward to b7290ed; M112 unit/lint and APK contracts SUCCESS, full CI pending at start; stacked on exact M112. No dependencies/permissions; physical compact/large font/navigation QA pending.
+
+## M114 — UX-01 contact detail cards
+
+M114: UX-01 contact detail dialog for P2P, explicitly combined contacts and phone groups. Full DP code, all current explicitly linked numbers (independent of directory search/filter), complete explicit phone group, per-number source/slot/favorite/association status, route chooser, existing exact SIM confirmation/link editor and protected contact/number history. Per-number favorite mutation reuses atomic shortcut transaction without modifying speed slot. Immutable bounded card snapshot; revalidate exact peer identity/name/group/rows on action; unavailable/stale directory blocks actions; no name-based association or inferred number. No protected audio/text/notes on home. Card suppresses automatic reverse countdown; no auto-call. RU/EN and 14 new JVM methods. M112 full CI 49477158422 and M113 full CI 49479476381 SUCCESS; exact verified fast-forward to 394398f. No dependencies/permissions; device UI/physical acceptance pending; P2P favorites and protected contact notes/topics are separate remaining work.
+
+## M115 — UX-01 unified contact favorites
+
+M115: UX-01 independent P2P favorites in existing Contact DataStore and encrypted identity/contact backup, default false for old data, exact case-insensitive code uniqueness plus identity/name/previous favorite compare before mutation; cancellation propagates and existing merge/rename preserve local preferences. Favorite toggle in details; visible per-contact/number marks. Unified favorites filter combines with existing query/source selectors; ALL includes complete explicitly combined cards if peer or a linked number is favorite, and complete standalone groups if a displayed number is favorite; P2P/PHONE filters respect their own domain. Favorites-first within each category with stable prior order; no implicit link, membership, speed dial or routing changes. Filter saved in instance state; empty/reset UI. RU/EN and 14 pure JVM methods plus encrypted backup round-trip test. M114 full CI 49488524005 SUCCESS; verified fast-forward to f9fa8ec. No new dependencies/permissions; device acceptance and protected contact notes/topics remain pending.
+
+## M116 — UX-01 protected contact context
+
+M116: UX-01/AI contact-scoped extractive topics and conversation notes from authenticated unified history. Explicit number/code scope only; system links verified against current protected history and unique recording IDs, P2P index checks ownership against full fresh protected+recent history before scope filtering, unavailable/conflicting P2P history excludes P2P sources. No inferred identity from names/files/timestamps; current transcript reads under writer lock; at most 8 newest linked recordings and existing 2M character per-record limit; bounded excerpts for summary/keyword/decision/promise/request/question, exact fingerprint-validated quotes with source/time, coverage/missing/failure/limit notices, open current transcript rather than automatically playing stale evidence. No new persisted plaintext, network, model invocation or auto analysis; foreground only, cancellation and clear on pause/lock/dismiss. RU/EN and 15 JVM methods. M115 full CI 49493930915 SUCCESS and exact verified fast-forward to 31e35fc. User-authored persistent private contact notes and physical acceptance remain pending.
+
+## M116 — native CI source recovery
+
+M116 CI recovery: run 49503323138 failed ONLY at pinned llama.cpp fetch (cache miss, HTTP 403, exit 128); offline tools, Kotlin unit/lint, standard/Tor APK and dialer contracts succeeded. Upstream commit d3146f2b56c2db4711ac8391871c9e529d1946d7 and tree d1f32fdedc6f6190ae539f22d8225d24fd45e47b confirmed using GitHub Git API. Reuse verified cache (v1 restore into v2), isolated bounded retries of public Git fetch, official codeload fallback with restricted regular-file/directory extraction, complete Git tree reconstruction and exact signed commit object hash, fail closed on mismatch. No change to native QA selection or tests, build scripts still require the original commit and clean checkout. Offline regression fixtures verify source pin, archive integrity and path safety. Full corrected CI must pass before integration; persistent contact notes M117 deferred until native CI recovery.
+
+## M117 — UX-01 encrypted private contact notes
+
+M117: UX-01 explicit protected user-authored contact notes per exact DP code or canonical number from authenticated history scope. One bounded note per identifier, 1024 notes / 4096 UTF-8 bytes each, strict versioned codec, independent encrypted AAD, atomic fsync/replace, compare exact prior revision before save/delete, no implicit reassignment by name/group, no data sent or exposed on home. Scoped read and write, foreground/call/authorization gates, explicit deletion confirmation, unsaved draft discard confirmation, clear on pause/lock. Backup allowlist and deep restore validation include contact-notes.enc; startup cleans interrupted encrypted staging only. RU/EN and 14 JVM test methods. Preserve parallel M116 CI recovery f65686d (official codeload fallback with exact Git tree and commit validation); corrected CI 49506692108 in progress and offline tooling succeeded at start. M117 prepared independently on exact corrected M116, no integration until both full CIs succeed. Physical acceptance pending.
+
+## M118 — UX-01 scoped contact question retrieval
+
+M118: UX-01/AI contact-scoped question retrieval over explicitly associated current transcripts only. Shared source inventory and exact system/P2P ownership validation with M116; no name/filename-derived associations. Reuses bounded archive lexical and explicit-fact ranking (256 records, 8M characters, 12 matches, per-record cap); optional filename narrowing only within scope, coverage, missing/corrupt sources and unavailable P2P notices. Source opening rechecks full fresh association and exact quotation fingerprint under writer lock; stale source rejects and clears results; opens current transcript without automatic playback. Explicit foreground action, cancellation, query edit invalidation, pause/lock clearing, no private note search, network, persisted plaintext or model invocation. RU/EN and 14 new JVM methods including actual encrypted archive correction/revocation. M116 recovery CI 49506692108, M117 CI 49507338624 and integration CI 49513807875 SUCCESS at 154bec2. No dependencies/permissions; device acceptance pending.
+
+## M119 — UX-01 global search navigation
+
+M119: UX-01 protected global transcript search navigation. Session-memory-only validated search input and scroll position; no saved-state Bundle or persistence. Explicit open excerpt revalidates unique recording and unique exact time/text/speaker match in fresh current transcript under writer lock; missing/changed/ambiguous source rejects, clears stale hits. Scroll to exact current segment; no automatic playback. Return from transcript refreshes query/filters, clamps restored position, never reuses stale excerpts after edit. Foreground/call/authorization gates, cancellation on pause, clear query/results/position/anchor on pause/lock/mode exit. Result count, cancel and RU/EN strings. 14 JVM regression methods. M118 full CI 49527749730 SUCCESS, verified fast-forward to 018d17c. No dependencies/permissions; physical UI QA pending. Navigation position restored by ordinal, not immutable source identity.
+
+## M120 — explicit pairwise conversation comparison
+
+M120: AI-01 explicit pairwise conversation comparison, independent of related-search top-K. Choose second current archive recording via bounded filename-filtered picker, reject same or changed/ambiguous catalog entries and missing transcripts. Reuse bounded exact normalized lexical scan (2M characters and 2048 vocabulary per side), deterministic shared/left-only/right-only observed terms, at most 8 excerpts per category with exact fingerprint-validated quotes and timestamps, separate coverage and truncation notices. No inference of contradictions, semantic equivalence or absence outside scanned text. Foreground authenticated writer-locked read, cancellation, clear on pause/lock, no persistent results/network/model invocation. RU/EN and 14 JVM methods. M119 CI 49536922123 running at start; stacked on exact 220a758 until full CI passes. Physical acceptance pending.
+
+## M121 — customizable analysis template and current evidence
+
+M121: AI-01 customizable per-operation extractive analysis template, all/commitments/details presets with independent category selection and nonempty validation. Reuse existing bounded analyzer; filter its output only, not a new inference engine. Exact fingerprint validation of selected quotes; explicit current record and current transcript recheck under writer lock before preparing playback; stale/missing source clears report and requires reanalysis. Candidate wording unchanged, no automatic task mutation, no persistent template or plaintext, cancel/clear on pause/lock. RU/EN and 14 JVM methods. M119 CI 49536922123 and M120 CI 49538586693 SUCCESS, fast-forward to da51542. Persistent named user templates and device QA remain pending.
+
+## M122 — encrypted named analysis templates
+
+M122: AI-01 named custom analysis templates. Authenticated create/load/update/delete, exact snapshot/revision CAS, unique normalized names, maximum 32 templates and 128 UTF-8 bytes per name, immutable category selection, strict versioned codec, distinct encrypted AAD and atomic ledger replacement, backup allowlist/deep restore validation, staging cleanup. Explicit deletion confirmation, load/error/retry, selection reuse, memory-only UI state cleared on pause/lock; no transcript data or prompts in template, no extra permissions/dependencies. RU/EN and 14 JVM methods including encrypted reopen, corruption refusal and backup restore. M121 CI 49543136046 SUCCESS, fast-forward to ba7bae7; M122 CI pending. Physical acceptance pending.
+
+## M123 — explicit person and organization mentions
+
+M123: AI-01 structured notes extended with explicit person and organization mention candidates. Conservative bounded Russian/English cue-based extraction, exact original-case literal substring and full timestamped/fingerprinted source, no identity inference or automatic contact changes. Explicit self-introduction/name markers, quoted organization names and legal-form/capitalized company markers; ambiguous/lowercase unmarked mentions intentionally omitted. Deduplicate normalized literal by kind, max 12 per category, existing scan and quote bounds retained; additional template preset and individual categories, saved v1 templates use stable enum names (existing selection unchanged), contact context adds one excerpt per new category, RU/EN notices. 15 JVM methods. M122 full CI 49556942831 SUCCESS, fast-forward to 62ae932. M123 CI pending; physical QA and full semantic NER pending.
+
+## M124 — structured analysis export
+
+M124: AI-01 structured local analysis export TXT/Markdown/JSON, categories, original candidate quotes, segment index/timecodes and fingerprints, recording UUID, selected categories and coverage. Explicit format selection, existing SAF document picker and reauthentication/confirmation; handoff only UUID, immutable category selection, format and SHA-256 digest (no plaintext report). Regenerate fresh selected analysis before opening output; reject stale or missing source, exact current report validation. Bounded 4 MiB output, reuse JSON/Markdown escaping, guard/cancellation, clear output byte array, warning about unencrypted destination and possible partial file on cancellation. No automatic transfer or special DPKS integration. RU/EN and 14 JVM methods. M123 exact CI 49567395170 SUCCESS and fast-forward to 5c6ed68. M124 CI pending; physical SAF/OEM QA pending.
+
+## M125 — SEC-02 subtitle export and acceptance gaps
+
+M125: SEC-02 transcript subtitle export SRT and WebVTT with exact millisecond timestamps, numbered SRT cues, WEBVTT header, UTF-8, current corrected text only, escaped markup and normalized line endings/blank lines; reject zero-length intervals and unsafe control characters before writing, preserve overlap/order without inventing timestamps, bounded streaming and cancellation. Reuse reauthentication and SAF confirmation with distinct MIME/extension; analysis exports remain TXT/MD/JSON only. RU/EN warning, 14 subtitle JVM methods and one analysis-format regression. Audit remaining first-release obligations in docs/ACCEPTANCE_GAPS_M125.md. M124 exact CI 49574887339 still running at branch creation; stacked on 4d84e75 pending integration. No permissions/dependencies; physical player/SAF QA pending.
+
+## M126 — synchronized transcript playback
+
+M126: UX-02 synchronized transcript playback. O(n) prefix maximum index built once per transcript; O(log n) position lookup, earliest still-active segment for overlaps, half-open time ranges and no highlight in gaps/zero-length cues. Highlight only current audio record; optional follow visible filtered rows, respect explicit search anchor. Explicit repeat of a valid current selected segment after player preparation, no artificial duration, guarded seek completion, pause/resume intent, timeout, completion handling, cancel on manual seek/focus loss/pause/lock/close; bounded polling 100ms during repeat/seek, 250ms playing, 500ms idle. RU/EN and 14 JVM methods. Polling/MediaPlayer seek is not sample-accurate; physical device verification pending. M124 exact CI 49574887339 SUCCESS and integrated at 4d84e75; M125 49580320058 running at branch creation. Stacked on b4cf205.
+
+## M127 — audio bookmarks and PCM waveform
+
+M127: UX-02 encrypted recording-bound audio bookmarks with exact UUID/hash, revision CAS, named create/edit/delete, explicit confirmation and seek. Bound 64 per recording/1024 total, strict codec, separate AAD, atomic storage, backup/deep restore, staging cleanup. On-demand real PCM16 RIFF/WAVE peak envelope (mono/stereo, <=64 MiB data, <=256 bins), bounded streaming/strict chunk validation, no plaintext file or cache, unsupported compressed formats explicitly unavailable. Tap envelope to seek; foreground/auth/call gates, independent cancellable job cleared on pause/lock/player close. RU/EN and 16 JVM methods. M125 exact CI 49580320058 SUCCESS integrated at b4cf205; M126 CI 49586060854 running at branch creation. Stacked on ca017f7. Physical QA and compressed waveform decoding pending.
+
+## M128 — device-decoded waveform
+
+M128: UX-02 waveform for device-supported compressed audio via existing authenticated MediaExtractor/MediaCodec raw PCM16 output; share decoder with ASR, preserve ASR mono/FIR path. Native channel peaks, timestamp bins, observed vs unobserved intervals, exact WAV fast path for eligible recordings, bounded 2h timeline/512 MiB decoded PCM/120s cooperative device decoding, reject invalid/changed format or time bounds, no plaintext file/cache, explicit codec/limit failure. 15 JVM methods for accumulator and policy; physical codec/seek/ASR regression acceptance pending. M126 exact CI 49586060854 and M127 49592042648 SUCCESS; fast-forward to 623e5f0. M128 CI pending.
+
+## M129 — selected-range export
+
+M129: UX-02/SEC-02 explicit selected-range export. Millisecond start/end input and current position shortcuts, exact recording identity, bounded PCM16 WAV lossless excerpt with source-frame boundaries rounded inward, strict shared RIFF parser, streaming 32KiB scratch, max 64 MiB excerpt. TXT/MD/JSON/SRT/VTT only wholly contained nonzero segments, original timecodes and current corrections, no boundary text disclosure, reject empty selection. Reauth SAF handoff retains recording identity, range, format and digest only; regenerate transcript digest before opening destination, verify current source and cancel/guard writes. 15 JVM methods. M128 CI 49597722734 running at branch creation; stacked on b39c6bd. Compressed audio excerpt export and physical QA pending.
+
+## M130 — About and build-specific license inventory
+
+M130: user-requested About dialog in settings (RU/EN): product description, developer dpsmpx, installed version/flavor, repository and source/license links, separate offline project and third-party notices. Build-specific resolved Maven runtime modules and declared POM licenses, explicit unverified fallback, bounded extraction of existing AAR/JAR license notices, Go actual imported module identities and original notices, conditional Tor and LLM QA details. APK verification checks packaged assets; no new dependencies/permissions. Native embedded third-party/license completeness audit still required before release. M128 exact CI 49597722734 SUCCESS integrated at b39c6bd; M129 49599921250 running at branch creation. Stacked on e57f589.
+
+M130 additionally implements SEC-02 compressed audio excerpt export to PCM16 WAV using the existing authenticated raw decoder: two-pass bounded sample validation/hash and streaming output, exact inward frame bounds, reject gaps/overlap/format changes, 64 MiB result, 512 MiB traversed PCM, 2h timeline, 120s cooperative deadline per pass, early stop after complete range; no plaintext staging or full RAM buffer. Direct PCM16 WAV remains lossless. 14 JVM methods for decoded range and handoff. Physical codec/SAF acceptance remains pending.
+
+## M131 — digital silence skipping and CI repair
+
+M131: M129 exact CI 49599921250 SUCCESS integrated at e57f589. M130 CI 49605594418 failed before Gradle: carrier/build.sh mode accidentally changed 100755 to 100644; restore executable bit without weakening checks. Combined retry on existing M130 PR. UX-02 explicit digital-silence analysis: native PCM16 all-channel zero runs only, minimum 1500 ms with 250 ms margins and >=500 ms forward jump, no inference from ASR/peak bins or missing samples; direct WAV and supported decoded audio, gaps not counted as silence, strict bounds 2h/512 MiB/4096 intervals/120s cooperative deadline. Session-only index; skip opt-in, no repeat conflict, manual seek disables, clear on pause/lock/close/focus loss, guard seek callback landing. RU/EN and 14 JVM tests. MediaPlayer seek is not sample-accurate, noisy/quiet passages intentionally not skipped. Physical timing/codec and About/native license audit remain pending.
+
+## M132 — license coverage and Gradle repair
+
+M132: M130/M131 CI 49611862840 failed on Gradle Kotlin DSL java.util.Locale shadowed by Java extension; import Locale directly. Separate license audit found missed nested JAR notices, host-only Go graph and presence-only APK checks. Added nested notice extraction/dedup/coverage, Android arm/arm64 Go module notices, actual APK SHA-256-bound license audit artifact, 8 Python fixtures. Retry CI 49614568805 running at M133 start. No certification of complete native licenses; explicit review required.
+
+## M133 — encrypted recording labels
+
+M133: AI-01 manual recording titles/tags: exact recording UUID/hash and revision CAS, encrypted independent ledger/AAD/atomic writes, backup/deep restore/staging cleanup; optional session-only label index and filename/title/tag search, original names preserved, explicit removal confirmation, validated normalized duplicate tags, max 2048 entries/12 tags per entry, 256-byte title/64-byte tag; clear UI on pause/lock, no new permissions/dependencies. 14 JVM methods. Automatic title/tag suggestions are not yet implemented. Stacked on M132 repair 3dad8b9; CI pending.
+
+## M134 — local recording label candidates
+
+M132 full CI 49614568805 and M133 full CI 49614992742 SUCCESS; exact verified fast-forward to ea1a846. M134 adds explicit local title/tag suggestions from the current corrected transcript, bounded to 2000 segments and 200k characters; extractive word candidates only, simple RU/EN stop words, deterministic cross-segment frequency and normalized dedup, at most six tags. User sees the suggestion before explicitly replacing the editable draft; existing revision-checked save remains mandatory. Missing/insufficient transcript and read error are distinct, no automatic labels, no network or new dependencies/permissions. Authenticated writer-locked read, cancellation and session-only state; 14 JVM regression methods. CI and physical acceptance pending; this is lexical extraction, not semantic summarization. Native third-party license completeness remains an independent release gate.
+
+## M135 — source-backed recording label candidates
+
+M135: AI-01 source-backed recording label suggestions: exact original segment quote, index, millisecond timecodes and fingerprint for title and each selected tag; observed distinct-segment frequency and bounded scan coverage, omitted long quotes and truncation disclosed. Source playback rechecks current recording and current corrected transcript under authenticated writer lock; stale source invalidates preview. Explicit playback closes editor without saving, manual save/CAS unchanged. Session-only evidence, RU/EN, 12 additional JVM methods. M133 integration CI 49625087364 SUCCESS; M134 CI pending at branch creation. No new dependencies/permissions; physical acceptance pending.

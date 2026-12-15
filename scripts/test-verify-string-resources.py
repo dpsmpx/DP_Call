@@ -40,4 +40,20 @@ class ResourceTests(unittest.TestCase):
     def test_wrong_root_or_element(self):
         self.put("values","strings_other.xml",'<item name="one"/>')
         with self.assertRaises(ValueError):resources.validate(self.root)
+    def test_unescaped_android_apostrophe(self):
+        self.put("values","strings.xml",'<string name="app" translatable="false">DP</string><string name="one">User&apos;s name</string>')
+        with self.assertRaisesRegex(ValueError,"unescaped Android apostrophe"):resources.validate(self.root)
+    def test_escaped_android_apostrophe(self):
+        self.put("values","strings.xml",r'<string name="app" translatable="false">DP</string><string name="one">User\'s name</string>')
+        self.assertEqual((2,1),resources.validate(self.root))
+    def test_android_double_quoted_text(self):
+        self.put("values","strings.xml",'<string name="app" translatable="false">DP</string><string name="one">"User&apos;s name"</string>')
+        self.assertEqual((2,1),resources.validate(self.root))
+    def test_escaped_backslash_does_not_escape_apostrophe(self):
+        self.put("values","strings.xml",r'<string name="app" translatable="false">DP</string><string name="one">User\\&apos;s name</string>')
+        with self.assertRaisesRegex(ValueError,"unescaped Android apostrophe"):resources.validate(self.root)
+    def test_escaped_quote_does_not_open_quote_scope(self):
+        self.put("values","strings.xml",r'<string name="app" translatable="false">DP</string><string name="one">\"User&apos;s name</string>')
+        with self.assertRaisesRegex(ValueError,"unescaped Android apostrophe"):resources.validate(self.root)
+
 if __name__=="__main__":unittest.main()

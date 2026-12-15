@@ -13,16 +13,17 @@ import androidx.compose.runtime.setValue
 import com.dpsmpx.dpcall.archive.DialEntryInput
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 
-/** Inert ACTION_DIAL entry. Only the opted-in experimental overlay exports it. */
+/** Inert ACTION_DIAL entry. Role-capable builds export it; setup never initiates a call. */
 class DialEntryActivity:ComponentActivity(){
-    private var entry by mutableStateOf<Pair<Long,String>?>(null)
+    private data class Entry(val generation:Long,val number:String,val row:com.dpsmpx.dpcall.archive.PhoneContactCandidate?)
+    private var entry by mutableStateOf<Entry?>(null)
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!accept(intent)){finish();return}
         setContent{DPCallTheme{
-            entry?.let{current->key(current.first){
-                SimDialDialog(current.second,onDismiss={finish()})
+            entry?.let{current->key(current.generation){
+                SimDialDialog(current.number,contactScope=current.row,onDismiss={finish()})
             }}
         }}
     }
@@ -37,7 +38,9 @@ class DialEntryActivity:ComponentActivity(){
         val data=intent.data
         val initial=DialEntryInput.initial(data!=null,data?.scheme,data?.schemeSpecificPart,
             data?.fragment!=null,data?.isOpaque?:true)?:return false
-        entry=((entry?.first?:0L)+1L) to initial
+        val scoped=intent.hasExtra(ContactSimNavigation.EXTRA)
+        val row=if(scoped)ContactSimNavigation.take(intent,initial)?:return false else null
+        entry=Entry((entry?.generation?:0L)+1L,initial,row)
         return true
     }
 }

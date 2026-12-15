@@ -1,0 +1,11 @@
+<resources>
+    <string name="auto_forward_setting">Allow pre-approved automatic SIM retry</string>
+    <string name="auto_forward_prepare">P2P call with optional SIM retry</string>
+    <string name="auto_forward_notice">Off by default. A SIM retry requires a separately approved number and SIM, a verified home network and consent to possible carrier charges. The actual tariff is unknown. Only one retry after a technical error before connection.</string>
+    <string name="auto_forward_network_required">A verified home network is required. Roaming, unavailable network or unknown service status blocks automatic SIM retry.</string>
+    <string name="auto_forward_consent">For this call only, I approve one SIM retry to this exact number and account after a technical P2P setup failure. I accept possible carrier charges even though the exact tariff is unknown. I can cancel during the five-second countdown.</string>
+    <string name="auto_forward_start">Start P2P with approved SIM contingency</string>
+    <string name="auto_forward_unavailable">Automatic SIM retry is unavailable. Check permissions, network, exact contact and selected SIM, or use a manual route.</string>
+    <string name="auto_forward_title">Approved SIM retry</string>
+    <string name="auto_forward_countdown">P2P setup ended with a technical error. Calling %1$s via the approved SIM in %2$d seconds. Carrier charges may apply. Cancel to stop.</string>
+</resources>

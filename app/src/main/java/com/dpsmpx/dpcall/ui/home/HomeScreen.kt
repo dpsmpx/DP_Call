@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.dpsmpx.dpcall.archive.RecentPeerHistory
@@ -113,6 +114,21 @@ import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
+import com.dpsmpx.dpcall.archive.ContactCardSnapshot
+import com.dpsmpx.dpcall.archive.DirectoryFavorites
+import com.dpsmpx.dpcall.archive.HomeTab
+import com.dpsmpx.dpcall.archive.HomeBlock
+import com.dpsmpx.dpcall.archive.RecentHistoryFilter
+import com.dpsmpx.dpcall.archive.MissedHistoryAttention
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import com.dpsmpx.dpcall.archive.RecentHistorySelection
+import com.dpsmpx.dpcall.archive.PeerHistoryOutcome
+import com.dpsmpx.dpcall.data.toPeerHistory
+import java.util.Locale
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.dpsmpx.dpcall.archive.PhoneContactImport
 import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 import com.dpsmpx.dpcall.archive.PhonePeerLink
@@ -136,7 +152,9 @@ fun HomeScreen(
     onOnboardingDone: () -> Unit,
     onCall: (Contact) -> Unit,
     onAnswerOffer: (raw: String, onResult: (SignalResult) -> Unit) -> Unit,
-    viewModel: HomeViewModel = viewModel()
+    viewModel: HomeViewModel = viewModel(),
+    onRoutedCall: (Contact) -> Unit = onCall,
+    canStartPeer:()->Boolean={true}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -149,39 +167,59 @@ fun HomeScreen(
     var showQr by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
     val tab = state.tab
+    val contactsScroll = rememberLazyListState()
+    val recentScroll = rememberLazyListState()
     var directoryQuery by remember { mutableStateOf("") }
-    var directoryFilter by remember { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
+    var directoryFilter by rememberSaveable { mutableStateOf(ContactDirectorySearch.Filter.ALL) }
+    var favoritesOnly by rememberSaveable{mutableStateOf(false)}
     val phoneRepository = remember(context) { PhoneContactsRepository(context) }
     val phoneDirectory by phoneRepository.directory.collectAsStateWithLifecycle(initialValue = null)
     val phoneRows = phoneDirectory?.getOrNull().orEmpty()
-    val peerEntries=remember(state.contacts){state.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name)}}
+    val peerEntries=remember(state.contacts){state.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name,it.favorite)}}
     val peerByIdentity=remember(state.contacts){state.contacts.associateBy{PhonePeerLink(it.code,it.createdAt)}}
-    val projection=remember(peerEntries,phoneRows,directoryQuery,directoryFilter){
-        if(directoryFilter==ContactDirectorySearch.Filter.ALL)PhonePeerAssociation.project(peerEntries,phoneRows,directoryQuery)
+    val projection=remember(peerEntries,phoneRows,directoryQuery,directoryFilter,favoritesOnly){
+        if(directoryFilter==ContactDirectorySearch.Filter.ALL)
+            DirectoryFavorites.project(PhonePeerAssociation.project(peerEntries,phoneRows,directoryQuery),favoritesOnly)
         else null
     }
-    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter,projection) {
+    val shownPeers = remember(state.contacts,directoryQuery,directoryFilter,projection,favoritesOnly,peerEntries) {
         when(directoryFilter){
             ContactDirectorySearch.Filter.PHONE->emptyList()
             ContactDirectorySearch.Filter.ALL->projection?.peers.orEmpty().mapNotNull{peerByIdentity[it.identity]}
-            ContactDirectorySearch.Filter.P2P->state.contacts.filter{ContactDirectorySearch.matchesPeer(it.name,it.code,directoryQuery)}
+            ContactDirectorySearch.Filter.P2P->DirectoryFavorites.peers(peerEntries.filter{
+                ContactDirectorySearch.matchesPeer(it.name,it.identity.code,directoryQuery)
+            },favoritesOnly).mapNotNull{peerByIdentity[it.identity]}
         }
     }
-    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter,projection) {
+    val shownPhones = remember(phoneRows,directoryQuery,directoryFilter,projection,favoritesOnly) {
         when(directoryFilter){
             ContactDirectorySearch.Filter.P2P->emptyList()
             ContactDirectorySearch.Filter.ALL->projection?.phones.orEmpty()
-            ContactDirectorySearch.Filter.PHONE->ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery)
+            ContactDirectorySearch.Filter.PHONE->DirectoryFavorites.groups(ContactDirectorySearch.phoneGroups(phoneRows,directoryQuery),favoritesOnly)
         }
     }
     val combined=projection?.combined.orEmpty()
     val linkScope=rememberCoroutineScope()
+    var routeContact by remember { mutableStateOf<Contact?>(null) }
+    var contactDetails by remember{mutableStateOf<ContactCardSnapshot?>(null)}
+    fun detailsUnavailable(){Toast.makeText(context,R.string.home_contact_details_unavailable,Toast.LENGTH_SHORT).show()}
+    fun openPeerDetails(contact:Contact){
+        val peer=DirectoryPeer(PhonePeerLink(contact.code,contact.createdAt),contact.name,contact.favorite)
+        contactDetails=if(phoneDirectory?.isSuccess==true)ContactCardSnapshot.forPeer(peer,peerEntries,phoneRows)else null
+        if(contactDetails==null)detailsUnavailable()
+    }
+    fun openPhoneDetails(group:PhoneContactImport.Group){
+        contactDetails=if(phoneDirectory?.isSuccess==true)ContactCardSnapshot.forGroup(group.key,phoneRows)
+            ?.takeIf{card->group.rows.all{it in card.rows}}else null
+        if(contactDetails==null)detailsUnavailable()
+    }
+    var directSimRow by remember { mutableStateOf<PhoneContactCandidate?>(null) }
     var linkRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
     var linkBusy by remember{mutableStateOf(false)}
     var linkError by remember{mutableStateOf(false)}
     fun dialPhone(row:PhoneContactCandidate){
-        if(CallManager.uiState.value.state!=CallState.IDLE||!SystemDialer.open(context,row.number))
-            Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
+        if(com.dpsmpx.dpcall.telephony.ContactSimAuthorization.free()&&directSimRow==null)directSimRow=row
+        else Toast.makeText(context,R.string.sim_dial_error,Toast.LENGTH_SHORT).show()
     }
     fun contactHistory(peer:String?,numbers:List<String>){
         if(CallManager.uiState.value.state!=CallState.IDLE||!HistoryNavigation.open(context,peer,numbers))
@@ -194,21 +232,38 @@ fun HomeScreen(
     val callLogState by viewModel.callLogState.collectAsStateWithLifecycle()
     val callLog=(callLogState as? CallLogState.Ready)?.rows.orEmpty()
     val callLogKeys=remember(callLog){RecentPeerHistory.keys(callLog){it.eventId}}
-    var clearLogSnapshot by remember{mutableStateOf<List<CallLogEntry>?>(null)}
+    var historyQuery by remember{mutableStateOf("")}
+    var historyDirection by rememberSaveable{mutableStateOf(RecentHistoryFilter.Direction.ALL)}
+    var historyOutcome by rememberSaveable{mutableStateOf<PeerHistoryOutcome?>(null)}
+    val historyFilter=remember(historyQuery,historyDirection,historyOutcome){
+        RecentHistoryFilter(historyQuery,historyDirection,historyOutcome)
+    }
+    val historyNames=remember(state.contacts){
+        state.contacts.groupBy{it.code.lowercase(Locale.ROOT)}.mapValues{it.value.first().name}
+    }
+    val historyIndices=remember(callLog,historyFilter,historyNames){
+        historyFilter.indices(callLog.map{it.toPeerHistory()}){row->historyNames[row.code.lowercase(Locale.ROOT)]}
+    }
+    var clearLogSnapshot by remember{mutableStateOf<RecentHistorySelection<CallLogEntry>?>(null)}
     val scanQr = rememberQrScanner { scanned -> viewModel.onCodeFound(scanned, fillAddDialog = viewModel.uiState.value.showAddDialog) }
     var showHelp by remember { mutableStateOf(false) }
     val appSettings = remember { AppSettings.get(context) }
+    val layout by appSettings.homeLayout.collectAsStateWithLifecycle()
     val onboardingShown by appSettings.onboardingShown.collectAsStateWithLifecycle()
     val relayStatus by RelaySignaling.status.collectAsStateWithLifecycle()
     val background by appSettings.backgroundListening.collectAsStateWithLifecycle()
-    val unseenMissed by appSettings.unseenMissed.collectAsStateWithLifecycle()
+    val missedCounter by appSettings.missedCounter.collectAsStateWithLifecycle()
+    val unseenMissed=missedCounter.count
     val storedUpdate by appSettings.availableUpdate.collectAsStateWithLifecycle()
     val update = remember(storedUpdate) { UpdateChecker.pendingUpdate(context, storedUpdate) }
     // Разрешения и ограничения меняются в системных настройках — перечитываем при возврате.
     var resumes by remember { mutableIntStateOf(0) }
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var resumed by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     LifecycleResumeEffect(Unit) {
         resumes++
-        onPauseOrDispose { }
+        resumed=true
+        onPauseOrDispose { resumed=false }
     }
     val pathCheck by PathProbe.result.collectAsStateWithLifecycle()
     val restriction by NetworkRestriction.state.collectAsStateWithLifecycle()
@@ -222,42 +277,56 @@ fun HomeScreen(
     val readiness = remember(relayStatus.online, background, resumes, pathCheck, vendorSetupDone) {
         readinessOf(context, relayStatus.online, background, pathCheck, vendorSetupDone)
     }
-    // Журнал открыт — пропущенные просмотрены.
-    LaunchedEffect(tab, unseenMissed) {
-        if (tab == 1 && unseenMissed > 0) {
-            appSettings.clearUnseenMissed()
-            CallNotifications.clearMissedCalls(context)
+    // Opening a tab or applying a filter never acknowledges missed calls.
+    val ready=!state.isLoading&&state.error==null&&callLogState is CallLogState.Ready
+    val hasUpdate=update!=null
+    LaunchedEffect(state.missedRequest,tab,ready,resumed,layout,hasUpdate){
+        val request=state.missedRequest?:return@LaunchedEffect
+        if(!MissedHistoryAttention.canNavigate(tab,ready,resumed))return@LaunchedEffect
+        historyQuery=""
+        historyDirection=RecentHistoryFilter.Direction.ALL
+        historyOutcome=PeerHistoryOutcome.MISSED
+        val anchor=MissedHistoryAttention.recentFiltersIndex(layout,hasUpdate)
+        snapshotFlow{recentScroll.layoutInfo.totalItemsCount}.first{it>anchor}
+        recentScroll.scrollToItem(anchor)
+        // Consume only once the intended keyed item is actually in the viewport.
+        snapshotFlow{recentScroll.layoutInfo.visibleItemsInfo.any{it.key==MissedHistoryAttention.FILTERS_KEY}}.first{it}
+        viewModel.completeMissedRequest(request)
+    }
+    val renderedMissed=missedCounter
+    val acknowledgeMissed:()->Unit={
+        val live=viewModel.uiState.value
+        if(MissedHistoryAttention.canAcknowledge(live.tab,!live.isLoading&&live.error==null&&
+                viewModel.callLogState.value is CallLogState.Ready,
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),renderedMissed.count)){
+            val ok=appSettings.acknowledgeUnseenMissed(renderedMissed){
+                CallNotifications.clearMissedCalls(context)
+            }
+            if(!ok)Toast.makeText(context,R.string.home_missed_changed,Toast.LENGTH_SHORT).show()
         }
     }
 
+    val contactCount=remember(state.contacts,phoneRows){state.contacts.size+PhoneContactImport.groups(phoneRows).size}
+    val openDial:()->Unit={
+        context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))
+    }
+    val navigation: @Composable ()->Unit = {
+        HomeNavigation(layout=layout,tab=tab,contactCount=contactCount,unseenMissed=unseenMissed,
+            onSelect=viewModel::selectTab,onDial=openDial)
+    }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("DP Call", fontWeight = FontWeight.SemiBold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                actions = {
-                    IconButton(onClick = {
-                        context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
-                    }) {
-                        Icon(Icons.Default.MoreVert, stringResource(R.string.archive_open))
-                    }
-                    // Без приложения собеседнику не дозвониться — ссылка на него всегда под рукой.
-                    FilledTonalButton(
-                        onClick = { showInvite = true },
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                    ) {
-                        Icon(Icons.Default.GroupAdd, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.invite))
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, stringResource(R.string.settings))
-                    }
-                }
-            )
+            Column {
+                HomeTopBar(onArchive={context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))},
+                    onInvite={showInvite=true},onSettings={showSettings=true})
+                if(!layout.bottomNavigation)navigation()
+            }
+        },
+        bottomBar = {
+            if(layout.bottomNavigation)navigation()
         },
         floatingActionButton = {
-            if (!state.isLoading && state.error == null) {
+            if (layout.showAddContact && !state.isLoading && state.error == null) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         if(tab==0 && directoryFilter==ContactDirectorySearch.Filter.PHONE)
@@ -284,26 +353,12 @@ fun HomeScreen(
             else -> {
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    state = if(tab==HomeTab.RECENT.id)recentScroll else contactsScroll,
+                    contentPadding = PaddingValues(start = if(layout.compact) 8.dp else 16.dp,
+                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = if(layout.showAddContact)96.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if(layout.compact) 4.dp else 8.dp)
                 ) {
-                    item(key = "sim-dial") {
-                        FilledTonalButton(onClick={context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))},modifier=Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Call,null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.sim_dial_title))
-                        }
-                    }
-                    item(key = "sim-capabilities") {
-                        OutlinedButton(onClick={
-                            context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.ManagedCallsActivity::class.java))
-                        },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.managed_calls_title))}
-                    }
-                    item(key = "phone-contacts") {
-                        OutlinedButton(onClick={
-                            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
-                        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.phone_contacts_title)) }
-                    }
+                    item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {
@@ -319,7 +374,9 @@ fun HomeScreen(
                         }
                         if (roomActive || showCarrier) {
                             com.dpsmpx.dpcall.carrier.CarrierPanel { code ->
-                                onCall(state.contacts.firstOrNull { it.code == code } ?: Contact(name = code.take(5), code = code))
+                                val known = viewModel.uiState.value.contacts.singleOrNull { it.code.equals(code,ignoreCase=true) }
+                                if (known != null) routeContact = known
+                                else onCall(Contact(name = code.take(5),code = code))
                             }
                         }
                         if (!roomActive) TextButton(onClick = { showCarrier = !showCarrier }) {
@@ -336,155 +393,42 @@ fun HomeScreen(
                             )
                         }
                     }
-                    item(key = "own-code") {
-                        OwnCodeCard(
-                                                        copied = state.copied,
-                            onQr = { showQr = true },
-                            onCopy = { viewModel.copyCodeToClipboard() },
-                            onShare = {
-                                val code = state.identity?.value ?: return@OwnCodeCard
-                                // Получатель должен понять, что это и где взять приложение.
-                                shareText(
-                                    context,
-                                    context.getString(R.string.share_code_text, code, UpdateChecker.DIRECT_DOWNLOAD, UpdateChecker.RELEASES_PAGE),
-                                    context.getString(R.string.share_my_code)
-                                )
-                            }
-                        )
-                    }
-                    item(key = "tabs") {
-                        TabRow(
-                            selectedTabIndex = tab,
-                            containerColor = Color.Transparent,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        ) {
-                            Tab(selected = tab == 0, onClick = { viewModel.selectTab(0) }, text = {
-                                Text(if (state.contacts.isEmpty() && phoneRows.isEmpty()) stringResource(R.string.contacts) else stringResource(R.string.contacts_count, state.contacts.size + PhoneContactImport.groups(phoneRows).size))
-                            })
-                            Tab(selected = tab == 1, onClick = { viewModel.selectTab(1) }, text = {
-                                if (unseenMissed > 0 && tab != 1) {
-                                    Text(
-                                        stringResource(R.string.call_log_missed_count, unseenMissed),
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                } else {
-                                    Text(stringResource(R.string.call_log))
-                                }
-                            })
-                        }
-                    }
-                    if (tab == 1) {
-                        item(key="protected-history"){
-                            OutlinedButton(onClick={
-                                context.startActivity(Intent(context,com.dpsmpx.dpcall.archive.ui.ArchiveActivity::class.java))
-                            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
-                        }
-                        if(callLogState !is CallLogState.Ready){
-                            item(key="log-state"){
-                                Text(stringResource(if(callLogState==CallLogState.Loading)R.string.peer_history_recent_loading else R.string.peer_history_recent_unavailable),
-                                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier=Modifier.fillMaxWidth().padding(vertical=24.dp))
-                            }
-                        }else if (callLog.isEmpty()) {
-                            item(key = "log-empty") {
-                                Text(
-                                    stringResource(R.string.call_log_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
-                                )
-                            }
-                        } else {
-                            itemsIndexed(callLog, key = { index, _ -> "log-${callLogKeys[index]}" }) { _, entry ->
-                                // Имя берём из контактов, если он ещё есть; иначе — сохранённое в журнале.
-                                val contact = state.contacts.firstOrNull { it.code.equals(entry.code, ignoreCase = true) }
-                                val name = contact?.name ?: entry.name
-                                CallLogRow(
-                                    entry = entry,
-                                    displayName = name,
-                                    onCall = if (CodeValidator.isValid(entry.code)) {
-                                        { onCall(Contact(code = entry.code, name = name.ifBlank { entry.code.take(5) })) }
-                                    } else {
-                                        null
-                                    },
-                                    // Незнакомого абонента можно сохранить прямо из журнала.
-                                    onAdd = if (contact == null && CodeValidator.isValid(entry.code)) {
-                                        { viewModel.openAddDialog(entry.code) }
-                                    } else {
-                                        null
+                    for(block in layout.visibleBlocks())when(block){
+                        HomeBlock.PHONE_TOOLS->homePhoneActions(context)
+                        HomeBlock.OWN_CODE->
+item(key = "own-code") {
+                                OwnCodeCard(
+                                                                copied = state.copied,
+                                    onQr = { showQr = true },
+                                    onCopy = { viewModel.copyCodeToClipboard() },
+                                    onShare = {
+                                        val code = state.identity?.value ?: return@OwnCodeCard
+                                        // Получатель должен понять, что это и где взять приложение.
+                                        shareText(
+                                            context,
+                                            context.getString(R.string.share_code_text, code, UpdateChecker.DIRECT_DOWNLOAD, UpdateChecker.RELEASES_PAGE),
+                                            context.getString(R.string.share_my_code)
+                                        )
                                     }
                                 )
                             }
-                            item(key = "log-clear") {
-                                TextButton(onClick = { clearLogSnapshot=callLog.toList() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.call_log_clear))
-                                }
-                            }
-                        }
-                    } else {
-                        item(key = "directory-search") {
-                            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                OutlinedTextField(directoryQuery,{directoryQuery=it.take(256)},singleLine=true,
-                                    modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.phone_contacts_search))})
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                    for(filter in ContactDirectorySearch.Filter.values()) {
-                                        val label=when(filter){
-                                            ContactDirectorySearch.Filter.ALL->R.string.phone_contacts_all
-                                            ContactDirectorySearch.Filter.P2P->R.string.directory_p2p
-                                            ContactDirectorySearch.Filter.PHONE->R.string.directory_phone
-                                        }
-                                        androidx.compose.material3.FilterChip(
-                                            selected=directoryFilter==filter,onClick={directoryFilter=filter},
-                                            label={Text(stringResource(label))})
-                                    }
-                                }
-                                if(directoryFilter!=ContactDirectorySearch.Filter.P2P && phoneDirectory?.isFailure==true)
-                                    Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        if(combined.isNotEmpty()) item(key="directory-combined-heading"){
-                            Text(stringResource(R.string.directory_combined),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(combined,key={"combined-${it.peer.identity.code}-${it.peer.identity.createdAt}"}){entry->
-                            val contact=peerByIdentity[entry.peer.identity]
-                            if(contact!=null)ContactItem(contact=contact,onCall={onCall(contact)},
-                                onRename={contactToRename=contact},onDelete={contactToDelete=contact},
-                                linkedRows=entry.rows,phoneEnabled=liveCall.state==CallState.IDLE,
-                                onDialPhone=::dialPhone,onLink=::editLink,
-                                onHistory={contactHistory(contact.code,entry.rows.map{it.number})},
-                                onPhoneHistory={contactHistory(null,listOf(it.number))})
-                        }
-                        if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
-                            Text(stringResource(R.string.directory_p2p),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(shownPeers, key = { "p2p-${it.code}" }) { contact ->
-                            ContactItem(
-                                contact = contact,
-                                onCall = { onCall(contact) },
-                                onRename = { contactToRename = contact },
-                                onDelete = { contactToDelete = contact },
-                                onHistory = { contactHistory(contact.code,emptyList()) }
-                            )
-                        }
-                        if(shownPhones.isNotEmpty()) item(key="directory-phone-heading"){
-                            Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.titleSmall)
-                        }
-                        items(shownPhones,key={"phone-${it.key}"}) { group ->
-                            DirectoryPhoneCard(group,liveCall.state==CallState.IDLE,onLink=::editLink,onDial=::dialPhone,
-                                onHistory={contactHistory(null,listOf(it.number))},
-                                onGroupHistory={contactHistory(null,group.rows.map{it.number})})
-                        }
-                        if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
-                            item(key="empty"){
-                                if(directoryQuery.isNotBlank())
-                                    Text(stringResource(R.string.directory_no_matches),modifier=Modifier.padding(16.dp))
-                                else if(directoryFilter==ContactDirectorySearch.Filter.PHONE)
-                                    TextButton(onClick={
-                                        context.startActivity(Intent(context,com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
-                                    }){Text(stringResource(R.string.phone_contacts_title))}
-                                else if(phoneDirectory!=null || directoryFilter==ContactDirectorySearch.Filter.P2P)
-                                    EmptyContacts(onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
+                        HomeBlock.DIRECTORY->{
+                            if (tab == 1) {
+                                homeHistoryItems(context,state.contacts,callLogState,callLog,callLogKeys,onCall,onKnownCall={routeContact=it},
+                                    onAdd={viewModel.openAddDialog(it)},filter=historyFilter,visibleIndices=historyIndices,
+                                    onQuery={historyQuery=it.take(256)},onDirection={historyDirection=it},onOutcome={historyOutcome=it},
+                                    onReset={historyQuery="";historyDirection=RecentHistoryFilter.Direction.ALL;historyOutcome=null},
+                                    unseenMissed=unseenMissed,onAcknowledgeMissed=acknowledgeMissed,
+                                    onClear={clearLogSnapshot=it})
+                            } else {
+                                homeDirectoryItems(context,directoryQuery,directoryFilter,phoneDirectory,combined,peerByIdentity,
+                                    shownPeers,shownPhones,liveCall.state==CallState.IDLE,onQuery={directoryQuery=it},
+                                    onFilter={directoryFilter=it},onCall=onCall,onCombinedCall={routeContact=it},
+                                    onRename={contactToRename=it},onDelete={contactToDelete=it},
+                                    onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
+                                    onPeerDetails=::openPeerDetails,onPhoneDetails=::openPhoneDetails,
+                                    favoritesOnly=favoritesOnly,onFavoritesOnly={favoritesOnly=it},
+                                    onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
                             }
                         }
                     }
@@ -494,13 +438,58 @@ fun HomeScreen(
     }
 
 
+    directSimRow?.let { row ->
+        com.dpsmpx.dpcall.telephony.ContactSimDialog(row,onDismiss={directSimRow=null})
+    }
+    val reverseOffer by com.dpsmpx.dpcall.telephony.SimFallbackBridge.offer.collectAsStateWithLifecycle()
+    AutomaticReverseCountdown(reverseOffer,canStartPeer=canStartPeer,allow=onboardingShown&&!showHelp&&!showSettings&&!showQr&&!showInvite&&
+        !showVendorSetup&&!showConnectionCheck&&!showCarrier&&!roomActive&&!state.showAddDialog&&!state.showIncomingDialog&&
+        routeContact==null&&directSimRow==null&&linkRow==null&&contactToDelete==null&&contactToRename==null&&clearLogSnapshot==null&&contactDetails==null)
+    contactDetails?.let{card->
+        val current=remember(card,peerEntries,phoneDirectory){
+            phoneDirectory?.isSuccess==true&&card.matches(peerEntries,phoneRows)
+        }
+        fun act(action:()->Unit){
+            val livePeers=viewModel.uiState.value.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name,it.favorite)}
+            if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)||phoneDirectory?.isSuccess!=true||
+                !card.matches(livePeers,phoneRows)){
+                contactDetails=null;detailsUnavailable();return
+            }
+            contactDetails=null
+            action()
+        }
+        ContactDetailsDialog(card,current,liveCall.state==CallState.IDLE,
+            onPeerCall={act{
+                val peer=card.peer
+                val contact=viewModel.uiState.value.contacts.singleOrNull{
+                    peer!=null&&peer.identity==PhonePeerLink(it.code,it.createdAt)&&peer.name==it.name
+                }
+                if(contact!=null)routeContact=contact else detailsUnavailable()
+            }},onDial={row->act{dialPhone(row)}},
+            onHistory={act{contactHistory(card.peer?.identity?.code,card.rows.map{it.number})}},
+            onNumberHistory={row->act{contactHistory(null,listOf(row.number))}},
+            onLink={row->act{editLink(row)}},
+            onPeerFavorite={act{
+                card.peer?.let{peer->viewModel.updatePeerFavorite(peer,!peer.favorite,::detailsUnavailable)}
+            }},onFavorite={row->act{
+                linkScope.launch{
+                    try{phoneRepository.updateShortcut(row,!row.favorite,row.speedSlot)}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){detailsUnavailable()}
+                }
+            }},onDismiss={contactDetails=null})
+    }
+    routeContact?.let { contact ->
+        ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
+            onP2p = onRoutedCall, onDismiss = { routeContact = null },canStartPeer=canStartPeer)
+    }
     clearLogSnapshot?.let{expected->
-        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.call_log_clear))},
-            text={Text(stringResource(R.string.peer_history_recent_remove_confirm,expected.size))},
+        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.home_history_remove_title))},
+            text={Text(stringResource(R.string.home_history_remove_confirm,expected.indices.size,expected.expected.size))},
             confirmButton={TextButton(onClick={
                 clearLogSnapshot=null
-                viewModel.clearCallLog(expected){Toast.makeText(context,R.string.peer_history_recent_changed,Toast.LENGTH_SHORT).show()}
-            }){Text(stringResource(R.string.call_log_clear))}},
+                viewModel.removeCallLog(expected){Toast.makeText(context,R.string.peer_history_recent_changed,Toast.LENGTH_SHORT).show()}
+            }){Text(stringResource(R.string.home_history_remove_title))}},
             dismissButton={TextButton(onClick={clearLogSnapshot=null}){Text(stringResource(R.string.archive_cancel))}})
     }
     linkRow?.let{row->
@@ -575,7 +564,8 @@ fun HomeScreen(
             own = code == state.identity?.value,
             onCall = { contact ->
                 viewModel.dismissFoundCode()
-                onCall(contact)
+                val known = viewModel.uiState.value.contacts.singleOrNull { it.code.equals(contact.code,ignoreCase=true) }
+                if (known != null) routeContact = known else onCall(contact)
             },
             onSave = viewModel::saveFoundCode,
             onDismiss = viewModel::dismissFoundCode
@@ -666,626 +656,4 @@ fun HomeScreen(
             dismissButton = { TextButton(onClick = { contactToRename = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
-}
-
-private val OnlineGreen = Color(0xFF2E9E5B)
-
-/** Насколько приложение готово принять звонок. Порядок — от самого серьёзного препятствия. */
-private enum class Readiness { OFFLINE, NO_PATH, NO_NOTIFICATIONS, BACKGROUND_OFF, BATTERY_RESTRICTED, VENDOR_SETUP, READY }
-
-/**
- * Соединения с релеями мало: звонок не дойдёт, если Android усыпит приложение, и останется
- * незамеченным без уведомлений, а без прямого пути и TURN не соединится. Плашка зелёная,
- * только когда выполнено всё.
- */
-private fun readinessOf(
-    context: Context,
-    online: Boolean,
-    background: Boolean,
-    path: PathCheck?,
-    vendorSetupDone: Boolean
-): Readiness = when {
-    !online -> Readiness.OFFLINE
-    path?.blocked == true -> Readiness.NO_PATH
-    !CallNotifications.canPostNotifications(context) -> Readiness.NO_NOTIFICATIONS
-    !background -> Readiness.BACKGROUND_OFF
-    !isBatteryUnrestricted(context) -> Readiness.BATTERY_RESTRICTED
-    // Оболочки Xiaomi, Huawei и др. закрывают приложение и без экономии батареи.
-    !vendorSetupDone && Vendor.current() != null -> Readiness.VENDOR_SETUP
-    else -> Readiness.READY
-}
-
-@Composable
-private fun ReadinessBanner(
-    readiness: Readiness,
-    path: PathCheck?,
-    tor: TorState?,
-    restriction: Restriction,
-    onClick: () -> Unit
-) {
-    val warning = if (isSystemInDarkTheme()) Color(0xFFFFC04D) else Color(0xFF8A5A00)
-    val color = when (readiness) {
-        Readiness.READY -> OnlineGreen
-        // Tor ещё строит цепочку — это ожидание, а не поломка.
-        Readiness.OFFLINE -> if (tor == TorState.STARTING) warning else MaterialTheme.colorScheme.error
-        else -> warning
-    }
-    val text = when (readiness) {
-        Readiness.READY -> stringResource(if (tor != null) R.string.online_banner_tor else R.string.online_banner)
-        Readiness.OFFLINE -> when {
-            tor == TorState.STARTING -> stringResource(R.string.tor_starting)
-            tor == TorState.FAILED -> stringResource(R.string.tor_failed)
-            restriction == Restriction.MOBILE_WHITELIST -> stringResource(R.string.restricted_mobile)
-            restriction == Restriction.RELAYS_BLOCKED -> stringResource(R.string.restricted_relays)
-            else -> stringResource(R.string.listen_offline)
-        }
-        Readiness.NO_PATH -> stringResource(R.string.ready_no_path)
-        Readiness.NO_NOTIFICATIONS -> stringResource(R.string.ready_no_notifications)
-        Readiness.BACKGROUND_OFF -> stringResource(R.string.ready_background_off)
-        Readiness.BATTERY_RESTRICTED -> stringResource(R.string.ready_battery_restricted)
-        Readiness.VENDOR_SETUP -> stringResource(R.string.ready_vendor_setup, Vendor.current()?.title.orEmpty())
-    }
-    Surface(onClick = onClick, shape = RoundedCornerShape(22.dp), color = color.copy(alpha = 0.12f)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(color, CircleShape))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(text, style = MaterialTheme.typography.labelLarge, color = color)
-                // Готов, но без TURN: в сетях, где прямой путь закрыт, звонок может не соединиться.
-                if (readiness == Readiness.READY && path != null && !path.turn) {
-                    Text(
-                        stringResource(R.string.ready_no_turn),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            if (readiness != Readiness.READY && readiness != Readiness.OFFLINE) {
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.fix), Modifier.size(18.dp), tint = color)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpdateBanner(version: String, onDownload: () -> Unit, onDismiss: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                stringResource(R.string.update_available, version),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onDownload) { Text(stringResource(R.string.update_download)) }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, stringResource(R.string.update_later), Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-private fun openUrl(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: Exception) {
-        // Браузера нет — адрес остаётся в описании выпуска и в руководстве.
-    }
-}
-
-private fun openNotificationSettings(context: Context) {
-    try {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    } catch (e: Exception) {
-        try {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (ignored: Exception) {
-        }
-    }
-}
-
-private fun isBatteryUnrestricted(context: Context): Boolean =
-    (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-        .isIgnoringBatteryOptimizations(context.packageName)
-
-@SuppressLint("BatteryLife") // для звонилки без push это единственный способ не пропускать вызовы
-private fun requestBatteryExemption(context: Context) {
-    try {
-        context.startActivity(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-        )
-    } catch (e: Exception) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (ignored: Exception) {
-        }
-    }
-}
-
-@Composable
-private fun SettingRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit, onHelp: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val settings = remember { AppSettings.get(context) }
-    val carrierStatus by com.dpsmpx.dpcall.carrier.CarrierTransport.status.collectAsStateWithLifecycle()
-    val roomActive = carrierStatus.phase != "off"
-    val background by settings.backgroundListening.collectAsStateWithLifecycle()
-    val contactsOnly by settings.contactsOnly.collectAsStateWithLifecycle()
-    val missedNotices by settings.missedNotices.collectAsStateWithLifecycle()
-    val updateCheck by settings.updateCheck.collectAsStateWithLifecycle()
-    val hardBackground by settings.hardBackground.collectAsStateWithLifecycle()
-    var confirmHard by remember { mutableStateOf(false) }
-    var showVendorSetup by remember { mutableStateOf(false) }
-    val vendor = remember { Vendor.current() }
-    var checking by remember { mutableStateOf(false) }
-    // Перечитывается при каждом открытии диалога и после возврата из системных настроек.
-    val unrestricted = isBatteryUnrestricted(context)
-    val upToDate = stringResource(R.string.update_none)
-    val checkFailed = stringResource(R.string.update_check_failed)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    if (roomActive) stringResource(R.string.carrier_title)
-                    else if (relayStatus.online) stringResource(R.string.relays_connected, relayStatus.connected, relayStatus.total)
-                    else stringResource(R.string.relays_offline),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (relayStatus.online) OnlineGreen else MaterialTheme.colorScheme.error
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingRow(
-                    title = stringResource(R.string.setting_background),
-                    description = stringResource(R.string.setting_background_desc),
-                    checked = background,
-                    onChange = {
-                        settings.setBackgroundListening(it)
-                        ListenService.sync(context)
-                    }
-                )
-                if (background && !unrestricted) {
-                    Text(
-                        stringResource(R.string.battery_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(onClick = { requestBatteryExemption(context) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.battery_button))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (background && vendor != null) {
-                    FilledTonalButton(onClick = { showVendorSetup = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.vendor_button, vendor.title))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (background) {
-                    SettingRow(
-                        title = stringResource(R.string.setting_hard_background),
-                        description = stringResource(R.string.setting_hard_background_desc),
-                        checked = hardBackground,
-                        onChange = { enable ->
-                            if (enable) {
-                                confirmHard = true
-                            } else {
-                                settings.setHardBackground(false)
-                                ListenService.sync(context)
-                                RelaySignaling.restart(context)
-                            }
-                        }
-                    )
-                }
-                SettingRow(
-                    title = stringResource(R.string.setting_contacts_only),
-                    description = stringResource(R.string.setting_contacts_only_desc),
-                    checked = contactsOnly,
-                    onChange = { settings.setContactsOnly(it) }
-                )
-                if (!roomActive) {
-                    SettingRow(
-                        title = stringResource(R.string.setting_missed_notices),
-                        description = stringResource(R.string.setting_missed_notices_desc),
-                        checked = missedNotices,
-                        onChange = {
-                            settings.setMissedNotices(it)
-                            // Подписка на отметки задаётся при подключении к релеям.
-                            RelaySignaling.restart(context)
-                        }
-                    )
-                    SettingRow(
-                        title = stringResource(R.string.setting_update_check),
-                        description = stringResource(
-                            R.string.setting_update_check_desc, UpdateChecker.installedVersion(context)
-                        ),
-                        checked = updateCheck,
-                        onChange = { settings.setUpdateCheck(it) }
-                    )
-                    TextButton(
-                        enabled = !checking,
-                        onClick = {
-                            checking = true
-                            scope.launch {
-                                val result = UpdateChecker.check(context)
-                                checking = false
-                                when (result) {
-                                    // О найденной версии скажет плашка на главном экране.
-                                    UpdateChecker.Result.UPDATE_AVAILABLE -> onDismiss()
-                                    UpdateChecker.Result.UP_TO_DATE -> Toast.makeText(context, upToDate, Toast.LENGTH_SHORT).show()
-                                    UpdateChecker.Result.FAILED -> Toast.makeText(context, checkFailed, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
-                }
-                AdvancedSettings(onManualInvite = onManualInvite)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
-        dismissButton = { TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_use)) } }
-    )
-
-    if (confirmHard) {
-        AlertDialog(
-            onDismissRequest = { confirmHard = false },
-            title = { Text(stringResource(R.string.setting_hard_background)) },
-            text = { Text(stringResource(R.string.hard_background_warning)) },
-            confirmButton = {
-                Button(onClick = {
-                    confirmHard = false
-                    settings.setHardBackground(true)
-                    ListenService.sync(context)
-                    // Частота проверки соединения задаётся при подключении к релеям.
-                    RelaySignaling.restart(context)
-                }) { Text(stringResource(R.string.hard_background_enable)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmHard = false }) { Text(stringResource(R.string.cancel)) } }
-        )
-    }
-
-    if (showVendorSetup && vendor != null) {
-        VendorSetupDialog(vendor, onDismiss = { showVendorSetup = false })
-    }
-}
-
-private fun appVersion(context: Context): String = try {
-    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
-} catch (e: Exception) {
-    ""
-}
-
-@Composable
-private fun OnboardingStep(number: Int, title: String, text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Box(
-            Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(number.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** Вводная инструкция: показывается при первом запуске и по кнопке «Как пользоваться». */
-@Composable
-private fun OnboardingDialog(firstRun: Boolean, onDone: () -> Unit) {
-    val context = LocalContext.current
-    AlertDialog(
-        // При первом запуске закрывается только кнопкой — чтобы инструкцию не смахнули случайно.
-        onDismissRequest = { if (!firstRun) onDone() },
-        icon = { Icon(Icons.Default.Call, null) },
-        title = { Text(if (firstRun) stringResource(R.string.welcome) else stringResource(R.string.how_to_use)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(R.string.onboarding_intro),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(8.dp))
-                OnboardingStep(
-                    1, stringResource(R.string.onboarding_1_title),
-                    stringResource(R.string.onboarding_1_text)
-                )
-                OnboardingStep(
-                    2, stringResource(R.string.onboarding_2_title),
-                    stringResource(R.string.onboarding_2_text)
-                )
-                OnboardingStep(
-                    3, stringResource(R.string.onboarding_3_title),
-                    stringResource(R.string.onboarding_3_text)
-                )
-                OnboardingStep(
-                    4, stringResource(R.string.onboarding_4_title),
-                    stringResource(R.string.onboarding_4_text)
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.onboarding_footer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val version = appVersion(context)
-                if (!firstRun && version.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.version_fmt, version),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-            }
-        },
-        confirmButton = { Button(onClick = onDone) { Text(if (firstRun) stringResource(R.string.start) else stringResource(R.string.got_it)) } }
-    )
-}
-
-@Composable
-private fun OwnCodeCard(copied: Boolean, onQr: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-    ) {
-        // Сам код не показывается: он длинный и нужен только для передачи собеседнику.
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Поля уже стандартных: иначе «Копировать» не помещается на узких экранах.
-            val padding = PaddingValues(horizontal = 12.dp)
-            Button(onClick = onCopy, modifier = Modifier.weight(1f), contentPadding = padding) {
-                Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (copied) stringResource(R.string.copied) else stringResource(R.string.copy), maxLines = 1)
-            }
-            FilledTonalButton(onClick = onShare, modifier = Modifier.weight(1f), contentPadding = padding) {
-                Icon(Icons.Default.Share, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.send), maxLines = 1)
-            }
-            FilledTonalIconButton(onClick = onQr) {
-                Icon(Icons.Default.QrCode2, stringResource(R.string.show_qr))
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyContacts(onAdd: () -> Unit, onInvite: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            Icons.Outlined.Group, null,
-            modifier = Modifier.size(56.dp),
-            tint = MaterialTheme.colorScheme.outline
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.contacts_empty_title), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.contacts_empty_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-        FilledTonalButton(onClick = onAdd) {
-            Icon(Icons.Default.PersonAdd, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.add_contact))
-        }
-        TextButton(onClick = onInvite) {
-            Text(stringResource(R.string.invite_empty))
-        }
-    }
-}
-
-/** Приглашение установить DP Call: прямая ссылка на APK и страница выпусков. */
-private fun shareAppLink(context: Context) {
-    shareText(
-        context,
-        context.getString(R.string.invite_text, UpdateChecker.DIRECT_DOWNLOAD, UpdateChecker.RELEASES_PAGE),
-        context.getString(R.string.invite_title)
-    )
-}
-
-@Composable
-private fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
-    linkedRows:List<PhoneContactCandidate> = emptyList(),phoneEnabled:Boolean=false,
-    onDialPhone:(PhoneContactCandidate)->Unit={},onLink:(PhoneContactCandidate)->Unit={},
-    onHistory:()->Unit={},onPhoneHistory:(PhoneContactCandidate)->Unit={}) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val legacy = !CodeValidator.isValid(contact.code)
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Avatar(name = contact.name, seed = contact.code)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    contact.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (legacy) {
-                    Text(
-                        stringResource(R.string.legacy_code),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 2
-                    )
-                } else {
-                    Text(
-                        contact.code.take(5) + " … " + contact.code.takeLast(5),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            }
-            if (legacy) {
-                Icon(
-                    Icons.Default.Warning, null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            } else {
-                FilledTonalIconButton(onClick = onCall) {
-                    Icon(Icons.Default.Call, stringResource(R.string.call_contact, contact.name))
-                }
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text={Text(stringResource(R.string.contact_history_title))},onClick={menuOpen=false;onHistory()})
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.rename)) },
-                        leadingIcon = { Icon(Icons.Default.Edit, null) },
-                        onClick = { menuOpen = false; onRename() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete)) },
-                        leadingIcon = { Icon(Icons.Default.Delete, null) },
-                        onClick = { menuOpen = false; onDelete() }
-                    )
-                }
-            }
-        }
-        if(linkedRows.isNotEmpty()){
-            Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp)){
-                Text(stringResource(R.string.directory_phone),style=MaterialTheme.typography.labelMedium)
-                for(row in linkedRows)DirectoryPhoneRow(row,phoneEnabled,onDialPhone,onLink,onPhoneHistory)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddContactDialog(
-    codeInput: String, nameInput: String, error: String?, isAdding: Boolean,
-    onCodeChange: (String) -> Unit, onNameChange: (String) -> Unit,
-    onPaste: () -> Unit, onScan: () -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit
-) {
-    // Код вставлен или отсканирован целиком — остаётся только ввести имя.
-    val nameFocus = remember { FocusRequester() }
-    val codeComplete = CodeValidator.isValid(CodeValidator.normalize(codeInput))
-    LaunchedEffect(codeComplete) {
-        if (codeComplete) runCatching { nameFocus.requestFocus() }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.new_contact)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = codeInput, onValueChange = onCodeChange,
-                    label = { Text(stringResource(R.string.peer_code)) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                    trailingIcon = {
-                        Row {
-                            IconButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, stringResource(R.string.scan_qr)) }
-                            IconButton(onClick = onPaste) { Icon(Icons.Default.ContentPaste, stringResource(R.string.paste)) }
-                        }
-                    }
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = nameInput, onValueChange = onNameChange,
-                    label = { Text(stringResource(R.string.name)) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } }
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onConfirm, enabled = !isAdding && codeInput.isNotBlank()) {
-                if (isAdding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
-}
-
-@Composable
-private fun IncomingOfferDialog(
-    offerInput: String, error: String?, onOfferChange: (String) -> Unit,
-    onPaste: () -> Unit, onAccept: () -> Unit, onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.AutoMirrored.Filled.PhoneCallback, null) },
-        title = { Text(stringResource(R.string.answer_call_title)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(R.string.answer_call_text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = offerInput, onValueChange = onOfferChange,
-                    label = { Text(stringResource(R.string.invitation)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3,
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    trailingIcon = { IconButton(onClick = onPaste) { Icon(Icons.Default.ContentPaste, stringResource(R.string.paste)) } }
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onAccept, enabled = offerInput.isNotBlank()) { Text(stringResource(R.string.answer_action)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
 }

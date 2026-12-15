@@ -22,38 +22,157 @@ private fun noteLabel(kind:NoteKind)=when(kind){
     NoteKind.AMOUNT->R.string.archive_notes_amounts
     NoteKind.ADDRESS->R.string.archive_notes_addresses
     NoteKind.KEYWORD->R.string.archive_notes_keywords
+    NoteKind.PERSON->R.string.home_analysis_person
+    NoteKind.ORGANIZATION->R.string.home_analysis_organization
 }
 
 @Composable
-internal fun ConversationNotesDialog(report:ConversationNotes,onPlay:(Long)->Unit,onDismiss:()->Unit){
-    var kind by remember(report){mutableStateOf(NoteKind.SUMMARY)}
+internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,sourceChanged:Boolean,
+    saved:List<SavedAnalysisTemplate>?,savedFailed:Boolean,onRefresh:()->Unit,
+    onSave:(SavedAnalysisTemplate?,AnalysisTemplateDraft?)->Unit,
+    onAnalyze:(ConversationAnalysisTemplate)->Unit,onClear:()->Unit,onOpen:(ConversationNote)->Unit,
+    onExport:(ConversationAnalysisTemplate,ConversationNotes,TranscriptExportFormat)->Unit,
+    onCancel:()->Unit,onDismiss:()->Unit){
+    var selected by remember{mutableStateOf(ConversationAnalysisTemplate.ALL.kinds)}
+    var kind by remember(report){mutableStateOf<NoteKind?>(null)}
     var menu by remember{mutableStateOf(false)}
-    val filtered=remember(report,kind){report.notes.filter{it.kind==kind}}
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.archive_notes_title))},
+    var savedMenu by remember{mutableStateOf(false)}
+    var exportMenu by remember{mutableStateOf(false)}
+    var editing by remember{mutableStateOf<SavedAnalysisTemplate?>(null)}
+    var naming by remember{mutableStateOf(false)}
+    var deleting by remember{mutableStateOf<SavedAnalysisTemplate?>(null)}
+    var name by remember{mutableStateOf("")}
+    val current=editing?.takeIf{it in saved.orEmpty()}
+    fun select(kinds:Set<NoteKind>){selected=kinds;onClear()}
+    val filtered=remember(report,kind){report?.notes.orEmpty().filter{kind==null||it.kind==kind}}
+    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_notes_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_notes_notice),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.archive_notes_coverage,report.scannedSegments,report.totalSegments,report.skippedLong),style=MaterialTheme.typography.bodySmall)
-            if(report.limited)Text(stringResource(R.string.archive_notes_limited),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-            Box{
-                OutlinedButton(onClick={menu=true}){Text(stringResource(noteLabel(kind)))}
-                DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                    NoteKind.entries.forEach{item->
-                        DropdownMenuItem(text={Text(stringResource(noteLabel(item))+" ("+report.notes.count{it.kind==item}+")")},onClick={kind=item;menu=false})
-                    }
-                }
-            }
-            if(filtered.isEmpty())Text(stringResource(R.string.archive_notes_empty))
-            LazyColumn(Modifier.heightIn(max=300.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                itemsIndexed(filtered,key={index,_->index}){_,note->
-                    Column{
-                        note.keyword?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
-                        Text(note.evidence.quote)
-                        TextButton(onClick={onPlay(note.evidence.startMs)}){
-                            Text(stringResource(R.string.archive_notes_play_at,note.evidence.startMs/1000))
+            if(selected.any{it==NoteKind.PERSON||it==NoteKind.ORGANIZATION})Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
+            if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(sourceChanged)Text(stringResource(R.string.home_search_source_changed),color=MaterialTheme.colorScheme.error)
+            if(report==null){
+                Text(stringResource(R.string.home_analysis_template_hint),style=MaterialTheme.typography.bodySmall)
+                if(savedFailed)Text(stringResource(R.string.home_saved_templates_error),color=MaterialTheme.colorScheme.error)
+                if(saved==null)TextButton(enabled=!running,onClick=onRefresh){
+                    Text(stringResource(R.string.home_saved_templates_reload))
+                }else{
+                    Box{
+                        OutlinedButton(enabled=!running&&saved.isNotEmpty(),onClick={savedMenu=true}){
+                            Text(stringResource(R.string.home_saved_templates_count,saved.size))
                         }
-                        HorizontalDivider()
+                        DropdownMenu(expanded=savedMenu,onDismissRequest={savedMenu=false}){
+                            saved.forEach{item->
+                                DropdownMenuItem(text={Text(item.name)},onClick={
+                                    editing=item;select(item.kinds);savedMenu=false
+                                })
+                            }
+                        }
+                    }
+                    current?.let{Text(it.name,style=MaterialTheme.typography.titleSmall)}
+                    Row{
+                        TextButton(enabled=!running&&selected.isNotEmpty()&&saved.size<SavedAnalysisTemplates.MAX_TEMPLATES,
+                            onClick={editing=null;name="";naming=true}){
+                            Text(stringResource(R.string.home_saved_templates_new))
+                        }
+                        TextButton(enabled=!running&&selected.isNotEmpty()&&current!=null,onClick={
+                            name=current?.name.orEmpty();naming=true
+                        }){Text(stringResource(R.string.phone_contacts_save))}
+                        TextButton(enabled=!running&&current!=null,onClick={deleting=current}){
+                            Text(stringResource(R.string.home_saved_templates_delete))
+                        }
+                    }
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.ALL.kinds)}){
+                    Text(stringResource(R.string.home_analysis_all))
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.COMMITMENTS.kinds)}){
+                    Text(stringResource(R.string.home_analysis_commitments))
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.DETAILS.kinds)}){
+                    Text(stringResource(R.string.home_analysis_details))
+                }
+                TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.ENTITIES.kinds)}){
+                    Text(stringResource(R.string.home_analysis_entities))
+                }
+                LazyColumn(Modifier.heightIn(max=230.dp)){
+                    items(NoteKind.entries.size){index->
+                        val item=NoteKind.entries[index]
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=item in selected,enabled=!running,onCheckedChange={checked->
+                                select(if(checked)selected+item else selected-item)
+                            })
+                            Text(stringResource(noteLabel(item)))
+                        }
+                    }
+                }
+            }else{
+                Text(stringResource(R.string.archive_notes_coverage,report.scannedSegments,report.totalSegments,report.skippedLong),style=MaterialTheme.typography.bodySmall)
+                if(report.limited||report.skippedLong>0)Text(stringResource(R.string.archive_notes_limited),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                Box{
+                    OutlinedButton(enabled=!running,onClick={menu=true}){
+                        Text(stringResource(kind?.let(::noteLabel)?:R.string.home_analysis_all))
+                    }
+                    DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                        DropdownMenuItem(text={Text(stringResource(R.string.home_analysis_all))},onClick={kind=null;menu=false})
+                        selected.sortedBy{it.ordinal}.forEach{item->
+                            DropdownMenuItem(text={Text(stringResource(noteLabel(item))+" ("+report.notes.count{it.kind==item}+")")},
+                                onClick={kind=item;menu=false})
+                        }
+                    }
+                }
+                Box{
+                    TextButton(enabled=!running&&report.notes.isNotEmpty(),onClick={exportMenu=true}){
+                        Text(stringResource(R.string.home_analysis_export))
+                    }
+                    DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
+                        TranscriptExportFormat.analysisFormats.forEach{format->
+                            DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={
+                                exportMenu=false;onExport(ConversationAnalysisTemplate(selected),report,format)
+                            })
+                        }
+                    }
+                }
+                if(filtered.isEmpty())Text(stringResource(R.string.archive_notes_empty))
+                LazyColumn(Modifier.heightIn(max=300.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    itemsIndexed(filtered,key={index,_->index}){_,note->
+                        Column{
+                            Text(stringResource(noteLabel(note.kind)),style=MaterialTheme.typography.labelMedium)
+                            note.keyword?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
+                            Text(note.evidence.quote)
+                            TextButton(enabled=!running,onClick={onOpen(note)}){
+                                Text(stringResource(R.string.archive_notes_play_at,note.evidence.startMs/1000))
+                            }
+                            HorizontalDivider()
+                        }
                     }
                 }
             }
-        }},confirmButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.close))}})
+        }},
+        confirmButton={
+            if(report!=null)TextButton(enabled=!running,onClick=onClear){Text(stringResource(R.string.home_analysis_change))}
+            else TextButton(enabled=!running&&selected.isNotEmpty(),onClick={onAnalyze(ConversationAnalysisTemplate(selected))}){
+                Text(stringResource(R.string.archive_find))
+            }
+        },dismissButton={TextButton(onClick=if(running)onCancel else onDismiss){
+            Text(stringResource(if(running)R.string.archive_cancel else R.string.close))
+        }})
+    if(naming&&!running){
+        val expected=current
+        AlertDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_saved_templates_name))},
+            text={OutlinedTextField(name,{name=it.take(SavedAnalysisTemplates.MAX_NAME_BYTES)},singleLine=true,
+                label={Text(stringResource(R.string.home_saved_templates_name))})},
+            confirmButton={TextButton(enabled=SavedAnalysisTemplates.validName(name)&&selected.isNotEmpty()&&saved!=null&&
+                (editing==null||expected!=null)&&saved.none{it.id!=expected?.id&&SavedAnalysisTemplates.nameKey(it.name)==SavedAnalysisTemplates.nameKey(name)},
+                onClick={naming=false;onSave(expected,AnalysisTemplateDraft(name,selected));editing=null}){
+                Text(stringResource(R.string.phone_contacts_save))
+            }},dismissButton={TextButton(onClick={naming=false}){Text(stringResource(R.string.archive_cancel))}})
+    }
+    deleting?.let{item->
+        if(!running)AlertDialog(onDismissRequest={deleting=null},
+            text={Text(stringResource(R.string.home_saved_templates_confirm_delete,item.name))},
+            confirmButton={TextButton(enabled=item in saved.orEmpty(),onClick={deleting=null;editing=null;onSave(item,null)}){
+                Text(stringResource(R.string.home_saved_templates_delete))
+            }},dismissButton={TextButton(onClick={deleting=null}){Text(stringResource(R.string.archive_cancel))}})
+    }
 }

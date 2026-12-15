@@ -7,6 +7,8 @@ import subprocess
 PATHS = (
     "native/local-llm", "llm-qa", "scripts/build-local-llm-android.sh",
     "scripts/build-local-llm-reference.sh", "scripts/verify-local-llm-qa.py",
+    "scripts/prepare-llama-source.py", "scripts/test-prepare-llama-source.py",
+    "scripts/llama-source-commit.json",
     "scripts/test-local-llm-qa.py", "scripts/local-llm-smoke.py",
     "scripts/local-llm-benchmark.py", "scripts/local-llm-evidence-benchmark.py",
     "scripts/select-native-qa.py", "scripts/test-select-native-qa.py",

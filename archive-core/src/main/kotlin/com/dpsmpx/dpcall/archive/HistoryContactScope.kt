@@ -6,9 +6,18 @@ import java.util.UUID
 
 /** Explicit snapshot of identifiers selected by the user, not proof of identity. */
 class HistoryContactScope private constructor(private val peer:String?,private val numbers:Set<String>){
+    val includesPeer:Boolean get()=peer!=null
+    fun noteKeys():List<PrivateContactNoteKey> = listOfNotNull(peer?.let{PrivateContactNoteKey(ContactNoteKind.PEER,it)})+
+        numbers.sorted().map{PrivateContactNoteKey(ContactNoteKind.NUMBER,it)}
+    fun allowsNote(key:PrivateContactNoteKey):Boolean=when(key.kind){
+        ContactNoteKind.PEER->key.value==peer
+        ContactNoteKind.NUMBER->key.value in numbers
+    }
+    fun matchesPeer(entry:PeerHistoryEntry):Boolean=peer!=null&&entry.code.uppercase(Locale.ROOT)==peer
+    fun matchesSystem(entry:SystemCallEntry):Boolean=entry.number!=null&&entry.number in numbers
     fun matches(row:UnifiedHistoryRow):Boolean=when(row){
-        is UnifiedHistoryRow.Peer->peer!=null&&row.entry.code.uppercase(Locale.ROOT)==peer
-        is UnifiedHistoryRow.System->row.entry.number!=null&&row.entry.number in numbers
+        is UnifiedHistoryRow.Peer->matchesPeer(row.entry)
+        is UnifiedHistoryRow.System->matchesSystem(row.entry)
     }
     companion object{
         fun create(peer:String?,numbers:List<String>):HistoryContactScope?{
@@ -23,15 +32,15 @@ class HistoryContactScope private constructor(private val peer:String?,private v
 }
 
 /** Single bounded process-local handoff. Wrong, expired and replayed tokens cannot recover a scope. */
-class HistoryScopeHandoff(private val now:()->Long){
-    private data class Pending(val token:String,val scope:HistoryContactScope,val issued:Long)
-    private var pending:Pending?=null
-    @Synchronized fun issue(scope:HistoryContactScope):String{
+class HistoryTokenHandoff<T:Any>(private val now:()->Long){
+    private data class Pending<T:Any>(val token:String,val scope:T,val issued:Long)
+    private var pending:Pending<T>?=null
+    @Synchronized fun issue(scope:T):String{
         val token=UUID.randomUUID().toString()
         pending=Pending(token,scope,now())
         return token
     }
-    @Synchronized fun take(token:String?):HistoryContactScope?{
+    @Synchronized fun take(token:String?):T?{
         val item=pending?:return null
         val age=now()-item.issued
         if(age !in 0..30_000L){pending=null;return null}
@@ -40,4 +49,18 @@ class HistoryScopeHandoff(private val now:()->Long){
         return item.scope
     }
     @Synchronized fun revoke(token:String){if(pending?.token==token)pending=null}
+}
+
+/** Retain the original typed contact API for existing callers. */
+typealias HistoryScopeHandoff = HistoryTokenHandoff<HistoryContactScope>
+
+/** Navigation intent only: never an authorization or permission grant. */
+class HistoryLaunchRequest private constructor(val source:HistorySource,val scope:HistoryContactScope?){
+    companion object{
+        fun all(source:HistorySource=HistorySource.ALL)=HistoryLaunchRequest(source,null)
+        fun contact(peer:String?,numbers:List<String>):HistoryLaunchRequest?=
+            HistoryContactScope.create(peer,numbers)?.let{HistoryLaunchRequest(HistorySource.ALL,it)}
+    }
+    fun canOpen(unlocked:Boolean,authorized:Boolean,resumed:Boolean,busy:Boolean,callsPermit:Boolean):Boolean=
+        unlocked&&authorized&&resumed&&!busy&&callsPermit
 }

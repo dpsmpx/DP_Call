@@ -1,0 +1,22 @@
+<resources>
+    <string name="route_inherit">Use global preference</string>
+    <string name="route_p2p_only">P2P only</string>
+    <string name="route_sim_only">SIM only</string>
+    <string name="route_prefer_p2p">Prefer P2P</string>
+    <string name="route_prefer_sim">Prefer SIM</string>
+    <string name="route_automatic">Automatic recommendation</string>
+    <string name="route_global_title">Default route for saved contacts</string>
+    <string name="route_scope">Applies to saved contact call buttons and known history entries. Direct number buttons and the system dialer remain explicit actions.</string>
+    <string name="route_contact_title">Call %1$s</string>
+    <string name="route_contact_mode">Contact route preference</string>
+    <string name="route_effective">Current mode: %1$s</string>
+    <string name="route_hint">Choose one route. SIM opens the dialer for confirmation and may incur carrier charges. P2P readiness is not a guarantee of connection. No automatic retry.</string>
+    <string name="route_unavailable">No eligible route in this mode. Check call state, contact links or settings.</string>
+    <string name="route_call_p2p">Start P2P call</string>
+    <string name="route_call_sim">Open dialer: %1$s</string>
+    <string name="route_recommended">%1$s (preferred)</string>
+    <string name="route_changed">The contact, route or call state changed, or the dialer could not open. No alternate call was started.</string>
+    <string name="route_fallback_setting">Suggest SIM after a technical P2P failure</string>
+    <string name="route_fallback_offer">Try SIM instead</string>
+    <string name="route_fallback_notice">The P2P attempt has ended without connecting. Choose an approved number to open the dialer. Carrier charges and roaming may apply; no call is placed automatically.</string>
+</resources>

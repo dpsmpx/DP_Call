@@ -1,0 +1,3 @@
+<resources>
+    <string name="route_mic_retry">Microphone permission granted. Select the call route again.</string>
+</resources>

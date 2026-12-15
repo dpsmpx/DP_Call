@@ -16,16 +16,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.app.NotificationManagerCompat
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.dpsmpx.dpcall.call.CallManager
-import com.dpsmpx.dpcall.call.CallNotifications
 import com.dpsmpx.dpcall.call.ListenService
 import com.dpsmpx.dpcall.call.RelaySignaling
 import com.dpsmpx.dpcall.call.SignalResult
@@ -46,12 +46,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { }
 
+    private val outgoingEpoch = com.dpsmpx.dpcall.archive.RouteActionEpoch()
+    private var outgoingPermissionPending = false
     private var pendingMicAction: (() -> Unit)? = null
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         val action = pendingMicAction
         pendingMicAction = null
+        if (outgoingPermissionPending) {
+            outgoingPermissionPending = false
+            if (granted) Toast.makeText(this, R.string.route_mic_retry, Toast.LENGTH_LONG).show()
+            else Toast.makeText(this, R.string.mic_required, Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
+        }
         if (granted) {
             action?.invoke()
         } else {
@@ -68,6 +76,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CallManager.init(this)
+        lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                outgoingEpoch.invalidate()
+                com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear()
+            }
+        })
         enableEdgeToEdge()
         // При самом первом запуске сначала показываем инструкцию; разрешения — после неё.
         if (savedInstanceState == null && AppSettings.get(this).onboardingShown.value) {
@@ -87,9 +101,9 @@ class MainActivity : ComponentActivity() {
                     } else {
                         HomeScreen(
                             onOnboardingDone = { requestStartupPermissions() },
-                            onCall = { contact ->
-                                withMicPermission { CallManager.startOutgoing(contact.name, contact.code) }
-                            },
+                            onCall = { contact -> startPeer(contact, false) },
+                            onRoutedCall = { contact -> startPeer(contact, true) },
+                            canStartPeer = { pendingMicAction == null && !outgoingPermissionPending },
                             onAnswerOffer = { raw, onResult ->
                                 withMicPermission { onResult(CallManager.handleSignal(raw, autoAccept = true)) }
                             }
@@ -128,24 +142,27 @@ class MainActivity : ComponentActivity() {
                 // Чужое приложение может прислать это действие, но оно лишь показывает карточку:
                 // позвонить или сохранить контакт можно только нажатием самого пользователя.
                 val code = intent.getStringExtra(EXTRA_CODE)?.take(MAX_EXTRA_CHARS)?.let(CodeValidator::extract)
+                intent.removeExtra(EXTRA_CODE)
                 intent.action = Intent.ACTION_MAIN
                 if (code != null && !CallManager.uiState.value.state.isActive) homeViewModel.onCodeFound(code)
             }
             ACTION_SHOW_LOG, ACTION_CALL_BACK -> {
                 val callBack = intent.action == ACTION_CALL_BACK
                 val code = intent.getStringExtra(EXTRA_CODE)?.take(MAX_EXTRA_CHARS)
-                val name = intent.getStringExtra(EXTRA_NAME)?.take(MAX_EXTRA_CHARS).orEmpty()
                 // Звонок начинаем только по действию из собственного уведомления.
                 val trusted = intent.getStringExtra(EXTRA_INTENT_TOKEN) == AppSettings.get(this).intentToken
                 intent.action = Intent.ACTION_MAIN
                 intent.removeExtra(EXTRA_INTENT_TOKEN)
-                homeViewModel.showCallLog()
-                // Кнопка действия, в отличие от нажатия на само уведомление, его не снимает.
-                if (trusted && code != null) NotificationManagerCompat.from(this).cancel(code, CallNotifications.MISSED_NOTIFICATION_ID)
+                intent.removeExtra(EXTRA_CODE)
+                intent.removeExtra(EXTRA_NAME)
+                intent.data=null
+                // Only our own notification requests missed filtering; opening never marks all as read.
+                homeViewModel.showCallLog(missed=trusted&&!callBack)
                 if (callBack && trusted && code != null && CodeValidator.isValid(code) &&
                     !CallManager.uiState.value.state.isActive
                 ) {
-                    withMicPermission { CallManager.startOutgoing(name.ifBlank { code.take(5) }, code) }
+                    // Show an explicit contact card, never initiate a call from a notification.
+                    homeViewModel.onCodeFound(code)
                 }
             }
         }
@@ -215,7 +232,48 @@ class MainActivity : ComponentActivity() {
             if (active && !ringing) AudioManager.STREAM_VOICE_CALL else AudioManager.USE_DEFAULT_STREAM_TYPE
     }
 
+    private fun startPeer(contact: com.dpsmpx.dpcall.domain.Contact, routed: Boolean) {
+        if (pendingMicAction != null || outgoingPermissionPending ||
+            !com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(this,lifecycle) ||
+            !CodeValidator.isValid(contact.code)) return
+        val epoch = outgoingEpoch.capture()
+        val generation = CallManager.generation
+        val expected = if (routed) com.dpsmpx.dpcall.archive.PhonePeerLink(contact.code,contact.createdAt) else null
+        lifecycleScope.launch {
+            try {
+                val peers = com.dpsmpx.dpcall.data.ContactsRepository(applicationContext).getAllStrict()
+                val identities = peers.map { com.dpsmpx.dpcall.archive.PhonePeerLink(it.code,it.createdAt) }
+                val mode = expected?.let { com.dpsmpx.dpcall.telephony.ContactRoutePreferences(this@MainActivity).effective(it) }
+                val carrier = com.dpsmpx.dpcall.carrier.CarrierTransport
+                val allowed = com.dpsmpx.dpcall.archive.OutgoingPeerRoutePolicy.allowed(contact.code,expected,identities,mode,
+                    CallManager.uiState.value.state == CallState.IDLE &&
+                        CallManager.generation == generation &&
+                        !com.dpsmpx.dpcall.telephony.ManagedCallUiBridge.occupiesCallSession(),
+                    com.dpsmpx.dpcall.telephony.RouteForeground.isAllowed(this@MainActivity,lifecycle),
+                    outgoingEpoch.valid(epoch),
+                    !carrier.active || (carrier.ready && contact.code.equals(carrier.status.value.peerCode,ignoreCase=true)))
+                if (!allowed || pendingMicAction != null || outgoingPermissionPending) {
+                    Toast.makeText(this@MainActivity,R.string.route_changed,Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (!CallManager.hasMicPermission()) {
+                    outgoingPermissionPending = true
+                    runCatching { micPermission.launch(Manifest.permission.RECORD_AUDIO) }.onFailure {
+                        outgoingPermissionPending = false
+                        Toast.makeText(this@MainActivity,R.string.mic_required,Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+                val name = if (expected == null) contact.name else peers.single { it.code == expected.code && it.createdAt == expected.createdAt }.name
+                outgoingEpoch.invalidate()
+                CallManager.startOutgoing(name,contact.code)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(this@MainActivity,R.string.route_changed,Toast.LENGTH_SHORT).show() }
+        }
+    }
+
     private fun withMicPermission(action: () -> Unit) {
+        if (outgoingPermissionPending || pendingMicAction != null) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {

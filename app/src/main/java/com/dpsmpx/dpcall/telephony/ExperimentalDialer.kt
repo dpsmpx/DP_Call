@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.archive.DialInput
 
-/** Explicit opt-in debug build only. Never request role on startup or in release. */
+/** Role capability is a build contract. Actual role activation always needs explicit Android consent. */
 internal object ExperimentalDialer{
     val enabled:Boolean get()=BuildConfig.EXPERIMENTAL_DIALER
     fun isHeld(context:Context):Boolean=enabled && runCatching{
@@ -45,17 +45,33 @@ internal object ExperimentalDialer{
         else null
     fun canCall(context:Context)=ContextCompat.checkSelfPermission(context,Manifest.permission.CALL_PHONE)==PackageManager.PERMISSION_GRANTED
 
-    /** All placement (including emergencies) through Telecom, no forced account,
-     * no hidden API or second attempt after a dispatch. User presses Call. */
-    fun place(context:Context,raw:String,confirmedCode:String?=null):Boolean{
+    /** All placement through Telecom. Optional account is scoped to an ordinary non-emergency
+     * number and a fresh offer. A rejected token never becomes an implicit default call. */
+    fun place(context:Context,raw:String,confirmedCode:String?=null,
+              selection:com.dpsmpx.dpcall.archive.PreDialAccountSelection<android.telecom.PhoneAccountHandle>?=null,
+              token:java.util.UUID?=null,
+              fallbackPeer:com.dpsmpx.dpcall.archive.PhonePeerLink?=null,
+              automaticConsent:Boolean=false):Boolean{
         val dest=DialInput.parse(raw)?:return false
         if(dest.kind==DialInput.Kind.SERVICE_CODE&&confirmedCode!=dest.value)return false
         if(!isHeld(context))return false
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.CALL_PHONE)!=PackageManager.PERMISSION_GRANTED)return false
         val telecom=context.getSystemService(TelecomManager::class.java)?:return false
         return try{
-            telecom.placeCall(Uri.fromParts("tel",dest.value,null),Bundle())
+            val extras = Bundle()
+            if (token != null) {
+                val offered = PreDialSimAccounts.read(context, raw)
+                val handle = selection?.consume(raw, token, offered.isNotEmpty(), offered.map { it.handle }) ?: return false
+                if (!isHeld(context) || !canCall(context)) return false
+                extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+            }
+            // Optional suggestion metadata must never prevent an ordinary call.
+            val attempt=runCatching{SimFallbackBridge.arm(context,dest.value,fallbackPeer,automaticConsent)}
+                .getOrElse{SimFallbackBridge.clear();null}
+            if(attempt!=null)extras.putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS,
+                Bundle().apply{putString(SimFallbackBridge.TOKEN,attempt.toString())})
+            telecom.placeCall(Uri.fromParts("tel",dest.value,null),extras)
             true
-        }catch(_:SecurityException){false}catch(_:RuntimeException){false}
+        }catch(_:SecurityException){SimFallbackBridge.clear();false}catch(_:RuntimeException){SimFallbackBridge.clear();false}
     }
 }

@@ -1,0 +1,14 @@
+<resources>
+    <string name="system_block_title">Android system blocked numbers</string>
+    <string name="system_block_notice">Separate from local screening. Android may block both calls and messages across apps. Local allow rules cannot override system blocks. No automatic synchronization.</string>
+    <string name="system_block_unavailable">Unavailable: default phone app role, supported user and readable system provider required.</string>
+    <string name="system_block_unknown">System status: unknown</string>
+    <string name="system_block_blocked">System status: blocked</string>
+    <string name="system_block_not_blocked">System status: not blocked</string>
+    <string name="system_block_check">Check system status</string>
+    <string name="system_block_add">Block in Android</string>
+    <string name="system_block_manage">Manage or unblock in Android</string>
+    <string name="system_block_confirm">Add %1$s to the Android blocked numbers list? Calls and messages may be blocked across apps.</string>
+    <string name="system_block_added">System block confirmed.</string>
+    <string name="system_block_unconfirmed">System operation could not be confirmed. Check status or Android settings before trying again.</string>
+</resources>

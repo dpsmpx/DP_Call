@@ -1,0 +1,13 @@
+<resources>
+    <string name="peer_block_title">Blocked P2P callers</string>
+    <string name="peer_block_count">Blocked P2P callers (%1$d)</string>
+    <string name="peer_block_hint">Blocks new incoming DP Call invitations and relay missed-call notices for exact public keys. Does not block cellular calls or end an existing call. Rules stay on this device.</string>
+    <string name="peer_block_code">DP Call peer code</string>
+    <string name="peer_block_add">Block incoming calls</string>
+    <string name="peer_block_choose">Choose a contact</string>
+    <string name="peer_block_error">Invalid peer code or block list limit reached.</string>
+    <string name="peer_block_empty">No blocked callers</string>
+    <string name="peer_block_remove">Unblock</string>
+    <string name="peer_block_confirm">Block new incoming P2P invitations from %1$s?</string>
+    <string name="peer_blocked_invite">Incoming P2P invitations from this peer are blocked.</string>
+</resources>

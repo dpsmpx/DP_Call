@@ -21,3 +21,24 @@ M47 CI 48957528605 SUCCESS. Hold a marked assigned key on an empty keypad to fil
 
 ## M49 — explicit local association
 Link an exact saved phone number from its home directory card to an existing DP Call contact, select and confirm separately. Association stores exact code and creation timestamp in local phonebook row, not a new identity. All filter shows combined card, searches either side; Phone and P2P filters stay independent. Clear link before reassignment. Unlink does not alter numbers, DP codes, history or favorites. Changed number clears link; rename retains it, new/VCF-imported rows never inherit it. Missing peer leaves a dormant link in phone card; re-created peer with different creation time never auto-reactivates. Restoring same peer identity and timestamp may reactivate it. Peer validation and phone-row transaction span separate stores; no global transaction. No link metadata in standard vCard; no system contact writes or network sync.
+
+## M100 — подтверждённый импорт и актуальность контактов
+
+M100: exact selected-import preview and counts (new/existing/duplicate), transactional snapshot revalidation, fresh local refresh, exact expected-row edits/append/delete, account-metadata unavailable indication, deterministic provider scan ordering, hard scan capacity, READ_CONTACTS recheck before provider import (not VCF), secure phonebook window. 15 JVM methods and four manual QA cases NOT_TESTED. Existing local names/links/shortcuts preserved. M98 full CI 49239493242 SUCCESS integrated 3c48cbf; M97 integration 49239132412 SUCCESS. M99 unit/lint success; full CI pending at branch start.
+Импорт использует локальный снимок выбранных строк; не синхронизирует и не удаляет существующие данные автоматически. Недоступность метаданных аккаунтов не подменяется Device. Частично недоступные SIM показываются отдельно. При смене локального снимка импорт отклоняется без записи; повторное подтверждение строится заново. Google и другие аккаунты читаются только из синхронизированного Contacts Provider, не через облачные API. Native editor остаётся ответственным за выбор аккаунта/read-only/conflicts. Device QA pending.
+
+## M101 — legacy vCard names
+
+M101: bounded vCard 2.1 quoted-printable FN/N only; explicit UTF-8, US-ASCII, Windows-1251 and ISO-8859-1, strict malformed hex/charset/duplicate parameter rejection, bounded soft line breaks, no swallowing next property, no encoded TEL or change to dialing semantics. Existing UTF-8 3.0/4.0 path and explicit M100 import confirmation retained. RU/EN and 12 new JVM test methods. Physical legacy SIM/OEM export acceptance pending. No new dependencies or permissions.
+
+## M102 — подтверждённый экспорт телефонной книги
+
+M102: explicit all/filtered phonebook VCF export, exact immutable confirmation snapshot and selected row count, process-local one-use document picker authorization, no replay after activity recreation or picker cancellation, strict fresh directory checks before and after bounded encoding, foreground/unlocked guard before destination write, no new data included after confirmation, localized stale/partial-write status, temporary encoded bytes cleared. 12 new JVM regression methods. Provider creation may leave an empty file on rejection; provider write is not atomic; a concurrent edit after final read does not alter frozen export bytes. No new dependencies or permissions; physical SAF/OEM QA pending.
+
+## M103 — выбор отдельных номеров при импорте
+
+M103: per-number import checkboxes and select/clear visible rows; all initially selected within each fresh scan, choices survive filter/search changes but only selected currently displayed rows are eligible for confirmation. Exact source/slot/group/number row identity, immutable exclusion snapshots, no stale/foreign or duplicate selection, reset on new scan and activity recreation, controls disabled while busy, READ_CONTACTS rechecked after asynchronous preview. Existing transactional M100 counts and no automatic linking retained; RU/EN and 14 JVM methods. No new dependencies/permissions; physical touch/accessibility/provider QA pending.
+
+## M104 — управление локальными группами номеров
+
+M104: explicitly move one saved number to another local group or detach it, searchable target chooser and separate confirmation; exact frozen directory, source and destination row revalidation inside DataStore transaction; no implicit name-based merge, no whole-group move, duplicate/stale/invalid/same-group operations rejected; new group UUID only when needed. Names, numbers, provenance, shortcuts, favorites, P2P identity links and other rows remain unchanged except target group ID if newly grouped. RU/EN and 14 JVM methods; no new dependencies/permissions. M103 unit/lint and tooling SUCCESS at start, full CI pending; M104 stacked without promoting unverified work. Physical UI/device acceptance pending.

@@ -1,0 +1,6 @@
+<resources>
+    <string name="contact_sim_confirm_title">Открыть SIM-вызов</string>
+    <string name="contact_sim_confirm_notice">Открыть точный сохранённый номер в звонилке. Связанный контакт должен разрешать SIM-вызовы. Звонок не начинается автоматически.</string>
+    <string name="contact_sim_changed">Контакт, маршрут или состояние вызова изменились либо звонилка недоступна. Закройте окно и выберите контакт повторно.</string>
+    <string name="contact_sim_scoped_notice">Номер закреплён за выбранным контактом. Для другого номера закройте окно и откройте обычную клавиатуру.</string>
+</resources>
