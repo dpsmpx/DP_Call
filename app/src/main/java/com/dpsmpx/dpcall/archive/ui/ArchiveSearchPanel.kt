@@ -14,7 +14,7 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 import java.util.UUID
 
-/** Query and results remain composition-local; authorization and searches stay in Activity. */
+/** Query, results and return position stay in authenticated Activity memory only. */
 @Composable
 internal fun ColumnScope.ArchiveSearchPanel(
     rows: List<ArchiveRecording>, hits: List<TranscriptHit>, busy: Boolean, searched: Boolean,

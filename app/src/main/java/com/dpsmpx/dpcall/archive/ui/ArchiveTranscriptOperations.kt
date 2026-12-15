@@ -185,7 +185,7 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
                     if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive unavailable")
                 }}
                 if(record==null||transcript==null||index==null)null
-                else Triple(record,transcript,index)
+                else Triple(record,transcript,index) to VoskModelRepository(this@openSearchHit).speakerVerified{!job.isActive||!active.isAuthorized()}
             }}
             if(stamp==generation&&resumed&&searchMode&&active.isAuthorized()&&callsPermitArchive()){
                 if(source==null){invalidateSearchResults();status=R.string.home_search_source_changed}
@@ -193,10 +193,10 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
                     clearQuestion();conversationNotes=null;signalQuality=null;asrPerformance=null
                     suggestionBatch=null;suggestionRecord=null;taskProposal=null
                     searchPosition=position
-                    searchReturn=true;searchAnchor=source.third
+                    searchReturn=true;searchAnchor=source.first.third
                     searchMode=false;hits=emptyList();searched=false
-                    selectedTranscript=source.first to source.second
-                    speakerAvailable=false
+                    selectedTranscript=source.first.first to source.first.second
+                    speakerAvailable=source.second
                 }
             }
         }catch(e:CancellationException){throw e}

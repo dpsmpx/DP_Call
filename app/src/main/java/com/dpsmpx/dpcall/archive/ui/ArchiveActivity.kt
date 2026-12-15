@@ -437,6 +437,7 @@ class ArchiveActivity : ComponentActivity() {
         session = null
         operation?.cancel()
         operation = null
+        searchNavigationRunning=false
         rows = emptyList()
         catalogFailures=0
         searchTranscriptFailures=0
