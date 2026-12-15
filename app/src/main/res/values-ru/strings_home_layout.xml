@@ -101,4 +101,9 @@
     <string name="home_compare_left">Найдено только в первой выборке</string>
     <string name="home_compare_right">Найдено только во второй выборке</string>
     <string name="home_compare_empty">В просмотренном тексте нет сопоставимых содержательных слов.</string>
+    <string name="home_analysis_template_hint">Выберите категории для анализа. Готовые шаблоны можно изменить. Выбор сохраняется только в открытом окне.</string>
+    <string name="home_analysis_all">Все категории</string>
+    <string name="home_analysis_commitments">Договорённости и открытые вопросы</string>
+    <string name="home_analysis_details">Даты, суммы и адреса</string>
+    <string name="home_analysis_change">Изменить шаблон анализа</string>
 </resources>

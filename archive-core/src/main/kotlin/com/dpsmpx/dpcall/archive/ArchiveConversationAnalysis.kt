@@ -30,6 +30,20 @@ internal class ArchiveConversationAnalysis(
         return RussianConversationNotes.analyze(id,current,check)
     }
 
+    fun analyzeTemplate(id:UUID,template:ConversationAnalysisTemplate,cancelled:()->Boolean={false}):ConversationNotes{
+        val check=archiveCancellationCheck(guard,cancelled,"Template analysis cancelled")
+        val current=store.readTranscript(id,check)?:throw IllegalArgumentException("Missing transcript")
+        return template.select(RussianConversationNotes.analyze(id,current,check),current,check).also{check()}
+    }
+
+    fun currentNoteSource(record:ArchiveRecording,note:ConversationNote,cancelled:()->Boolean={false}):Boolean{
+        val check=archiveCancellationCheck(guard,cancelled,"Note source cancelled")
+        check()
+        if(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}!=record)return false
+        val current=store.readTranscript(record.id,check)?:return false
+        return QuestionEvidence.matches(current,note.evidence).also{check()}
+    }
+
     private data class ContactSources(val catalog:CatalogInspection,val system:List<SystemCallEntry>,
         val links:List<CallRecordingAssociation>,val peers:List<PeerHistoryEntry>?)
 

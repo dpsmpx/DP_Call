@@ -101,4 +101,9 @@
     <string name="home_compare_left">Observed only in first scan</string>
     <string name="home_compare_right">Observed only in second scan</string>
     <string name="home_compare_empty">No comparable content words in the scanned text.</string>
+    <string name="home_analysis_template_hint">Choose categories for this analysis. Presets can be customized. Selection is kept only in the open dialog.</string>
+    <string name="home_analysis_all">All categories</string>
+    <string name="home_analysis_commitments">Commitments and open questions</string>
+    <string name="home_analysis_details">Dates, amounts and addresses</string>
+    <string name="home_analysis_change">Change analysis template</string>
 </resources>

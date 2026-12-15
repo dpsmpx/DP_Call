@@ -267,7 +267,7 @@ import kotlinx.coroutines.sync.withLock
                                     speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
                                 } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
                         }
-                        TextButton(enabled=!busy,onClick={analyzeConversation(record)}){Text(stringResource(R.string.archive_notes_title))}
+                        TextButton(enabled=!busy,onClick={clearQuestion();notesTemplateOpen=true}){Text(stringResource(R.string.archive_notes_title))}
                         TextButton(enabled=!busy,onClick={clearQuestion();questionOpen=true}){Text(stringResource(R.string.archive_question_title))}
                         if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
                             onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
@@ -284,9 +284,12 @@ import kotlinx.coroutines.sync.withLock
                             onClear={comparisonReport=null;comparisonFailed=false},
                             onCancel={operation?.cancel()},onDismiss=::clearQuestion)
                         if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
-                        conversationNotes?.takeIf{it.recordingId==record.id}?.let{report->
-                            ConversationNotesDialog(report,onPlay={ms->conversationNotes=null;playAt(record,ms)},onDismiss={conversationNotes=null})
-                        }
+                        if(notesTemplateOpen)ConversationNotesDialog(
+                            conversationNotes?.takeIf{it.recordingId==record.id},analysisRunning,notesSourceChanged,
+                            onAnalyze={template->analyzeConversation(record,template)},
+                            onClear={conversationNotes=null;notesSourceChanged=false},
+                            onOpen={note->openConversationNote(record,note)},
+                            onCancel={operation?.cancel()},onDismiss=::clearQuestion)
                         Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                         val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
                         if(suggestions!=null) {

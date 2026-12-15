@@ -74,6 +74,7 @@ internal fun ArchiveActivity.clearQuestion(){
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     relatedOpen=false;relatedReport=null;relatedFailed=false
     comparisonOpen=false;comparisonReport=null;comparisonFailed=false
+    notesTemplateOpen=false;conversationNotes=null;notesSourceChanged=false
 }
 internal fun ArchiveActivity.clearContactContext(){
     contactContextOpen=false;contactContextReport=null;contactContextFailed=false
@@ -306,20 +307,47 @@ internal fun ArchiveActivity.askConversation(record:ArchiveRecording,query:Strin
     }
 }
 
-internal fun ArchiveActivity.analyzeConversation(record:ArchiveRecording){
+internal fun ArchiveActivity.analyzeConversation(record:ArchiveRecording,template:ConversationAnalysisTemplate){
     val active=archive?:return
-    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
+    if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first!=record)return
     val stamp=generation
-    busy=true;analysisRunning=true;status=null;conversationNotes=null
+    busy=true;analysisRunning=true;status=null;conversationNotes=null;notesSourceChanged=false
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
         try{
             val report=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
-                active.analyzeConversation(record.id){!job.isActive||!callsPermitArchive()}
+                active.analyzeTemplate(record.id,template){!job.isActive||!callsPermitArchive()}
             }}
-            if(stamp==generation&&resumed&&active.isAuthorized()&&selectedTranscript?.first?.id==record.id)conversationNotes=report
+            if(stamp==generation&&resumed&&notesTemplateOpen&&active.isAuthorized()&&callsPermitArchive()&&
+                selectedTranscript?.first==record)conversationNotes=report
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
+        catch(_:Exception){if(stamp==generation&&notesTemplateOpen)status=R.string.archive_io_error}
         finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.openConversationNote(record:ArchiveRecording,note:ConversationNote){
+    val active=archive?:return
+    val report=conversationNotes?:return
+    if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+        selectedTranscript?.first!=record||report.recordingId!=record.id||note !in report.notes)return
+    val stamp=generation
+    busy=true;analysisRunning=true;notesSourceChanged=false
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        var valid=false
+        try{
+            valid=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.currentNoteSource(record,note){!job.isActive||!callsPermitArchive()}
+            }}
+            if(!valid&&stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        if(valid&&stamp==generation&&resumed&&notesTemplateOpen&&active.isAuthorized()&&callsPermitArchive()&&
+            selectedTranscript?.first==record){
+            clearQuestion()
+            playAt(record,note.evidence.startMs)
+        }
     }
 }

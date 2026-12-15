@@ -235,6 +235,12 @@ class AuthorizedArchive(
     fun analyzeConversation(id:UUID,cancelled:()->Boolean={false}):ConversationNotes=
         analysis.analyzeConversation(id,cancelled)
 
+    fun analyzeTemplate(id:UUID,template:ConversationAnalysisTemplate,cancelled:()->Boolean={false}):ConversationNotes=
+        analysis.analyzeTemplate(id,template,cancelled)
+
+    fun currentNoteSource(record:ArchiveRecording,note:ConversationNote,cancelled:()->Boolean={false}):Boolean=
+        analysis.currentNoteSource(record,note,cancelled)
+
     fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport=
         analysis.contactContext(scope,recent,cancelled)
 
