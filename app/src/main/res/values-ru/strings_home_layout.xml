@@ -41,4 +41,7 @@
     <string name="home_system_confirm">Импортировать ровно %1$d выбранных звонков в защищённый архив? Новых: %2$d; уже сохранено: %3$d. Журнал Android не изменяется.</string>
     <string name="home_system_import_changed">Системный журнал или архив изменился. Повторите сканирование перед импортом.</string>
     <string name="home_system_import_capacity">Выбор превышает вместимость архива или недопустим.</string>
+    <string name="home_history_redial_system">Открыть набор этого номера</string>
+    <string name="home_history_redial_peer">Открыть подтверждение P2P-вызова</string>
+    <string name="home_history_redial_unavailable">Адресат изменился или недоступен. Звонок не начат.</string>
 </resources>

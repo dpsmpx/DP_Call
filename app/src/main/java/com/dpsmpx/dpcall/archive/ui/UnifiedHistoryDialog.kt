@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
+import com.dpsmpx.dpcall.util.CodeValidator
 import java.text.DateFormat
 import java.util.Date
 
@@ -35,7 +36,8 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
     contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,protectedRows:List<PeerHistoryEntry>,recentRows:List<PeerHistoryEntry>?,autoArchive:Boolean,onAutoArchive:(Boolean)->Unit,
     onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
-    onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
+    onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onSystemRedial:(SystemCallEntry)->Unit,
+    onPeerRedial:(PeerHistoryEntry)->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
     var managePeers by remember{mutableStateOf(false)}
     var showStats by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
@@ -106,6 +108,11 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                                     row.name?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
                                     Text(row.entry.number?:stringResource(R.string.managed_call_private))
                                     Text(stringResource(R.string.system_history_row,stringResource(systemHistoryKindLabel(row.entry.kind)),row.entry.durationSec))
+                                    if(HistoryRedial.number(row.entry)!=null){
+                                        TextButton(enabled=!busy,onClick={onSystemRedial(row.entry)}){
+                                            Text(stringResource(R.string.home_history_redial_system))
+                                        }
+                                    }
                                     TextButton(enabled=!busy,onClick={onLinks(row.entry)}){
                                         Text(if(row.links>0)stringResource(R.string.system_history_linked,row.links)
                                             else stringResource(R.string.system_history_link_recording))
@@ -124,6 +131,11 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
                                         PeerHistoryOutcome.NOT_CONNECTED->R.string.log_not_connected
                                     }
                                     Text(stringResource(R.string.system_history_row,stringResource(outcome),entry.durationSec))
+                                    if(HistoryRedial.peerCode(entry,CodeValidator::isValid)!=null){
+                                        TextButton(enabled=!busy,onClick={onPeerRedial(entry)}){
+                                            Text(stringResource(R.string.home_history_redial_peer))
+                                        }
+                                    }
                                     val matched=peerRecordings.recordings(entry)
                                     if(matched.isNotEmpty())Text(stringResource(R.string.system_history_linked,matched.size),style=MaterialTheme.typography.bodySmall)
                                     for(record in matched){

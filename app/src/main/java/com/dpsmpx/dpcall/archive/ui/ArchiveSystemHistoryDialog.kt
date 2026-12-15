@@ -33,7 +33,7 @@ internal fun systemHistoryKindLabel(kind:SystemCallKind)=when(kind){
     historyDirectory:SystemHistoryDirectory,historyLinkCounts:Map<SystemCallKey,Int>,
     unifiedHistory:Boolean,historyContactsUnavailable:Boolean,historyAdded:Int?,busy:Boolean,
     canScan:()->Boolean,onScan:()->Unit,onImport:(SystemHistoryImportPlan)->Unit,
-    onDiscardPreview:()->Unit,onUnified:()->Unit,onLinks:(SystemCallEntry)->Unit,
+    onDiscardPreview:()->Unit,onUnified:()->Unit,onLinks:(SystemCallEntry)->Unit,onRedial:(SystemCallEntry)->Unit,
     onDismiss:()->Unit,onCancel:()->Unit,
     linksContent:@Composable ()->Unit,unifiedContent:@Composable ()->Unit
 ){
@@ -133,6 +133,11 @@ internal fun systemHistoryKindLabel(kind:SystemCallKind)=when(kind){
                             Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)),style=MaterialTheme.typography.bodySmall)
                             Text(stringResource(R.string.system_history_row,stringResource(systemHistoryKindLabel(entry.kind)),entry.durationSec),style=MaterialTheme.typography.bodySmall)
                             if(preview==null){
+                                if(HistoryRedial.number(entry)!=null){
+                                    TextButton(enabled=!busy,onClick={onRedial(entry)}){
+                                        Text(stringResource(R.string.home_history_redial_system))
+                                    }
+                                }
                                 val count=historyLinkCounts[SystemCallHistory.key(entry)]?:0
                                 TextButton(enabled=!busy,onClick={onLinks(entry)}){
                                     Text(if(count>0)stringResource(R.string.system_history_linked,count)

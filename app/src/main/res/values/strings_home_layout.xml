@@ -41,4 +41,7 @@
     <string name="home_system_confirm">Import exactly %1$d selected calls into the protected archive? New: %2$d; already saved: %3$d. The Android call log is not modified.</string>
     <string name="home_system_import_changed">System history or archive changed. Scan again before importing.</string>
     <string name="home_system_import_capacity">Selection exceeds archive capacity or is invalid.</string>
+    <string name="home_history_redial_system">Open dial pad with this number</string>
+    <string name="home_history_redial_peer">Open P2P call confirmation</string>
+    <string name="home_history_redial_unavailable">History destination changed or is unavailable. No call was started.</string>
 </resources>

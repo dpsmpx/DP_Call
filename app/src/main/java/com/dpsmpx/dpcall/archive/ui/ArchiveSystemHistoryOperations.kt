@@ -62,6 +62,9 @@ import com.dpsmpx.dpcall.telephony.SystemCallLogSource
 import com.dpsmpx.dpcall.telephony.SystemCallLogScan
 import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import com.dpsmpx.dpcall.ui.MainActivity
+import com.dpsmpx.dpcall.telephony.DialEntryActivity
+import com.dpsmpx.dpcall.util.CodeValidator
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -270,6 +273,34 @@ private fun ArchiveActivity.unlinkSystemCallRecording(entry:SystemCallEntry,reco
         onDismiss=::closeSystemCallLinks,onCancel={operation?.cancel()})
 }
 
+/** Handoff only to existing inert dial/peer confirmation UI. Never dispatch a call here. */
+private fun ArchiveActivity.redialSystemHistory(entry:SystemCallEntry){
+    if(!historyRedialAllowed())return
+    val target=HistoryRedial.systemTarget(entry,systemHistory)
+    if(target==null){status=R.string.home_history_redial_unavailable;return}
+    openHistoryRedial(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",target,null))
+        .setClass(this,DialEntryActivity::class.java))
+}
+
+private fun ArchiveActivity.redialPeerHistory(entry:PeerHistoryEntry){
+    if(!historyRedialAllowed())return
+    val target=HistoryRedial.peerTarget(entry,peerHistory,CodeValidator::isValid)
+    if(target==null){status=R.string.home_history_redial_unavailable;return}
+    openHistoryRedial(Intent(this,MainActivity::class.java).setAction(MainActivity.ACTION_ADD_CONTACT)
+        .putExtra(MainActivity.EXTRA_CODE,target))
+}
+
+private fun ArchiveActivity.historyRedialAllowed():Boolean=
+    HistoryRedial.canOpen(showSystemHistory,historyPreview==null,resumed,busy,archive?.isAuthorized()==true,callsPermitArchive())
+
+private fun ArchiveActivity.openHistoryRedial(intent:Intent){
+    if(!historyRedialAllowed())return
+    // Revoke the archive before leaving; no sensitive history screen survives the handoff.
+    lock()
+    try{startActivity(intent);finish()}
+    catch(_:RuntimeException){status=R.string.home_history_redial_unavailable}
+}
+
 private fun ArchiveActivity.closeSystemHistory(){
     activeHistoryScope=null
     activeHistorySource=HistorySource.ALL
@@ -302,7 +333,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
         unifiedHistory,historyContactsUnavailable,historyAdded,busy,
         canScan={ExperimentalDialer.isHeld(this@SystemHistoryDialog)},onScan=::scanSystemHistory,
         onImport=::importSystemHistory,onDiscardPreview={historyPreview=null},
-        onUnified={unifiedHistory=true},onLinks=::openSystemCallLinks,
+        onUnified={unifiedHistory=true},onLinks=::openSystemCallLinks,onRedial=::redialSystemHistory,
         onDismiss=::closeSystemHistory,onCancel={operation?.cancel()},
         linksContent={if(historyLinkTarget!=null)SystemCallRecordingLinkDialog()},
         unifiedContent={
@@ -315,6 +346,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
             onClearScope={activeHistoryScope=null},
             onManage={activeHistoryScope=null;unifiedHistory=false},
             onLinks={entry->openSystemCallLinks(entry)},
+            onSystemRedial=::redialSystemHistory,onPeerRedial=::redialPeerHistory,
             onDismiss={if(!busy)closeSystemHistory()},initialSource=activeHistorySource)
         })
 }

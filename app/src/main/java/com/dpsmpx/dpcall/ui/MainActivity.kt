@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                 // Чужое приложение может прислать это действие, но оно лишь показывает карточку:
                 // позвонить или сохранить контакт можно только нажатием самого пользователя.
                 val code = intent.getStringExtra(EXTRA_CODE)?.take(MAX_EXTRA_CHARS)?.let(CodeValidator::extract)
+                intent.removeExtra(EXTRA_CODE)
                 intent.action = Intent.ACTION_MAIN
                 if (code != null && !CallManager.uiState.value.state.isActive) homeViewModel.onCodeFound(code)
             }
