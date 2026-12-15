@@ -77,6 +77,24 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
         return next
     }
 
+    private val recordingLabelsContext="dp-call-archive-v1:recording-labels".toByteArray(Charsets.UTF_8)
+    fun readRecordingLabels(guard:()->Unit):List<RecordingLabel>{
+        guard()
+        val file=root.resolve("recording-labels.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>RecordingLabelCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid recording labels")
+        return io.read(file,recordingLabelsContext,RecordingLabelCodec.MAX_BYTES,guard){RecordingLabelCodec.read(it,guard)}
+    }
+    fun updateRecordingLabel(record:ArchiveRecording,expected:RecordingLabel?,draft:RecordingLabelDraft?,guard:()->Unit):RecordingLabel?{
+        val current=readRecordingLabels(guard)
+        val next=RecordingLabels.update(current,record,expected,draft,guard)
+        if(next!=current)io.write(root.resolve("recording-labels.enc"),".recording-labels-",recordingLabelsContext,RecordingLabelCodec.MAX_BYTES,guard){
+            RecordingLabelCodec.write(next,it,guard)
+        }
+        return RecordingLabels.forRecord(next,record,guard)
+    }
+
     fun readTasks(guard:()->Unit):PrivateTaskLedger{
         guard()
         val file=root.resolve("tasks.enc")

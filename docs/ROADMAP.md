@@ -220,3 +220,11 @@ M130 additionally implements SEC-02 compressed audio excerpt export to PCM16 WAV
 ## M131 — digital silence skipping and CI repair
 
 M131: M129 exact CI 49599921250 SUCCESS integrated at e57f589. M130 CI 49605594418 failed before Gradle: carrier/build.sh mode accidentally changed 100755 to 100644; restore executable bit without weakening checks. Combined retry on existing M130 PR. UX-02 explicit digital-silence analysis: native PCM16 all-channel zero runs only, minimum 1500 ms with 250 ms margins and >=500 ms forward jump, no inference from ASR/peak bins or missing samples; direct WAV and supported decoded audio, gaps not counted as silence, strict bounds 2h/512 MiB/4096 intervals/120s cooperative deadline. Session-only index; skip opt-in, no repeat conflict, manual seek disables, clear on pause/lock/close/focus loss, guard seek callback landing. RU/EN and 14 JVM tests. MediaPlayer seek is not sample-accurate, noisy/quiet passages intentionally not skipped. Physical timing/codec and About/native license audit remain pending.
+
+## M132 — license coverage and Gradle repair
+
+M132: M130/M131 CI 49611862840 failed on Gradle Kotlin DSL java.util.Locale shadowed by Java extension; import Locale directly. Separate license audit found missed nested JAR notices, host-only Go graph and presence-only APK checks. Added nested notice extraction/dedup/coverage, Android arm/arm64 Go module notices, actual APK SHA-256-bound license audit artifact, 8 Python fixtures. Retry CI 49614568805 running at M133 start. No certification of complete native licenses; explicit review required.
+
+## M133 — encrypted recording labels
+
+M133: AI-01 manual recording titles/tags: exact recording UUID/hash and revision CAS, encrypted independent ledger/AAD/atomic writes, backup/deep restore/staging cleanup; optional session-only label index and filename/title/tag search, original names preserved, explicit removal confirmation, validated normalized duplicate tags, max 2048 entries/12 tags per entry, 256-byte title/64-byte tag; clear UI on pause/lock, no new permissions/dependencies. 14 JVM methods. Automatic title/tag suggestions are not yet implemented. Stacked on M132 repair 3dad8b9; CI pending.

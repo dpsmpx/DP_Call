@@ -27,3 +27,5 @@ M129: selected-range export implemented for PCM16 WAV and wholly contained trans
 M130: compressed audio range export via bounded device decoder and offline About inventory; actual codec compatibility, native license completeness and physical acceptance remain release gates.
 
 M131: explicit conservative digital-silence skip; physical playback timing and decoder coverage still require QA. M130 script executable mode repaired, full CI pending.
+
+M132/M133: separate license coverage artifact and manual encrypted recording titles/tags with optional search. Native license completeness and automatic title/tag suggestions remain open.

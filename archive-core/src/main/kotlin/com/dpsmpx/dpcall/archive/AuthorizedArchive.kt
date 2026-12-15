@@ -122,6 +122,21 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun recordingLabel(record:ArchiveRecording,cancelled:()->Boolean={false}):RecordingLabel?{
+        val check=archiveCancellationCheck(::guard,cancelled,"Recording labels cancelled")
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        return RecordingLabels.forRecord(store.readRecordingLabels(check),record,check)
+    }
+    fun updateRecordingLabel(record:ArchiveRecording,expected:RecordingLabel?,draft:RecordingLabelDraft?,
+        cancelled:()->Boolean={false}):RecordingLabel?{
+        val check=archiveCancellationCheck(::guard,cancelled,"Recording labels cancelled")
+        return store.updateRecordingLabel(record,expected,draft,check).also{check()}
+    }
+    fun recordingLabels(cancelled:()->Boolean={false}):List<RecordingLabel>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Recording labels cancelled")
+        return RecordingLabels.current(store.readRecordingLabels(check),store.inspectCatalog(check).records,check)
+    }
+
     fun audioBookmarks(record:ArchiveRecording,cancelled:()->Boolean={false}):List<AudioBookmark>{
         val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
         require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)

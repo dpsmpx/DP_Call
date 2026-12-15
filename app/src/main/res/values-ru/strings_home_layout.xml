@@ -148,4 +148,11 @@
     <string name="home_silence_scan">Найти цифровую тишину</string>
     <string name="home_silence_failed">Анализ тишины недоступен: кодек, шкала времени или лимит ресурсов.</string>
     <string name="home_silence_result">Интервалов цифровой тишины: %1$d. Включите пропуск в плеере. Тихая речь не считается тишиной.</string>
+    <string name="home_recording_labels">Название и теги</string>
+    <string name="home_recording_labels_load">Загрузить названия и теги для поиска</string>
+    <string name="home_recording_labels_failed">Названия и теги недоступны. Обновите перед изменением.</string>
+    <string name="home_recording_title">Название (необязательно)</string>
+    <string name="home_recording_tags">Теги, по одному на строку</string>
+    <string name="home_recording_labels_hint">Приватные пользовательские метки; исходный файл не переименовывается. До 12 тегов. Повторяющиеся нормализованные теги отклоняются.</string>
+    <string name="home_recording_labels_delete">Удалить сохранённое название и теги? Аудио и расшифровка останутся без изменений.</string>
 </resources>
