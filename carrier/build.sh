@@ -45,14 +45,21 @@ notices() {
   local output="$1"; shift
   mkdir -p "$(dirname "$output")"
   cp "$project/carrier/UPSTREAM-LICENSE" "$output"
+  printf '\n\nResolved Go modules (actual imported packages):\n' >> "$output"
+  go list -deps -f '{{if .Module}}{{.Module.Path}} {{.Module.Version}}{{end}}' "$@" | sort -u >> "$output"
   go list -deps -f '{{if .Module}}{{.Module.Dir}}{{end}}' "$@" | sort -u | while IFS= read -r module; do
     [ -n "$module" ] || continue
+    local found=0
     for notice in "$module"/LICENSE* "$module"/COPYING* "$module"/NOTICE* "$module"/COPYRIGHT*; do
       if [ -f "$notice" ]; then
         printf '\n\n%s\n' "$(basename "$module")" >> "$output"
         cat "$notice" >> "$output"
+        found=1
       fi
     done
+    if [ "$found" -eq 0 ]; then
+      printf '\n\n%s: UNVERIFIED — no root license notice found\n' "$(basename "$module")" >> "$output"
+    fi
   done
   cat "$(go env GOROOT)/LICENSE" >> "$output"
 }

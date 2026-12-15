@@ -1,4 +1,12 @@
 import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.file.DirectoryProperty
+import javax.xml.parsers.DocumentBuilderFactory
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -305,6 +313,117 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
+}
+
+// Build-specific offline About inventory. Maven metadata is descriptive, not a legal
+// certification; missing declarations remain explicitly unverified.
+abstract class GenerateAboutNotices : DefaultTask() {
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+}
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    val capital=variant.name.replaceFirstChar{it.uppercaseChar()}
+    val runtime=configurations.named(variant.name+"RuntimeClasspath")
+    val tor=variant.productFlavors.any{it.second=="tor"}
+    val task=tasks.register<GenerateAboutNotices>("generate"+capital+"AboutNotices") {
+        destination.set(layout.buildDirectory.dir("generated/about/"+variant.name))
+        dependsOn(runtime.map{it.buildDependencies})
+        if(tor)dependsOn(extractTorNative)
+        // Recompute cheap metadata for every invocation; Gradle caches artifact bytes.
+        outputs.upToDateWhen { false }
+        doLast {
+            val root=destination.get().asFile
+            root.deleteRecursively();root.mkdirs()
+            val about=root.resolve("about");about.mkdirs()
+            val modules=runtime.get().incoming.resolutionResult.allComponents
+                .mapNotNull{it.id as? ModuleComponentIdentifier}
+                .distinctBy{it.displayName}.sortedBy{it.displayName}
+            val poms=dependencies.createArtifactResolutionQuery()
+                .forComponents(modules.map{it as org.gradle.api.artifacts.component.ComponentIdentifier})
+                .withArtifacts(MavenModule::class.java,MavenPomArtifact::class.java).execute()
+            val licenses=mutableMapOf<String,String>()
+            val factory=DocumentBuilderFactory.newInstance().apply{
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)
+                setFeature("http://xml.org/sax/features/external-general-entities",false)
+                setFeature("http://xml.org/sax/features/external-parameter-entities",false)
+                isExpandEntityReferences=false
+            }
+            for(component in poms.resolvedComponents){
+                val pom=component.getArtifacts(MavenPomArtifact::class.java)
+                    .filterIsInstance<ResolvedArtifactResult>().firstOrNull()?.file?:continue
+                val declared=runCatching{
+                    require(pom.length()<=2L*1024*1024)
+                    val doc=factory.newDocumentBuilder().parse(pom)
+                    val children=doc.documentElement.childNodes
+                    val node=(0 until children.length).map{children.item(it)}
+                        .filterIsInstance<org.w3c.dom.Element>().firstOrNull{it.tagName=="licenses"}
+                    if(node==null)emptyList() else {
+                        val entries=node.getElementsByTagName("license")
+                        (0 until entries.length).mapNotNull { i ->
+                            val item=entries.item(i) as org.w3c.dom.Element
+                            val name=item.getElementsByTagName("name").item(0)?.textContent?.trim().orEmpty()
+                            val url=item.getElementsByTagName("url").item(0)?.textContent?.trim().orEmpty()
+                            listOf(name,url).filter{it.isNotBlank()}.joinToString(" — ").take(1024).ifBlank{null}
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                if(declared.isNotEmpty())licenses[component.id.displayName]=declared.joinToString("; ")
+            }
+            fun fallback(id:ModuleComponentIdentifier):String?=when{
+                id.group.startsWith("androidx.")->"Apache-2.0 (AndroidX project)"
+                id.group=="org.jetbrains.kotlin"||id.group=="org.jetbrains.kotlinx"->"Apache-2.0 (Kotlin project)"
+                id.group=="com.squareup.okhttp3"||id.group=="com.squareup.okio"->"Apache-2.0 (Square project)"
+                id.group=="com.alphacephei"&&id.module=="vosk-android"->"Apache-2.0 (Vosk API)"
+                id.group=="com.google.zxing"||id.group=="com.journeyapps"->"Apache-2.0 (ZXing project)"
+                else->null
+            }
+            about.resolve("maven.txt").writeText(buildString{
+                appendLine("Resolved runtime module graph — "+variant.name)
+                appendLine("POM declarations; fallback project attribution where explicit. Missing metadata is not a license grant.")
+                for(id in modules){
+                    appendLine();appendLine(id.displayName)
+                    appendLine(licenses[id.displayName]?:fallback(id)?:"UNVERIFIED — no direct license metadata")
+                }
+                appendLine();appendLine("Local / repacked artifacts (not represented by Maven component IDs):")
+                appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")
+                appendLine("carrier/mobile"+(if(tor)"-tor" else "")+".aar — see carrier-licenses.txt for actual Go dependency notices")
+                if(tor)appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
+                if(experimentalLlm&&variant.buildType=="debug")appendLine("llama.cpp / ggml — MIT; pinned experimental native backend, see llama-LICENSE.txt")
+            })
+            // Exact source notices from repository and already resolved binary archives.
+            rootProject.file("LICENSE").copyTo(about.resolve("project-GPL-3.0.txt"),overwrite=true)
+            rootProject.file("LICENSES/MIT-DP-Call.txt").copyTo(about.resolve("historical-MIT.txt"),overwrite=true)
+            rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream").copyTo(about.resolve("getstream.txt"),overwrite=true)
+            if(tor)file("src/tor/TOR-ANDROID-LICENSE").copyTo(about.resolve("tor-wrapper.txt"),overwrite=true)
+            val binaryFiles=(runtime.get().incoming.artifacts.artifactFiles.files+
+                webrtcOriginal.files+(if(tor)torNative.files else emptySet())).filter{it.isFile&&(it.extension=="aar"||it.extension=="jar")}
+                .sortedBy{it.name}
+            var copied=0L
+            val limit=16L*1024*1024
+            about.resolve("binary-notices.txt").bufferedWriter().use{out->
+                out.appendLine("LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files present in resolved archives.")
+                for(binary in binaryFiles){
+                    ZipFile(binary).use{zip->
+                        val entries=zip.entries().asSequence().filter{entry->
+                            val n=entry.name.substringAfterLast('/').uppercase(java.util.Locale.ROOT)
+                            !entry.isDirectory&&(n.startsWith("LICENSE")||n.startsWith("NOTICE")||n.startsWith("COPYING")||
+                                n.startsWith("COPYRIGHT")||n.startsWith("THIRD_PARTY")||n=="PATENTS"||n=="AUTHORS"||n=="AL2.0"||n=="LGPL2.1")
+                        }.sortedBy{it.name}.toList()
+                        for(entry in entries){
+                            out.appendLine();out.appendLine(binary.name+" / "+entry.name)
+                            if(entry.size !in 0L..(2L*1024*1024)||entry.size>limit-copied){
+                                out.appendLine("UNVERIFIED — notice exceeds bounded extraction limit");continue
+                            }
+                            val bytes=zip.getInputStream(entry).use{it.readNBytes((entry.size+1).toInt())}
+                            require(bytes.size.toLong()==entry.size)
+                            copied+=bytes.size
+                            out.appendLine(String(bytes,Charsets.UTF_8))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task,GenerateAboutNotices::destination)
 }
 
 val webrtcPatchDir = layout.buildDirectory.dir("webrtc-java-patch")

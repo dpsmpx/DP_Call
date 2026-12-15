@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_title">О программе</string>
+    <string name="about_version">Версия %1$s · %2$s</string>
+    <string name="about_developer">Разработчик: %1$s</string>
+    <string name="about_description">DP Call объединяет звонки, контакты, историю вызовов, дополнительные P2P-звонки и комнаты, а также зашифрованный локальный архив с распознаванием речи, поиском по расшифровкам, заметками-кандидатами, задачами, воспроизведением и экспортом.</string>
+    <string name="about_dialer_enabled">В сборке включены компоненты системной звонилки. Доступность записи SIM-звонков зависит от устройства.</string>
+    <string name="about_dialer_disabled">Роль системной звонилки в данной сборке не включена.</string>
+    <string name="about_models">Модели устанавливаются отдельно. Vosk small RU 0.22: Apache-2.0; остальные модели — согласно проверенным манифестам.</string>
+    <string name="about_repository">Открыть репозиторий</string>
+    <string name="about_license_source">Лицензия проекта на GitHub</string>
+    <string name="about_link_failed">Не удалось открыть ссылку.</string>
+    <string name="about_components">Сторонние компоненты и лицензии</string>
+    <string name="about_scope">Локальные сведения для текущей сборки. UNVERIFIED означает отсутствие или неполноту сведений; встроенные нативные компоненты требуют дополнительного аудита.</string>
+    <string name="about_maven">Библиотеки сборки и заявленные лицензии</string>
+    <string name="about_binary">Уведомления из архивов библиотек</string>
+    <string name="about_carrier">Лицензии Go-модулей и транспортов</string>
+    <string name="about_webrtc">GetStream / обёртка WebRTC</string>
+    <string name="about_tor">Лицензии обёртки Tor</string>
+    <string name="about_llama">llama.cpp (экспериментальный)</string>
+    <string name="about_project_license">DP Call — GPL-3.0-only</string>
+    <string name="about_historical">Историческая лицензия MIT</string>
+    <string name="about_notice_failed">Уведомление недоступно или превышает лимит отображения. См. репозиторий и соответствующий архив исходников.</string>
+</resources>

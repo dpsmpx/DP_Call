@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s · %2$s</string>
+    <string name="about_developer">Developer: %1$s</string>
+    <string name="about_description">DP Call combines calling, contacts, call history, optional peer-to-peer and room calls, and an encrypted local archive with speech recognition, transcript search, candidate notes, tasks, playback and export.</string>
+    <string name="about_dialer_enabled">System dialer components enabled in this build. SIM recording availability depends on the device.</string>
+    <string name="about_dialer_disabled">System dialer role is not enabled in this build.</string>
+    <string name="about_models">Models are installed separately. Russian Vosk small 0.22: Apache-2.0; other models: see their verified manifests.</string>
+    <string name="about_repository">Open repository</string>
+    <string name="about_license_source">Project license on GitHub</string>
+    <string name="about_link_failed">No application can open the link.</string>
+    <string name="about_components">Third-party components and licenses</string>
+    <string name="about_scope">Offline build-specific notices. UNVERIFIED means metadata is missing or incomplete; native bundled components require additional audit.</string>
+    <string name="about_maven">Runtime libraries and declared licenses</string>
+    <string name="about_binary">Original binary archive notices</string>
+    <string name="about_carrier">Go carrier and transport notices</string>
+    <string name="about_webrtc">GetStream / WebRTC wrapper</string>
+    <string name="about_tor">Tor wrapper notices</string>
+    <string name="about_llama">llama.cpp (experimental)</string>
+    <string name="about_project_license">DP Call — GPL-3.0-only</string>
+    <string name="about_historical">Historical MIT notice</string>
+    <string name="about_notice_failed">Notice unavailable or exceeds the display limit. See repository and corresponding source archive.</string>
+</resources>

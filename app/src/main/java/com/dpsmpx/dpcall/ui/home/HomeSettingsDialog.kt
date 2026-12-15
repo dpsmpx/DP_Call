@@ -154,6 +154,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
     val missedNotices by settings.missedNotices.collectAsStateWithLifecycle()
     val updateCheck by settings.updateCheck.collectAsStateWithLifecycle()
     val hardBackground by settings.hardBackground.collectAsStateWithLifecycle()
+    var showAbout by remember { mutableStateOf(false) }
     var confirmHard by remember { mutableStateOf(false) }
     var showVendorSetup by remember { mutableStateOf(false) }
     val vendor = remember { Vendor.current() }
@@ -262,6 +263,9 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
                 }
+                OutlinedButton(onClick={showAbout=true},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.about_title))
+                }
                 HomeLayoutSettings(settings)
                 ContactRouteGlobalSettings()
                 PeerBlockSettings()
@@ -276,6 +280,8 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
         dismissButton = { TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_use)) } }
     )
+
+    if(showAbout)AboutDialog(onDismiss={showAbout=false})
 
     if (confirmHard) {
         AlertDialog(
