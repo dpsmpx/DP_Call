@@ -106,4 +106,11 @@
     <string name="home_analysis_commitments">Договорённости и открытые вопросы</string>
     <string name="home_analysis_details">Даты, суммы и адреса</string>
     <string name="home_analysis_change">Изменить шаблон анализа</string>
+    <string name="home_saved_templates_error">Не удалось прочитать или изменить шаблоны. Обновите список перед редактированием.</string>
+    <string name="home_saved_templates_reload">Обновить список шаблонов</string>
+    <string name="home_saved_templates_count">Сохранённые шаблоны (%1$d)</string>
+    <string name="home_saved_templates_new">Сохранить новый</string>
+    <string name="home_saved_templates_delete">Удалить</string>
+    <string name="home_saved_templates_name">Название шаблона</string>
+    <string name="home_saved_templates_confirm_delete">Удалить шаблон «%1$s»?</string>
 </resources>

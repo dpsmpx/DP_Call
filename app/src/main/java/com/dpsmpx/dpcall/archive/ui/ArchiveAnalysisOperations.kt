@@ -75,6 +75,7 @@ internal fun ArchiveActivity.clearQuestion(){
     relatedOpen=false;relatedReport=null;relatedFailed=false
     comparisonOpen=false;comparisonReport=null;comparisonFailed=false
     notesTemplateOpen=false;conversationNotes=null;notesSourceChanged=false
+    savedAnalysisTemplates=null;savedAnalysisTemplatesFailed=false
 }
 internal fun ArchiveActivity.clearContactContext(){
     contactContextOpen=false;contactContextReport=null;contactContextFailed=false
@@ -304,6 +305,47 @@ internal fun ArchiveActivity.askConversation(record:ArchiveRecording,query:Strin
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation&&questionOpen)questionFailed=true}
         finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+internal fun ArchiveActivity.openAnalysisTemplates(record:ArchiveRecording){
+    if(busy||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||selectedTranscript?.first!=record)return
+    clearQuestion()
+    notesTemplateOpen=true
+    refreshAnalysisTemplates(record)
+}
+
+internal fun ArchiveActivity.refreshAnalysisTemplates(record:ArchiveRecording){
+    analysisTemplatesWork(record){active,cancelled->active.analysisTemplates(cancelled)}
+}
+
+internal fun ArchiveActivity.saveAnalysisTemplate(record:ArchiveRecording,expected:SavedAnalysisTemplate?,draft:AnalysisTemplateDraft?){
+    val rows=savedAnalysisTemplates?:return
+    if(expected!=null&&expected !in rows)return
+    analysisTemplatesWork(record){active,cancelled->active.updateAnalysisTemplate(expected,draft,cancelled)}
+}
+
+private fun ArchiveActivity.analysisTemplatesWork(record:ArchiveRecording,
+    work:(AuthorizedArchive,()->Boolean)->List<SavedAnalysisTemplate>){
+    val active=archive?:return
+    if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+        selectedTranscript?.first!=record)return
+    val stamp=generation
+    busy=true;analysisRunning=true;savedAnalysisTemplatesFailed=false
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        try{
+            val rows=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                work(active){!job.isActive||!callsPermitArchive()}
+            }}
+            if(stamp==generation&&resumed&&notesTemplateOpen&&active.isAuthorized()&&callsPermitArchive()&&
+                selectedTranscript?.first==record)savedAnalysisTemplates=rows
+        }catch(e:CancellationException){
+            if(stamp==generation&&notesTemplateOpen)savedAnalysisTemplates=null
+            throw e
+        }catch(_:Exception){
+            if(stamp==generation&&notesTemplateOpen){savedAnalysisTemplates=null;savedAnalysisTemplatesFailed=true}
+        }finally{if(stamp==generation){busy=false;analysisRunning=false}}
     }
 }
 

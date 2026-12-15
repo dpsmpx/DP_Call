@@ -37,6 +37,27 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
         return next
     }
 
+    private val templatesContext="dp-call-archive-v1:analysis-templates".toByteArray(Charsets.UTF_8)
+    fun readAnalysisTemplates(guard:()->Unit):List<SavedAnalysisTemplate>{
+        guard()
+        val file=root.resolve("analysis-templates.enc")
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS))return emptyList()
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||
+            Files.size(file)>SavedAnalysisTemplatesCodec.MAX_BYTES.toLong()+1024*1024)throw IOException("Invalid analysis templates file")
+        return io.read(file,templatesContext,SavedAnalysisTemplatesCodec.MAX_BYTES,guard){
+            SavedAnalysisTemplatesCodec.read(it,guard)
+        }
+    }
+    fun updateAnalysisTemplate(expected:SavedAnalysisTemplate?,draft:AnalysisTemplateDraft?,guard:()->Unit):List<SavedAnalysisTemplate>{
+        val current=readAnalysisTemplates(guard)
+        val next=SavedAnalysisTemplates.update(current,expected,draft,guard)
+        if(next==current)return current
+        io.write(root.resolve("analysis-templates.enc"),".analysis-templates-",templatesContext,SavedAnalysisTemplatesCodec.MAX_BYTES,guard){
+            SavedAnalysisTemplatesCodec.write(next,it,guard)
+        }
+        return next
+    }
+
     fun readTasks(guard:()->Unit):PrivateTaskLedger{
         guard()
         val file=root.resolve("tasks.enc")

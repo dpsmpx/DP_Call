@@ -106,6 +106,8 @@ class ArchiveActivity : ComponentActivity() {
     internal var evidenceReview by mutableStateOf<TaskEvidenceReview?>(null)
     internal var conversationNotes by mutableStateOf<ConversationNotes?>(null)
     internal var notesTemplateOpen by mutableStateOf(false)
+    internal var savedAnalysisTemplates by mutableStateOf<List<SavedAnalysisTemplate>?>(null)
+    internal var savedAnalysisTemplatesFailed by mutableStateOf(false)
     internal var notesSourceChanged by mutableStateOf(false)
     internal var analysisRunning by mutableStateOf(false)
     internal var contactContextOpen by mutableStateOf(false)

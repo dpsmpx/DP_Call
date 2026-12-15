@@ -17,6 +17,7 @@ object ArchiveRestoreValidation{
         store.readSystemHistory(guard)
         store.readPeerHistory(guard)
         store.readContactNotes(guard)
+        store.readAnalysisTemplates(guard)
         store.systemCallLinks(guard)
         store.pendingRecordings().validateCompleted(guard)
         guard()

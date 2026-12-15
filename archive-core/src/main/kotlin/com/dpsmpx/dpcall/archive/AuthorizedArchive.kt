@@ -122,6 +122,16 @@ class AuthorizedArchive(
     fun importPendingBoth(id:UUID,cancelled:()->Boolean={false}):List<ImportResult> =
         PcmDirection.values().map{direction->importPendingRecording(id,direction,cancelled).second}
 
+    fun analysisTemplates(cancelled:()->Boolean={false}):List<SavedAnalysisTemplate>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Analysis templates cancelled")
+        return store.readAnalysisTemplates(check).also{check()}
+    }
+    fun updateAnalysisTemplate(expected:SavedAnalysisTemplate?,draft:AnalysisTemplateDraft?,
+        cancelled:()->Boolean={false}):List<SavedAnalysisTemplate>{
+        val check=archiveCancellationCheck(::guard,cancelled,"Analysis template update cancelled")
+        return store.updateAnalysisTemplate(expected,draft,check).also{check()}
+    }
+
     fun contactNotes(scope:HistoryContactScope,cancelled:()->Boolean={false}):List<PrivateContactNote>{
         val check=archiveCancellationCheck(::guard,cancelled,"Contact notes cancelled")
         return store.readContactNotes(check).filter{check();scope.allowsNote(it.key)}.also{check()}

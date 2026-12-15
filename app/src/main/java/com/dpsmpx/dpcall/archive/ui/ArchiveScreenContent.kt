@@ -267,7 +267,7 @@ import kotlinx.coroutines.sync.withLock
                                     speakerEdit=null;changeSpeaker(record,index,segment,number.takeIf{it>0})
                                 } }},confirmButton={TextButton(onClick={speakerEdit=null}){Text(stringResource(R.string.close))}})
                         }
-                        TextButton(enabled=!busy,onClick={clearQuestion();notesTemplateOpen=true}){Text(stringResource(R.string.archive_notes_title))}
+                        TextButton(enabled=!busy,onClick={openAnalysisTemplates(record)}){Text(stringResource(R.string.archive_notes_title))}
                         TextButton(enabled=!busy,onClick={clearQuestion();questionOpen=true}){Text(stringResource(R.string.archive_question_title))}
                         if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
                             onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
@@ -286,6 +286,8 @@ import kotlinx.coroutines.sync.withLock
                         if(analysisRunning)TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel))}
                         if(notesTemplateOpen)ConversationNotesDialog(
                             conversationNotes?.takeIf{it.recordingId==record.id},analysisRunning,notesSourceChanged,
+                            saved=savedAnalysisTemplates,savedFailed=savedAnalysisTemplatesFailed,
+                            onRefresh={refreshAnalysisTemplates(record)},onSave={expected,draft->saveAnalysisTemplate(record,expected,draft)},
                             onAnalyze={template->analyzeConversation(record,template)},
                             onClear={conversationNotes=null;notesSourceChanged=false},
                             onOpen={note->openConversationNote(record,note)},

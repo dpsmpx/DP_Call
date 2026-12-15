@@ -388,6 +388,13 @@ class EncryptedArchiveStore(
     )=ledgers.updateTasks(guard,change)
 
     @Synchronized
+    internal fun readAnalysisTemplates(guard:()->Unit)=ledgers.readAnalysisTemplates(guard)
+
+    @Synchronized
+    internal fun updateAnalysisTemplate(expected:SavedAnalysisTemplate?,draft:AnalysisTemplateDraft?,guard:()->Unit)=
+        ledgers.updateAnalysisTemplate(expected,draft,guard)
+
+    @Synchronized
     internal fun readContactNotes(guard:()->Unit)=ledgers.readContactNotes(guard)
 
     @Synchronized
@@ -464,6 +471,9 @@ class EncryptedArchiveStore(
     fun discardInterruptedImports(): Int {
         var count = 0
         Files.newDirectoryStream(root,".links-*.part").use { files ->
+            for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".analysis-templates-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".contact-notes-*.part").use { files ->

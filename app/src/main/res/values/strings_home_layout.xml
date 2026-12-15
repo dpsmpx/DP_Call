@@ -106,4 +106,11 @@
     <string name="home_analysis_commitments">Commitments and open questions</string>
     <string name="home_analysis_details">Dates, amounts and addresses</string>
     <string name="home_analysis_change">Change analysis template</string>
+    <string name="home_saved_templates_error">Saved templates could not be read or changed. Reload before editing.</string>
+    <string name="home_saved_templates_reload">Reload saved templates</string>
+    <string name="home_saved_templates_count">Saved templates (%1$d)</string>
+    <string name="home_saved_templates_new">Save as new</string>
+    <string name="home_saved_templates_delete">Delete</string>
+    <string name="home_saved_templates_name">Template name</string>
+    <string name="home_saved_templates_confirm_delete">Delete template «%1$s»?</string>
 </resources>
