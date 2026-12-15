@@ -97,6 +97,18 @@ internal class ArchiveConversationAnalysis(
             read={other->store.readTranscript(other,check)},guard=check).also{check()}
     }
 
+    fun compareConversations(first:ArchiveRecording,second:ArchiveRecording,cancelled:()->Boolean={false}):ConversationComparison{
+        val check=archiveCancellationCheck(guard,cancelled,"Comparison cancelled")
+        check()
+        require(first.id!=second.id)
+        val catalog=store.inspectCatalog(check)
+        require(catalog.records.singleOrNull{it.id==first.id}==first&&
+            catalog.records.singleOrNull{it.id==second.id}==second){"Recording changed"}
+        val a=store.readTranscript(first.id,check)?:throw IllegalArgumentException("Missing first transcript")
+        val b=store.readTranscript(second.id,check)?:throw IllegalArgumentException("Missing second transcript")
+        return RelatedConversationSearch.compare(first,second,a,b,check).also{check()}
+    }
+
     /** Prepare only from current authenticated sources. No model invocation, storage or transport. */
     fun prepareEvidenceSelection(question:String,candidates:List<EvidenceCandidate>,
         cancelled:()->Boolean={false}):EvidenceSelectionRequest{

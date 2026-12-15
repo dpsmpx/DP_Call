@@ -51,6 +51,37 @@ object RelatedConversationSearch{
         val row=value.segments[index]
         return NoteEvidence(index,row.startMs,row.endMs,row.text,TaskSourceFingerprint.of(row))
     }
+    /** Compare two explicitly selected transcripts, independent of related-search ranking. */
+    fun compare(first:ArchiveRecording,second:ArchiveRecording,a:LocalTranscript,b:LocalTranscript,
+        guard:()->Unit={}):ConversationComparison{
+        require(first.id!=second.id)
+        val left=scan(a,RussianConversationNotes.MAX_SCAN_CHARS,null,guard)
+        val right=scan(b,RussianConversationNotes.MAX_SCAN_CHARS,null,guard)
+        val shared=left.terms.keys.intersect(right.terms.keys)
+        val leftOnly=left.terms.keys-right.terms.keys
+        val rightOnly=right.terms.keys-left.terms.keys
+        fun quote(value:LocalTranscript,term:Term):NoteEvidence{
+            guard()
+            return evidence(value,term.index).also{require(QuestionEvidence.matches(value,it))}
+        }
+        val common=shared.sortedWith(compareByDescending<String>{
+            minOf(left.terms.getValue(it).count,right.terms.getValue(it).count)
+        }.thenBy{it}).take(ConversationComparison.MAX_TERMS).map{word->
+            ComparisonTerm(word,quote(a,left.terms.getValue(word)),quote(b,right.terms.getValue(word)))
+        }
+        fun exclusive(words:Set<String>,scan:Scan,value:LocalTranscript,isLeft:Boolean)=
+            words.sortedWith(compareByDescending<String>{scan.terms.getValue(it).count}.thenBy{it})
+                .take(ConversationComparison.MAX_TERMS).map{word->
+                    val q=quote(value,scan.terms.getValue(word))
+                    ComparisonTerm(word,q.takeIf{isLeft},q.takeUnless{isLeft})
+                }
+        val terms=common+exclusive(leftOnly,left,a,true)+exclusive(rightOnly,right,b,false)
+        val limited=left.limited||right.limited||left.skipped>0||right.skipped>0||
+            listOf(shared.size,leftOnly.size,rightOnly.size).any{it>ConversationComparison.MAX_TERMS}
+        guard()
+        return ConversationComparison(first,second,terms,shared.size,leftOnly.size,rightOnly.size,
+            left.scanned,a.segments.size,right.scanned,b.segments.size,left.skipped,right.skipped,limited)
+    }
     private val order=compareByDescending<RelatedConversation>{it.sharedTerms}.thenBy{it.recordingId}
     fun search(sourceId:UUID,source:LocalTranscript,records:List<ArchiveRecording>,metadataFailures:Int,
         fileQuery:String="",read:(UUID)->LocalTranscript?,guard:()->Unit={}):RelatedConversationReport{

@@ -90,4 +90,15 @@
     <string name="home_search_back">Back to search (refresh results)</string>
     <string name="home_search_source_changed">The source changed or is ambiguous. Search again.</string>
     <string name="home_search_result_count">Results shown: %1$d (up to 50)</string>
+    <string name="home_compare_title">Compare conversations</string>
+    <string name="home_compare_notice">Exact normalized word overlap in scanned excerpts, not semantic equivalence, verified facts or contradictions. A term seen on one side may occur in unscanned text. No generated claims.</string>
+    <string name="home_compare_pick">Choose a second recording</string>
+    <string name="home_compare_choose_another">Choose another recording</string>
+    <string name="home_compare_candidates">Showing %1$d of %2$d recordings. Narrow by filename.</string>
+    <string name="home_compare_coverage">%1$s: scanned %2$d of %3$d segments; long segments skipped: %4$d.</string>
+    <string name="home_compare_counts">Shared words: %1$d; observed only in first: %2$d; observed only in second: %3$d.</string>
+    <string name="home_compare_shared">Observed on both sides</string>
+    <string name="home_compare_left">Observed only in first scan</string>
+    <string name="home_compare_right">Observed only in second scan</string>
+    <string name="home_compare_empty">No comparable content words in the scanned text.</string>
 </resources>
