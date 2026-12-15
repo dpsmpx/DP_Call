@@ -21,4 +21,5 @@
     <string name="about_project_license">DP Call — GPL-3.0-only</string>
     <string name="about_historical">Historical MIT notice</string>
     <string name="about_notice_failed">Notice unavailable or exceeds the display limit. See repository and corresponding source archive.</string>
+    <string name="about_coverage">License coverage and pending review</string>
 </resources>

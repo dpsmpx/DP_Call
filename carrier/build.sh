@@ -45,22 +45,28 @@ notices() {
   local output="$1"; shift
   mkdir -p "$(dirname "$output")"
   cp "$project/carrier/UPSTREAM-LICENSE" "$output"
-  printf '\n\nResolved Go modules (actual imported packages):\n' >> "$output"
-  go list -deps -f '{{if .Module}}{{.Module.Path}} {{.Module.Version}}{{end}}' "$@" | sort -u >> "$output"
-  go list -deps -f '{{if .Module}}{{.Module.Dir}}{{end}}' "$@" | sort -u | while IFS= read -r module; do
+  printf '\n\nResolved Android Go modules (arm/arm64 imported package graphs):\n' >> "$output"
+  local graph
+  graph=$(mktemp)
+  for arch in arm arm64; do
+    GOOS=android GOARCH="$arch" GOARM=7 CGO_ENABLED=1 go list -deps -f '{{if .Module}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}' "$@" >> "$graph"
+  done
+  sort -u "$graph" | while IFS='|' read -r name version module; do
     [ -n "$module" ] || continue
+    printf '\n\nMODULE %s %s\n' "$name" "$version" >> "$output"
     local found=0
-    for notice in "$module"/LICENSE* "$module"/COPYING* "$module"/NOTICE* "$module"/COPYRIGHT*; do
+    for notice in "$module"/LICENSE* "$module"/COPYING* "$module"/NOTICE* "$module"/COPYRIGHT* "$module"/PATENTS* "$module"/AUTHORS*; do
       if [ -f "$notice" ]; then
-        printf '\n\n%s\n' "$(basename "$module")" >> "$output"
+        printf '\n%s\n' "$(basename "$notice")" >> "$output"
         cat "$notice" >> "$output"
         found=1
       fi
     done
     if [ "$found" -eq 0 ]; then
-      printf '\n\n%s: UNVERIFIED — no root license notice found\n' "$(basename "$module")" >> "$output"
+      printf '\nUNVERIFIED — no root license notice found for %s\n' "$name" >> "$output"
     fi
   done
+  rm -f "$graph"
   cat "$(go env GOROOT)/LICENSE" >> "$output"
 }
 notices "$project/app/src/standard/assets/carrier-licenses.txt" ./dpcallmobile

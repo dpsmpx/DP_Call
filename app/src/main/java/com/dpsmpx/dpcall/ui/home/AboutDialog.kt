@@ -33,6 +33,7 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
     val notices=remember{
         buildList{
             add(Notice(R.string.about_maven,"about/maven.txt"))
+            add(Notice(R.string.about_coverage,"about/coverage.tsv"))
             add(Notice(R.string.about_binary,"about/binary-notices.txt"))
             add(Notice(R.string.about_carrier,"carrier-licenses.txt"))
             add(Notice(R.string.about_webrtc,"about/getstream.txt"))

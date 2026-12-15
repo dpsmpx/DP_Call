@@ -21,4 +21,5 @@
     <string name="about_project_license">DP Call — GPL-3.0-only</string>
     <string name="about_historical">Историческая лицензия MIT</string>
     <string name="about_notice_failed">Уведомление недоступно или превышает лимит отображения. См. репозиторий и соответствующий архив исходников.</string>
+    <string name="about_coverage">Покрытие лицензий и незавершённый аудит</string>
 </resources>

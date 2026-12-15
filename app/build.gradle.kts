@@ -7,6 +7,8 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.file.DirectoryProperty
 import javax.xml.parsers.DocumentBuilderFactory
 import java.util.zip.ZipFile
+import java.util.Locale
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -345,7 +347,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 .mapNotNull{it.id as? ModuleComponentIdentifier}
                 .distinctBy{it.displayName}.sortedBy{it.displayName}
             val poms=project.dependencies.createArtifactResolutionQuery()
-                .forComponents(modules.map{it as org.gradle.api.artifacts.component.ComponentIdentifier})
+                .forComponents(modules)
                 .withArtifacts(MavenModule::class.java,MavenPomArtifact::class.java).execute()
             val licenses=mutableMapOf<String,String>()
             val factory=DocumentBuilderFactory.newInstance().apply{
@@ -396,6 +398,11 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 if(tor)appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
                 if(experimentalLlm&&variant.buildType=="debug")appendLine("llama.cpp / ggml — MIT; pinned experimental native backend, see llama-LICENSE.txt")
             })
+            about.resolve("coverage.tsv").bufferedWriter().use{out->
+                out.appendLine("kind\tcomponent\tstatus")
+                for(id in modules)out.appendLine("maven\t"+id.displayName+"\t"+
+                    (if(id.displayName in licenses)"POM_DECLARED" else "UNVERIFIED_POM"))
+            }
             // Exact source notices from repository and already resolved binary archives.
             rootProject.file("LICENSE").copyTo(about.resolve("project-GPL-3.0.txt"),overwrite=true)
             rootProject.file("LICENSES/MIT-DP-Call.txt").copyTo(about.resolve("historical-MIT.txt"),overwrite=true)
@@ -406,27 +413,72 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 .sortedBy{it.name}
             var copied=0L
             val limit=16L*1024*1024
+            val temp=temporaryDir
+            val coverage=about.resolve("coverage.tsv")
+            coverage.appendText("native\tWebRTC bundled native third-party notices\tREVIEW_REQUIRED\n"+
+                "native\tVosk and JNA bundled native third-party notices\tREVIEW_REQUIRED\n"+
+                "native\tGo runtime and gomobile generated binding graph\tREVIEW_REQUIRED\n")
+            if(tor)coverage.appendText("native\tTor Android native dependencies and bridges\tREVIEW_REQUIRED\n")
+            if(experimentalLlm&&variant.buildType=="debug")coverage.appendText("native\tllama.cpp and ggml native third-party notices\tREVIEW_REQUIRED\n")
             about.resolve("binary-notices.txt").bufferedWriter().use{out->
-                out.appendLine("LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files present in resolved archives.")
-                for(binary in binaryFiles){
+                out.appendLine("Original LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files, including nested AAR classes.jar and libs/*.jar.")
+                val seen=HashSet<String>()
+                fun scan(binary:File,label:String,depth:Int):Int{
+                    var found=0
                     ZipFile(binary).use{zip->
-                        val entries=zip.entries().asSequence().filter{entry->
-                            val n=entry.name.substringAfterLast('/').uppercase(java.util.Locale.ROOT)
-                            !entry.isDirectory&&(n.startsWith("LICENSE")||n.startsWith("NOTICE")||n.startsWith("COPYING")||
-                                n.startsWith("COPYRIGHT")||n.startsWith("THIRD_PARTY")||n=="PATENTS"||n=="AUTHORS"||n=="AL2.0"||n=="LGPL2.1")
-                        }.sortedBy{it.name}.toList()
-                        for(entry in entries){
-                            out.appendLine();out.appendLine(binary.name+" / "+entry.name)
-                            if(entry.size !in 0L..(2L*1024*1024)||entry.size>limit-copied){
-                                out.appendLine("UNVERIFIED — notice exceeds bounded extraction limit");continue
+                        for(entry in zip.entries().asSequence().filter{!it.isDirectory}.sortedBy{it.name}){
+                            val n=entry.name.substringAfterLast('/').uppercase(Locale.ROOT)
+                            val entryLabel=label+" / "+entry.name
+                            val notice=n.startsWith("LICENSE")||n.startsWith("NOTICE")||n.startsWith("COPYING")||
+                                n.startsWith("COPYRIGHT")||n.startsWith("THIRD_PARTY")||n=="PATENTS"||n=="AUTHORS"||
+                                n=="AL2.0"||n=="LGPL2.1"||n=="DEPENDENCIES"
+                            if(notice){
+                                if(entry.size !in 1L..(2L*1024*1024)){
+                                    out.appendLine("UNVERIFIED — empty or oversized notice: "+entryLabel)
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_SIZE\n")
+                                    continue
+                                }
+                                val bytes=zip.getInputStream(entry).use{it.readNBytes((entry.size+1).toInt())}
+                                require(bytes.size.toLong()==entry.size)
+                                val digest=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
+                                out.appendLine();out.appendLine(entryLabel)
+                                if(digest in seen){
+                                    out.appendLine("Identical notice already included; SHA-256 "+digest)
+                                }else if(entry.size>limit-copied){
+                                    out.appendLine("UNVERIFIED — notice exceeds aggregate limit")
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_LIMIT\n")
+                                    continue
+                                }else{
+                                    seen.add(digest);copied+=bytes.size
+                                    out.appendLine("SHA-256 "+digest);out.appendLine(String(bytes,Charsets.UTF_8))
+                                }
+                                found++
+                            }else if(depth==0&&entry.name.endsWith(".jar",ignoreCase=true)){
+                                if(entry.size !in 1L..(128L*1024*1024)){
+                                    coverage.appendText("binary\t"+entryLabel+"\tUNVERIFIED_NESTED_SIZE\n");continue
+                                }
+                                val nested=File.createTempFile("about-nested-",".jar",temp)
+                                try{
+                                    zip.getInputStream(entry).use{input->
+                                        nested.outputStream().use{target->
+                                            val buffer=ByteArray(32768)
+                                            var count=0L
+                                            while(true){
+                                                val read=input.read(buffer);if(read<0)break
+                                                count+=read;require(count<=entry.size);target.write(buffer,0,read)
+                                            }
+                                            require(count==entry.size)
+                                        }
+                                    }
+                                    found+=scan(nested,entryLabel,depth+1)
+                                }finally{nested.delete()}
                             }
-                            val bytes=zip.getInputStream(entry).use{it.readNBytes((entry.size+1).toInt())}
-                            require(bytes.size.toLong()==entry.size)
-                            copied+=bytes.size
-                            out.appendLine(String(bytes,Charsets.UTF_8))
                         }
                     }
+                    coverage.appendText("binary\t"+label+"\t"+(if(found>0)"NOTICE_FOUND" else "NO_EMBEDDED_NOTICE")+"\n")
+                    return found
                 }
+                for(binary in binaryFiles)scan(binary,binary.name,0)
             }
         }
     }
