@@ -13,8 +13,8 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 
 @Composable internal fun RecordingLabelDialog(record:ArchiveRecording,value:RecordingLabel?,loaded:Boolean,busy:Boolean,
-    failed:Boolean,suggestion:RecordingLabelDraft?,suggestionFinished:Boolean,suggestionFailed:Boolean,
-    onSuggest:()->Unit,onReload:()->Unit,onSave:(RecordingLabel?,RecordingLabelDraft?)->Unit,onDismiss:()->Unit){
+    failed:Boolean,suggestion:RecordingLabelSuggestionReport?,suggestionFinished:Boolean,suggestionFailed:Boolean,
+    onSuggest:()->Unit,onOpenSource:(NoteEvidence)->Unit,onReload:()->Unit,onSave:(RecordingLabel?,RecordingLabelDraft?)->Unit,onDismiss:()->Unit){
     var title by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.title.orEmpty())}
     var tagText by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.tags?.joinToString("\n").orEmpty())}
     var deleting by remember(record.id,value?.revision){mutableStateOf(false)}
@@ -37,9 +37,18 @@ import com.dpsmpx.dpcall.archive.*
                 if(suggestionFinished&&suggestion==null)Text(stringResource(R.string.home_recording_suggest_empty))
                 if(suggestion!=null){
                     Text(stringResource(R.string.home_recording_suggest_hint),style=MaterialTheme.typography.bodySmall)
-                    if(suggestion.title.isNotBlank())Text(suggestion.title)
-                    if(suggestion.tags.isNotEmpty())Text(suggestion.tags.joinToString(", "))
-                    TextButton(enabled=!busy,onClick={title=suggestion.title;tagText=suggestion.tags.joinToString("\n")}){
+                    Text(stringResource(R.string.home_recording_suggest_coverage,suggestion.scannedSegments,
+                        suggestion.totalSegments,suggestion.skippedLong),style=MaterialTheme.typography.bodySmall)
+                    if(suggestion.limited||suggestion.skippedLong>0)
+                        Text(stringResource(R.string.archive_notes_limited),style=MaterialTheme.typography.bodySmall)
+                    if(suggestion.draft.title.isNotBlank())Text(suggestion.draft.title,style=MaterialTheme.typography.titleSmall)
+                    suggestion.titleSource?.let{RecordingLabelEvidence(it,busy,onOpenSource)}
+                    for(tag in suggestion.tagSources){
+                        Text(stringResource(R.string.home_recording_suggest_tag_source,tag.tag,tag.observedSegments),
+                            style=MaterialTheme.typography.titleSmall)
+                        RecordingLabelEvidence(tag.source,busy,onOpenSource)
+                    }
+                    TextButton(enabled=!busy,onClick={title=suggestion.draft.title;tagText=suggestion.draft.tags.joinToString("\n")}){
                         Text(stringResource(R.string.home_recording_suggest_apply))
                     }
                 }
@@ -55,4 +64,11 @@ import com.dpsmpx.dpcall.archive.*
         confirmButton={TextButton(onClick={deleting=false;onSave(value,null)}){
             Text(stringResource(R.string.home_saved_templates_delete))
         }},dismissButton={TextButton(onClick={deleting=false}){Text(stringResource(R.string.archive_cancel))}})
+}
+
+@Composable private fun RecordingLabelEvidence(source:NoteEvidence,busy:Boolean,onOpen:(NoteEvidence)->Unit){
+    Text(source.quote,style=MaterialTheme.typography.bodySmall)
+    TextButton(enabled=!busy,onClick={onOpen(source)}){
+        Text(stringResource(R.string.home_recording_suggest_open_source,source.startMs))
+    }
 }

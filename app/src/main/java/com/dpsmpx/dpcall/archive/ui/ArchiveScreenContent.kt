@@ -185,7 +185,7 @@ import kotlinx.coroutines.sync.withLock
                 recordingLabelTarget?.let{record->
                     RecordingLabelDialog(record,recordingLabelValue,recordingLabelLoaded,busy,recordingLabelFailed,
                         recordingLabelSuggestion,recordingLabelSuggestionFinished,recordingLabelSuggestionFailed,
-                        onSuggest={suggestRecordingLabel(record)},
+                        onSuggest={suggestRecordingLabel(record)},onOpenSource={openRecordingLabelSource(record,it)},
                         onReload={readRecordingLabel(record)},onSave={expected,draft->saveRecordingLabel(record,expected,draft)},
                         onDismiss=::closeRecordingLabel)
                 }

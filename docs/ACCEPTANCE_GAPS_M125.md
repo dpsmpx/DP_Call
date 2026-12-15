@@ -29,3 +29,5 @@ M130: compressed audio range export via bounded device decoder and offline About
 M131: explicit conservative digital-silence skip; physical playback timing and decoder coverage still require QA. M130 script executable mode repaired, full CI pending.
 
 M132/M133: separate license coverage artifact and manual encrypted recording titles/tags with optional search. Native license completeness and automatic title/tag suggestions remain open.
+
+M134/M135: local lexical recording label suggestions implemented with exact cited source quotes and bounded scan coverage, current source revalidation on playback. Manual acceptance and physical QA remain required; no semantic summarization or persistent automatic labels.

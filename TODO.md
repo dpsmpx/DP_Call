@@ -152,3 +152,5 @@
 - Сохранить стандартную и Tor/P2P версии, все текущие транспорты, RU/EN. RuStore — только после завершения основного проекта. Релизы только по утверждённому процессу.
 
 [Roadmap](docs/ROADMAP.md) · [История M1–M80](docs/history/ROADMAP_M01_M80.md) · [Аудит зависимостей](docs/OPTIMIZATION.md).
+
+- [x] M135: AI-01 source-backed recording label suggestions: exact original segment quote, index, millisecond timecodes and fingerprint for title and each selected tag; observed distinct-segment frequency and bounded scan coverage, omitted long quotes and truncation disclosed. Source playback rechecks current recording and current corrected transcript under authenticated writer lock; stale source invalidates preview. Explicit playback closes editor without saving, manual save/CAS unchanged. Session-only evidence, RU/EN, 12 additional JVM methods. M133 integration CI 49625087364 SUCCESS; M134 CI pending at branch creation. No new dependencies/permissions; physical acceptance pending.

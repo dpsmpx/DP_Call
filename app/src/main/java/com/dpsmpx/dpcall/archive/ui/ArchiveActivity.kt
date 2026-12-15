@@ -94,7 +94,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var recordingLabelValue by mutableStateOf<RecordingLabel?>(null)
     internal var recordingLabelLoaded by mutableStateOf(false)
     internal var recordingLabelFailed by mutableStateOf(false)
-    internal var recordingLabelSuggestion by mutableStateOf<RecordingLabelDraft?>(null)
+    internal var recordingLabelSuggestion by mutableStateOf<RecordingLabelSuggestionReport?>(null)
     internal var recordingLabelSuggestionFinished by mutableStateOf(false)
     internal var recordingLabelSuggestionFailed by mutableStateOf(false)
     internal var recordingLabelIndex by mutableStateOf<List<RecordingLabel>?>(null)

@@ -228,4 +228,7 @@
     <string name="contact_history_scope_hint">Только явно выбранные номера и DP-код. Остальные фильтры также действуют.</string>
     <string name="contact_history_show_all">Показать все контакты</string>
     <string name="contact_history_unavailable">Сейчас невозможно открыть историю контакта.</string>
+    <string name="home_recording_suggest_coverage">Просмотрено %1$d из %2$d реплик; пропущено длинных: %3$d.</string>
+    <string name="home_recording_suggest_tag_source">%1$s — встречается в %2$d просмотренных репликах</string>
+    <string name="home_recording_suggest_open_source">Источник: %1$d мс (закрыть редактор без сохранения)</string>
 </resources>
