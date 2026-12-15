@@ -42,10 +42,14 @@ class AnalysisExportTest{
         assertTrue(encode().contains("analysis_candidates"));assertTrue(encode().contains("\"totalSegments\":2"))
     }
     @Test fun deterministicForAllFormats(){
-        for(format in TranscriptExportFormat.entries){
+        for(format in TranscriptExportFormat.analysisFormats){
             val plan=AnalysisExport.prepare(report,template,format)
             assertArrayEquals(AnalysisExport.encode(report,template,format),AnalysisExport.resolve(plan,report))
         }
+    }
+    @Test fun subtitleNotAnAnalysisFormat(){
+        for(format in listOf(TranscriptExportFormat.SRT,TranscriptExportFormat.VTT))
+            assertThrows(IllegalArgumentException::class.java){AnalysisExport.prepare(report,template,format)}
     }
     @Test fun changedReportRejected(){
         val plan=AnalysisExport.prepare(report,template,TranscriptExportFormat.JSON)

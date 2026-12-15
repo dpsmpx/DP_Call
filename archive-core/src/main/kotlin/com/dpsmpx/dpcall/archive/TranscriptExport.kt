@@ -7,13 +7,22 @@ import java.io.Writer
 import java.util.UUID
 
 enum class TranscriptExportFormat(val extension:String,val mime:String){
-    TXT("txt","text/plain"), MARKDOWN("md","text/markdown"), JSON("json","application/json")
+    TXT("txt","text/plain"), MARKDOWN("md","text/markdown"), JSON("json","application/json"),
+    SRT("srt","application/x-subrip"), VTT("vtt","text/vtt");
+    val isSubtitle:Boolean get()=this==SRT||this==VTT
+    companion object{
+        val analysisFormats:List<TranscriptExportFormat> get()=entries.filterNot{it.isSubtitle}
+    }
 }
 
 /** Explicit plaintext export; no original recognition, audio, contacts or tasks. */
 object TranscriptExport{
     fun write(id:UUID,value:LocalTranscript,format:TranscriptExportFormat,output:OutputStream,guard:()->Unit={}){
         guard()
+        if(format.isSubtitle){
+            SubtitleExport.write(value,format,output,guard)
+            return
+        }
         val out=OutputStreamWriter(output,Charsets.UTF_8).buffered(8192)
         fun put(text:String){guard();out.write(text)}
         if(format==TranscriptExportFormat.JSON){

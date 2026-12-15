@@ -1,0 +1,17 @@
+# DP Call — first full release: acceptance gaps (M125)
+
+Baseline: working M123 5c6ed68, full CI 49567395170 SUCCESS; M124 4d84e75, CI 49574887339 running at M125 branch creation. Requirements: CALL_ARCHIVE_TZ_INTELLIGENCE.md and TODO.md. This is a targeted gap review, not a declaration of full implementation or device acceptance.
+
+| Requirement | Evidence / state | Remaining acceptance |
+|---|---|---|
+| SEC-02 transcript export | TXT/MD/JSON in TranscriptExport; M125 adds SRT/VTT via existing SAF/reauth | M125 CI; external player interoperability, provider cancellation, zero-length rejection |
+| AI-01 analysis | Extractive notes, scoped questions, related conversations, pairwise comparison, saved templates M121–122, explicit entity mentions M123, structured export M124 | M124 CI, end-to-end UI; evaluate quality and resource usage on actual Russian conversations; no assertion of full semantic NER or unrestricted local LLM |
+| UX-02 detail | Existing transcript editor, playback panel, speaker review and text export | Verify full tab/layout, waveform, repeat/skip silence, bookmarks, selected-range export and synchronized highlighting against actual code; do not mark these complete from CI alone |
+| TEL-05 primary dialer / SIM | M94–98 capability-gated system route and fallback policies; explicit role prerequisites | Physical SIM calls on OEM/API variants, default role, incoming/outgoing, emergency behavior, roaming, route consent; actual available audio capture and enhancements |
+| TEL-06 contacts and screening | M86–104 system blocking/editor, imports, local dataset and contact grouping | Physical contacts/account/SIM/OEM scenarios; legal usable screening data still pending |
+| MOD-01 local models | Existing ASR/model manager, host evidence tests and M80 device acceptance reports | Physical CPU/RAM/storage/WER/RTF, worker isolation and revocation; no assumption of GPU/NPU or device LLM readiness |
+| SEC-01/02/03/04 | Authenticated encrypted archive, backup, guarded local operations and explicit export | Device credentials, screen-off, reboot, password migration, real provider failure, corrupted backup and restore, cancellation, release privacy/SBOM review |
+
+Explicitly deferred by approved TZ: translation beyond first-release language scope, special DPKS integration, desktop/sync, RuStore adaptation until full stable release. Do not treat those as first-release blockers. Do not publish a release or advance main merely because build CI is green.
+
+Next targeted block: verify and close UX-02 synchronized transcript navigation / repeat-segment behavior; keep physical QA gates explicit. Continue checking exact commit CI and parallel branches before integration.

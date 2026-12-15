@@ -119,4 +119,5 @@
     <string name="home_analysis_entities_notice">Literal mentions from explicit phrases only, not verified identities. Lowercase or ambiguous names may be missed. Contacts are not changed.</string>
     <string name="home_analysis_export">Export analysis</string>
     <string name="home_analysis_export_warning">Export the selected analysis as unencrypted %1$s. Includes candidate quotes, source recording ID and timecodes, not the full transcript. The destination provider may store or sync the file; cancellation can leave an incomplete file. Confirm export.</string>
+    <string name="home_subtitle_export_warning">Export the current transcript as unencrypted %1$s subtitles with original timecodes. Empty lines are omitted, markup escaped; invalid or zero-length cues are rejected. The destination provider may store or sync the file; cancellation may leave an incomplete file. Confirm export.</string>
 </resources>

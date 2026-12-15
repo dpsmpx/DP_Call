@@ -85,17 +85,22 @@ internal fun ArchiveActivity.chooseTextExport(record:ArchiveRecording,format:Tra
     textExportPicker=request
     try{
         val name="DP_Call_transcript."+format.extension
-        when(format){
-            TranscriptExportFormat.TXT->textPicker.launch(name)
-            TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
-            TranscriptExportFormat.JSON->jsonPicker.launch(name)
-        }
+        launchTextExportPicker(format,name)
     }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
+}
+private fun ArchiveActivity.launchTextExportPicker(format:TranscriptExportFormat,name:String){
+    when(format){
+        TranscriptExportFormat.TXT->textPicker.launch(name)
+        TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
+        TranscriptExportFormat.JSON->jsonPicker.launch(name)
+        TranscriptExportFormat.SRT->srtPicker.launch(name)
+        TranscriptExportFormat.VTT->vttPicker.launch(name)
+    }
 }
 internal fun ArchiveActivity.chooseAnalysisExport(record:ArchiveRecording,template:ConversationAnalysisTemplate,
     report:ConversationNotes,format:TranscriptExportFormat){
     val active=archive?:return
-    if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
+    if(format.isSubtitle||busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
         selectedTranscript?.first!=record||conversationNotes!=report||textExportPicker!=null||backupPicker!=null)return
     val stamp=generation
     busy=true;analysisRunning=true;status=null
@@ -118,11 +123,7 @@ internal fun ArchiveActivity.chooseAnalysisExport(record:ArchiveRecording,templa
         textExportPicker=request
         try{
             val name="DP_Call_analysis."+format.extension
-            when(format){
-                TranscriptExportFormat.TXT->textPicker.launch(name)
-                TranscriptExportFormat.MARKDOWN->markdownPicker.launch(name)
-                TranscriptExportFormat.JSON->jsonPicker.launch(name)
-            }
+            launchTextExportPicker(format,name)
         }catch(_:Exception){textExportPicker=null;status=R.string.archive_io_error}
     }
 }
@@ -160,7 +161,11 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
                         }
                     }finally{bytes.fill(0)}
                 }else{
-                    requireNotNull(active.transcript(request.id))
+                    val current=requireNotNull(active.transcript(request.id))
+                    if(request.format.isSubtitle)SubtitleExport.validate(current){
+                        if(cancelled())throw CancellationException("Export cancelled")
+                    }
+                    if(cancelled())throw CancellationException("Export cancelled")
                     (contentResolver.openOutputStream(selection.uri,"wt")?:throw java.io.IOException("Destination unavailable")).buffered(8192).use{
                         active.exportTranscript(request.id,request.format,it,cancelled)
                     }
@@ -176,6 +181,6 @@ private fun ArchiveActivity.runTextExport(selection:TextExportSelection){
 @Composable internal fun ArchiveActivity.TextExportControls(){
     val selection=textExportSelection?:return
     ArchiveTextExportControls(selection.request.format.extension,unlocked,busy,awaitingCredential,
-        analysis=selection.request.analysis!=null,
+        analysis=selection.request.analysis!=null,subtitle=selection.request.format.isSubtitle,
         onExport={runTextExport(selection)},onCancel={textExportSelection=null})
 }

@@ -126,7 +126,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                         Text(stringResource(R.string.home_analysis_export))
                     }
                     DropdownMenu(expanded=exportMenu,onDismissRequest={exportMenu=false}){
-                        TranscriptExportFormat.entries.forEach{format->
+                        TranscriptExportFormat.analysisFormats.forEach{format->
                             DropdownMenuItem(text={Text(format.extension.uppercase(java.util.Locale.ROOT))},onClick={
                                 exportMenu=false;onExport(ConversationAnalysisTemplate(selected),report,format)
                             })
