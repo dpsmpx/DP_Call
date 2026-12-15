@@ -148,8 +148,9 @@ import kotlinx.coroutines.sync.withLock
                         },onDismissAutoImport={confirmAutoImport=false},onCancel={operation?.cancel()},onImport=::importBatch)
                 }
                 playingRecord?.let { record ->
-                    ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,
-                        onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,onClose=::closePlayer)
+                    ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,playbackSeeking,playbackRepeat!=null,
+                        onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,
+                        onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer)
                 }
                 val editor = privateEditor ?: taskProposal?.let { proposal ->
                     PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)
@@ -314,6 +315,22 @@ import kotlinx.coroutines.sync.withLock
                         }
                         if (transcript.segments.isEmpty()) Text(stringResource(R.string.archive_no_speech))
                         val transcriptListState=remember(record.id){LazyListState()}
+                        val timeline=remember(transcript){TranscriptPlaybackIndex(transcript)}
+                        val activeIndex=if(ready&&playingRecord?.id==record.id)timeline.activeAt(positionMs.toLong()) else null
+                        var followPlayback by remember(record.id){mutableStateOf(false)}
+                        if(ready&&playingRecord?.id==record.id&&suggestions==null){
+                            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                Checkbox(checked=followPlayback,onCheckedChange={followPlayback=it})
+                                Text(stringResource(R.string.home_playback_follow))
+                            }
+                        }
+                        LaunchedEffect(record.id,activeIndex,followPlayback,visibleSegments,suggestions,searchAnchor){
+                            if(followPlayback&&activeIndex!=null&&suggestions==null&&searchAnchor==null){
+                                val target=visibleSegments.binarySearch(activeIndex)
+                                if(target>=0&&transcriptListState.layoutInfo.visibleItemsInfo.none{it.index==target})
+                                    transcriptListState.scrollToItem(target)
+                            }
+                        }
                         val anchor=searchAnchor
                         LaunchedEffect(record.id,anchor,visibleSegments,suggestions){
                             if(anchor!=null&&suggestions==null){
@@ -342,9 +359,19 @@ import kotlinx.coroutines.sync.withLock
                             }
                             if(suggestions==null) items(visibleSegments,key={it}) { index ->
                                 val segment=transcript.segments[index]
+                                val active=activeIndex==index
+                                val repeating=playbackRepeat?.let{it.recordingId==record.id&&it.segmentIndex==index}==true
+                                val canRepeat=ready&&playingRecord?.id==record.id&&
+                                    PlaybackRepeat.from(record.id,index,segment,durationMs.toLong())!=null
+                                Surface(color=if(active)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                    shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth()){
                                 Column {
-                                    TextButton(enabled = !busy,onClick = { playAt(record,segment.startMs) }) {
+                                    if(active)Text(stringResource(R.string.home_playback_current),style=MaterialTheme.typography.labelSmall)
+                                    TextButton(enabled = !busy&&!playbackSeeking,onClick = { playAt(record,segment.startMs) }) {
                                         Text(archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                    }
+                                    if(canRepeat)TextButton(enabled=!busy&&!playbackSeeking,onClick={selectPlaybackRepeat(record,index,segment)}){
+                                        Text(stringResource(if(repeating)R.string.home_playback_repeat_stop else R.string.home_playback_repeat))
                                     }
                                     if(index in transcript.originalTexts)Text(stringResource(R.string.archive_text_corrected),style=MaterialTheme.typography.bodySmall)
                                     TextButton(enabled=!busy,onClick={textEdit=index to segment}){Text(stringResource(R.string.archive_text_edit))}
@@ -364,6 +391,7 @@ import kotlinx.coroutines.sync.withLock
                                         taskProposal=TaskProposal(UUID.randomUUID(),CallTaskKind.TASK,segment.text.take(Task.MAX_TITLE),
                                             evidence=TaskEvidence(record.id,segment.startMs,segment.endMs),sourceFingerprint=TaskSourceFingerprint.of(segment))
                                     }) { Text(stringResource(R.string.archive_task_from_segment)) }
+                                }
                                 }
                             }
                         }

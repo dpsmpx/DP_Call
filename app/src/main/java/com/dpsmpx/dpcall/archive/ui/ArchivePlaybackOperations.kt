@@ -80,15 +80,25 @@ internal fun ArchiveActivity.closePlayer() {
     positionMs = 0
     durationMs = 0
     speed = 1f
+    playbackRepeat=null
+    playbackSeeking=false
+    playbackSeekIssued=0L
+    playbackResumeAfterSeek=false
 }
 
 private fun ArchiveActivity.requestPlaybackFocus(): Boolean {
     if(!callsPermitArchive())return false
+    val owner=player?:return false
     val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setOnAudioFocusChangeListener { change ->
-            if (change < 0) { runCatching { player?.pause() }; playing = false }
+            if (change < 0&&player===owner) {
+                cancelPlaybackRepeat(pause=true)
+                val lost=focus
+                focus=null
+                lost?.let{runCatching{audioManager.abandonAudioFocusRequest(it)}}
+            }
         }.build()
     if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
     focus = request
@@ -116,13 +126,38 @@ internal fun ArchiveActivity.openPlayback(record: ArchiveRecording, startAtMs: L
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             p.setOnPreparedListener { prepared ->
-                if (player === prepared && stamp == generation && active.isAuthorized()) {
+                if (player === prepared && stamp == generation && active.isAuthorized()&&callsPermitArchive()) {
                     durationMs = prepared.duration.coerceAtLeast(0)
                     ready = true
                     if (startAtMs > 0) seekPlayback(startAtMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                 } else if (player === prepared) closePlayer()
             }
-            p.setOnCompletionListener { if (player === it) { playing = false; positionMs = durationMs } }
+            p.setOnSeekCompleteListener { completed ->
+                if(player===completed&&stamp==generation&&playbackSeeking){
+                    try{
+                        playbackSeeking=false
+                        playbackSeekIssued=0L
+                        positionMs=completed.currentPosition.coerceIn(0,durationMs)
+                        val resume=playbackResumeAfterSeek
+                        playbackResumeAfterSeek=false
+                        val loop=playbackRepeat
+                        if(loop!=null&&!loop.contains(positionMs.toLong())){
+                            cancelPlaybackRepeat(pause=true)
+                            status=R.string.archive_playback_error
+                        }else if(resume&&resumed&&active.isAuthorized()&&callsPermitArchive()&&focus!=null){
+                            completed.start();playing=true
+                        }else playing=completed.isPlaying
+                    }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
+                }
+            }
+            p.setOnCompletionListener {
+                if(player===it){
+                    playing=false;positionMs=durationMs
+                    if(playbackRepeat!=null&&resumed&&active.isAuthorized()&&callsPermitArchive()&&focus!=null&&!playbackSeeking)
+                        restartPlaybackRepeat(resume=true)
+                    else if(!playbackSeeking)cancelPlaybackRepeat()
+                }
+            }
             p.setOnErrorListener { failed, _, _ ->
                 if (player === failed) { closePlayer(); status = R.string.archive_playback_error }
                 true
@@ -140,26 +175,99 @@ internal fun ArchiveActivity.openPlayback(record: ArchiveRecording, startAtMs: L
 
 internal fun ArchiveActivity.togglePlayback() {
     val p = player ?: return
-    if (!ready || archive?.isAuthorized() != true) return
+    if (!ready || !resumed || !callsPermitArchive() || playbackSeeking || archive?.isAuthorized() != true) return
     try {
         if (p.isPlaying) { p.pause(); playing = false }
         else {
             if (focus == null && !requestPlaybackFocus()) { status = R.string.archive_playback_error; return }
-            if (positionMs >= durationMs && durationMs > 0) p.seekTo(0)
+            val loop=playbackRepeat
+            if(loop!=null&&!loop.contains(positionMs.toLong())){
+                restartPlaybackRepeat(resume=true)
+                return
+            }
+            if(positionMs>=durationMs&&durationMs>0){
+                beginPlaybackSeek(0,resumeRepeat=true)
+                return
+            }
             p.start(); playing = true
         }
     } catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
 }
 
 internal fun ArchiveActivity.seekPlayback(target: Int) {
-    if (!ready || archive?.isAuthorized() != true) return
-    try { player?.seekTo(target.coerceIn(0,durationMs)); positionMs = target.coerceIn(0,durationMs) }
-    catch (_: Exception) { closePlayer(); status = R.string.archive_playback_error }
+    if(!ready||!resumed||!callsPermitArchive()||playbackSeeking||archive?.isAuthorized()!=true)return
+    cancelPlaybackRepeat()
+    beginPlaybackSeek(target.coerceIn(0,durationMs),resumeRepeat=false)
+}
+
+private fun ArchiveActivity.beginPlaybackSeek(target:Int,resumeRepeat:Boolean){
+    val p=player?:return
+    if(playbackSeeking)return
+    try{
+        playbackSeeking=true
+        playbackSeekIssued=SystemClock.elapsedRealtime()
+        playbackResumeAfterSeek=resumeRepeat
+        p.seekTo(target.toLong(),MediaPlayer.SEEK_CLOSEST)
+        positionMs=target
+    }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
+}
+
+internal fun ArchiveActivity.cancelPlaybackRepeat(pause:Boolean=false){
+    playbackRepeat=null;playbackResumeAfterSeek=false
+    if(pause){
+        runCatching{player?.takeIf{ready&&it.isPlaying}?.pause()}
+        playing=false
+    }
+}
+
+internal fun ArchiveActivity.selectPlaybackRepeat(record:ArchiveRecording,index:Int,segment:TranscriptSegment){
+    if(busy||!ready||!resumed||playbackSeeking||archive?.isAuthorized()!=true||!callsPermitArchive()||
+        playingRecord?.id!=record.id||selectedTranscript?.first?.id!=record.id||
+        selectedTranscript?.second?.segments?.getOrNull(index)!=segment)return
+    val current=playbackRepeat
+    val next=PlaybackRepeat.from(record.id,index,segment,durationMs.toLong())?:return
+    if(current==next){cancelPlaybackRepeat();return}
+    val wasPlaying=playing
+    playbackRepeat=next
+    restartPlaybackRepeat(wasPlaying)
+}
+
+private fun ArchiveActivity.restartPlaybackRepeat(resume:Boolean){
+    val loop=playbackRepeat?:return
+    val p=player?:return
+    if(!ready||!resumed||playbackSeeking||archive?.isAuthorized()!=true||!callsPermitArchive()||
+        playingRecord?.id!=loop.recordingId){
+        cancelPlaybackRepeat(pause=true);return
+    }
+    try{
+        if(p.isPlaying)p.pause()
+        playing=false
+        beginPlaybackSeek(loop.startMs.toInt(),resume)
+    }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
+}
+
+internal fun ArchiveActivity.pollPlayback(){
+    val p=player?:return
+    if(archive?.isAuthorized()!=true||!callsPermitArchive()){closePlayer();return}
+    if(playbackSeeking){
+        if(SystemClock.elapsedRealtime()-playbackSeekIssued>5000L){
+            closePlayer();status=R.string.archive_playback_error
+        }
+        return
+    }
+    try{
+        positionMs=p.currentPosition.coerceIn(0,durationMs)
+        playing=p.isPlaying
+        val loop=playbackRepeat
+        if(loop!=null&&playing&&loop.boundaryReached(positionMs.toLong())){
+            if(resumed)restartPlaybackRepeat(resume=true)else cancelPlaybackRepeat(pause=true)
+        }
+    }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
 }
 
 internal fun ArchiveActivity.nextSpeed() {
     val p = player ?: return
-    if (!ready || !playing || archive?.isAuthorized() != true) return
+    if (!ready || !playing || playbackSeeking || !resumed || !callsPermitArchive() || archive?.isAuthorized() != true) return
     val options = listOf(0.5f,1f,1.25f,1.5f,2f,3f)
     val next = options[(options.indexOf(speed)+1)%options.size]
     try { p.playbackParams = p.playbackParams.setSpeed(next); speed = next }

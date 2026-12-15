@@ -15,3 +15,5 @@ Baseline: working M123 5c6ed68, full CI 49567395170 SUCCESS; M124 4d84e75, CI 49
 Explicitly deferred by approved TZ: translation beyond first-release language scope, special DPKS integration, desktop/sync, RuStore adaptation until full stable release. Do not treat those as first-release blockers. Do not publish a release or advance main merely because build CI is green.
 
 Next targeted block: verify and close UX-02 synchronized transcript navigation / repeat-segment behavior; keep physical QA gates explicit. Continue checking exact commit CI and parallel branches before integration.
+
+M126: implemented current excerpt highlight, optional follow and repeat interval after player preparation. Device timing/seek/focus acceptance remains pending; not sample-accurate. Continue waveform/bookmarks/selected-range export review.
