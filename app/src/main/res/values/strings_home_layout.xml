@@ -155,4 +155,9 @@
     <string name="home_recording_tags">Tags, one per line</string>
     <string name="home_recording_labels_hint">Private user-defined labels; they do not rename the source file. Up to 12 tags. Duplicate normalized tags are rejected.</string>
     <string name="home_recording_labels_delete">Remove saved title and tags? Audio and transcript will remain unchanged.</string>
+    <string name="home_recording_suggest">Suggest from transcript</string>
+    <string name="home_recording_suggest_failed">Could not read the current transcript. Try again.</string>
+    <string name="home_recording_suggest_empty">No suitable words found in the scanned transcript, or no transcript is available.</string>
+    <string name="home_recording_suggest_hint">Local word candidates, not an AI summary. Review before saving. Only the scanned portion is considered.</string>
+    <string name="home_recording_suggest_apply">Replace draft with candidates</string>
 </resources>

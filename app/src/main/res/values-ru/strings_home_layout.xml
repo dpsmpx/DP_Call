@@ -155,4 +155,9 @@
     <string name="home_recording_tags">Теги, по одному на строку</string>
     <string name="home_recording_labels_hint">Приватные пользовательские метки; исходный файл не переименовывается. До 12 тегов. Повторяющиеся нормализованные теги отклоняются.</string>
     <string name="home_recording_labels_delete">Удалить сохранённое название и теги? Аудио и расшифровка останутся без изменений.</string>
+    <string name="home_recording_suggest">Предложить по расшифровке</string>
+    <string name="home_recording_suggest_failed">Не удалось прочитать текущую расшифровку. Повторите попытку.</string>
+    <string name="home_recording_suggest_empty">В просмотренной части нет подходящих слов или расшифровка отсутствует.</string>
+    <string name="home_recording_suggest_hint">Локально выбранные слова, не резюме ИИ. Проверьте перед сохранением. Учитывается только просмотренная часть.</string>
+    <string name="home_recording_suggest_apply">Заменить черновик предложенными словами</string>
 </resources>

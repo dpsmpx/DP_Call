@@ -132,6 +132,12 @@ class AuthorizedArchive(
         val check=archiveCancellationCheck(::guard,cancelled,"Recording labels cancelled")
         return store.updateRecordingLabel(record,expected,draft,check).also{check()}
     }
+    fun suggestRecordingLabel(record:ArchiveRecording,cancelled:()->Boolean={false}):RecordingLabelDraft?{
+        val check=archiveCancellationCheck(::guard,cancelled,"Recording label suggestion cancelled")
+        require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
+        val current=store.readTranscript(record.id,check)?:return null
+        return RecordingLabelSuggestions.suggest(current.segments.asSequence().map{it.text},check).also{check()}
+    }
     fun recordingLabels(cancelled:()->Boolean={false}):List<RecordingLabel>{
         val check=archiveCancellationCheck(::guard,cancelled,"Recording labels cancelled")
         return RecordingLabels.current(store.readRecordingLabels(check),store.inspectCatalog(check).records,check)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.closeRecordingLabel(){
     recordingLabelTarget=null;recordingLabelValue=null;recordingLabelLoaded=false;recordingLabelFailed=false
+    clearRecordingLabelSuggestion()
 }
 internal fun ArchiveActivity.clearRecordingLabelState(){
     closeRecordingLabel();recordingLabelIndex=null;recordingLabelIndexFailed=false
@@ -29,6 +30,7 @@ private fun ArchiveActivity.recordingLabelWork(record:ArchiveRecording,mutation:
     if(busy||!resumed||recordingLabelTarget!=record||!active.isAuthorized()||!callsPermitArchive()||
         rows.singleOrNull{it.id==record.id}!=record)return
     val stamp=generation
+    clearRecordingLabelSuggestion()
     busy=true;analysisRunning=true;recordingLabelLoaded=false;recordingLabelFailed=false;recordingLabelValue=null
     if(mutation)recordingLabelIndex=null
     operation=lifecycleScope.launch{
@@ -60,6 +62,32 @@ internal fun ArchiveActivity.loadRecordingLabels(){
             if(stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive())recordingLabelIndex=result
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation&&resumed)recordingLabelIndexFailed=true}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+    }
+}
+
+private fun ArchiveActivity.clearRecordingLabelSuggestion(){
+    recordingLabelSuggestion=null;recordingLabelSuggestionFinished=false;recordingLabelSuggestionFailed=false
+}
+internal fun ArchiveActivity.suggestRecordingLabel(record:ArchiveRecording){
+    val active=archive?:return
+    if(busy||!resumed||!recordingLabelLoaded||recordingLabelTarget!=record||!active.isAuthorized()||
+        !callsPermitArchive()||rows.singleOrNull{it.id==record.id}!=record)return
+    val stamp=generation
+    clearRecordingLabelSuggestion()
+    busy=true;analysisRunning=true
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        fun current()=stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive()&&recordingLabelTarget==record
+        try{
+            val result=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.suggestRecordingLabel(record){!job.isActive||!callsPermitArchive()}
+            }}
+            if(current()){
+                recordingLabelSuggestion=result;recordingLabelSuggestionFinished=true
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(current())recordingLabelSuggestionFailed=true}
         finally{if(stamp==generation){busy=false;analysisRunning=false}}
     }
 }

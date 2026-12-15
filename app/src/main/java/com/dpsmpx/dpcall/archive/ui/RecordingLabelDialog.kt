@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.archive.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,14 +13,15 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 
 @Composable internal fun RecordingLabelDialog(record:ArchiveRecording,value:RecordingLabel?,loaded:Boolean,busy:Boolean,
-    failed:Boolean,onReload:()->Unit,onSave:(RecordingLabel?,RecordingLabelDraft?)->Unit,onDismiss:()->Unit){
+    failed:Boolean,suggestion:RecordingLabelDraft?,suggestionFinished:Boolean,suggestionFailed:Boolean,
+    onSuggest:()->Unit,onReload:()->Unit,onSave:(RecordingLabel?,RecordingLabelDraft?)->Unit,onDismiss:()->Unit){
     var title by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.title.orEmpty())}
     var tagText by remember(record.id,value?.revision,loaded){mutableStateOf(value?.draft?.tags?.joinToString("\n").orEmpty())}
     var deleting by remember(record.id,value?.revision){mutableStateOf(false)}
     val tags=tagText.lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toList()
     val valid=RecordingLabels.validDraft(title,tags)
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_recording_labels))},
-        text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(record.displayName,style=MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.home_recording_labels_hint),style=MaterialTheme.typography.bodySmall)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -29,6 +32,17 @@ import com.dpsmpx.dpcall.archive.*
                     label={Text(stringResource(R.string.home_recording_title))})
                 OutlinedTextField(tagText,{tagText=it.take(RecordingLabels.MAX_TAGS*(RecordingLabels.MAX_TAG_BYTES+1))},
                     enabled=!busy,minLines=2,maxLines=5,label={Text(stringResource(R.string.home_recording_tags))})
+                TextButton(enabled=!busy,onClick=onSuggest){Text(stringResource(R.string.home_recording_suggest))}
+                if(suggestionFailed)Text(stringResource(R.string.home_recording_suggest_failed),color=MaterialTheme.colorScheme.error)
+                if(suggestionFinished&&suggestion==null)Text(stringResource(R.string.home_recording_suggest_empty))
+                if(suggestion!=null){
+                    Text(stringResource(R.string.home_recording_suggest_hint),style=MaterialTheme.typography.bodySmall)
+                    if(suggestion.title.isNotBlank())Text(suggestion.title)
+                    if(suggestion.tags.isNotEmpty())Text(suggestion.tags.joinToString(", "))
+                    TextButton(enabled=!busy,onClick={title=suggestion.title;tagText=suggestion.tags.joinToString("\n")}){
+                        Text(stringResource(R.string.home_recording_suggest_apply))
+                    }
+                }
                 if(value!=null)TextButton(enabled=!busy,onClick={deleting=true}){
                     Text(stringResource(R.string.home_saved_templates_delete))
                 }
