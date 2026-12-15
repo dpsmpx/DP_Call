@@ -91,3 +91,30 @@ internal fun ArchiveActivity.suggestRecordingLabel(record:ArchiveRecording){
         finally{if(stamp==generation){busy=false;analysisRunning=false}}
     }
 }
+
+internal fun ArchiveActivity.openRecordingLabelSource(record:ArchiveRecording,source:NoteEvidence){
+    val active=archive?:return
+    val report=recordingLabelSuggestion?:return
+    if(busy||!resumed||recordingLabelTarget!=record||!recordingLabelLoaded||!report.contains(source)||
+        !active.isAuthorized()||!callsPermitArchive()||rows.singleOrNull{it.id==record.id}!=record)return
+    val stamp=generation
+    busy=true;analysisRunning=true
+    operation=lifecycleScope.launch{
+        val job=currentCoroutineContext().job
+        fun current()=stamp==generation&&resumed&&active.isAuthorized()&&callsPermitArchive()&&
+            recordingLabelTarget==record&&recordingLabelSuggestion===report
+        var valid=false
+        try{
+            valid=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                active.currentRecordingLabelSource(record,source){!job.isActive||!callsPermitArchive()}
+            }}
+            if(!valid&&current()){clearRecordingLabelSuggestion();recordingLabelSuggestionFailed=true}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(current()){clearRecordingLabelSuggestion();recordingLabelSuggestionFailed=true}}
+        finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        if(valid&&current()){
+            closeRecordingLabel()
+            playAt(record,source.startMs)
+        }
+    }
+}
