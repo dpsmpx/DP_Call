@@ -150,7 +150,9 @@ import kotlinx.coroutines.sync.withLock
                 playingRecord?.let { record ->
                     ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,playbackSeeking,playbackRepeat!=null,
                         onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,
-                        onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer)
+                        onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer,
+                        skipSilence=playbackSkipSilence,canSkipSilence=!playbackSilence?.intervals.isNullOrEmpty()&&playbackRepeat==null&&!busy,
+                        onSkipSilence=::setPlaybackSilence)
                     TextButton(enabled=ready&&!busy&&!playbackSeeking,onClick={openAudioNavigation(record)}){
                         Text(stringResource(R.string.home_audio_navigation))
                     }
@@ -159,7 +161,9 @@ import kotlinx.coroutines.sync.withLock
                         onReload={reloadAudioBookmarks(record)},onWaveform={loadAudioWaveform(record)},
                         onSave={expected,draft->saveAudioBookmark(record,expected,draft)},
                         onSeek={ms->clearAudioNavigation();seekPlayback(ms)},
-                        onExport={range,format->chooseRangeExport(record,range,format)},onDismiss=::clearAudioNavigation)
+                        onExport={range,format->chooseRangeExport(record,range,format)},onDismiss=::clearAudioNavigation,
+                        silence=playbackSilence,silenceFailed=playbackSilenceFailed,
+                        onSilence={loadPlaybackSilence(record)})
                 }
                 val editor = privateEditor ?: taskProposal?.let { proposal ->
                     PrivateEditorRequest(Task(proposal.id.toString(),proposal.title,proposal.note),proposal.kind,proposal=proposal)

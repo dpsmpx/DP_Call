@@ -25,3 +25,5 @@ M128: bounded device-decoded PCM waveform with observed-bin coverage implemented
 M129: selected-range export implemented for PCM16 WAV and wholly contained transcript cues; compressed audio excerpt export and physical SAF/seek acceptance remain pending.
 
 M130: compressed audio range export via bounded device decoder and offline About inventory; actual codec compatibility, native license completeness and physical acceptance remain release gates.
+
+M131: explicit conservative digital-silence skip; physical playback timing and decoder coverage still require QA. M130 script executable mode repaired, full CI pending.

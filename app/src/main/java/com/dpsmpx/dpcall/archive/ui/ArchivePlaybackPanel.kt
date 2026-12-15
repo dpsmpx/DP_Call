@@ -14,7 +14,8 @@ import com.dpsmpx.dpcall.archive.ArchiveRecording
 @Composable
 internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:Boolean,
     positionMs:Int,durationMs:Int,speed:Float,seeking:Boolean,repeatActive:Boolean,onToggle:()->Unit,onSeek:(Int)->Unit,
-    onSpeed:()->Unit,onCancelRepeat:()->Unit,onClose:()->Unit){
+    onSpeed:()->Unit,onCancelRepeat:()->Unit,onClose:()->Unit,
+    skipSilence:Boolean,canSkipSilence:Boolean,onSkipSilence:(Boolean)->Unit){
     Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
     else {
@@ -30,6 +31,10 @@ internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:
             TextButton(enabled=!seeking,onClick = { onSeek((positionMs.toLong()+15_000L).coerceAtMost(durationMs.toLong()).toInt()) }) { Text("+15s") }
             TextButton(onClick = onSpeed, enabled = playing&&!seeking) { Text("${speed}×") }
         }
+    }
+    if(ready&&canSkipSilence)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+        Checkbox(checked=skipSilence,enabled=!seeking||skipSilence,onCheckedChange=onSkipSilence)
+        Text(stringResource(R.string.home_skip_digital_silence),style=MaterialTheme.typography.bodySmall)
     }
     if(repeatActive)TextButton(onClick=onCancelRepeat){Text(stringResource(R.string.home_playback_repeat_stop))}
     TextButton(onClick = onClose) { Text(stringResource(R.string.archive_stop_playback)) }

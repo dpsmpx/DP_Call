@@ -68,6 +68,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.closePlayer() {
     clearAudioNavigation()
+    clearPlaybackSilence()
     val old = player
     player = null
     runCatching { old?.release() }
@@ -96,6 +97,7 @@ private fun ArchiveActivity.requestPlaybackFocus(): Boolean {
         .setOnAudioFocusChangeListener { change ->
             if (change < 0&&player===owner) {
                 cancelPlaybackRepeat(pause=true)
+                disablePlaybackSilence()
                 val lost=focus
                 focus=null
                 lost?.let{runCatching{audioManager.abandonAudioFocusRequest(it)}}
@@ -142,7 +144,13 @@ internal fun ArchiveActivity.openPlayback(record: ArchiveRecording, startAtMs: L
                         val resume=playbackResumeAfterSeek
                         playbackResumeAfterSeek=false
                         val loop=playbackRepeat
-                        if(loop!=null&&!loop.contains(positionMs.toLong())){
+                        val skipped=playbackSilenceTarget
+                        playbackSilenceTarget=null
+                        if(skipped!=null&&!skipped.accepts(positionMs.toLong())){
+                            disablePlaybackSilence()
+                            cancelPlaybackRepeat(pause=true)
+                            status=R.string.archive_playback_error
+                        }else if(loop!=null&&!loop.contains(positionMs.toLong())){
                             cancelPlaybackRepeat(pause=true)
                             status=R.string.archive_playback_error
                         }else if(resume&&resumed&&active.isAuthorized()&&callsPermitArchive()&&focus!=null){
@@ -198,6 +206,7 @@ internal fun ArchiveActivity.togglePlayback() {
 internal fun ArchiveActivity.seekPlayback(target: Int) {
     if(!ready||!resumed||!callsPermitArchive()||playbackSeeking||archive?.isAuthorized()!=true)return
     cancelPlaybackRepeat()
+    disablePlaybackSilence()
     beginPlaybackSeek(target.coerceIn(0,durationMs),resumeRepeat=false)
 }
 
@@ -228,6 +237,7 @@ internal fun ArchiveActivity.selectPlaybackRepeat(record:ArchiveRecording,index:
     val current=playbackRepeat
     val next=PlaybackRepeat.from(record.id,index,segment,durationMs.toLong())?:return
     if(current==next){cancelPlaybackRepeat();return}
+    disablePlaybackSilence()
     val wasPlaying=playing
     playbackRepeat=next
     restartPlaybackRepeat(wasPlaying)
@@ -262,8 +272,34 @@ internal fun ArchiveActivity.pollPlayback(){
         val loop=playbackRepeat
         if(loop!=null&&playing&&loop.boundaryReached(positionMs.toLong())){
             if(resumed)restartPlaybackRepeat(resume=true)else cancelPlaybackRepeat(pause=true)
+        }else if(loop==null&&playing&&resumed&&playbackSkipSilence&&focus!=null){
+            val skip=playbackSilence?.seekAt(positionMs.toLong())
+            if(skip!=null){
+                p.pause();playing=false
+                playbackSilenceTarget=skip
+                beginPlaybackSeek(skip.targetMs.toInt(),resumeRepeat=true)
+            }
         }
     }catch(_:Exception){closePlayer();status=R.string.archive_playback_error}
+}
+
+internal fun ArchiveActivity.disablePlaybackSilence(){
+    playbackSkipSilence=false
+    if(playbackSilenceTarget!=null){
+        playbackSilenceTarget=null
+        playbackResumeAfterSeek=false
+    }
+}
+internal fun ArchiveActivity.clearPlaybackSilence(){
+    disablePlaybackSilence()
+    playbackSilence=null
+    playbackSilenceFailed=false
+}
+internal fun ArchiveActivity.setPlaybackSilence(enabled:Boolean){
+    if(!enabled){disablePlaybackSilence();return}
+    if(!ready||!resumed||busy||playbackSeeking||playbackRepeat!=null||
+        archive?.isAuthorized()!=true||!callsPermitArchive()||playbackSilence?.intervals.isNullOrEmpty())return
+    playbackSkipSilence=true
 }
 
 internal fun ArchiveActivity.nextSpeed() {
