@@ -114,6 +114,7 @@ import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.archive.ContactDirectorySearch
+import com.dpsmpx.dpcall.archive.ContactCardSnapshot
 import com.dpsmpx.dpcall.archive.HomeTab
 import com.dpsmpx.dpcall.archive.HomeBlock
 import com.dpsmpx.dpcall.archive.RecentHistoryFilter
@@ -195,6 +196,18 @@ fun HomeScreen(
     val combined=projection?.combined.orEmpty()
     val linkScope=rememberCoroutineScope()
     var routeContact by remember { mutableStateOf<Contact?>(null) }
+    var contactDetails by remember{mutableStateOf<ContactCardSnapshot?>(null)}
+    fun detailsUnavailable(){Toast.makeText(context,R.string.home_contact_details_unavailable,Toast.LENGTH_SHORT).show()}
+    fun openPeerDetails(contact:Contact){
+        val peer=DirectoryPeer(PhonePeerLink(contact.code,contact.createdAt),contact.name)
+        contactDetails=if(phoneDirectory?.isSuccess==true)ContactCardSnapshot.forPeer(peer,peerEntries,phoneRows)else null
+        if(contactDetails==null)detailsUnavailable()
+    }
+    fun openPhoneDetails(group:PhoneContactImport.Group){
+        contactDetails=if(phoneDirectory?.isSuccess==true)ContactCardSnapshot.forGroup(group.key,phoneRows)
+            ?.takeIf{card->group.rows.all{it in card.rows}}else null
+        if(contactDetails==null)detailsUnavailable()
+    }
     var directSimRow by remember { mutableStateOf<PhoneContactCandidate?>(null) }
     var linkRow by remember{mutableStateOf<PhoneContactCandidate?>(null)}
     var linkBusy by remember{mutableStateOf(false)}
@@ -408,6 +421,7 @@ item(key = "own-code") {
                                     onFilter={directoryFilter=it},onCall=onCall,onCombinedCall={routeContact=it},
                                     onRename={contactToRename=it},onDelete={contactToDelete=it},
                                     onDialPhone=::dialPhone,onEditLink=::editLink,onHistory=::contactHistory,
+                                    onPeerDetails=::openPeerDetails,onPhoneDetails=::openPhoneDetails,
                                     onAdd={viewModel.openAddDialog()},onInvite={showInvite=true})
                             }
                         }
@@ -424,7 +438,39 @@ item(key = "own-code") {
     val reverseOffer by com.dpsmpx.dpcall.telephony.SimFallbackBridge.offer.collectAsStateWithLifecycle()
     AutomaticReverseCountdown(reverseOffer,canStartPeer=canStartPeer,allow=onboardingShown&&!showHelp&&!showSettings&&!showQr&&!showInvite&&
         !showVendorSetup&&!showConnectionCheck&&!showCarrier&&!roomActive&&!state.showAddDialog&&!state.showIncomingDialog&&
-        routeContact==null&&directSimRow==null&&linkRow==null&&contactToDelete==null&&contactToRename==null&&clearLogSnapshot==null)
+        routeContact==null&&directSimRow==null&&linkRow==null&&contactToDelete==null&&contactToRename==null&&clearLogSnapshot==null&&contactDetails==null)
+    contactDetails?.let{card->
+        val current=remember(card,peerEntries,phoneDirectory){
+            phoneDirectory?.isSuccess==true&&card.matches(peerEntries,phoneRows)
+        }
+        fun act(action:()->Unit){
+            val livePeers=viewModel.uiState.value.contacts.map{DirectoryPeer(PhonePeerLink(it.code,it.createdAt),it.name)}
+            if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)||phoneDirectory?.isSuccess!=true||
+                !card.matches(livePeers,phoneRows)){
+                contactDetails=null;detailsUnavailable();return
+            }
+            contactDetails=null
+            action()
+        }
+        ContactDetailsDialog(card,current,liveCall.state==CallState.IDLE,
+            onPeerCall={act{
+                val peer=card.peer
+                val contact=viewModel.uiState.value.contacts.singleOrNull{
+                    peer!=null&&peer.identity==PhonePeerLink(it.code,it.createdAt)&&peer.name==it.name
+                }
+                if(contact!=null)routeContact=contact else detailsUnavailable()
+            }},onDial={row->act{dialPhone(row)}},
+            onHistory={act{contactHistory(card.peer?.identity?.code,card.rows.map{it.number})}},
+            onNumberHistory={row->act{contactHistory(null,listOf(row.number))}},
+            onLink={row->act{editLink(row)}},
+            onFavorite={row->act{
+                linkScope.launch{
+                    try{phoneRepository.updateShortcut(row,!row.favorite,row.speedSlot)}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){detailsUnavailable()}
+                }
+            }},onDismiss={contactDetails=null})
+    }
     routeContact?.let { contact ->
         ContactRouteDialog(contact, phoneRows, phoneRepository, latestContacts = { viewModel.uiState.value.contacts },
             onP2p = onRoutedCall, onDismiss = { routeContact = null },canStartPeer=canStartPeer)

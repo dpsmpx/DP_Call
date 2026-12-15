@@ -15,10 +15,11 @@ import com.dpsmpx.dpcall.archive.PhoneContactCandidate
 @Composable
 internal fun DirectoryPhoneCard(group:PhoneContactImport.Group,enabled:Boolean,
     onLink:(PhoneContactCandidate)->Unit,onDial:(PhoneContactCandidate)->Unit,
-    onHistory:(PhoneContactCandidate)->Unit,onGroupHistory:()->Unit){
+    onHistory:(PhoneContactCandidate)->Unit,onGroupHistory:()->Unit,onDetails:(()->Unit)?=null){
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
+            if(onDetails!=null)TextButton(onClick=onDetails){Text(stringResource(R.string.home_contact_details))}
             if(group.rows.size>1)TextButton(onClick=onGroupHistory){Text(stringResource(R.string.contact_history_title))}
             for(row in group.rows)DirectoryPhoneRow(row,enabled,onDial,onLink,onHistory)
         }

@@ -52,4 +52,13 @@
     <string name="home_layout_sections">Sections</string>
     <string name="home_layout_sections_missed">Missed: %1$d</string>
     <string name="home_layout_current_section">Current</string>
+    <string name="home_contact_details">Contact details</string>
+    <string name="home_contact_details_unavailable">Contact changed or directory unavailable. Reopen the contact.</string>
+    <string name="home_contact_details_numbers">Phone numbers: %1$d</string>
+    <string name="home_contact_details_linked">Explicit DP Call association</string>
+    <string name="home_contact_details_speed">Speed dial: %1$d</string>
+    <string name="home_contact_details_add_favorite">Add number to favorites</string>
+    <string name="home_contact_details_remove_favorite">Remove number from favorites</string>
+    <string name="home_contact_details_peer_call">Choose call route</string>
+    <string name="home_contact_details_all_history">Open contact history (protected)</string>
 </resources>

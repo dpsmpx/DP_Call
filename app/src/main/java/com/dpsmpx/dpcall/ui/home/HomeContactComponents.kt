@@ -207,7 +207,7 @@ internal fun shareAppLink(context: Context) {
 internal fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
     linkedRows:List<PhoneContactCandidate> = emptyList(),phoneEnabled:Boolean=false,
     onDialPhone:(PhoneContactCandidate)->Unit={},onLink:(PhoneContactCandidate)->Unit={},
-    onHistory:()->Unit={},onPhoneHistory:(PhoneContactCandidate)->Unit={}) {
+    onHistory:()->Unit={},onPhoneHistory:(PhoneContactCandidate)->Unit={},onDetails:(()->Unit)?=null) {
     var menuOpen by remember { mutableStateOf(false) }
     val legacy = !CodeValidator.isValid(contact.code)
     Card(
@@ -260,6 +260,8 @@ internal fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> U
                     Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if(onDetails!=null)DropdownMenuItem(text={Text(stringResource(R.string.home_contact_details))},
+                        onClick={menuOpen=false;onDetails()})
                     DropdownMenuItem(text={Text(stringResource(R.string.contact_history_title))},onClick={menuOpen=false;onHistory()})
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename)) },

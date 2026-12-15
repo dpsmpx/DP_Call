@@ -139,7 +139,8 @@ internal fun LazyListScope.homeDirectoryItems(
     phoneEnabled: Boolean, onQuery: (String) -> Unit, onFilter: (ContactDirectorySearch.Filter) -> Unit,
     onCall: (Contact) -> Unit, onCombinedCall: (Contact) -> Unit, onRename: (Contact) -> Unit, onDelete: (Contact) -> Unit,
     onDialPhone: (PhoneContactCandidate) -> Unit, onEditLink: (PhoneContactCandidate) -> Unit,
-    onHistory: (String?, List<String>) -> Unit, onAdd: () -> Unit, onInvite: () -> Unit
+    onHistory: (String?, List<String>) -> Unit, onPeerDetails:(Contact)->Unit,
+    onPhoneDetails:(PhoneContactImport.Group)->Unit,onAdd: () -> Unit, onInvite: () -> Unit
 ) {
     item(key = "directory-search") {
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -170,7 +171,7 @@ internal fun LazyListScope.homeDirectoryItems(
             onRename={onRename(contact)},onDelete={onDelete(contact)},
             linkedRows=entry.rows,phoneEnabled=phoneEnabled,
             onDialPhone=onDialPhone,onLink=onEditLink,
-            onHistory={onHistory(contact.code,entry.rows.map{it.number})},
+            onHistory={onHistory(contact.code,entry.rows.map{it.number})},onDetails={onPeerDetails(contact)},
             onPhoneHistory={onHistory(null,listOf(it.number))})
     }
     if(shownPeers.isNotEmpty()) item(key="directory-p2p-heading"){
@@ -182,7 +183,7 @@ internal fun LazyListScope.homeDirectoryItems(
             onCall = { onCombinedCall(contact) },
             onRename = { onRename(contact) },
             onDelete = { onDelete(contact) },
-            onHistory = { onHistory(contact.code,emptyList()) }
+            onHistory = { onHistory(contact.code,emptyList()) },onDetails={onPeerDetails(contact)}
         )
     }
     if(shownPhones.isNotEmpty()) item(key="directory-phone-heading"){
@@ -191,7 +192,7 @@ internal fun LazyListScope.homeDirectoryItems(
     items(shownPhones,key={"phone-${it.key}"}) { group ->
         DirectoryPhoneCard(group,phoneEnabled,onLink=onEditLink,onDial=onDialPhone,
             onHistory={onHistory(null,listOf(it.number))},
-            onGroupHistory={onHistory(null,group.rows.map{it.number})})
+            onGroupHistory={onHistory(null,group.rows.map{it.number})},onDetails={onPhoneDetails(group)})
     }
     if(shownPeers.isEmpty() && shownPhones.isEmpty() && combined.isEmpty()){
         item(key="empty"){

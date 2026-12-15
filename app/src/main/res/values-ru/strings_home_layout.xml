@@ -52,4 +52,13 @@
     <string name="home_layout_sections">Разделы</string>
     <string name="home_layout_sections_missed">Пропущенные: %1$d</string>
     <string name="home_layout_current_section">Текущий</string>
+    <string name="home_contact_details">Карточка контакта</string>
+    <string name="home_contact_details_unavailable">Контакт изменился или справочник недоступен. Откройте контакт повторно.</string>
+    <string name="home_contact_details_numbers">Телефонные номера: %1$d</string>
+    <string name="home_contact_details_linked">Явная связь с DP Call</string>
+    <string name="home_contact_details_speed">Быстрый набор: %1$d</string>
+    <string name="home_contact_details_add_favorite">Добавить номер в избранное</string>
+    <string name="home_contact_details_remove_favorite">Убрать номер из избранного</string>
+    <string name="home_contact_details_peer_call">Выбрать способ звонка</string>
+    <string name="home_contact_details_all_history">Открыть историю контакта (защищённую)</string>
 </resources>
