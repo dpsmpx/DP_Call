@@ -22,6 +22,7 @@ def fixture(capable=False,debug=False):
         add("activity",name)
     add("service",".call.CallService",foregroundServiceType="microphone|phoneCall")
     add("service",".call.ListenService",foregroundServiceType="remoteMessaging")
+    add("service","org.torproject.jni.TorService",exported="false",foregroundServiceType="remoteMessaging")
     add("receiver",".telephony.ManagedCallActionReceiver",exported="false")
     dial=add("activity",".telephony.DialEntryActivity",exported="true" if capable else "false")
     if capable:
@@ -41,6 +42,14 @@ def fixture(capable=False,debug=False):
     return root
 
 class ManifestTests(unittest.TestCase):
+    def test_private_tor_service_required(self):
+        root=fixture(True)
+        app=root.find("application")
+        tor=next(s for s in app.findall("service") if s.get(A+"name")=="org.torproject.jni.TorService")
+        tor.set(A+"exported","true")
+        with self.assertRaises(ValueError):contract.check(root,False,True)
+        app.remove(tor)
+        with self.assertRaises(ValueError):contract.check(root,False,True)
     def test_release_candidate(self):contract.check(fixture(True),False,True)
     def test_debug_candidate(self):contract.check(fixture(True,True),True)
     def test_legacy_isolation(self):contract.check(fixture(),False)

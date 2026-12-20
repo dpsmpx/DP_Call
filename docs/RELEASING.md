@@ -2,15 +2,20 @@
 
 ## Как устроена сборка
 
-Workflow `.github/workflows/build.yml` запускается при каждом push в `main` (и вручную
-кнопкой **Run workflow**):
+В M140 основной процесс `.github/workflows/build.yml` собирает один APK со встроенным Tor.
+Тесты и Lint запускаются для единого приложения. Для сборки выпуска используется
+`:app:assembleRelease`. Только запуск на `main` для выпуска может публиковать файлы.
 
-1. модульные тесты обеих сборок;
-2. релизная сборка `assembleRelease` — обычная (`standard`) и с Tor (`tor`);
-3. публикация APK и `SHA256SUMS.txt` в GitHub Releases.
+При ручном запуске выберите одну цель `target`.
 
-Сборки отличаются только встроенным Tor; идентификатор приложения, версия и подпись у них
-общие, поэтому одна ставится поверх другой.
+| Цель | Артефакт |
+|---|---|
+| `release` | DP Call с Tor, для выпуска действуют правила подписи ниже |
+| `dialer-debug` | Отладочная проверка роли звонилки |
+| `llm-qa` | Изолированный тестовый стенд локальной модели |
+| `llm-integrated` | Проверка локальной модели в DP Call |
+
+Три отладочных сценария выполняются отдельно, публикация в них отключена.
 
 Тег и тип релиза определяются по `versionName` в `app/build.gradle.kts`:
 
@@ -32,21 +37,12 @@ Workflow `.github/workflows/build.yml` запускается при каждо�
    приложения узнают о нём сами в течение суток (`UpdateChecker`): сравнивают тег
    последнего выпуска со своей версией и предлагают скачать приложенный к нему APK.
 
-К обычному выпуску прикладываются четыре APK:
-
-| Файл | Что это |
-|---|---|
-| `DP_Call-v<версия>.apk` | обычная сборка |
-| `DP_Call.apk` | она же с постоянным именем |
-| `DP_Call-Tor-v<версия>.apk` | сборка с Tor |
-| `DP_Call-Tor.apk` | она же с постоянным именем |
-
-Постоянные имена нужны для ссылок
-`https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk` (её рассылает
-кнопка «Пригласить») и `…/DP_Call-Tor.apk`. Не переименовывайте файлы: проверка
-обновлений в приложении выбирает APK своей сборки по началу имени (`DP_Call-v`,
-`DP_Call-Tor-v`). Постоянные копии к pre-release не прикладываются, чтобы ссылки не вели на
-непроверенную сборку.
+К выпуску прикладываются `DP_Call.apk`, `DP_Call-native-sources.tar.gz` и `SHA256SUMS.txt`.
+Постоянная ссылка для приглашений —
+`https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk`.
+В новых выпусках файл имеет одно и то же имя для всех пользователей.
+При обнаружении старого выпуска с двумя вариантами обновлятор предпочитает файл с Tor.
+Старые версии приложения, ожидающие номер в имени APK, откроют страницу нового выпуска.
 
 Чтобы обновление установилось поверх старой версии, выпуск должен быть подписан тем же
 ключом и иметь больший `versionCode`. Pre-release приложение не предлагает.
@@ -113,7 +109,7 @@ keytool -list -v -keystore dppass-dev.p12 -storetype PKCS12 | grep -E "Alias|SHA
 они по-прежнему доставляют вызовы:
 
 ```bash
-DPCALL_LIVE_RELAYS=1 ./gradlew testStandardDebugUnitTest --tests '*Live*' -i | grep LIVE
+DPCALL_LIVE_RELAYS=1 ./gradlew :app:testDebugUnitTest --tests '*Live*' -i | grep LIVE
 ```
 
 ## Минификация
@@ -137,36 +133,28 @@ DPCALL_LIVE_RELAYS=1 ./gradlew testStandardDebugUnitTest --tests '*Live*' -i | g
 
 ## Tor
 
-Сборка `tor` берёт из `info.guardianproject:tor-android` только нативную `libtor.so`
+DP Call берёт из `info.guardianproject:tor-android` только нативную `libtor.so`
 (задача `extractTorNative`), а Java-обёртку `org.torproject.jni.TorService` — исходником из
-sources jar той же версии (`app/src/tor/java/org/torproject/jni/`, лицензия BSD-3 в
-`app/src/tor/TOR-ANDROID-LICENSE`). Классы из AAR не подходят: начиная с 0.4.9.11 они
+sources jar той же версии (`app/src/main/java/org/torproject/jni/`, лицензия BSD-3 в
+`app/src/main/TOR-ANDROID-LICENSE`). Классы из AAR не подходят: начиная с 0.4.9.11 они
 собраны под Java 24 и compileSdk 37, которые наш набор инструментов не принимает.
 
-Мосты: `com.netzarchitekten:IPtProxy` (Lyrebird и Snowflake, Go). Встроенные мосты —
-`app/src/tor/assets/builtin_bridges.txt`, из `projects/tor-expert-bundle/pt_config.json`
+Для мостов используется IPtProxy (Lyrebird и Snowflake, Go). Встроенные мосты —
+`app/src/main/assets/builtin_bridges.txt`, из `projects/tor-expert-bundle/pt_config.json`
 репозитория tor-browser-build; при выпуске стоит обновлять их из свежего Tor Browser.
-Сборка tor хранит нативные библиотеки сжатыми (`useLegacyPackaging`), иначе APK был бы
-около 85 МБ.
+Нативные библиотеки хранятся сжатыми (`useLegacyPackaging`).
 
 Обновление Tor: поменяйте `TOR_ANDROID_VERSION` в `app/build.gradle.kts`, замените
 `TorService.java` файлом из `tor-android-<версия>-sources.jar` (Maven Central) и версию в
-`org/torproject/jni/BuildConfig.java`. Затем соберите `assembleTorRelease` и проверьте на
+`org/torproject/jni/BuildConfig.java`. Затем соберите `:app:assembleRelease` и проверьте на
 телефоне, что плашка доходит до «На связи через Tor».
 
 ## Транспорт комнат (1.4.0+)
 
-Workflow выпускает только `DP_Call-v<версия>.apk` и `DP_Call-Tor-v<версия>.apk`
-с постоянными копиями `DP_Call.apk` и `DP_Call-Tor.apk`. Оба APK имеют прежние
-идентификатор и подпись, сохраняют код и контакты при обновлении и включают
-опциональные звонки через Телемост/VK. Новый отдельный flavor не создаётся.
-Архивные выпуски не переписываются.
-
-Go-модуль комнат и IPtProxy в Tor APK связаны в одну AAR, чтобы не дублировать
-`libgojni.so`/`go.Seq`. Пины и контрольные суммы — в `carrier/`, тесты обеих Go
-конфигураций и мостов запускаются до сборки. С релизом публикуется архив
-`DP_Call-native-sources.tar.gz` с соответствующими исходниками и зависимостями
-Tor-модуля. APK содержат лицензионные уведомления в assets/carrier-licenses.txt.
+Для комнат Телемоста/VK и мостов IPtProxy скрипт `carrier/build.sh` создаёт общую
+`carrier/mobile-tor.aar` с одной копией `libgojni.so` на архитектуру. Тесты с детектором
+гонок используют тот же набор зависимостей Go. Архив исходников содержит код
+использованных модулей. Лицензионные уведомления входят в `assets/carrier-licenses.txt`.
 
 Проверка правил RuStore: [RUSTORE_REVIEW.md](RUSTORE_REVIEW.md). Этот workflow
 публикует только на GitHub, не отправляет APK в RuStore и не подтверждает
@@ -177,10 +165,14 @@ Tor-модуля. APK содержат лицензионные уведомле
 Если APK не изменились, а архив соответствующих исходников требует дополнения,
 запустите `Repair release source archive` (`release-sources.yml`) в main, указав
 ID успешного `Build and release` для main и тег существующего выпуска. Workflow
-проверяет SHA256 всех артефактов, совпадение четырёх APK с уже опубликованными
-файлами и наличие исходников/лицензии мостов. Затем он заменяет только архив
+проверяет SHA256 всех артефактов, совпадение APK с опубликованными файлами
+(один в едином выпуске, четыре в старых) и наличие исходников/лицензии мостов. Затем он заменяет только архив
 исходников и SHA256SUMS и проверяет скачивание обоих файлов. Нужен стандартный
 токен Actions с contents:write; ключ подписи APK не используется.
 
 ## Интеграционная сборка PR
-PR #7 и другие PR собирают оба APK с публичным тестовым ключом, имена содержат `-pr.<номер>-build.<номер>`; стабильные дубликаты не создаются. Это артефакты Actions, не релиз и не обновление для production. `scripts/verify-integration-artifacts.sh` строго проверяет SHA256, успешное завершение apksigner, общий сертификат, package/version, ZIP CRC, обязательные ARM-библиотеки и архив исходников. JUnit XML и таблица результатов сохраняются рядом с HTML-отчетами. Нативная пересборка выполняется при отсутствии carrier cache; поколение integration2 введено для первого чистого контрольного прогона после пакета H.
+При проверке PR собирается один кандидат с `-PsystemDialer=true` и публичным тестовым ключом.
+Он доступен в артефактах Actions. Скрипт `scripts/verify-integration-artifacts.sh` проверяет
+количество APK, SHA256, подпись, пакет, версию, ZIP CRC, обязательные ARM-библиотеки,
+мосты, уведомления и архив исходников. JUnit XML и таблица результатов сохраняются
+рядом с HTML-отчётами. При отсутствии кэша нативный модуль пересобирается из исходников.

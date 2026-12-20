@@ -2,9 +2,11 @@
 
 Status: not performed. No production role activation. Build locally on the existing SDK:
 ```sh
-./gradlew :app:assembleStandardDebug -PexperimentalDialer
+./gradlew :app:assembleDebug
 ```
-Only this opted-in debug build (.debug application ID) receives the dial intent filters, BIND_INCALL_SERVICE-protected exported service and CALL_PHONE declaration. Normal debug/release remain handoff-only. Restore original default dialer before uninstalling or switching builds. Do not use on a daily/emergency phone.
+For an isolated CI build, select `dialer-debug` in the workflow. The debug application ID
+uses the .debug suffix. See [PRIMARY_DIALER.md](PRIMARY_DIALER.md) for role availability.
+Restore the original default dialer before uninstalling. Use a test device.
 
 Record exact commit, APK hash, Android/OEM version, carrier, SIM slot, VoLTE/WiFi, notification and fullscreen status. Use two consenting test devices; emergency routing via emulator/carrier-approved lab only, never place a real emergency call for testing.
 

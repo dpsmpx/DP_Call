@@ -38,7 +38,8 @@ class ApkSizeTest(unittest.TestCase):
         with self.assertRaises(ValueError):metrics.measure(self.apk)
     def test_checkout_and_device_status(self):
         self.write([("AndroidManifest.xml",b"x"),("classes.dex",b"x")])
-        result=metrics.report(self.apk,self.apk,"a"*40)
+        result=metrics.report(self.apk,"a"*40)
+        self.assertEqual(metrics.measure(self.apk),result["apk"])
         self.assertEqual("NOT_RUN",result["device_metrics"])
-        with self.assertRaises(ValueError):metrics.report(self.apk,self.apk,"main")
+        with self.assertRaises(ValueError):metrics.report(self.apk,"main")
 if __name__=="__main__":unittest.main()

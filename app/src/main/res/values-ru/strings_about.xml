@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about_title">О программе</string>
-    <string name="about_version">Версия %1$s · %2$s</string>
+    <string name="about_version">Версия %1$s · Встроенный Tor</string>
     <string name="about_developer">Разработчик: %1$s</string>
     <string name="about_description">DP Call объединяет звонки, контакты, историю вызовов, дополнительные P2P-звонки и комнаты, а также зашифрованный локальный архив с распознаванием речи, поиском по расшифровкам, заметками-кандидатами, задачами, воспроизведением и экспортом.</string>
     <string name="about_dialer_enabled">В сборке включены компоненты системной звонилки. Доступность записи SIM-звонков зависит от устройства.</string>

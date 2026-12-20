@@ -37,7 +37,7 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
             add(Notice(R.string.about_binary,"about/binary-notices.txt"))
             add(Notice(R.string.about_carrier,"carrier-licenses.txt"))
             add(Notice(R.string.about_webrtc,"about/getstream.txt"))
-            if(BuildConfig.TOR)add(Notice(R.string.about_tor,"about/tor-wrapper.txt"))
+            add(Notice(R.string.about_tor,"about/tor-wrapper.txt"))
             if(BuildConfig.EXPERIMENTAL_LLM)add(Notice(R.string.about_llama,"llama-LICENSE.txt"))
             add(Notice(R.string.about_project_license,"about/project-GPL-3.0.txt"))
             add(Notice(R.string.about_historical,"about/historical-MIT.txt"))
@@ -47,8 +47,7 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
         text={LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
             item{
                 Text("DP Call",style=MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.about_version,UpdateChecker.installedVersion(context),
-                    if(BuildConfig.TOR)"Tor" else "Standard"))
+                Text(stringResource(R.string.about_version,UpdateChecker.installedVersion(context)))
                 Text(stringResource(R.string.about_developer,"dpsmpx"))
                 Text(stringResource(R.string.about_description))
                 Text(stringResource(if(BuildConfig.EXPERIMENTAL_DIALER)R.string.about_dialer_enabled else R.string.about_dialer_disabled),

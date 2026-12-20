@@ -75,7 +75,7 @@ object RelaySignaling {
             try {
                 val keys = IdentityRepository(app).loadKeys()
                 val relays = AppSettings.get(app).relays.value
-                val viaTor = TorProxy.available && AppSettings.get(app).torSignaling.value
+                val viaTor = AppSettings.get(app).torSignaling.value
                 synchronized(this@RelaySignaling) {
                     if (gen != generation || CarrierTransport.active) return@launch
                     _status.value = RelayStatus(0, relays.size, if (viaTor) TorState.STARTING else null)

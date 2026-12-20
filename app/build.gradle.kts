@@ -17,7 +17,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21"
 }
 
-/** Версия Tor для сборки tor; при обновлении — и org/torproject/jni в src/tor/java. */
+/** Версия встроенного Tor; при обновлении — и org/torproject/jni в src/main/java. */
 val TOR_ANDROID_VERSION = "0.4.9.14"
 val torNative: Configuration by configurations.creating { isTransitive = false }
 // Repack audited Java classes; reuse original cached AAR/JNI.
@@ -97,23 +97,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Две сборки с одним идентификатором: лёгкая (standard) и с встроенным Tor для
-    // сигнального канала (tor). Одна ставится поверх другой с сохранением кода и контактов.
-    // F-Droid собирает только standard.
-    flavorDimensions += "transport"
-    productFlavors {
-        create("standard") {
-            dimension = "transport"
-            isDefault = true
-            buildConfigField("boolean", "TOR", "false")
-        }
-        create("tor") {
-            dimension = "transport"
-            buildConfigField("boolean", "TOR", "true")
-        }
-
-    }
-
     signingConfigs {
         // Общий отладочный ключ лежит в репозитории, чтобы сборки CI обновляли друг друга
         // без переустановки (при переустановке теряется ключ пользователя, то есть его код).
@@ -167,7 +150,7 @@ android {
         }
     }
 
-    // Reuse the same protected Telecom components in both product transports.
+    // Reuse the protected Telecom components for approved dialer builds.
     val dialerManifest = "src/experimentalDialer/AndroidManifest.xml"
     if (systemDialerDebug) sourceSets.getByName("debug").manifest.srcFile(dialerManifest)
     if (systemDialerRelease) sourceSets.getByName("release").manifest.srcFile(dialerManifest)
@@ -212,7 +195,7 @@ android {
             // Ресурсы нужны только съёмке скриншотов для каталога (StoreScreenshotsTest).
             isIncludeAndroidResources = true
             all { test ->
-                // Скриншоты снимаются отдельно: ./gradlew testStandardDebugUnitTest -Pscreenshots
+                // Скриншоты снимаются отдельно: ./gradlew testDebugUnitTest -Pscreenshots
                 if (project.hasProperty("screenshots")) {
                     test.filter.includeTestsMatching("*StoreScreenshotsTest")
                     test.systemProperty("roborazzi.test.record", "true")
@@ -259,14 +242,13 @@ dependencies {
     // Сигналинг через релеи Nostr: WebSocket и ключи secp256k1
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-android:0.16.0")
-    // Tor для сигнального канала — только в сборке tor (Guardian Project, BSD-3):
-    // нативная libtor.so из AAR (см. extractTorNative), обёртка TorService — в src/tor/java.
+    // Tor для сигнального канала (Guardian Project, BSD-3):
+    // нативная libtor.so из AAR (см. extractTorNative), обёртка TorService — в src/main/java.
     torNative("info.guardianproject:tor-android:$TOR_ANDROID_VERSION@aar")
-    "torImplementation"("info.guardianproject:jtorctl:0.4.5.7")
+    implementation("info.guardianproject:jtorctl:0.4.5.7")
     // Мосты Tor (obfs4, webtunnel, snowflake, meek): Lyrebird и Snowflake от Guardian Project.
     // One Go runtime per APK: Tor binds room transport and IPtProxy into the same AAR.
-    "standardImplementation"(files("../carrier/mobile.aar"))
-    "torImplementation"(files("../carrier/mobile-tor.aar"))
+    implementation(files("../carrier/mobile-tor.aar"))
     // QR-коды: показ своего кода и сканирование кода собеседника
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
@@ -295,7 +277,7 @@ dependencies {
 
 // Нативный Tor из AAR tor-android. Java-классы AAR не используются: они собраны под
 // Java 24 и compileSdk 37, которые наш набор инструментов не принимает. Обёртка
-// TorService (BSD-3) лежит исходником в src/tor/java и собирается вместе с приложением.
+// TorService (BSD-3) лежит исходником в src/main/java и собирается вместе с приложением.
 val extractTorNative = tasks.register<Sync>("extractTorNative") {
     from({ zipTree(torNative.singleFile) }) {
         include("jni/*/libtor.so")
@@ -304,12 +286,12 @@ val extractTorNative = tasks.register<Sync>("extractTorNative") {
     includeEmptyDirs = false
     into(layout.buildDirectory.dir("generated/torJni"))
 }
-android.sourceSets.getByName("tor").jniLibs.srcDir(layout.buildDirectory.dir("generated/torJni"))
+android.sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/torJni"))
 tasks.configureEach {
-    if (name.startsWith("mergeTor") && name.endsWith("JniLibFolders")) dependsOn(extractTorNative)
+    if (name.startsWith("merge") && name.endsWith("JniLibFolders")) dependsOn(extractTorNative)
 }
 
-// Go-библиотеки комнат и мостов храним сжатыми в обеих сборках.
+// Go-библиотеки комнат и мостов храним сжатыми.
 androidComponents {
     if (experimentalLlm) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants(selector().all()) { variant ->
@@ -325,16 +307,15 @@ abstract class GenerateAboutNotices : DefaultTask() {
 androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     val capital=variant.name.replaceFirstChar{it.uppercaseChar()}
     val runtime=configurations.named(variant.name+"RuntimeClasspath")
-    val tor=variant.productFlavors.any{it.second=="tor"}
     val task=tasks.register<GenerateAboutNotices>("generate"+capital+"AboutNotices") {
         destination.set(layout.buildDirectory.dir("generated/about/"+variant.name))
         // Track the actual artifact set. Do not query unchanged Maven metadata
         // or redownload native artifacts on every incremental build.
         inputs.files(runtime,webrtcOriginal)
-        if(tor)inputs.files(torNative)
+        inputs.files(torNative)
         inputs.files(rootProject.file("LICENSE"),rootProject.file("LICENSES/MIT-DP-Call.txt"),
             rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream"))
-        if(tor)inputs.file(file("src/tor/TOR-ANDROID-LICENSE"))
+        inputs.file(file("src/main/TOR-ANDROID-LICENSE"))
         inputs.property("aboutVariant",variant.name)
         inputs.property("experimentalLlm",experimentalLlm)
         inputs.property("runtimeComponents",runtime.map{cfg->cfg.incoming.resolutionResult.allComponents
@@ -394,8 +375,8 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 }
                 appendLine();appendLine("Local / repacked artifacts (not represented by Maven component IDs):")
                 appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")
-                appendLine("carrier/mobile"+(if(tor)"-tor" else "")+".aar — see carrier-licenses.txt for actual Go dependency notices")
-                if(tor)appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
+                appendLine("carrier/mobile-tor.aar — see carrier-licenses.txt for actual Go dependency notices")
+                appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
                 if(experimentalLlm&&variant.buildType=="debug")appendLine("llama.cpp / ggml — MIT; pinned experimental native backend, see llama-LICENSE.txt")
             })
             about.resolve("coverage.tsv").bufferedWriter().use{out->
@@ -407,9 +388,9 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
             rootProject.file("LICENSE").copyTo(about.resolve("project-GPL-3.0.txt"),overwrite=true)
             rootProject.file("LICENSES/MIT-DP-Call.txt").copyTo(about.resolve("historical-MIT.txt"),overwrite=true)
             rootProject.file("third_party/webrtc-java-patch/LICENSE.GetStream").copyTo(about.resolve("getstream.txt"),overwrite=true)
-            if(tor)file("src/tor/TOR-ANDROID-LICENSE").copyTo(about.resolve("tor-wrapper.txt"),overwrite=true)
+            file("src/main/TOR-ANDROID-LICENSE").copyTo(about.resolve("tor-wrapper.txt"),overwrite=true)
             val binaryFiles=(runtime.get().incoming.artifacts.artifactFiles.files+
-                webrtcOriginal.files+(if(tor)torNative.files else emptySet())).filter{it.isFile&&(it.extension=="aar"||it.extension=="jar")}
+                webrtcOriginal.files+torNative.files).filter{it.isFile&&(it.extension=="aar"||it.extension=="jar")}
                 .sortedBy{it.name}
             var copied=0L
             val limit=16L*1024*1024
@@ -418,7 +399,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
             coverage.appendText("native\tWebRTC bundled native third-party notices\tREVIEW_REQUIRED\n"+
                 "native\tVosk and JNA bundled native third-party notices\tREVIEW_REQUIRED\n"+
                 "native\tGo runtime and gomobile generated binding graph\tREVIEW_REQUIRED\n")
-            if(tor)coverage.appendText("native\tTor Android native dependencies and bridges\tREVIEW_REQUIRED\n")
+            coverage.appendText("native\tTor Android native dependencies and bridges\tREVIEW_REQUIRED\n")
             if(experimentalLlm&&variant.buildType=="debug")coverage.appendText("native\tllama.cpp and ggml native third-party notices\tREVIEW_REQUIRED\n")
             about.resolve("binary-notices.txt").bufferedWriter().use{out->
                 out.appendLine("Original LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files, including nested AAR classes.jar and libs/*.jar.")

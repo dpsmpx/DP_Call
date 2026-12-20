@@ -156,22 +156,23 @@ All UI text lives in `res/values/strings.xml` (English, default) and `res/values
   user-provided TURN server from Settings. A free public TURN server gives no availability
   guarantee; without any working TURN, calls only connect when a direct path exists.
 
-## Tor build
+## Embedded Tor
 
-Product flavors `standard` and `tor` share the application ID, version and signature. In
-`tor`, `TorProxy` binds the embedded `TorService` (tor-android) and exposes its SOCKS port
+One APK includes relay signaling, rooms, telephony and the archive. Tor is off on new
+installations. Explicit `tor_signaling` preferences take precedence. A private
+`app_TorService/torrc` left by an older installation preserves implicit use of Tor
+when that preference is absent. In Tor mode, `TorProxy` binds the embedded `TorService` (tor-android) and exposes its SOCKS port
 once a circuit is established; `RelaySignaling` connects to relays only through that proxy
 (hostnames are resolved by Tor) and never falls back to a direct connection. The update
 check uses the same proxy. WebRTC media and the path probe do not go through Tor.
 Bridges: IPtProxy (Lyrebird + Snowflake) runs obfs4, webtunnel, snowflake and meek_lite
 locally; `TorBridges` builds the torrc (`UseBridges`, `ClientTransportPlugin`, `Bridge`)
 before `TorService` starts. Built-in bridges come from Tor Browser's `pt_config.json`
-(`src/tor/assets/builtin_bridges.txt`). The Tor build stores native libraries compressed. In
-`standard`, `TorProxy` is a stub with `available = false`.
+(`src/main/assets/builtin_bridges.txt`). One Go runtime contains both IPtProxy and room transport.
 
 ## Constraints
 
 - Android only
 - Voice only
 - Open source (MIT)
-- Distribution: GitHub Releases (regular and Tor APK); the app announces new versions itself
+- Distribution: GitHub Releases (`DP_Call.apk`); the app announces new versions itself

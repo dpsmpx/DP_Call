@@ -65,7 +65,7 @@ object Diagnostics {
             appendLine("Report time: ${timestamp()}")
             appendLine()
             appendLine("Room transport: ${com.dpsmpx.dpcall.carrier.CarrierTransport.status.value.let { "${it.provider} ${it.phase}" }}")
-            appendLine("Build: ${if (com.dpsmpx.dpcall.BuildConfig.TOR) "tor" else "standard"}, Tor: ${com.dpsmpx.dpcall.call.RelaySignaling.status.value.tor ?: "off"}")
+            appendLine("Tor: ${com.dpsmpx.dpcall.call.RelaySignaling.status.value.tor ?: "off"}")
             appendLine("--- Relays ---")
             val relays = com.dpsmpx.dpcall.call.RelaySignaling.relayStates()
             appendLine(relays.joinToString("\n") { r ->

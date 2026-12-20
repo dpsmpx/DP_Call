@@ -41,7 +41,14 @@ jobs:
           gh run download "$SOURCE_RUN_ID" --repo "$GH_REPO" --name apk --dir dist
           (cd dist && sha256sum --check SHA256SUMS.txt)
           gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > release.json
-          for name in "DP_Call-${RELEASE_TAG}.apk" "DP_Call-Tor-${RELEASE_TAG}.apk" DP_Call.apk DP_Call-Tor.apk; do
+          # Match every APK in the release, including historical multi-file releases.
+          names=(DP_Call.apk)
+          if [ -f dist/DP_Call-Tor.apk ]; then
+            names+=("DP_Call-${RELEASE_TAG}.apk" "DP_Call-Tor-${RELEASE_TAG}.apk" DP_Call-Tor.apk)
+          fi
+          jq -e --argjson count "${#names[@]}" '[.assets[] | select(.name | endswith(".apk"))] | length == $count' release.json
+          for name in "${names[@]}"; do
+            test -s "dist/$name"
             digest="sha256:$(sha256sum "dist/$name" | cut -d' ' -f1)"
             jq -e --arg name "$name" --arg digest "$digest" '.assets | any(.name == $name and .digest == $digest)' release.json
           done

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about_title">About</string>
-    <string name="about_version">Version %1$s · %2$s</string>
+    <string name="about_version">Version %1$s · Built-in Tor</string>
     <string name="about_developer">Developer: %1$s</string>
     <string name="about_description">DP Call combines calling, contacts, call history, optional peer-to-peer and room calls, and an encrypted local archive with speech recognition, transcript search, candidate notes, tasks, playback and export.</string>
     <string name="about_dialer_enabled">System dialer components enabled in this build. SIM recording availability depends on the device.</string>

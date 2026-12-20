@@ -15,7 +15,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.tor.TorProxy
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -34,15 +33,12 @@ object UpdateChecker {
     const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases/latest"
     /**
      * Прямая ссылка на APK последнего выпуска. Работает, потому что к каждому выпуску
-     * прикладывается копия APK с постоянным именем (см. .github/workflows/build.yml).
+     * прикладывается APK с постоянным именем (см. .github/workflows/build.yml).
      */
     const val DIRECT_DOWNLOAD = "https://github.com/$REPOSITORY/releases/latest/download/DP_Call.apk"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPOSITORY/releases/latest"
     /** Скачивать разрешаем только файлы выпусков этого репозитория. */
     private const val DOWNLOAD_PREFIX = "https://github.com/$REPOSITORY/releases/"
-    /** Начало имени APK выпуска: `DP_Call-v1.3.0.apk` и `DP_Call-Tor-v1.3.0.apk`. */
-    private const val STANDARD_ASSET_PREFIX = "DP_Call-v"
-    private const val TOR_ASSET_PREFIX = "DP_Call-Tor-v"
     private const val CHECK_INTERVAL_MS = 24 * 3600_000L
     private const val MAX_RESPONSE_BYTES = 512 * 1024L
 
@@ -72,7 +68,7 @@ object UpdateChecker {
         if (com.dpsmpx.dpcall.carrier.CarrierTransport.active) return Result.UP_TO_DATE
         val settings = AppSettings.get(context)
         // В режиме Tor GitHub тоже спрашиваем через Tor; пока он не готов — не спрашиваем вовсе.
-        val viaTor = TorProxy.available && settings.torSignaling.value
+        val viaTor = settings.torSignaling.value
         val proxy = if (viaTor) TorProxy.proxy() ?: return Result.FAILED else null
         val latest = withContext(Dispatchers.IO) { fetchLatest(proxy) }
         if (latest == null) {
@@ -123,21 +119,22 @@ object UpdateChecker {
     }
 
     /** Разбирает ответ GitHub «последний выпуск». Черновики и предварительные выпуски не предлагаются. */
-    internal fun parseRelease(body: String, tor: Boolean = BuildConfig.TOR): UpdateInfo? = try {
+    internal fun parseRelease(body: String): UpdateInfo? = try {
         val release = json.parseToJsonElement(body).jsonObject
         if (release.flag("draft") || release.flag("prerelease")) {
             null
         } else {
-            val version = release.text("tag_name")?.removePrefix("v")?.takeIf { parseVersion(it) != null }
-            // У выпуска два APK: обычный и с Tor. Предлагаем тот же вариант, что установлен.
-            val apk = release["assets"]?.jsonArray
-                ?.mapNotNull { (it as? JsonObject)?.text("browser_download_url") }
-                ?.filter { it.startsWith(DOWNLOAD_PREFIX) && it.endsWith(".apk") }
-                ?.firstOrNull { url ->
-                    val name = url.substringAfterLast('/')
-                    name.startsWith(if (tor) TOR_ASSET_PREFIX else STANDARD_ASSET_PREFIX)
-                }
-            version?.let { UpdateInfo(it, apk ?: RELEASES_PAGE) }
+            val tag = release.text("tag_name")
+            val version = tag?.removePrefix("v")?.takeIf { parseVersion(it) != null }
+            version?.let {
+                val assets = release["assets"]?.jsonArray
+                    ?.mapNotNull { (it as? JsonObject)?.text("browser_download_url") }.orEmpty()
+                // Older releases used DP_Call.apk for the edition without Tor.
+                val base = "${DOWNLOAD_PREFIX}download/$tag/"
+                val apk = listOf("DP_Call-Tor-v$version.apk", "DP_Call-Tor.apk", "DP_Call.apk", "DP_Call-v$version.apk")
+                    .map { base + it }.firstOrNull { it in assets }
+                UpdateInfo(version, apk ?: RELEASES_PAGE)
+            }
         }
     } catch (e: Exception) {
         null

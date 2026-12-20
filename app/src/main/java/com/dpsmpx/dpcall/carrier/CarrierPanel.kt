@@ -30,7 +30,7 @@ fun CarrierPanel(onCall: (String) -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.carrier_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.carrier_disclosure), style = MaterialTheme.typography.bodySmall)
-            if (com.dpsmpx.dpcall.BuildConfig.TOR) Text(stringResource(R.string.carrier_tor_disclosure), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.carrier_tor_disclosure), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(when (status.phase) {
                 "off" -> R.string.carrier_off
                 "failed" -> R.string.carrier_failed

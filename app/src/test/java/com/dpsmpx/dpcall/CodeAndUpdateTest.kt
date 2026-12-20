@@ -87,13 +87,13 @@ class CodeAndUpdateTest {
              "assets":[{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/dpsmpx/DP_Call/releases/download/v1.3.0/SHA256SUMS.txt"},
                        {"name":"DP_Call-v1.3.0.apk","browser_download_url":"https://github.com/dpsmpx/DP_Call/releases/download/v1.3.0/DP_Call-v1.3.0.apk"}]}
         """.trimIndent()
-        val update = UpdateChecker.parseRelease(body, tor = false)!!
+        val update = UpdateChecker.parseRelease(body)!!
         assertEquals("1.3.0", update.version)
         assertEquals("https://github.com/dpsmpx/DP_Call/releases/download/v1.3.0/DP_Call-v1.3.0.apk", update.url)
     }
 
     @Test
-    fun eachBuildIsOfferedItsOwnApk() {
+    fun legacyReleaseKeepsTorRegardlessOfAssetOrder() {
         val base = "https://github.com/dpsmpx/DP_Call/releases/download/v1.3.0/"
         val body = """
             {"tag_name":"v1.3.0","assets":[
@@ -102,8 +102,19 @@ class CodeAndUpdateTest {
               {"browser_download_url":"${base}DP_Call.apk"},
               {"browser_download_url":"${base}DP_Call-v1.3.0.apk"}]}
         """.trimIndent()
-        assertEquals("${base}DP_Call-v1.3.0.apk", UpdateChecker.parseRelease(body, tor = false)!!.url)
-        assertEquals("${base}DP_Call-Tor-v1.3.0.apk", UpdateChecker.parseRelease(body, tor = true)!!.url)
+        assertEquals("${base}DP_Call-Tor-v1.3.0.apk", UpdateChecker.parseRelease(body)!!.url)
+    }
+
+    @Test
+    fun unifiedReleaseUsesOnlyTheOfficialApkForThisTag() {
+        val base = "https://github.com/dpsmpx/DP_Call/releases/download/v2.0.1/"
+        val body = """
+            {"tag_name":"v2.0.1","assets":[
+              {"browser_download_url":"${base}DP_Call-v2.0.1-debug.apk"},
+              {"browser_download_url":"${base}DP_Call.apk"}]}
+        """.trimIndent()
+        assertEquals("${base}DP_Call.apk", UpdateChecker.parseRelease(body)!!.url)
+        assertEquals(UpdateChecker.RELEASES_PAGE, UpdateChecker.parseRelease(body.replace(base, base+"other/"))!!.url)
     }
 
     @Test

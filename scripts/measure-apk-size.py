@@ -41,25 +41,24 @@ def measure(path):
         raise ValueError("missing APK manifest or primary DEX")
     return dict(apk_bytes=path.stat().st_size,sha256=digest.hexdigest(),groups=groups)
 
-def report(standard,tor,commit):
+def report(apk,commit):
     if not re.fullmatch(r"[a-f0-9]{40}",commit):
         raise ValueError("invalid checkout SHA")
-    return dict(schema=1,checkout_commit=commit,standard=measure(standard),tor=measure(tor),
+    return dict(schema=2,checkout_commit=commit,apk=measure(apk),
                 device_metrics="NOT_RUN")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ("standard","tor","output"):
+    for name in ("apk","output"):
         parser.add_argument("--"+name,type=Path,required=True)
     parser.add_argument("--commit",required=True)
     args=parser.parse_args()
     try:
-        result=report(args.standard,args.tor,args.commit)
+        result=report(args.apk,args.commit)
         with args.output.open("x",encoding="utf-8") as out:
             json.dump(result,out,indent=2,sort_keys=True);out.write("\n")
-        for variant in ("standard","tor"):
-            row=result[variant]
-            print(f"{variant}: {row['apk_bytes']} APK bytes; {row['groups']['dex']['uncompressed_bytes']} uncompressed DEX bytes")
+        row=result["apk"]
+        print(f"DP Call: {row['apk_bytes']} APK bytes; {row['groups']['dex']['uncompressed_bytes']} uncompressed DEX bytes")
         return 0
     except (OSError,ValueError,zipfile.BadZipFile) as error:
         print(f"APK measurement failed: {error}",file=sys.stderr)

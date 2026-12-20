@@ -13,11 +13,11 @@
 ## Установка
 
 - **Скачать APK:** [DP_Call.apk][apk] — всегда последняя версия (Android 8.0+)
-- **С Tor:** [DP_Call-Tor.apk][apk-tor] — то же приложение со встроенным Tor и мостами для
-  сигнального канала, см. [сборку с Tor](docs/USER_GUIDE.md#сборка-с-tor)
 - **Все выпуски:** [GitHub Releases][releases]
 
-Обе сборки — одно приложение: одну можно поставить поверх другой, код и контакты сохранятся.
+Начиная с M140 проект собирает один APK со [встроенным Tor](docs/USER_GUIDE_NETWORK.md#встроенный-tor).
+При новой установке Tor выключен. Для включения откройте «Настройки → Дополнительно → Сигналинг через Tor».
+Ссылки на опубликованные выпуски могут вести на более раннюю версию.
 
 <img src="docs/images/download-qr.png" width="180" alt="QR-код: скачать DP Call">
 
@@ -57,7 +57,7 @@
 - Резервная копия кода и контактов в файл под паролем — для переноса на другой телефон
 - Сообщение о новой версии со ссылкой на GitHub Releases
 - Звонок от незнакомого кода можно принять и сразу сохранить в контакты
-- Опциональные звонки через гостевую комнату Телемоста/VK в обеих сборках
+- Опциональные звонки через гостевую комнату Телемоста/VK
 - Свой TURN-сервер и список релеев в настройках
 - Интерфейс на русском и английском
 - Вводная инструкция при первом запуске
@@ -81,8 +81,8 @@
 - Сигналы вызова релеи не хранят. Исключение — отметка о пропущенном звонке: она
   зашифрована так же, хранится 48 часов и отключается в настройках.
 - Раз в сутки приложение запрашивает у GitHub номер последней версии (отключается).
-- В сборке с Tor релеи и GitHub видят адрес выхода Tor, а не ваш IP. Голос и проверка
-  связи идут мимо Tor: собеседник, STUN- и TURN-серверы видят ваш адрес, как и в обычной сборке.
+- При включённом Tor релеи и GitHub видят адрес выхода Tor, а не ваш IP. Голос и проверка
+  связи идут мимо Tor: собеседник, STUN- и TURN-серверы видят ваш адрес.
 - В режиме комнат видеосервис видит IP и метаданные; Tor приостановлен.
 - Для установления прямого соединения используются публичные STUN-серверы; если прямой
   путь невозможен, нужен TURN-ретранслятор — встроенный публичный работает не всегда,
@@ -122,10 +122,8 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 ```bash
 ./carrier/build.sh
-./gradlew assembleStandardDebug    # отладочная, без Tor
-./gradlew assembleTorDebug         # отладочная, с Tor
-./gradlew assembleRelease          # обе релизные
-./gradlew testStandardDebugUnitTest testTorDebugUnitTest   # модульные тесты
+./gradlew :app:assembleDebug
+./gradlew :archive-core:test :app:testDebugUnitTest :app:lintDebug
 ```
 
 Требуется JDK 17 и Android SDK 35; minSdk 26.
@@ -139,11 +137,10 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 [releases]: https://github.com/dpsmpx/DP_Call/releases/latest
 [apk]: https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk
-[apk-tor]: https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call-Tor.apk
 
 ### Дополнительные звонки через Телемост / VK
 
-Обычный APK и APK с Tor (1.4.0+) по явному выбору пользователя переносят зашифрованный звонок через
+DP Call по явному выбору пользователя переносит зашифрованный звонок через
 гостевую комнату видеосервиса. На обоих телефонах нужны версия 1.4.0+, одна ссылка
 комнаты и коды DP Call друг друга. Существующие код и контакты сохраняются. Работа на
 российских сетях с белыми списками не подтверждена.
@@ -153,4 +150,4 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 ### About / О программе
 
-Settings → About shows the installed version, transport flavor, developer, repository, runtime Maven module inventory, embedded binary and Go notices, and the project license. POM license metadata is descriptive; missing metadata and incomplete native notices require review before release. See [license inventory](docs/ABOUT_LICENSES.md).
+Settings → About shows the installed version, built-in Tor support, developer, repository, runtime Maven module inventory, embedded binary and Go notices, and the project license. POM license metadata is descriptive; missing metadata and incomplete native notices require review before release. See [license inventory](docs/ABOUT_LICENSES.md).

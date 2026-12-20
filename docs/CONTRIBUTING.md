@@ -9,18 +9,18 @@
 ## Build and test
 
 ```bash
-./gradlew assembleStandardDebug          # or assembleTorDebug (embedded Tor)
-./gradlew testStandardDebugUnitTest testTorDebugUnitTest
-./gradlew lintStandardDebug
+./carrier/build.sh
+./gradlew :app:assembleDebug
+./gradlew :archive-core:test :app:testDebugUnitTest :app:lintDebug
 ```
 
-JDK 17, Android SDK 35; minSdk 26, targetSdk 35. Two product flavors: `standard` and `tor`
-(the same app with embedded Tor for signaling, see [RELEASING.md](RELEASING.md#tor)).
+JDK 17, Android SDK 35, minSdk 26, targetSdk 35. See [native prerequisites](../carrier/UPSTREAM.md).
+The single application includes Tor and its bridges. See [RELEASING.md](RELEASING.md#tor).
 
 Tests that talk to the real public relays are opt-in:
 
 ```bash
-DPCALL_LIVE_RELAYS=1 ./gradlew testStandardDebugUnitTest --tests '*Live*' -i | grep LIVE
+DPCALL_LIVE_RELAYS=1 ./gradlew :app:testDebugUnitTest --tests '*Live*' -i | grep LIVE
 ```
 
 ## Where things live

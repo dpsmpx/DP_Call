@@ -94,6 +94,11 @@
             android:screenOrientation="portrait"
             tools:replace="screenOrientation" />
 
+        <service
+            android:name="org.torproject.jni.TorService"
+            android:foregroundServiceType="remoteMessaging"
+            android:exported="false" />
+
         <service android:name=".archive.platform.BackgroundAsrService"
             android:exported="false" android:stopWithTask="true"
             android:foregroundServiceType="dataSync" />

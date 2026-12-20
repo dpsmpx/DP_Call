@@ -1,10 +1,10 @@
 package com.dpsmpx.dpcall.data
 
-import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.archive.HomeLayout
 import com.dpsmpx.dpcall.archive.MissedCounter
 import com.dpsmpx.dpcall.tor.TorBridges
 import android.content.Context
+import java.io.File
 import com.dpsmpx.dpcall.signaling.relay.RelayPool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,9 +103,14 @@ class AppSettings private constructor(context: Context) {
         _hardBackground.value = enabled
     }
 
-    private val _torSignaling = MutableStateFlow(prefs.getBoolean(KEY_TOR, BuildConfig.TOR))
+    // Older Tor installs could run with no explicit preference. TorProxy wrote
+    // this private file before binding TorService. Avoid loading JNI on startup.
+    private val _torSignaling = MutableStateFlow(
+        if (prefs.contains(KEY_TOR)) prefs.getBoolean(KEY_TOR, false)
+        else File(context.dataDir, "app_TorService/torrc").isFile
+    )
     /**
-     * Сигнальный канал через встроенный Tor (только сборка tor; там включено по умолчанию):
+     * Сигнальный канал через встроенный Tor (при новой установке выключен):
      * релеи не видят IP-адрес. Звук по-прежнему идёт напрямую или через TURN.
      */
     val torSignaling: StateFlow<Boolean> = _torSignaling.asStateFlow()

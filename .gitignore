@@ -20,12 +20,10 @@ out/
 /app/release
 *.log
 *.hprof
+__pycache__/
 
 .build/
-carrier/mobile.aar
-carrier/mobile-sources.jar
-carrier/mobile-tor.aar
-carrier/mobile-tor-sources.jar
+carrier/mobile*.aar
+carrier/mobile*-sources.jar
 carrier/native-sources.tar.gz
-app/src/standard/assets/carrier-licenses.txt
-app/src/tor/assets/carrier-licenses.txt
+app/src/main/assets/carrier-licenses.txt

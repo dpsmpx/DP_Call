@@ -1,4 +1,4 @@
 package com.dpsmpx.dpcall.tor
 
-/** Состояние встроенного Tor (только в сборке tor; в обычной всегда [OFF]). */
+/** Состояние встроенного Tor. */
 enum class TorState { OFF, STARTING, READY, FAILED }

@@ -2,7 +2,7 @@
  * Взято без изменений из info.guardianproject:tor-android:0.4.9.14 (sources jar на Maven
  * Central; совпадает с guardianproject/tor-android, файл
  * tor-android-binary/src/main/java/org/torproject/jni/TorService.java).
- * Лицензия: 3-clause BSD, см. app/src/tor/TOR-ANDROID-LICENSE.
+ * Лицензия: 3-clause BSD, см. app/src/main/TOR-ANDROID-LICENSE.
  *
  * Почему исходник, а не AAR: классы в AAR собраны под Java 24 и compileSdk 37, а наш
  * набор инструментов их не принимает. Нативная libtor.so берётся из того же AAR

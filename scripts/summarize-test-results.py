@@ -7,8 +7,7 @@ print("| Suite | Executed | Failed | Skipped | Errors |")
 print("|---|---:|---:|---:|---:|")
 for name, path in [
     ("Archive core", "archive-core/build/test-results/test"),
-    ("Android Standard", "app/build/test-results/testStandardDebugUnitTest"),
-    ("Android Tor", "app/build/test-results/testTorDebugUnitTest"),
+    ("DP Call", "app/build/test-results/testDebugUnitTest"),
 ]:
     files = sorted(Path(path).glob("TEST-*.xml"))
     if not files:

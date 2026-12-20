@@ -16,8 +16,6 @@ cp "$project"/carrier/*.go "$upstream/dpcallmobile/"
 cd "$upstream"
 # Previous source bundles may leave a vendor tree for the Tor graph.
 rm -rf "$upstream/vendor"
-go test -race ./dpcallmobile
-go test -race ./relay/pion/headless-joiner-common -run '^TestDPCall'
 # Tor binds IPtProxy and the carrier in ONE Go runtime, not two libgojni.so files.
 ipt="$project/.build/iptproxy-source"
 ipt_revision=46552b8422a200e3e69aa3686b6278be945138a5
@@ -32,15 +30,11 @@ cp "$ipt/LICENSE" "$ipt/IPtProxy.go/LICENSE"
 cp "$project/carrier/tor_test.go.in" "$ipt/IPtProxy.go/dpcall_test.go"
 cp "$project/carrier/tor.mod" "$upstream/tor.mod"
 cp "$project/carrier/tor.sum" "$upstream/tor.sum"
-# Test the room TURN/DTLS path again with Tor's selected dependency versions.
+# Test the same dependency versions used by the single Android runtime.
 go test -mod=readonly -modfile=tor.mod -race ./dpcallmobile
 go test -mod=readonly -modfile=tor.mod -race ./relay/pion/headless-joiner-common -run '^TestDPCall'
 go test -mod=readonly -modfile=tor.mod -race github.com/tladesignz/IPtProxy.git -run '^TestDPCall'
 if [ "${1:-}" = "test" ]; then exit 0; fi
-mobile_version=v0.0.0-20260508232728-bebd421c7fa8
-go install golang.org/x/mobile/cmd/gomobile@"$mobile_version"
-go install golang.org/x/mobile/cmd/gobind@"$mobile_version"
-
 notices() {
   local output="$1"; shift
   mkdir -p "$(dirname "$output")"
@@ -69,21 +63,17 @@ notices() {
   rm -f "$graph"
   cat "$(go env GOROOT)/LICENSE" >> "$output"
 }
-notices "$project/app/src/standard/assets/carrier-licenses.txt" ./dpcallmobile
-"$(go env GOPATH)/bin/gomobile" bind -trimpath -ldflags="-s -w -checklinkname=0" -target=android/arm,android/arm64 -androidapi 26 -javapkg org.dpcall -o "$project/carrier/mobile.aar" ./dpcallmobile
-cp go.mod standard.mod
-cp go.sum standard.sum
 cp tor.mod go.mod
 cp tor.sum go.sum
 mobile_version=v0.0.0-20260908204917-8b95e45f8d3e
 go install golang.org/x/mobile/cmd/gomobile@"$mobile_version"
 go install golang.org/x/mobile/cmd/gobind@"$mobile_version"
-notices "$project/app/src/tor/assets/carrier-licenses.txt" ./dpcallmobile github.com/tladesignz/IPtProxy.git
+notices "$project/app/src/main/assets/carrier-licenses.txt" ./dpcallmobile github.com/tladesignz/IPtProxy.git
 "$(go env GOPATH)/bin/gomobile" bind -trimpath -ldflags="-s -w -checklinkname=0" -target=android/arm,android/arm64 -androidapi 26 -javapkg org.dpcall -o "$project/carrier/mobile-tor.aar" ./dpcallmobile github.com/tladesignz/IPtProxy.git
 
 
 # Corresponding source, including the selected third-party modules and local
-# replacements, is distributed beside the APKs (Tor bridges include GPL components).
+# replacements, is distributed beside the APK (Tor bridges include GPL components).
 # The second gomobile target is outside this module. Anchor it locally so
 # vendor includes its complete import graph, not only the room carrier's graph.
 mkdir -p dpcalltor
@@ -115,7 +105,6 @@ rm -rf "$bundle"
 mkdir -p "$bundle/carrier-upstream" "$bundle/iptproxy-source"
 git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$bundle/carrier-upstream"
 cp -a dpcallmobile dpcalltor vendor "$bundle/carrier-upstream/"
-cp standard.mod standard.sum "$bundle/carrier-upstream/"
 cp go.mod go.sum source-modules.txt native-module-versions.txt "$bundle/carrier-upstream/"
 cp -a "$ipt/IPtProxy.go" "$ipt/dnstt" "$bundle/iptproxy-source/"
 find "$bundle/iptproxy-source" -name .git -type f -delete

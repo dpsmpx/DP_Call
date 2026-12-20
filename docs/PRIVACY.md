@@ -44,11 +44,11 @@ DP Call не имеет собственных серверов, учётных 
 
 - *Яндексу* (ya.ru) — только когда ни один релей не отвечает дольше 15 секунд: приложение
   проверяет, открывается ли сайт из «белых списков», чтобы объяснить, почему нет связи.
-  Яндекс видит ваш IP-адрес и сам запрос, больше ничего. В сборке с Tor не используется.
+  Яндекс видит ваш IP-адрес и сам запрос, больше ничего. При включённом Tor эта автоматическая проверка отключена.
 - *Подробный тест сети* — только по вашей кнопке: соединяется с релеями, STUN- и
   TURN-серверами и ya.ru; отчёт отправляете вы сами, IP-адресов в нём нет.
 
-**Сборка с Tor** (`DP_Call-Tor.apk`): обмен с релеями и проверка обновлений идут через сеть
+**Встроенный Tor** при новой установке выключен. Если его включить, обмен с релеями и проверка обновлений идут через сеть
 Tor — релеи и GitHub видят адрес выхода Tor вместо вашего. С мостами Tor также соединяется
 с выбранными мостами (встроенными мостами Tor Browser или вашими). К STUN/TURN-серверам и
 собеседнику звук идёт мимо Tor, как описано выше.
@@ -63,8 +63,7 @@ Tor — релеи и GitHub видят адрес выхода Tor вместо
 
 Вопросы: <https://github.com/dpsmpx/DP_Call/issues>.
 
-**Опциональные комнаты Телемоста/VK (1.4.0+).** Доступны в обеих сборках и
-выключены по умолчанию. Сервис комнаты видит IP, участников, время и объём трафика,
+**Опциональные комнаты Телемоста/VK (1.4.0+).** Выключены по умолчанию. Сервис комнаты видит IP, участников, время и объём трафика,
 но звук защищён DTLS-SRTP, а пакеты транспорта — ключом пары кодов DP Call.
 Сигналинг Nostr, публичные ICE-проверки и проверка обновлений приостанавливаются.
 Tor в этом режиме приостановлен: подключение к сервису идёт напрямую.
@@ -114,11 +113,11 @@ encrypted with your password. It is saved where you choose; the app never sends 
 
 - *Yandex* (ya.ru) — only when no relay has answered for 15 seconds: the app checks whether
   a whitelisted site opens, to explain why there is no connection. Yandex sees your IP
-  address and the request, nothing else. Not used in the Tor build.
+  address and the request, nothing else. This automatic check is disabled when Tor is enabled.
 - *The detailed network test* — only when you tap it: it connects to the relays, STUN and
   TURN servers and ya.ru; you share the report yourself, and it contains no IP addresses.
 
-**Tor build** (`DP_Call-Tor.apk`): relay traffic and the update check go through the Tor
+**Built-in Tor** is off on new installations. When enabled, relay traffic and the update check go through the Tor
 network, so relays and GitHub see a Tor exit address instead of yours. With bridges, Tor
 also connects to the chosen bridges (Tor Browser's built-in ones or yours). Audio to STUN/TURN
 servers and to the other party does not go through Tor, as described above.
@@ -135,7 +134,7 @@ Questions: <https://github.com/dpsmpx/DP_Call/issues>.
 
 ## Optional Telemost / VK rooms (1.4.0+)
 
-Both standard and Tor APKs offer an optional, disabled-by-default third-party guest room
+DP Call offers an optional, disabled-by-default third-party guest room
 for signaling and encrypted voice packets. The service sees participants, IP
 addresses, timing and traffic volume; DP Call retains end-to-end DTLS-SRTP and
 adds pair-key authenticated encryption around the carrier packets. No automatic

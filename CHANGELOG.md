@@ -4,6 +4,12 @@
 
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [Unreleased]
+
+### Changed
+- M140. Один APK DP Call со встроенным Tor, мостами и звонками через комнаты. При новой установке Tor выключен. Для включения откройте «Настройки → Дополнительно → Сигналинг через Tor».
+- M140. DP Call now ships as one APK with built-in Tor, bridges and room calls. Tor is off on fresh installs. Existing explicit preferences are preserved.
+
 ## [2.0.0] — 2026-12-11
 
 ### Added

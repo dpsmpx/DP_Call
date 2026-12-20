@@ -11,8 +11,8 @@ ORIGINALS = {
     "assets/about/project-GPL-3.0.txt": "LICENSE",
     "assets/about/historical-MIT.txt": "LICENSES/MIT-DP-Call.txt",
     "assets/about/getstream.txt": "third_party/webrtc-java-patch/LICENSE.GetStream",
+    "assets/about/tor-wrapper.txt": "app/src/main/TOR-ANDROID-LICENSE",
 }
-TOR_ORIGINAL = {"assets/about/tor-wrapper.txt": "app/src/tor/TOR-ANDROID-LICENSE"}
 
 def text(z, name):
     info = z.getinfo(name)
@@ -20,25 +20,23 @@ def text(z, name):
         raise ValueError(f"Invalid notice size: {name}")
     return z.read(info).decode("utf-8", errors="strict")
 
-def audit(path, flavor, root):
+def audit(path, root, build_type="release"):
     with zipfile.ZipFile(path) as z:
         if len(z.namelist()) != len(set(z.namelist())):
             raise ValueError("Duplicate APK entries")
-        for asset, original in (ORIGINALS | (TOR_ORIGINAL if flavor == "tor" else {})).items():
+        for asset, original in ORIGINALS.items():
             if text(z, asset).encode("utf-8") != (root / original).read_bytes():
                 raise ValueError(f"Changed original notice: {asset}")
-        if flavor == "standard" and set(TOR_ORIGINAL).intersection(z.namelist()):
-            raise ValueError("Tor notice in standard APK")
         maven = text(z, "assets/about/maven.txt")
-        if not maven.startswith("Resolved runtime module graph — " + flavor + "Release\n"):
-            raise ValueError("Wrong Maven flavor")
+        if not maven.startswith("Resolved runtime module graph — " + build_type + "\n"):
+            raise ValueError("Wrong Maven build type")
         binary = text(z, "assets/about/binary-notices.txt")
         go = text(z, "assets/carrier-licenses.txt")
         if "Resolved Android Go modules (arm/arm64 imported package graphs):" not in go:
             raise ValueError("Missing Android Go graph")
         modules = [line[7:] for line in go.splitlines() if line.startswith("MODULE ")]
-        if not modules:
-            raise ValueError("Empty Go module inventory")
+        if not any(m.startswith("github.com/tladesignz/IPtProxy.git ") for m in modules):
+            raise ValueError("Missing IPtProxy in Android Go graph")
         lines = text(z, "assets/about/coverage.tsv").splitlines()
         if not lines or lines[0] != "kind\tcomponent\tstatus":
             raise ValueError("Invalid coverage schema")
@@ -53,18 +51,16 @@ def audit(path, flavor, root):
                 raise ValueError(f"Maven inventory mismatch: {name}")
         natives = sorted(n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so"))
         for abi in ("arm64-v8a", "armeabi-v7a"):
-            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so"):
+            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so", "libtor.so"):
                 if f"lib/{abi}/{name}" not in natives:
                     raise ValueError(f"Missing native library {abi}/{name}")
-            if (f"lib/{abi}/libtor.so" in natives) != (flavor == "tor"):
-                raise ValueError("Tor native flavor mismatch")
         native_review = [{"path": n, "status": "REVIEW_REQUIRED"} for n in natives]
         digest = hashlib.sha256()
         with path.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
         return {
-            "flavor": flavor, "sha256": digest.hexdigest(),
+            "build_type": build_type, "sha256": digest.hexdigest(),
             "maven_modules": len(mv), "pom_declared": sum(r[2] == "POM_DECLARED" for r in mv),
             "go_modules": modules, "go_unverified": [l for l in go.splitlines() if l.startswith("UNVERIFIED")],
             "pending": [r for r in rows if r[2] not in {"POM_DECLARED", "NOTICE_FOUND"}],
@@ -75,19 +71,19 @@ def audit(path, flavor, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--standard", required=True, type=Path)
-    parser.add_argument("--tor", required=True, type=Path)
+    parser.add_argument("--apk", required=True, type=Path)
+    parser.add_argument("--build-type", choices=("release", "debug"), default="release")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    result = {"schema": 1, "commit": args.commit, "variants": [audit(args.standard, "standard", root), audit(args.tor, "tor", root)]}
+    result = {"schema": 2, "commit": args.commit, "apk": audit(args.apk, root, args.build_type)}
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print("### License coverage — REVIEW REQUIRED")
-    for row in result["variants"]:
-        print(f"- {row['flavor']}: Maven {row['pom_declared']}/{row['maven_modules']} direct POM declarations; "
-              f"Go modules {len(row['go_modules'])}; {len(row['pending'])} pending coverage rows; "
-              f"{len(row['native_libraries'])} native binaries require internal dependency review.")
+    row = result["apk"]
+    print(f"- {row['build_type']}: Maven {row['pom_declared']}/{row['maven_modules']} direct POM declarations; "
+          f"Go modules {len(row['go_modules'])}; {len(row['pending'])} pending coverage rows; "
+          f"{len(row['native_libraries'])} native binaries require internal dependency review.")
     print("Structural checks passed; this report does not certify complete licensing.")
 
 if __name__ == "__main__":

@@ -4,8 +4,8 @@
 
 ## Сборки
 
-- Обычные debug Standard/Tor: полный dialer manifest и BuildConfig capability по умолчанию (без -PexperimentalDialer; прежний флаг оставлен совместимым).
-- PR CI: оба release-кандидата с -PsystemDialer=true, проверка фактического APK manifest: базовый package, ACTION_DIAL пустой и tel, protected InCallService, protected screening, CALL_PHONE/READ_CALL_LOG, сохранение P2P foreground service, запрет privileged audio/WRITE_CALL_LOG. PR APK подписаны публичным тестовым ключом, не публикуются как релиз.
+- Единый debug APK с Tor содержит полный dialer manifest и BuildConfig capability по умолчанию (без -PexperimentalDialer; прежний флаг оставлен совместимым).
+- PR CI: один release-кандидат с -PsystemDialer=true, проверка фактического APK manifest: базовый package, ACTION_DIAL пустой и tel, protected InCallService, protected screening, CALL_PHONE/READ_CALL_LOG, сохранение P2P foreground service, запрет privileged audio/WRITE_CALL_LOG. PR APK подписан публичным тестовым ключом и доступен только как артефакт проверки.
 - Обычный production release без флага пока legacy gated; перевод после физической приёмки и разрешённого процесса публикации. LLM isolated QA debug по-прежнему без роли, LLM не попадает в обычные APK.
 - Не запрашивать роль при старте. В role-capable сборке контакт/номер открывает внутренний keypad даже до активации роли; главное действие открывает setup, отдельное действие явно открывает другую звонилку (companion), только если роль не удерживается. Когда роль удерживается, внешний handoff запрещён. Экстренные вызовы через Telecom; не пытаться обходить платформу.
 - Scoped contact token сохраняет marker на Intent, а одноразовый токен потребляется в памяти; recreation/process death/replay не преобразуются в обычный keypad. 

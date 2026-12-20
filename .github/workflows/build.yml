@@ -12,14 +12,12 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      experimental_dialer:
-        description: Build isolated experimental SIM dialer for device QA
-        type: boolean
-        default: false
-      experimental_llm:
-        description: Build separate local LLM QA harness (no weights)
-        type: boolean
-        default: false
+      target:
+        description: Build exactly one APK
+        type: choice
+        required: true
+        default: release
+        options: [release, dialer-debug, llm-qa, llm-integrated]
 
 permissions:
   contents: write
@@ -61,12 +59,10 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
-            carrier/mobile.aar
             carrier/mobile-tor.aar
             carrier/native-sources.tar.gz
-            app/src/standard/assets/carrier-licenses.txt
-            app/src/tor/assets/carrier-licenses.txt
-          key: rooms-tor-android29-go1261-integration2-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
+            app/src/main/assets/carrier-licenses.txt
+          key: rooms-tor-android29-go1261-unified-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM.md', 'carrier/UPSTREAM-LICENSE') }}
 
       - name: Build room carrier and Tor bridges (pinned sources, Go race tests)
         if: steps.carrier-cache.outputs.cache-hit != 'true'
@@ -81,12 +77,10 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
-            carrier/mobile.aar
             carrier/mobile-tor.aar
             carrier/native-sources.tar.gz
-            app/src/standard/assets/carrier-licenses.txt
-            app/src/tor/assets/carrier-licenses.txt
-          key: rooms-tor-android29-go1261-integration2-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM-LICENSE') }}
+            app/src/main/assets/carrier-licenses.txt
+          key: rooms-tor-android29-go1261-unified-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM.md', 'carrier/UPSTREAM-LICENSE') }}
 
       # Explicit cache of the large instrumented SDK artifacts, saved before lint/tests.
       # Gradle still resolves the same pinned coordinates; never skip SDK verification or tests.
@@ -150,7 +144,7 @@ jobs:
           python3 scripts/verify-string-resources.py --res app/src/main/res
 
       - name: Unit tests and lint
-        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test testStandardDebugUnitTest testTorDebugUnitTest lintStandardDebug lintTorDebug
+        run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test :app:testDebugUnitTest :app:lintDebug
 
       - name: Test summary
         if: always()
@@ -176,12 +170,13 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- app/src/screenshots app/build.gradle.kts; then
             echo "Screenshot build inputs unchanged"
           else
-            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -Pscreenshots :app:compileStandardDebugUnitTestKotlin
+            bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -Pscreenshots :app:compileDebugUnitTestKotlin
           fi
 
       # Релизная сборка. С секретами репозитория подписывается вашим ключом,
       # без них — общим тестовым ключом из репозитория (см. app/build.gradle.kts).
       - name: Build release APK
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         # Секреты подписи доступны только этому шагу, а не сторонним действиям.
         env:
           KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.DPCALL_KEYSTORE_BASE64 || '' }}
@@ -210,14 +205,15 @@ jobs:
             echo "::notice::No release keystore in secrets: signing with the shared test key"
           fi
           dialer_args=()
-          # PR artifacts exercise both complete role-capable release candidates.
+          # PR artifacts exercise the complete role-capable release candidate.
           # No production promotion or publication is authorized by this build.
           if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(-PsystemDialer=true); fi
-          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 "${dialer_args[@]}" assembleRelease
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 "${dialer_args[@]}" :app:assembleRelease
           rm -f "$RUNNER_TEMP/release.jks"
 
-      - name: Collect APKs
-        id: apks
+      - name: Collect APK
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
+        id: apk
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
@@ -235,21 +231,11 @@ jobs:
             prerelease=true
           fi
           mkdir -p dist
-          # Две сборки: обычная и с встроенным Tor. Имя обычной не меняется — на него
-          # ссылаются F-Droid (Binaries) и проверка обновлений в приложении.
-          standard=app/build/outputs/apk/standard/release/app-standard-release.apk
-          tor=app/build/outputs/apk/tor/release/app-tor-release.apk
-          cp "$standard" "dist/DP_Call-${tag}.apk"
-          cp "$tor" "dist/DP_Call-Tor-${tag}.apk"
-          # Копии с постоянными именами: .../releases/latest/download/DP_Call.apk всегда
-          # ведёт на последний выпуск — её рассылает кнопка «Пригласить» в приложении.
-          if [ "$prerelease" = "false" ]; then
-            cp "$standard" dist/DP_Call.apk
-            cp "$tor" dist/DP_Call-Tor.apk
-          fi
+          # One stable filename for releases, update checks and invitations.
+          cp app/build/outputs/apk/release/app-release.apk dist/DP_Call.apk
           cp carrier/native-sources.tar.gz dist/DP_Call-native-sources.tar.gz
           (cd dist && sha256sum *.apk *.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          bash scripts/verify-integration-artifacts.sh dist "$tag" "$version" "$code"
+          bash scripts/verify-integration-artifacts.sh dist "$version" "$code"
           notes="fastlane/metadata/android/ru-RU/changelogs/${code}.txt"
           [ -f "$notes" ] || notes=/dev/null
           {
@@ -259,16 +245,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Audit packaged license coverage
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         run: |
           mkdir -p build/license-audit
           python3 scripts/license-audit.py \
-            --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
-            --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
+            --apk dist/DP_Call.apk \
             --commit "$(git rev-parse HEAD)" --output build/license-audit/LICENSE_AUDIT.json \
             > build/license-audit/LICENSE_AUDIT.txt
           cat build/license-audit/LICENSE_AUDIT.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload license audit
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: license-audit
@@ -276,37 +263,37 @@ jobs:
           if-no-files-found: error
 
       - name: Measure APK and DEX sizes
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         run: |
           mkdir -p build/optimization
           python3 scripts/measure-apk-size.py \
-            --standard app/build/outputs/apk/standard/release/app-standard-release.apk \
-            --tor app/build/outputs/apk/tor/release/app-tor-release.apk \
+            --apk dist/DP_Call.apk \
             --commit "$(git rev-parse HEAD)" --output build/optimization/APK_SIZE.json > build/optimization/APK_SIZE.txt
           cat build/optimization/APK_SIZE.txt
           cat build/optimization/APK_SIZE.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK size measurements
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: optimization-apk-size
           path: build/optimization/APK_SIZE.json
 
       - name: Verify release APK dialer contract
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         run: |
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
-          for variant in standard tor; do
-            "$analyzer" manifest print "app/build/outputs/apk/$variant/release/app-$variant-release.apk" > "$RUNNER_TEMP/$variant-manifest.xml"
-            dialer_args=()
-            if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(--system-dialer); fi
-            python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/$variant-manifest.xml" "${dialer_args[@]}"
-            python3 scripts/verify-local-llm-qa.py --ordinary "app/build/outputs/apk/$variant/release/app-$variant-release.apk" --manifest "$RUNNER_TEMP/$variant-manifest.xml"
-          done
+          "$analyzer" manifest print "dist/DP_Call.apk" > "$RUNNER_TEMP/release-manifest.xml"
+          dialer_args=()
+          if [ "${{ github.event_name }}" = "pull_request" ]; then dialer_args+=(--system-dialer); fi
+          python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/release-manifest.xml" "${dialer_args[@]}"
+          python3 scripts/verify-local-llm-qa.py --ordinary "dist/DP_Call.apk" --manifest "$RUNNER_TEMP/release-manifest.xml"
 
       - name: Validate experimental dialer debug APK
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
+        if: inputs.target == 'dialer-debug'
         run: |
-          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalDialer :app:lintStandardDebug :app:assembleStandardDebug
-          apk=app/build/outputs/apk/standard/debug/app-standard-debug.apk
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalDialer :app:lintDebug :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/dialer-debug-manifest.xml"
           python3 scripts/verify-local-llm-qa.py --ordinary "$apk" --manifest "$RUNNER_TEMP/dialer-debug-manifest.xml"
@@ -322,27 +309,29 @@ jobs:
             --apksigner "$tools/apksigner" --output experimental-dialer/QA_REPORT.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_dialer)
+        if: inputs.target == 'dialer-debug'
         with:
           name: experimental-dialer-debug
           path: experimental-dialer/*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         with:
           name: apk
           path: dist/*
 
       # Нужен для расшифровки стек-трейсов минифицированной сборки.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name != 'workflow_dispatch' || inputs.target == 'release'
         with:
           name: mapping
-          path: app/build/outputs/mapping/*Release/mapping.txt
+          path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: ignore
 
       - name: Select native QA smoke
         id: llm-scope
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.experimental_llm)
+        if: github.event_name == 'pull_request' || inputs.target == 'llm-qa' || inputs.target == 'llm-integrated'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -485,7 +474,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Assemble and verify isolated ARM64 QA APK
-        if: steps.llm-scope.outputs.run == 'true'
+        if: steps.llm-scope.outputs.run == 'true' && inputs.target == 'llm-qa'
         run: |
           bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PlocalLlmQa=true :llm-qa:assembleDebug
           apk=llm-qa/build/outputs/apk/debug/llm-qa-debug.apk
@@ -503,17 +492,17 @@ jobs:
             --apksigner "$tools/apksigner" --output experimental-llm/QA_REPORT.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: steps.llm-scope.outputs.run == 'true'
+        if: steps.llm-scope.outputs.run == 'true' && inputs.target == 'llm-qa'
         with:
           name: experimental-llm-qa
           path: experimental-llm/*
           if-no-files-found: error
 
       - name: Build and verify integrated experimental DP Call LLM debug APK
-        if: steps.llm-scope.outputs.run == 'true'
+        if: steps.llm-scope.outputs.run == 'true' && inputs.target == 'llm-integrated'
         run: |
-          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalLlm=true :app:lintStandardDebug :app:assembleStandardDebug
-          apk=app/build/outputs/apk/standard/debug/app-standard-debug.apk
+          bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 -PexperimentalLlm=true :app:lintDebug :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/integrated-llm-manifest.xml"
           python3 scripts/verify-local-llm-qa.py --integrated "$apk" --manifest "$RUNNER_TEMP/integrated-llm-manifest.xml" --elf build/llm-qa/jniLibs/arm64-v8a/libdpcall_llm_qa.so
           mkdir -p experimental-dpcall-llm
@@ -527,35 +516,35 @@ jobs:
             --apksigner "$tools/apksigner" --output experimental-dpcall-llm/QA_REPORT.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: steps.llm-scope.outputs.run == 'true'
+        if: steps.llm-scope.outputs.run == 'true' && inputs.target == 'llm-integrated'
         with:
           name: experimental-dpcall-llm-debug
           path: experimental-dpcall-llm/*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && steps.llm-scope.outputs.run == 'true'
+        if: always() && steps.llm-scope.outputs.run == 'true' && inputs.target == 'llm-integrated'
         with:
           name: experimental-llm-lint
           path: |
-            app/build/reports/lint-results-standardDebug.*
-            app/build/intermediates/lint_intermediate_text_report/standardDebug/lintReportStandardDebug/lint-results-standardDebug.txt
+            app/build/reports/lint-results-debug.*
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
           if-no-files-found: warn
 
       - name: Publish GitHub release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && (inputs.experimental_dialer || inputs.experimental_llm))
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.apk.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.apks.outputs.tag }}
+          TAG: ${{ steps.apk.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::notice::Release $TAG already exists. Bump versionName/versionCode to publish a new one."
             exit 0
           fi
           flags=()
-          if [ "${{ steps.apks.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
+          if [ "${{ steps.apk.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
           gh release create "$TAG" dist/* \
             --target "${{ github.sha }}" \
             --title "DP Call ${TAG#v}" \
-            --notes-file "${{ steps.apks.outputs.notes }}" \
+            --notes-file "${{ steps.apk.outputs.notes }}" \
             "${flags[@]}"

@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.telephony.TelephonyManager
-import com.dpsmpx.dpcall.BuildConfig
 import com.dpsmpx.dpcall.data.AppSettings
 import com.dpsmpx.dpcall.signaling.relay.RelayPool
 import com.dpsmpx.dpcall.webrtc.IceServerConfig
@@ -88,7 +87,7 @@ object NetworkTest {
         val settings = AppSettings.get(app)
         val selected = settings.relays.value
         val relays = (selected + if (selected == RelayPool.DEFAULT_RELAYS) RelayPool.SPARE_RELAYS else emptyList()).distinct()
-        val viaTor = TorProxy.available && settings.torSignaling.value
+        val viaTor = settings.torSignaling.value
         val proxy = if (viaTor) TorProxy.proxy() else null
         relays.forEach { url ->
             val (result, kb) = if (viaTor && proxy == null) RelayResult.NO_CONNECTION to 0L else testRelay(url, proxy)
@@ -145,7 +144,7 @@ object NetworkTest {
         }.format(Date())
         return buildString {
             appendLine("DP Call network test")
-            appendLine("App: $version (${if (BuildConfig.TOR) "tor" else "standard"}), Android ${Build.VERSION.RELEASE}")
+            appendLine("App: $version, Android ${Build.VERSION.RELEASE}")
             appendLine("Network: ${networkDescription(context)}")
             appendLine("Time: $time")
             appendLine()

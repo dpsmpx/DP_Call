@@ -58,6 +58,9 @@ def check(root, experimental, system_dialer=False):
             "call foreground service types missing or unexpected")
     require(foreground_types(listen_service) == {"remoteMessaging"},
             "listen foreground service type missing or unexpected")
+    tor = [e for e in app.findall("service") if e.get(A+"name") == "org.torproject.jni.TorService"]
+    require(len(tor) == 1 and tor[0].get(A+"exported") == "false" and
+            foreground_types(tor[0]) == {"remoteMessaging"}, "missing or exposed Tor service")
     dial = component("activity", ".telephony.DialEntryActivity")
     service = component("service", ".telephony.ManagedInCallService")
     receiver = component("receiver", ".telephony.ManagedCallActionReceiver")

@@ -106,10 +106,10 @@ fun AdvancedSettings(onManualInvite: () -> Unit) {
 
     val carrierStatus by com.dpsmpx.dpcall.carrier.CarrierTransport.status.collectAsStateWithLifecycle()
     val roomActive = carrierStatus.phase != "off"
-    if (roomActive && com.dpsmpx.dpcall.BuildConfig.TOR) Text(stringResource(R.string.carrier_tor_disclosure))
+    if (roomActive) Text(stringResource(R.string.carrier_tor_disclosure))
 
-    // --- Tor (только в сборке с Tor)
-    if (TorProxy.available && !roomActive) {
+    // --- Tor
+    if (!roomActive) {
         val tor by settings.torSignaling.collectAsStateWithLifecycle()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

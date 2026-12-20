@@ -22,7 +22,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Встроенный Tor (сборка tor): запускает [TorService] в процессе приложения и даёт
+ * Встроенный Tor: запускает [TorService] в процессе приложения и даёт
  * SOCKS-прокси для соединений с релеями. Готовым считается, когда Tor построил цепочку.
  *
  * Пока Tor не готов, [proxy] возвращает null — и вызывающий код не должен идти в сеть
@@ -35,8 +35,6 @@ object TorProxy {
     /** Через мосты (особенно snowflake и meek) цепочка строится дольше. */
     private const val START_TIMEOUT_BRIDGES_MS = 240_000L
     private const val BUILTIN_BRIDGES_ASSET = "builtin_bridges.txt"
-
-    const val available = true
 
     private val _state = MutableStateFlow(TorState.OFF)
     val state: StateFlow<TorState> = _state.asStateFlow()
