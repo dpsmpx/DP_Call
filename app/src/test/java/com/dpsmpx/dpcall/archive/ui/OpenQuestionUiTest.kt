@@ -91,7 +91,7 @@ class OpenQuestionUiTest {
                             ArchiveTaskPanel(listModifier,ledger,emptyList(),false,false,false,null,null,
                                 onConfirmReminders={},onToggleReminders={},onNewTask={},onEdit={},
                                 onToggleDone={id,_->completed=id},onRemoveTarget={},onRemove={},
-                                onCheckEvidence={},onCloseReview={},onPlay={_,_->})
+                                onSource={_,_->},onCloseReview={},viewport=remember { TaskViewport() })
                         }
                     }
                 }

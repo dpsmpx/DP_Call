@@ -86,7 +86,8 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
     val backgroundRunning by BackgroundAsrCoordinator.active.collectAsState()
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
-            TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
+            if (taskReturn) TaskSourceBack(busy, ::showTasks)
+            else TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
         }, actions = {
             TextButton(onClick = ::models, enabled = !busy&&!backgroundRunning) { Text(stringResource(R.string.archive_models)) }
             if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
@@ -94,8 +95,12 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
     }) { padding ->
         // Preserve the search viewport on return without storing archive state in a Bundle.
         val searchScroll=remember(generation){ScrollState(0)}
-        val scroll=if(searchMode && selectedTranscript==null) searchScroll else
-            remember(generation,unlocked,taskMode,selectedTranscript?.first?.id){ScrollState(0)}
+        val taskViewport=rememberTaskViewport(generation,unlocked && (taskMode || taskReturn))
+        val scroll=when {
+            taskMode -> taskViewport.scroll
+            searchMode && selectedTranscript==null -> searchScroll
+            else -> remember(generation,unlocked,selectedTranscript?.first?.id){ScrollState(0)}
+        }
         LaunchedEffect(status,scroll){if(status!=null)scroll.scrollTo(0)}
         ArchiveBody(padding,scroll) { listModifier ->
             status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -150,9 +155,9 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     onConfirm={confirmClear=false;changeQueue(false)},onDismiss={confirmClear=false})
                 if(transcribing)ArchiveTranscriptionProgress(asrSegments,onCancel={operation?.cancel()})
                 ArchiveModeSelector(!taskMode&&!searchMode&&selectedTranscript==null,searchMode,taskMode,busy,
-                    onRecordings={taskMode=false;searchMode=false;selectedTranscript=null;clearSearchNavigation()},
+                    onRecordings={taskMode=false;searchMode=false;selectedTranscript=null;clearTranscriptNavigation()},
                     onSearch={if(searchReturn)returnToSearch()else{
-                        taskMode=false;searchMode=true;selectedTranscript=null;clearSearchNavigation()
+                        taskMode=false;searchMode=true;selectedTranscript=null;clearTranscriptNavigation()
                     }},
                     onTasks=::showTasks)
                 if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
@@ -216,7 +221,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         onEdit={privateEditor=it},
                         onToggleDone={id,done->taskWork{if(done)it.reopenTask(id) else it.completeTask(id,LocalDate.now(),System.currentTimeMillis())}},
                         onRemoveTarget={removeTaskId=it},onRemove={id->taskWork{it.removeTask(id)}},
-                        onCheckEvidence=::checkTaskEvidence,onCloseReview={evidenceReview=null},onPlay=::playAt)
+                        onSource=::accessTaskSource,onCloseReview={evidenceReview=null},viewport=taskViewport)
                 } else if (selected != null) {
                     val (record, transcript) = selected
                     Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -369,21 +374,23 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                                 Text(stringResource(R.string.home_playback_follow))
                             }
                         }
-                        LaunchedEffect(record.id,activeIndex,followPlayback,visibleSegments,suggestions,searchAnchor){
-                            if(followPlayback&&activeIndex!=null&&suggestions==null&&searchAnchor==null){
+                        LaunchedEffect(record.id,activeIndex,followPlayback,visibleSegments,suggestions,transcriptAnchor){
+                            if(followPlayback&&activeIndex!=null&&suggestions==null&&transcriptAnchor==null){
                                 val target=visibleSegments.binarySearch(activeIndex)
                                 if(target>=0&&transcriptListState.layoutInfo.visibleItemsInfo.none{it.index==target})
                                     transcriptListState.scrollToItem(target)
                             }
                         }
-                        val anchor=searchAnchor
+                        // Keep the marker after scrolling, and drop it on any transcript change.
+                        val taskSourceIndex=remember(record.id,transcript,taskReturn){if(taskReturn) transcriptAnchor else null}
+                        val anchor=transcriptAnchor
                         LaunchedEffect(record.id,anchor,visibleSegments,suggestions){
                             if(anchor!=null&&suggestions==null){
                                 val target=visibleSegments.indexOf(anchor)
                                 if(target>=0){
                                     transcriptListState.scrollToItem(target)
                                     scroll.scrollTo(scroll.maxValue)
-                                    searchAnchor=null
+                                    transcriptAnchor=null
                                 }
                             }
                         }
@@ -412,6 +419,8 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                                 Surface(color=if(active)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
                                     shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth()){
                                 Column {
+                                    if(index==taskSourceIndex)Text(stringResource(R.string.archive_task_source_marker),
+                                        color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
                                     if(active)Text(stringResource(R.string.home_playback_current),style=MaterialTheme.typography.labelSmall)
                                     TextButton(enabled = !busy&&!playbackSeeking,onClick = { playAt(record,segment.startMs) }) {
                                         Text(archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
@@ -455,7 +464,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     ArchiveSearchPanel(listModifier,rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
                         input=searchInput,position=searchPosition,onInput=::updateSearchInput,
                         onSearch={query,phrase,file,speaker->searchTranscripts(query,phrase,file,speaker)},
-                        onCancel={if(searchNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)
+                        onCancel={if(archiveNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)
                 } else {
                     ArchiveRecordingsPanel(listModifier,this@Content,rows,busy,
                         canBatch=!asrQueueUnavailable&&pendingQueue==null,confirmBatch=confirmBatch,

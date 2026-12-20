@@ -120,10 +120,14 @@
     <string name="archive_asr_quarantine">Preserve unreadable queue separately</string>
     <string name="archive_asr_quarantine_consent">Move the unreadable encrypted queue to a separate private file. The original queue progress may be unavailable; existing audio and transcripts are not changed. Only saved import intents can be recovered automatically. This does not repair corrupted bytes.</string>
     <string name="archive_asr_quarantined">Unreadable encrypted queue preserved separately.</string>
+    <string name="archive_task_search">Search task titles and notes</string>
+    <string name="archive_task_open_source">Open source in transcript</string>
+    <string name="archive_task_back">Back to tasks</string>
+    <string name="archive_task_source_marker">Task source</string>
     <string name="archive_evidence_check">Check source quotation</string>
     <string name="archive_evidence_current">The stored quotation fingerprint matches the current transcript. This does not verify recognition accuracy.</string>
-    <string name="archive_evidence_changed">The source text or speaker label changed. Review the task manually.</string>
-    <string name="archive_evidence_missing">The original timed utterance or transcript is missing.</string>
+    <string name="archive_evidence_changed">The task, source text or speaker label changed. Review the task manually.</string>
+    <string name="archive_evidence_missing">The task, recording or source segment could not be found.</string>
     <string name="archive_evidence_legacy">This older task has no stored source fingerprint; its quotation cannot be verified.</string>
     <string name="archive_evidence_ambiguous">Multiple identical source utterances found; the quotation is ambiguous.</string>
     <string name="archive_evidence_unavailable">Source transcript could not be read.</string>

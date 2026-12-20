@@ -23,6 +23,33 @@ internal class ArchiveConversationAnalysis(
         return TaskEvidenceChecks.review(task,current,check)
     }
 
+    fun resolveTaskSource(expected: CallTask, cancelled: () -> Boolean): TaskSourceResult {
+        val check = archiveCancellationCheck(guard, cancelled, "Source lookup cancelled")
+        check()
+        val task = store.readTasks(check).tasks.singleOrNull { it.task.id == expected.task.id }
+        check()
+        if (task == null) return TaskSourceResult.Rejected(TaskEvidenceStatus.MISSING)
+        if (task != expected) return TaskSourceResult.Rejected(TaskEvidenceStatus.CHANGED)
+        val evidence = task.evidence ?: return TaskSourceResult.Rejected(TaskEvidenceStatus.MISSING)
+        if (task.sourceFingerprint == null) return TaskSourceResult.Rejected(TaskEvidenceStatus.LEGACY)
+        return try {
+            val record = store.inspectCatalog(check).records.singleOrNull { it.id == evidence.recordingId }
+            val transcript = record?.let { store.readTranscript(it.id, check) }
+            val location = TaskEvidenceChecks.locate(task, transcript, check)
+            check()
+            if (record == null || transcript == null || location.index == null)
+                TaskSourceResult.Rejected(location.status)
+            else TaskSourceResult.Found(record, transcript, location.index)
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw e
+        } catch (_: Exception) {
+            check()
+            TaskSourceResult.Rejected(TaskEvidenceStatus.UNAVAILABLE)
+        }
+    }
+
     fun analyzeConversation(id:UUID,cancelled:()->Boolean={false}):ConversationNotes{
         val check=archiveCancellationCheck(guard,cancelled,"Analysis cancelled")
         check()

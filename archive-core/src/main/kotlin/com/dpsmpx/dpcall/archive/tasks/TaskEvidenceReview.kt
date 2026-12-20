@@ -5,25 +5,39 @@ import com.dpsmpx.dpcall.archive.LocalTranscript
 
 enum class TaskEvidenceStatus { CURRENT, CHANGED, MISSING, LEGACY, AMBIGUOUS, UNAVAILABLE }
 data class TaskEvidenceReview(val status:TaskEvidenceStatus,val quote:String?=null)
-object TaskEvidenceChecks{
-    fun review(task:CallTask,transcript:LocalTranscript?,guard:()->Unit={}):TaskEvidenceReview{
+
+internal data class TaskEvidenceLocation(val status: TaskEvidenceStatus, val index: Int? = null)
+
+object TaskEvidenceChecks {
+    fun review(task: CallTask, transcript: LocalTranscript?, guard: () -> Unit = {}): TaskEvidenceReview {
+        val location = locate(task, transcript, guard)
+        return TaskEvidenceReview(location.status, location.index?.let { requireNotNull(transcript).segments[it].text })
+    }
+
+    /** Review and navigation must agree even if several segments share a time range. */
+    internal fun locate(task: CallTask, transcript: LocalTranscript?, guard: () -> Unit): TaskEvidenceLocation {
         guard()
-        val evidence=task.evidence?:return TaskEvidenceReview(TaskEvidenceStatus.MISSING)
-        val fingerprint=task.sourceFingerprint?:return TaskEvidenceReview(TaskEvidenceStatus.LEGACY)
-        if(transcript==null)return TaskEvidenceReview(TaskEvidenceStatus.MISSING)
-        var matchCount=0;var exactCount=0;var quote:String?=null
-        for(segment in transcript.segments){
+        val evidence = task.evidence ?: return TaskEvidenceLocation(TaskEvidenceStatus.MISSING)
+        val fingerprint = task.sourceFingerprint ?: return TaskEvidenceLocation(TaskEvidenceStatus.LEGACY)
+        if (transcript == null) return TaskEvidenceLocation(TaskEvidenceStatus.MISSING)
+        var sameTime = false
+        var found: Int? = null
+        for ((index, segment) in transcript.segments.withIndex()) {
             guard()
-            if(segment.startMs!=evidence.startMs||segment.endMs!=evidence.endMs)continue
-            matchCount++
-            if(TaskSourceFingerprint.of(segment)==fingerprint){exactCount++;quote=segment.text}
+            if (segment.startMs != evidence.startMs || segment.endMs != evidence.endMs) continue
+            sameTime = true
+            if (TaskSourceFingerprint.of(segment) != fingerprint) continue
+            if (found != null) {
+                guard()
+                return TaskEvidenceLocation(TaskEvidenceStatus.AMBIGUOUS)
+            }
+            found = index
         }
         guard()
-        return when{
-            exactCount==1->TaskEvidenceReview(TaskEvidenceStatus.CURRENT,quote)
-            exactCount>1->TaskEvidenceReview(TaskEvidenceStatus.AMBIGUOUS)
-            matchCount>0->TaskEvidenceReview(TaskEvidenceStatus.CHANGED)
-            else->TaskEvidenceReview(TaskEvidenceStatus.MISSING)
+        return when {
+            found != null -> TaskEvidenceLocation(TaskEvidenceStatus.CURRENT, found)
+            sameTime -> TaskEvidenceLocation(TaskEvidenceStatus.CHANGED)
+            else -> TaskEvidenceLocation(TaskEvidenceStatus.MISSING)
         }
     }
 }

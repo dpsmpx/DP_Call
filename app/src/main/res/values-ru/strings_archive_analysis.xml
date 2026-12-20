@@ -120,10 +120,14 @@
     <string name="archive_asr_quarantine">Сохранить нечитаемую очередь отдельно</string>
     <string name="archive_asr_quarantine_consent">Переместить нечитаемую зашифрованную очередь в отдельный приватный файл. Прежний прогресс может быть недоступен; записи и транскрипции не изменяются. Автоматически восстановятся только сохранённые намерения импорта. Повреждённые байты не исправляются.</string>
     <string name="archive_asr_quarantined">Нечитаемая зашифрованная очередь сохранена отдельно.</string>
+    <string name="archive_task_search">Поиск по названию и заметке</string>
+    <string name="archive_task_open_source">Перейти к реплике</string>
+    <string name="archive_task_back">К задачам</string>
+    <string name="archive_task_source_marker">Источник задачи</string>
     <string name="archive_evidence_check">Проверить исходную цитату</string>
     <string name="archive_evidence_current">Отпечаток цитаты совпадает с текущей расшифровкой. Это не подтверждает точность распознавания.</string>
-    <string name="archive_evidence_changed">Исходный текст или метка говорящего изменились. Проверьте задачу вручную.</string>
-    <string name="archive_evidence_missing">Исходная реплика с указанным временем или расшифровка отсутствует.</string>
+    <string name="archive_evidence_changed">Изменилась задача, текст реплики или метка говорящего. Проверьте задачу вручную.</string>
+    <string name="archive_evidence_missing">Задача, запись или исходная реплика больше не найдена.</string>
     <string name="archive_evidence_legacy">У старой задачи нет сохранённого отпечатка; проверить цитату невозможно.</string>
     <string name="archive_evidence_ambiguous">Найдено несколько одинаковых реплик; цитата неоднозначна.</string>
     <string name="archive_evidence_unavailable">Не удалось прочитать исходную расшифровку.</string>

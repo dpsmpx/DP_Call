@@ -338,6 +338,9 @@ class AuthorizedArchive(
         TranscriptExport.write(id,current,format,output,check)
     }
 
+    fun resolveTaskSource(expected: CallTask, cancelled: () -> Boolean = { false }): TaskSourceResult =
+        analysis.resolveTaskSource(expected, cancelled)
+
     fun reviewTaskEvidence(taskId:String,cancelled:()->Boolean={false}):TaskEvidenceReview=
         analysis.reviewTaskEvidence(taskId,cancelled)
 

@@ -67,7 +67,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.loadTranscript(record: ArchiveRecording) {
-    clearSearchNavigation()
+    clearTranscriptNavigation()
     clearQuestion()
     conversationNotes=null
     signalQuality=null
@@ -145,9 +145,9 @@ internal fun ArchiveActivity.changeSpeaker(record:ArchiveRecording,index:Int,seg
 }
 
 
-internal fun ArchiveActivity.clearSearchNavigation(){
+internal fun ArchiveActivity.clearTranscriptNavigation(){
     searchInput=ArchiveSearchInput();searchPosition=ArchiveSearchPosition()
-    searchReturn=false;searchAnchor=null
+    taskReturn=false;searchReturn=false;transcriptAnchor=null
     invalidateSearchResults()
 }
 internal fun ArchiveActivity.invalidateSearchResults(){
@@ -163,7 +163,7 @@ internal fun ArchiveActivity.returnToSearch(){
     if(busy||!resumed||!searchReturn||archive?.isAuthorized()!=true||!callsPermitArchive())return
     clearQuestion()
     conversationNotes=null;suggestionBatch=null;suggestionRecord=null
-    selectedTranscript=null;searchAnchor=null;searchReturn=false
+    selectedTranscript=null;transcriptAnchor=null;searchReturn=false
     searchMode=true
     // Do not display a potentially stale result list after returning from an editor.
     val input=searchInput
@@ -174,7 +174,7 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
     val active=archive?:return
     if(busy||!resumed||!searchMode||!searched||hit !in hits||!active.isAuthorized()||!callsPermitArchive())return
     val stamp=generation
-    busy=true;searchNavigationRunning=true;status=null
+    busy=true;archiveNavigationRunning=true;status=null
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
         try{
@@ -193,7 +193,7 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
                     clearQuestion();conversationNotes=null;signalQuality=null;asrPerformance=null
                     suggestionBatch=null;suggestionRecord=null;taskProposal=null
                     searchPosition=position
-                    searchReturn=true;searchAnchor=source.first.third
+                    searchReturn=true;transcriptAnchor=source.first.third
                     searchMode=false;hits=emptyList();searched=false
                     selectedTranscript=source.first.first to source.first.second
                     speakerAvailable=source.second
@@ -201,7 +201,7 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
             }
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation&&resumed){invalidateSearchResults();status=R.string.home_search_source_changed}}
-        finally{if(stamp==generation){busy=false;searchNavigationRunning=false}}
+        finally{if(stamp==generation){busy=false;archiveNavigationRunning=false}}
     }
 }
 
@@ -213,7 +213,7 @@ internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolea
     val stamp = generation
     searchInput=input
     busy = true
-    searchNavigationRunning=true
+    archiveNavigationRunning=true
     invalidateSearchResults()
     status = null
     operation = lifecycleScope.launch {
@@ -229,6 +229,6 @@ internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolea
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { if (stamp == generation&&resumed) status = R.string.archive_io_error }
-        finally { if (stamp == generation){busy = false;searchNavigationRunning=false} }
+        finally { if (stamp == generation){busy = false;archiveNavigationRunning=false} }
     }
 }

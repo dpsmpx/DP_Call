@@ -217,9 +217,10 @@ class ArchiveActivity : ComponentActivity() {
     internal var searchMode by mutableStateOf(false)
     internal var searchInput by mutableStateOf(ArchiveSearchInput())
     internal var searchPosition by mutableStateOf(ArchiveSearchPosition())
+    internal var taskReturn by mutableStateOf(false)
     internal var searchReturn by mutableStateOf(false)
-    internal var searchAnchor by mutableStateOf<Int?>(null)
-    internal var searchNavigationRunning=false
+    internal var transcriptAnchor by mutableStateOf<Int?>(null)
+    internal var archiveNavigationRunning=false
     internal var hits by mutableStateOf(emptyList<TranscriptHit>())
     internal var searched by mutableStateOf(false)
     internal var catalogFailures by mutableIntStateOf(0)
@@ -417,8 +418,9 @@ class ArchiveActivity : ComponentActivity() {
         if(playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
-        if(historySourceOperation||searchNavigationRunning)operation?.cancel()
-        clearSearchNavigation()
+        if(historySourceOperation||archiveNavigationRunning)operation?.cancel()
+        clearTranscriptNavigation()
+        evidenceReview=null
         historyPreview=null
         conversationNotes=null
         clearQuestion()
@@ -478,7 +480,7 @@ class ArchiveActivity : ComponentActivity() {
         session = null
         operation?.cancel()
         operation = null
-        searchNavigationRunning=false
+        archiveNavigationRunning=false
         rows = emptyList()
         catalogFailures=0
         searchTranscriptFailures=0
@@ -513,7 +515,7 @@ class ArchiveActivity : ComponentActivity() {
         pendingImportResult = null
         selectedTranscript = null
         searchMode = false
-        clearSearchNavigation()
+        clearTranscriptNavigation()
         transcribing = false
         asrSegments = 0
         signalQuality = null

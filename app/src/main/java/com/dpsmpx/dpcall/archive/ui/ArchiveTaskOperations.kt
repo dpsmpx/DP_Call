@@ -142,29 +142,83 @@ internal fun ArchiveActivity.toggleReminders(enable:Boolean) {
         ledger
     }
 }
-internal fun ArchiveActivity.checkTaskEvidence(id:String){
-    val active=archive?:return
-    if(busy||!resumed||!active.isAuthorized()||!callsPermitArchive())return
-    val stamp=generation
-    busy=true;evidenceReview=null
-    operation=lifecycleScope.launch{
-        val job=currentCoroutineContext().job
-        try{
-            val result=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{active.reviewTaskEvidence(id){!job.isActive||!callsPermitArchive()}}}
-            if(stamp==generation&&active.isAuthorized()&&taskMode)evidenceReview=result
-        }catch(e:CancellationException){throw e}
-        catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
-        finally{if(stamp==generation)busy=false}
+internal enum class TaskSourceAction { REVIEW, OPEN, PLAY }
+
+internal fun ArchiveActivity.accessTaskSource(expected: CallTask, action: TaskSourceAction) {
+    val active = archive ?: return
+    if (busy || !resumed || !taskMode || !active.isAuthorized() || !callsPermitArchive()) return
+    if (expected !in taskLedger.tasks) return
+    val evidence = expected.evidence ?: return
+    // Older tasks only support explicit playback at a saved time, without a verified quote.
+    if (action == TaskSourceAction.PLAY && expected.sourceFingerprint == null) {
+        rows.singleOrNull { it.id == evidence.recordingId }?.let { playAt(it, evidence.startMs) }
+        return
+    }
+    val stamp = generation
+    fun current() = stamp == generation && resumed && taskMode && active.isAuthorized() && callsPermitArchive()
+    busy = true
+    archiveNavigationRunning = true
+    evidenceReview = null
+    status = null
+    operation = lifecycleScope.launch {
+        val job = currentCoroutineContext().job
+        val cancelled = { !job.isActive || !callsPermitArchive() }
+        val lookup = try {
+            withContext(Dispatchers.IO) {
+                ArchiveActivity.WRITER.withLock {
+                    val result = active.resolveTaskSource(expected, cancelled)
+                    val speaker = result is TaskSourceResult.Found && action == TaskSourceAction.OPEN &&
+                        VoskModelRepository(this@accessTaskSource).speakerVerified { cancelled() || !active.isAuthorized() }
+                    result to speaker
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (current()) status = R.string.archive_io_error
+            return@launch
+        } finally {
+            if (stamp == generation) {
+                busy = false
+                archiveNavigationRunning = false
+            }
+        }
+        if (!current() || !job.isActive || expected !in taskLedger.tasks) return@launch
+        when (val result = lookup.first) {
+            is TaskSourceResult.Rejected -> evidenceReview = TaskEvidenceReview(result.status)
+            is TaskSourceResult.Found -> when (action) {
+                TaskSourceAction.REVIEW -> evidenceReview = TaskEvidenceReview(TaskEvidenceStatus.CURRENT,
+                    result.transcript.segments[result.index].text)
+                TaskSourceAction.PLAY -> playAt(result.recording, evidence.startMs)
+                TaskSourceAction.OPEN -> {
+                    clearQuestion()
+                    conversationNotes = null
+                    signalQuality = null
+                    asrPerformance = null
+                    suggestionBatch = null
+                    suggestionRecord = null
+                    taskProposal = null
+                    taskReturn = true
+                    transcriptAnchor = result.index
+                    taskMode = false
+                    selectedTranscript = result.recording to result.transcript
+                    speakerAvailable = lookup.second
+                }
+            }
+        }
     }
 }
+
 internal fun ArchiveActivity.showTasks() {
+    if (busy || !resumed || archive?.isAuthorized() != true || !callsPermitArchive()) return
     clearQuestion()
     conversationNotes=null
+    val returning = taskReturn
     searchMode=false
     selectedTranscript=null
-    clearSearchNavigation()
+    clearTranscriptNavigation()
     taskMode=true
     suggestionBatch=null
     suggestionRecord=null
-    taskWork { it.tasks() }
+    taskWork(updatePlan=!returning) { it.tasks() }
 }

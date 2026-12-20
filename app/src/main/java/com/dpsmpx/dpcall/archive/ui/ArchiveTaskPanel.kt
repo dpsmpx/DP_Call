@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +20,26 @@ import com.dpsmpx.dpcall.archive.tasks.*
 import java.time.LocalDate
 import java.util.Date
 
+/** Deliberately kept out of saved instance state. */
+internal class TaskViewport {
+    val scroll = ScrollState(0)
+    val list = LazyListState()
+    val query = mutableStateOf("")
+    val includeDone = mutableStateOf(false)
+    val kind = mutableStateOf<CallTaskKind?>(null)
+    val sort = mutableStateOf(TaskSort.DUE)
+}
+
+@Composable
+internal fun rememberTaskViewport(generation: Long, active: Boolean) =
+    remember(generation, active) { TaskViewport() }
+
+@Composable
+internal fun TaskSourceBack(busy: Boolean, onBack: () -> Unit) {
+    BackHandler { if (!busy) onBack() }
+    TextButton(enabled = !busy, onClick = onBack) { Text(stringResource(R.string.archive_task_back)) }
+}
+
 /** Foreground UI only. Authorization, reminders, edits and playback stay in activity. */
 @Composable
 internal fun ArchiveTaskPanel(
@@ -25,13 +48,13 @@ internal fun ArchiveTaskPanel(
     remindersEnabled:Boolean,confirmReminders:Boolean,evidenceReview:TaskEvidenceReview?,removeTaskId:String?,
     onConfirmReminders:(Boolean)->Unit,onToggleReminders:(Boolean)->Unit,
     onNewTask:()->Unit,onEdit:(PrivateEditorRequest)->Unit,onToggleDone:(String,Boolean)->Unit,
-    onRemoveTarget:(String?)->Unit,onRemove:(String)->Unit,onCheckEvidence:(String)->Unit,
-    onCloseReview:()->Unit,onPlay:(ArchiveRecording,Long)->Unit
+    onRemoveTarget:(String?)->Unit,onRemove:(String)->Unit,onSource:(CallTask,TaskSourceAction)->Unit,
+    onCloseReview:()->Unit,viewport:TaskViewport
 ){
-    var taskQuery by remember { mutableStateOf("") }
-    var includeDone by remember { mutableStateOf(false) }
-    var kind by remember { mutableStateOf<CallTaskKind?>(null) }
-    var taskSort by remember { mutableStateOf(TaskSort.DUE) }
+    var taskQuery by viewport.query
+    var includeDone by viewport.includeDone
+    var kind by viewport.kind
+    var taskSort by viewport.sort
     if(confirmReminders) AlertDialog(onDismissRequest={onConfirmReminders(false)},
         title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
         confirmButton={TextButton(onClick={onConfirmReminders(false);onToggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
@@ -45,7 +68,7 @@ internal fun ArchiveTaskPanel(
         Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
     }
     OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
-        label={ Text(stringResource(R.string.archive_search)) })
+        label={ Text(stringResource(R.string.archive_task_search)) })
     FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
     Button(enabled=!busy,onClick={
         onNewTask()
@@ -55,7 +78,7 @@ internal fun ArchiveTaskPanel(
     PrivateChoice(stringResource(R.string.archive_task_sort),taskSort,TaskSort.entries.toList(),
         {stringResource(taskSortRes(it))}) {taskSort=it}
     if(visible.isEmpty())Text(stringResource(R.string.archive_tasks_empty))
-    LazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier,state=viewport.list,verticalArrangement=Arrangement.spacedBy(4.dp)) {
         items(visible,key={it.task.id}) { row ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
@@ -83,9 +106,14 @@ internal fun ArchiveTaskPanel(
                         TextButton(enabled=!busy,onClick={onRemoveTarget(row.task.id)}) { Text(stringResource(R.string.archive_task_remove)) }
                     }
                     row.evidence?.let { evidence ->
-                        TextButton(enabled=!busy,onClick={onCheckEvidence(row.task.id)}){Text(stringResource(R.string.archive_evidence_check))}
-                        rows.firstOrNull { it.id==evidence.recordingId }?.let { record ->
-                            TextButton(enabled=!busy,onClick={onPlay(record,evidence.startMs)}) {
+                        TextButton(enabled=!busy,onClick={onSource(row,TaskSourceAction.REVIEW)}){Text(stringResource(R.string.archive_evidence_check))}
+                        if(row.sourceFingerprint!=null) {
+                            TextButton(enabled=!busy,onClick={onSource(row,TaskSourceAction.OPEN)}) {
+                                Text(stringResource(R.string.archive_task_open_source))
+                            }
+                        }
+                        if(rows.any { it.id==evidence.recordingId }) {
+                            TextButton(enabled=!busy,onClick={onSource(row,TaskSourceAction.PLAY)}) {
                                 Text(archiveFormatTime(evidence.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())+" · "+stringResource(R.string.archive_play))
                             }
                         }
