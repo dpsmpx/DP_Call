@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.archive.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -35,6 +37,7 @@ private fun typeLabel(type:HistoryType)=when(type){
 internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHistoryEntry>,
     directory:SystemHistoryDirectory,links:Map<SystemCallKey,Int>,peerUnavailable:Boolean,
     contactsUnavailable:Boolean,busy:Boolean,scope:HistoryContactScope?,records:List<ArchiveRecording>,peerArchivedCount:Int,peerSaveFailed:Boolean,onSavePeers:()->Unit,protectedRows:List<PeerHistoryEntry>,recentRows:List<PeerHistoryEntry>?,autoArchive:Boolean,onAutoArchive:(Boolean)->Unit,
+    onTopics:suspend (CommunicationWindow)->CommunicationTopicReport,
     onRemoveProtected:(List<PeerHistoryEntry>,Set<Int>)->Unit,onRemoveRecent:(List<PeerHistoryEntry>,Set<Int>)->Unit,onPeerPlayback:(ArchiveRecording)->Unit,
     onPeerTranscript:(ArchiveRecording)->Unit,onClearScope:()->Unit,onManage:()->Unit,onLinks:(SystemCallEntry)->Unit,onSystemRedial:(SystemCallEntry)->Unit,
     onPeerRedial:(PeerHistoryEntry)->Unit,onContactContext:()->Unit,onPrivateNotes:()->Unit,onContactQuestion:()->Unit,onDismiss:()->Unit,initialSource:HistorySource=HistorySource.ALL){
@@ -49,17 +52,18 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
     val peerRecordings=remember(peers,records){PeerRecordingIndex(peers,records)}
     val timeline=remember(system,peers,directory,links,peerRecordings){UnifiedCallHistory(system,peers,directory,links,peerRecordings)}
     val visible=remember(timeline,source,type,query,linkedOnly,scope){timeline.filter(source,type,query,linkedOnly,scope)}
+    val historyScroll = remember { ScrollState(0) }
     if(managePeers){
         ProtectedPeerHistoryDialog(protectedRows,recentRows,autoArchive,busy,peerSaveFailed,onAutoArchive,onRemoveProtected,onRemoveRecent){managePeers=false}
         return
     }
     if(showStats){
-        CommunicationStatisticsDialog(visible,peerRecordings,peerUnavailable,contactsUnavailable){showStats=false}
+        CommunicationStatisticsDialog(visible,peerRecordings,peerUnavailable,contactsUnavailable,onTopics){showStats=false}
         return
     }
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Column(Modifier.verticalScroll(historyScroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(stringResource(R.string.unified_history_notice),style=MaterialTheme.typography.bodySmall)
                 if(scope!=null){
                     Text(stringResource(R.string.contact_history_scope_hint),style=MaterialTheme.typography.bodySmall)

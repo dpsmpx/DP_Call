@@ -69,6 +69,46 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Called only by the visible statistics dialog. Its effect owns this read and cancels it on exit. */
+private suspend fun ArchiveActivity.readCommunicationTopics(window: CommunicationWindow): CommunicationTopicReport {
+    val active = archive ?: throw SecurityException("Archive locked")
+    val stamp = generation
+    val scope = activeHistoryScope
+    fun current() = generation == stamp && resumed && unlocked && archive === active && active.isAuthorized() &&
+        callsPermitArchive() && showSystemHistory && unifiedHistory && activeHistoryScope === scope
+    check(!busy && current())
+    val job = currentCoroutineContext().job
+    operation = job
+    busy = true
+    analysisRunning = true
+    try {
+        val report = withContext(Dispatchers.IO) {
+            ArchiveActivity.WRITER.withLock {
+                job.ensureActive()
+                val recent = if (window.rows.none { it is UnifiedHistoryRow.Peer }) null else try {
+                    recentPeerSnapshot()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                active.communicationTopics(window, recent) { !job.isActive || !callsPermitArchive() }
+            }
+        }
+        job.ensureActive()
+        check(current())
+        return report
+    } finally {
+        if (stamp == generation && operation === job) {
+            busy = false
+            analysisRunning = false
+            operation = null
+        }
+    }
+}
+
 internal fun ArchiveActivity.openSystemHistory(){
     openSystemHistory(HistorySource.ALL)
 }
@@ -365,6 +405,7 @@ private fun ArchiveActivity.closeSystemCallLinks(){
         unifiedContent={
         UnifiedHistoryDialog(systemHistory,peerHistory,historyDirectory,historyLinkCounts,
             peerHistoryUnavailable,historyContactsUnavailable,busy,activeHistoryScope,rows,
+            onTopics=::readCommunicationTopics,
             peerArchivedCount=peerArchivedCount,peerSaveFailed=peerSaveFailed,onSavePeers=::saveRecentPeerHistory,
             protectedRows=protectedPeerRows,recentRows=recentPeerRows,autoArchive=autoArchivePeers,onAutoArchive=::configurePeerAutoArchive,onRemoveProtected=::removeProtectedPeerHistory,onRemoveRecent=::removeRecentPeerHistory,
             onPeerPlayback={record->closeSystemHistory();openPlayback(record)},

@@ -89,26 +89,34 @@ internal class ArchiveConversationAnalysis(
         return QuestionEvidence.matches(current,note.evidence).also{check()}
     }
 
-    private data class ContactSources(val catalog:CatalogInspection,val system:List<SystemCallEntry>,
+    private data class HistorySources(val catalog:CatalogInspection,val system:List<SystemCallEntry>,
         val links:List<CallRecordingAssociation>,val peers:List<PeerHistoryEntry>?)
 
-    private fun contactSources(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,check:()->Unit):ContactSources{
+    private fun historySources(includePeer:Boolean,recent:List<PeerHistoryEntry>?,check:()->Unit):HistorySources{
         check()
         val catalog=store.inspectCatalog(check)
         val system=store.readSystemHistory(check)
         val links=store.systemCallLinks(check)
-        val peers=if(!scope.includesPeer||recent==null)null else try{
+        val peers=if(!includePeer||recent==null)null else try{
             ArchivedPeerHistory.view(store.readPeerHistory(check),recent,check)
         }catch(e:java.util.concurrent.CancellationException){throw e}
         catch(e:SecurityException){throw e}
         catch(_:Exception){check();null}
         check()
-        return ContactSources(catalog,system,links,peers)
+        return HistorySources(catalog,system,links,peers)
+    }
+
+    fun communicationTopics(window: CommunicationWindow, recent: List<PeerHistoryEntry>?,
+                            cancelled: () -> Boolean): CommunicationTopicReport {
+        val check = archiveCancellationCheck(guard, cancelled, "Communication topics cancelled")
+        val sources = historySources(window.rows.any { it is UnifiedHistoryRow.Peer }, recent, check)
+        return CommunicationTopics.analyze(window, sources.system, sources.peers, sources.links, sources.catalog,
+            read = { id -> store.readTranscript(id, check) }, guard = check).also { check() }
     }
 
     fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport{
         val check=archiveCancellationCheck(guard,cancelled,"Contact context cancelled")
-        val sources=contactSources(scope,recent,check)
+        val sources=historySources(scope.includesPeer,recent,check)
         return ContactContextSearch.search(scope,sources.system,sources.peers,sources.links,sources.catalog.records,
             sources.catalog.metadataFailures,read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
@@ -116,7 +124,7 @@ internal class ArchiveConversationAnalysis(
     fun questionContact(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,question:String,fileQuery:String="",
         cancelled:()->Boolean={false}):ContactQuestionReport{
         val check=archiveCancellationCheck(guard,cancelled,"Contact question cancelled")
-        val s=contactSources(scope,recent,check)
+        val s=historySources(scope.includesPeer,recent,check)
         return ContactQuestionSearch.search(scope,s.system,s.peers,s.links,s.catalog.records,
             s.catalog.metadataFailures,question,fileQuery,read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }
@@ -124,7 +132,7 @@ internal class ArchiveConversationAnalysis(
     fun contactQuestionSource(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,hit:ArchiveQuestionMatch,
         cancelled:()->Boolean={false}):ArchiveRecording?{
         val check=archiveCancellationCheck(guard,cancelled,"Contact source cancelled")
-        val s=contactSources(scope,recent,check)
+        val s=historySources(scope.includesPeer,recent,check)
         return ContactQuestionSearch.currentSource(scope,s.system,s.peers,s.links,s.catalog.records,
             hit,read={id->store.readTranscript(id,check)},guard=check).also{check()}
     }

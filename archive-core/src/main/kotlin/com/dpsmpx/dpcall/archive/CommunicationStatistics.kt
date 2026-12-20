@@ -13,6 +13,11 @@ data class CommunicationStatistics(val events:Int,val peer:CommunicationSourceSt
     val outcomes:Map<HistoryType,Int>,val hours:List<Int>,val weekdays:List<Int>,val identifiers:List<CommunicationIdentifier>,
     val identifierCount:Int,val hiddenIdentifiers:Int,val outsidePeriod:Int,val invalidTime:Int,val durationSaturated:Boolean)
 
+/** One local calendar window shared by the totals and the explicit topic request. */
+class CommunicationWindow internal constructor(
+    val rows: List<UnifiedHistoryRow>, val zone: ZoneId, val outsidePeriod: Int, val invalidTime: Int
+)
+
 object CommunicationStats{
     const val TOP_IDENTIFIERS=10
     private data class IdentifierKey(val source:HistorySource,val identifier:String)
@@ -24,17 +29,39 @@ object CommunicationStats{
     /** Counts recorded events, not unique real calls or verified conversations.
      * System source is not proof of SIM; durations are journal-reported only.
      * Periods are local calendar days including today, through the supplied now. */
-    fun calculate(rows:List<UnifiedHistoryRow>,period:CommunicationPeriod,now:Instant,zone:ZoneId,
-        peerRecordings:PeerRecordingIndex?=null,guard:()->Unit={}):CommunicationStatistics{
+    fun select(rows: List<UnifiedHistoryRow>, period: CommunicationPeriod, now: Instant, zone: ZoneId,
+               guard: () -> Unit = {}): CommunicationWindow {
         guard()
-        require(rows.size<=SystemCallHistory.MAX_ENTRIES+ArchivedPeerHistory.MAX_VIEW)
-        val lower=if(period.days==0) null else now.atZone(zone).toLocalDate()
-            .minusDays((period.days-1).toLong()).atStartOfDay(zone).toInstant()
+        require(rows.size <= SystemCallHistory.MAX_ENTRIES + ArchivedPeerHistory.MAX_VIEW)
+        val lower = if (period.days == 0) null else now.atZone(zone).toLocalDate()
+            .minusDays((period.days - 1).toLong()).atStartOfDay(zone).toInstant()
+        var invalid = 0
+        var excluded = 0
+        val selected = rows.filter { row ->
+            guard()
+            val instant = Instant.ofEpochMilli(row.startedAtMs)
+            when {
+                row.startedAtMs <= 0 || instant > now -> { invalid++; false }
+                lower != null && instant < lower -> { excluded++; false }
+                else -> true
+            }
+        }
+        guard()
+        return CommunicationWindow(selected, zone, excluded, invalid)
+    }
+
+    fun calculate(rows:List<UnifiedHistoryRow>,period:CommunicationPeriod,now:Instant,zone:ZoneId,
+        peerRecordings:PeerRecordingIndex?=null,guard:()->Unit={}):CommunicationStatistics =
+        calculate(select(rows,period,now,zone,guard),peerRecordings,guard)
+
+    fun calculate(window:CommunicationWindow,peerRecordings:PeerRecordingIndex?=null,
+        guard:()->Unit={}):CommunicationStatistics{
+        guard()
         val p=Counts();val s=Counts()
         val outcomes=linkedMapOf<HistoryType,Int>()
         val hours=IntArray(24);val weekdays=IntArray(7)
         val identifiers=HashMap<IdentifierKey,IdentifierCount>()
-        var hidden=0;var excluded=0;var invalid=0;var saturated=false
+        var hidden=0;var saturated=false
         fun addDuration(counts:Counts,seconds:Long){
             if(seconds<0)return
             if(seconds>Long.MAX_VALUE-counts.seconds){counts.seconds=Long.MAX_VALUE;saturated=true}
@@ -51,13 +78,9 @@ object CommunicationStats{
                 if(previous.name!=name)previous.name=null
             }
         }
-        for(row in rows){
+        for(row in window.rows){
             guard()
-            if(row.startedAtMs<=0){invalid++;continue}
-            val instant=Instant.ofEpochMilli(row.startedAtMs)
-            if(instant>now){invalid++;continue}
-            if(lower!=null&&instant<lower){excluded++;continue}
-            val time=instant.atZone(zone)
+            val time=Instant.ofEpochMilli(row.startedAtMs).atZone(window.zone)
             hours[time.hour]++;weekdays[time.dayOfWeek.value-1]++
             val type=when(row){
                 is UnifiedHistoryRow.Peer->{
@@ -89,6 +112,6 @@ object CommunicationStats{
             }
         guard()
         return CommunicationStatistics(p.events+s.events,p.result(),s.result(),outcomes,hours.toList(),weekdays.toList(),
-            top,identifiers.size,hidden,excluded,invalid,saturated)
+            top,identifiers.size,hidden,window.outsidePeriod,window.invalidTime,saturated)
     }
 }

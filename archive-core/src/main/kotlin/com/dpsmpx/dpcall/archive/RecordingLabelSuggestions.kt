@@ -29,17 +29,17 @@ object RecordingLabelSuggestions {
         "при","над","под","через","после","когда","где","если","тогда","чтобы","который","можно","будет",
         "были","быть","привет","спасибо","здравствуйте","хорошо","давайте","значит"
     )
-    private fun key(value:String) = Normalizer.normalize(value,Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+    internal fun key(value:String) = Normalizer.normalize(value,Normalizer.Form.NFKC).lowercase(Locale.ROOT)
     private fun eligible(value:String):Boolean {
         val normalized=key(value)
         return value.length in 3..32 && normalized !in stop &&
             RecordingLabels.validDraft("",listOf(value))
     }
     private data class Count(val original:String,val index:Int,var segments:Int)
-    private data class Scan(val draft:RecordingLabelDraft,val titleIndex:Int?,val tags:List<Count>,
+    private data class Scan(val draft:RecordingLabelDraft?,val titleIndex:Int?,val tags:List<Count>,
         val scanned:Int,val skipped:Int,val limited:Boolean)
 
-    private fun scan(segments:Sequence<String>,guard:()->Unit):Scan? {
+    private fun scan(segments:Sequence<String>,guard:()->Unit):Scan {
         var title=""
         var titleIndex:Int?=null
         var remaining=MAX_CHARS
@@ -78,15 +78,22 @@ object RecordingLabelSuggestions {
         val selected=ranked.take(MAX_TAGS)
         val tags=selected.map{it.original}
         guard()
-        return if(title.isBlank()&&tags.isEmpty())null
-            else Scan(RecordingLabelDraft(title,tags),titleIndex,selected,scanned,skipped,limited)
+        val draft = if (title.isBlank() && tags.isEmpty()) null else RecordingLabelDraft(title, tags)
+        return Scan(draft,titleIndex,selected,scanned,skipped,limited)
     }
-    fun suggest(segments:Sequence<String>,guard:()->Unit={}):RecordingLabelDraft?=scan(segments,guard)?.draft
+    fun suggest(segments:Sequence<String>,guard:()->Unit={}):RecordingLabelDraft?=scan(segments,guard).draft
 
-    fun withEvidence(current:LocalTranscript,guard:()->Unit={}):RecordingLabelSuggestionReport?{
+    fun withEvidence(current:LocalTranscript,guard:()->Unit={}):RecordingLabelSuggestionReport? =
+        scanWithCoverage(current,guard).suggestion
+
+    /** Report skipped text even when the scan produced no usable tags or title. */
+    internal data class Coverage(val suggestion: RecordingLabelSuggestionReport?, val scanned: Int, val limited: Boolean)
+    internal fun scanWithCoverage(current: LocalTranscript, guard: () -> Unit): Coverage {
         guard()
         val rows=current.segments
-        val result=scan(rows.asSequence().map{it.text},guard)?:return null
+        val result=scan(rows.asSequence().map{it.text},guard)
+        val limited = result.limited || result.skipped > 0
+        if (result.draft == null) return Coverage(null, result.scanned, limited)
         val cache=HashMap<Int,NoteEvidence>()
         fun source(index:Int):NoteEvidence=cache.getOrPut(index){
             guard()
@@ -97,6 +104,6 @@ object RecordingLabelSuggestions {
             result.tags.map{guard();RecordingLabelTagSource(it.original,source(it.index),it.segments)},
             result.scanned,rows.size,result.skipped,result.limited)
         guard()
-        return report
+        return Coverage(report, result.scanned, limited)
     }
 }

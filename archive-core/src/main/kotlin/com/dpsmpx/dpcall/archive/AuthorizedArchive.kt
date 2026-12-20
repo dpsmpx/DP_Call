@@ -360,6 +360,10 @@ class AuthorizedArchive(
     fun currentNoteSource(record:ArchiveRecording,note:ConversationNote,cancelled:()->Boolean={false}):Boolean=
         analysis.currentNoteSource(record,note,cancelled)
 
+    fun communicationTopics(window: CommunicationWindow, recent: List<PeerHistoryEntry>?,
+                            cancelled: () -> Boolean = { false }): CommunicationTopicReport =
+        analysis.communicationTopics(window, recent, cancelled)
+
     fun contactContext(scope:HistoryContactScope,recent:List<PeerHistoryEntry>?,cancelled:()->Boolean={false}):ContactContextReport=
         analysis.contactContext(scope,recent,cancelled)
 

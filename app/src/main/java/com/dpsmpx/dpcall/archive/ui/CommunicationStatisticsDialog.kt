@@ -30,15 +30,23 @@ private fun statsTypeLabel(type:HistoryType)=when(type){
 }
 @Composable
 internal fun CommunicationStatisticsDialog(rows:List<UnifiedHistoryRow>,peerRecordings:PeerRecordingIndex,
-    peerUnavailable:Boolean,contactsUnavailable:Boolean,onDismiss:()->Unit){
+    peerUnavailable:Boolean,contactsUnavailable:Boolean,
+    onTopics:suspend (CommunicationWindow)->CommunicationTopicReport,onDismiss:()->Unit){
     var period by remember{mutableStateOf(CommunicationPeriod.ALL)}
     var menu by remember{mutableStateOf(false)}
     val now=remember{Instant.now()}
     val zone=remember{ZoneId.systemDefault()}
     val locale=androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0]
-    val stats=remember(rows,peerRecordings,period,now,zone){CommunicationStats.calculate(rows,period,now,zone,peerRecordings)}
+    val window=remember(rows,period,now,zone){CommunicationStats.select(rows,period,now,zone)}
+    val stats=remember(window,peerRecordings){CommunicationStats.calculate(window,peerRecordings)}
+    val scroll=rememberScrollState()
+    var topicsOpen by remember(window){mutableStateOf(false)}
+    if(topicsOpen){
+        CommunicationTopicsDialog(window,period,onTopics){topicsOpen=false}
+        return
+    }
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.archive_stats_title))},
-        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        text={Column(Modifier.verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(stringResource(R.string.archive_stats_notice),style=MaterialTheme.typography.bodySmall)
             if(peerUnavailable)Text(stringResource(R.string.unified_history_peer_error),color=MaterialTheme.colorScheme.error)
             if(contactsUnavailable)Text(stringResource(R.string.system_history_contacts_unavailable),style=MaterialTheme.typography.bodySmall)
@@ -54,6 +62,10 @@ internal fun CommunicationStatisticsDialog(rows:List<UnifiedHistoryRow>,peerReco
                 }
             }
             Text(stringResource(R.string.archive_stats_total,stats.events),style=MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.archive_topics_hint),style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=stats.events>0,onClick={topicsOpen=true}){
+                Text(stringResource(R.string.archive_topics_action))
+            }
             if(stats.invalidTime>0)Text(stringResource(R.string.archive_stats_invalid_time,stats.invalidTime),color=MaterialTheme.colorScheme.error)
             if(stats.outsidePeriod>0)Text(stringResource(R.string.archive_stats_outside,stats.outsidePeriod),style=MaterialTheme.typography.bodySmall)
             for((label,value) in listOf(R.string.directory_p2p to stats.peer,R.string.unified_history_system to stats.system)){

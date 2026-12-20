@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Added
+- M141. В «Статистике общения» можно найти повторяющиеся слова в связанных расшифровках, посмотреть цитату и узнать, сколько событий удалось обработать.
+- M141. Communication statistics can now find recurring words in linked transcripts on demand and show a source quote and event coverage.
+
 ### Changed
 - M140. Один APK DP Call со встроенным Tor, мостами и звонками через комнаты. При новой установке Tor выключен. Для включения откройте «Настройки → Дополнительно → Сигналинг через Tor».
 - M140. DP Call now ships as one APK with built-in Tor, bridges and room calls. Tor is off on fresh installs. Existing explicit preferences are preserved.
