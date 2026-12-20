@@ -401,15 +401,37 @@ class AuthorizedArchive(
         analysis.resolveGuardedEvidenceSelection(request,answer,complete,cancelled)
 
     fun tasks(): PrivateTaskLedger { guard(); return store.readTasks(::guard) }
+    /** Read-only handoff. A null result means the interval is already in the task list. */
+    fun proposeOpenQuestion(record: ArchiveRecording, note: ConversationNote,
+                            cancelled: () -> Boolean = { false }): TaskProposal? {
+        val check=archiveCancellationCheck(::guard,cancelled,"Question review cancelled")
+        check()
+        val source=note.evidence
+        require(note.kind==NoteKind.OPEN_QUESTION && RussianTaskSuggestions.isOpenQuestion(source.quote))
+        require(currentNoteSource(record,note,cancelled)) { "Source changed" }
+        val evidence=TaskEvidence(record.id,source.startMs,source.endMs)
+        val existing=store.readTasks(check).tasks.any{it.evidence==evidence}
+        check()
+        if(existing)return null
+        return RussianTaskSuggestions.proposal(CallTaskKind.OPEN_QUESTION,evidence,source.fingerprint,source.quote)
+    }
+
     fun confirmTask(proposal: TaskProposal, edited: Task, nowMs: Long): PrivateTaskLedger {
         guard()
         return store.updateTasks(::guard) { ledger ->
             val evidence=proposal.evidence
             val transcript=store.readTranscript(evidence.recordingId,::guard)
                 ?: throw IllegalArgumentException("Missing evidence transcript")
-            require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs &&
-                (proposal.sourceFingerprint==null || TaskSourceFingerprint.of(it)==proposal.sourceFingerprint) })
-            ledger.add(CallTaskRules.confirm(proposal,edited,nowMs))
+            val row=CallTaskRules.confirm(proposal,edited,nowMs)
+            if(row.kind==CallTaskKind.OPEN_QUESTION) {
+                require(row.sourceFingerprint!=null && ledger.tasks.none{it.evidence==evidence})
+            }
+            if(row.sourceFingerprint!=null) {
+                require(TaskEvidenceChecks.review(row,transcript,::guard).status==TaskEvidenceStatus.CURRENT)
+            } else {
+                require(transcript.segments.any { it.startMs==evidence.startMs && it.endMs==evidence.endMs })
+            }
+            ledger.add(row)
         }
     }
     /** Read-only scan; no task or reminder created until explicit confirmation. */

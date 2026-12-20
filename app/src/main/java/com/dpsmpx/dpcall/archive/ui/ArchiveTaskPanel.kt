@@ -19,7 +19,8 @@ import java.util.Date
 
 /** Foreground UI only. Authorization, reminders, edits and playback stay in activity. */
 @Composable
-internal fun ColumnScope.ArchiveTaskPanel(
+internal fun ArchiveTaskPanel(
+    modifier: Modifier,
     taskLedger:PrivateTaskLedger,rows:List<ArchiveRecording>,busy:Boolean,
     remindersEnabled:Boolean,confirmReminders:Boolean,evidenceReview:TaskEvidenceReview?,removeTaskId:String?,
     onConfirmReminders:(Boolean)->Unit,onToggleReminders:(Boolean)->Unit,
@@ -29,27 +30,32 @@ internal fun ColumnScope.ArchiveTaskPanel(
 ){
     var taskQuery by remember { mutableStateOf("") }
     var includeDone by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf<CallTaskKind?>(null) }
     var taskSort by remember { mutableStateOf(TaskSort.DUE) }
-    Row {
-        Checkbox(checked=remindersEnabled,enabled=!busy,onCheckedChange={if(it) onConfirmReminders(true) else onToggleReminders(false)})
-        Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
-    }
     if(confirmReminders) AlertDialog(onDismissRequest={onConfirmReminders(false)},
         title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
         confirmButton={TextButton(onClick={onConfirmReminders(false);onToggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
         dismissButton={TextButton(onClick={onConfirmReminders(false)}){Text(stringResource(R.string.close))}})
+    val visible=remember(taskLedger,taskQuery,includeDone,taskSort,kind) {
+        taskLedger.search(taskQuery,includeDone,taskSort,kind)
+    }
+    val markCounts=remember(taskLedger) { taskLedger.marks.groupingBy { it.taskId }.eachCount() }
+    Row {
+        Checkbox(checked=remindersEnabled,enabled=!busy,onCheckedChange={if(it) onConfirmReminders(true) else onToggleReminders(false)})
+        Text(stringResource(R.string.archive_reminder_enable),modifier=Modifier.padding(top=12.dp))
+    }
     OutlinedTextField(taskQuery,{taskQuery=it.take(256)},Modifier.fillMaxWidth(),singleLine=true,
         label={ Text(stringResource(R.string.archive_search)) })
     FilterChip(selected=includeDone,onClick={includeDone=!includeDone},label={Text(stringResource(R.string.archive_tasks_done))})
     Button(enabled=!busy,onClick={
         onNewTask()
     }) { Text(stringResource(R.string.archive_task_new)) }
+    PrivateChoice(stringResource(R.string.archive_task_kind),kind,listOf(null)+CallTaskKind.entries,
+        {stringResource(it?.let(::archiveTaskKindLabel)?:R.string.archive_task_kind_all)}) {kind=it}
     PrivateChoice(stringResource(R.string.archive_task_sort),taskSort,TaskSort.entries.toList(),
         {stringResource(taskSortRes(it))}) {taskSort=it}
-    val visible=remember(taskLedger,taskQuery,includeDone,taskSort) { taskLedger.search(taskQuery,includeDone,taskSort) }
-    val markCounts=remember(taskLedger) { taskLedger.marks.groupingBy { it.taskId }.eachCount() }
-    if (visible.isEmpty()) Text(stringResource(R.string.archive_tasks_empty))
-    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    if(visible.isEmpty())Text(stringResource(R.string.archive_tasks_empty))
+    LazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)) {
         items(visible,key={it.task.id}) { row ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
@@ -65,7 +71,14 @@ internal fun ColumnScope.ArchiveTaskPanel(
                     Row {
                         TextButton(enabled=!busy,onClick={
                             onToggleDone(row.task.id,row.task.done)
-                        }) { Text(stringResource(if (row.task.done) R.string.archive_task_reopen else R.string.archive_task_complete)) }
+                        }) {
+                            Text(stringResource(when {
+                                row.task.done -> R.string.archive_task_reopen
+                                row.kind==CallTaskKind.OPEN_QUESTION && !row.task.permanent && row.task.repeat==TaskRepeat.None ->
+                                    R.string.archive_question_resolve
+                                else -> R.string.archive_task_complete
+                            }))
+                        }
                         TextButton(enabled=!busy,onClick={onEdit(PrivateEditorRequest(row.task,row.kind,existing=true))}) { Text(stringResource(R.string.archive_task_edit)) }
                         TextButton(enabled=!busy,onClick={onRemoveTarget(row.task.id)}) { Text(stringResource(R.string.archive_task_remove)) }
                     }

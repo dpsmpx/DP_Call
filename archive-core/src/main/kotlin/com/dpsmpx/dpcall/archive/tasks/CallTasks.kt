@@ -5,7 +5,7 @@ import java.util.UUID
 import java.time.Instant
 import java.time.ZoneId
 
-enum class CallTaskKind { TASK, PROMISE, AGREEMENT }
+enum class CallTaskKind { TASK, PROMISE, AGREEMENT, OPEN_QUESTION }
 
 /** Stable provenance without copying the complete conversation into task metadata. */
 data class TaskEvidence(val recordingId: UUID, val startMs: Long, val endMs: Long) {

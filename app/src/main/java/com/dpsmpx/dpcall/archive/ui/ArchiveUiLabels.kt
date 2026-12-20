@@ -8,6 +8,7 @@ internal fun archiveTaskKindLabel(kind: CallTaskKind): Int = when(kind) {
     CallTaskKind.TASK -> R.string.archive_task_kind_task
     CallTaskKind.PROMISE -> R.string.archive_task_kind_promise
     CallTaskKind.AGREEMENT -> R.string.archive_task_kind_agreement
+    CallTaskKind.OPEN_QUESTION -> R.string.archive_task_kind_question
 }
 
 internal fun archiveFormatTime(ms: Int): String {

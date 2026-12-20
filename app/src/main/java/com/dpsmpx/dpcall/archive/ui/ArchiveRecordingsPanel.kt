@@ -17,7 +17,8 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun ColumnScope.ArchiveRecordingsPanel(
+internal fun ArchiveRecordingsPanel(
+    modifier: Modifier,
     context: Context, rows: List<ArchiveRecording>, busy: Boolean, canBatch: Boolean,
     confirmBatch: List<UUID>?, onRequestBatch: (List<UUID>) -> Unit,
     onConfirmBatch: (List<UUID>) -> Unit, onDismissBatch: () -> Unit,
@@ -47,7 +48,7 @@ internal fun ColumnScope.ArchiveRecordingsPanel(
             dismissButton = { TextButton(onClick = { onDismissBatch() }) { Text(stringResource(R.string.close)) } })
     }
     if (filtered.isEmpty()) Text(stringResource(R.string.archive_empty))
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(filtered, key = { it.id.toString() }) { record ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {

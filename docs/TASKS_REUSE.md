@@ -18,3 +18,9 @@ Reviewed DP Clock Scheduler.kt blob 6a704373d0cbc7321affeaf19347a00148fd92ec; ad
 
 ## I4 — local lexical task proposals
 Conservative Russian rules detect explicit promise, agreement and action request cues in existing transcript segments; suppress obvious negation, questions and uncertainty, preserve full quote/timestamps, bound scan/results, deduplicate normalized exact text and already accepted evidence. SHA-256 binds proposals to exact source segment and prevents confirming stale recognized text after retranscription. Explicit authenticated review/edit and confirm only; dismiss is session-only. No automatic task creation, inferred dates or speaker attribution. This is a rule-based baseline, not a trained LLM, and false positives/negatives remain; no measured precision/recall. Six JVM tests; native ASR/device QA still pending.
+
+## M138 — вопросы из конспекта
+
+Категория `OPEN_QUESTION` использует тот же редактор, статусы и план напоминаний DP Clock, что и другие задачи. Поиск предложений и кнопка в конспекте используют правила M137 и один идентификатор для одной записи и отпечатка реплики. Открытие черновика не записывает данные. При сохранении предложения с отпечатком текущая расшифровка должна содержать ровно одно совпадение по времени, тексту и говорящему. Для открытого вопроса занятый временной диапазон в этой же записи исключает повторное подтверждение, включая уже выполненные задачи.
+
+Для списка с хотя бы одним вопросом `PrivateTaskCodec` пишет версию 3. Поля совпадают с версией 2, расширен набор допустимых типов. Списки без вопросов по-прежнему записываются в версии 1 или 2. Старые сборки не прочитают список версии 3 и могут отклонить восстановление такой резервной копии. Перед возвратом к старой сборке используйте совместимую резервную копию.

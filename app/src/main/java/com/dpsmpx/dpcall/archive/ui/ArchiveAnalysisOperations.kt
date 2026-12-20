@@ -368,7 +368,7 @@ internal fun ArchiveActivity.analyzeConversation(record:ArchiveRecording,templat
     }
 }
 
-internal fun ArchiveActivity.openConversationNote(record:ArchiveRecording,note:ConversationNote){
+internal fun ArchiveActivity.openConversationNote(record:ArchiveRecording,note:ConversationNote,asQuestion:Boolean=false){
     val active=archive?:return
     val report=conversationNotes?:return
     if(busy||!resumed||!notesTemplateOpen||!active.isAuthorized()||!callsPermitArchive()||
@@ -377,19 +377,31 @@ internal fun ArchiveActivity.openConversationNote(record:ArchiveRecording,note:C
     busy=true;analysisRunning=true;notesSourceChanged=false
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
-        var valid=false
-        try{
-            valid=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
-                active.currentNoteSource(record,note){!job.isActive||!callsPermitArchive()}
+        val draft=try{
+            withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
+                val cancelled={!job.isActive||!callsPermitArchive()}
+                if(asQuestion)active.proposeOpenQuestion(record,note,cancelled)
+                else {
+                    require(active.currentNoteSource(record,note,cancelled))
+                    null
+                }
             }}
-            if(!valid&&stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){if(stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}}
-        finally{if(stamp==generation){busy=false;analysisRunning=false}}
-        if(valid&&stamp==generation&&resumed&&notesTemplateOpen&&active.isAuthorized()&&callsPermitArchive()&&
-            selectedTranscript?.first==record){
+        catch(_:IllegalArgumentException){
+            if(stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}
+            return@launch
+        }catch(_:Exception){
+            if(stamp==generation&&notesTemplateOpen){clearQuestion();status=R.string.archive_io_error}
+            return@launch
+        }finally{if(stamp==generation){busy=false;analysisRunning=false}}
+        if(stamp==generation&&resumed&&notesTemplateOpen&&active.isAuthorized()&&callsPermitArchive()&&
+            selectedTranscript?.first==record&&conversationNotes===report){
             clearQuestion()
-            playAt(record,note.evidence.startMs)
+            when{
+                !asQuestion -> playAt(record,note.evidence.startMs)
+                draft==null -> status=R.string.archive_question_already_saved
+                else -> taskProposal=draft
+            }
         }
     }
 }

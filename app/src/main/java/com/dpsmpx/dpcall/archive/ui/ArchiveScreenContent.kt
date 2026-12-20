@@ -23,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +68,19 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** The controls above a list can exceed the viewport, particularly at large font scales.
+ * Keep each lazy list bounded by the actual space below the app bar. */
+@Composable
+internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
+                        content:@Composable ColumnScope.(Modifier)->Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        val listModifier=Modifier.heightIn(max=maxHeight)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            content(listModifier)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ArchiveActivity.Content() {
     val backgroundRunning by BackgroundAsrCoordinator.active.collectAsState()
@@ -78,7 +92,12 @@ import kotlinx.coroutines.sync.withLock
             if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
         })
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Preserve the search viewport on return without storing archive state in a Bundle.
+        val searchScroll=remember(generation){ScrollState(0)}
+        val scroll=if(searchMode && selectedTranscript==null) searchScroll else
+            remember(generation,unlocked,taskMode,selectedTranscript?.first?.id){ScrollState(0)}
+        LaunchedEffect(status,scroll){if(status!=null)scroll.scrollTo(0)}
+        ArchiveBody(padding,scroll) { listModifier ->
             status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             BackupControls()
@@ -191,7 +210,7 @@ import kotlinx.coroutines.sync.withLock
                 }
                 val selected = selectedTranscript
                 if (taskMode) {
-                    ArchiveTaskPanel(taskLedger,rows,busy,remindersEnabled,confirmReminders,evidenceReview,removeTaskId,
+                    ArchiveTaskPanel(listModifier,taskLedger,rows,busy,remindersEnabled,confirmReminders,evidenceReview,removeTaskId,
                         onConfirmReminders={confirmReminders=it},onToggleReminders=::toggleReminders,
                         onNewTask={privateEditor=PrivateEditorRequest(Task(UUID.randomUUID().toString(),""),CallTaskKind.TASK)},
                         onEdit={privateEditor=it},
@@ -315,12 +334,15 @@ import kotlinx.coroutines.sync.withLock
                             onAnalyze={template->analyzeConversation(record,template)},
                             onClear={conversationNotes=null;notesSourceChanged=false},
                             onOpen={note->openConversationNote(record,note)},
+                            onReviewQuestion={note->openConversationNote(record,note,asQuestion=true)},
                             onExport={template,report,format->chooseAnalysisExport(record,template,report,format)},
                             onCancel={operation?.cancel()},onDismiss=::clearQuestion)
                         Button(enabled=!busy,onClick={findTaskSuggestions(record)}) { Text(stringResource(R.string.archive_suggest_tasks)) }
                         val suggestions=suggestionBatch?.takeIf{suggestionRecord==record.id}
                         if(suggestions!=null) {
                             Text(stringResource(R.string.archive_suggestion_notice),style=MaterialTheme.typography.bodySmall)
+                            if(suggestions.items.any{it.proposal.kind==CallTaskKind.OPEN_QUESTION})
+                                Text(stringResource(R.string.archive_notes_open_notice),style=MaterialTheme.typography.bodySmall)
                             if(suggestions.items.isEmpty()) Text(stringResource(R.string.archive_suggestion_none))
                             if(suggestions.truncated) Text(stringResource(R.string.archive_suggestion_limit))
                             TextButton(onClick={suggestionBatch=null;suggestionRecord=null}) { Text(stringResource(R.string.close)) }
@@ -360,11 +382,12 @@ import kotlinx.coroutines.sync.withLock
                                 val target=visibleSegments.indexOf(anchor)
                                 if(target>=0){
                                     transcriptListState.scrollToItem(target)
+                                    scroll.scrollTo(scroll.maxValue)
                                     searchAnchor=null
                                 }
                             }
                         }
-                        LazyColumn(Modifier.weight(1f),state=transcriptListState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LazyColumn(listModifier,state=transcriptListState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if(suggestions!=null) items(suggestions.items,key={it.proposal.id.toString()}) { candidate ->
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(10.dp)) {
@@ -429,12 +452,12 @@ import kotlinx.coroutines.sync.withLock
                             if(record!=null&&archive?.isAuthorized()==true&&callsPermitArchive())playAt(record,ms)
                             else status=R.string.archive_io_error
                         },onDismiss=::clearQuestion)
-                    ArchiveSearchPanel(rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
+                    ArchiveSearchPanel(listModifier,rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
                         input=searchInput,position=searchPosition,onInput=::updateSearchInput,
                         onSearch={query,phrase,file,speaker->searchTranscripts(query,phrase,file,speaker)},
                         onCancel={if(searchNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)
                 } else {
-                    ArchiveRecordingsPanel(this@Content,rows,busy,
+                    ArchiveRecordingsPanel(listModifier,this@Content,rows,busy,
                         canBatch=!asrQueueUnavailable&&pendingQueue==null,confirmBatch=confirmBatch,
                         onRequestBatch={confirmBatch=it},onConfirmBatch={ids->confirmBatch=null;runBatch(ids)},
                         onDismissBatch={confirmBatch=null},onPlay={openPlayback(it)},onTranscript=::loadTranscript,

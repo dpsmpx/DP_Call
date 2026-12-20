@@ -21,11 +21,6 @@ import java.time.LocalTime
 internal data class PrivateEditorRequest(val initial: Task, val kind: CallTaskKind,
     val existing: Boolean = false, val proposal: TaskProposal? = null)
 
-private fun kindRes(kind:CallTaskKind):Int=when(kind) {
-    CallTaskKind.TASK -> R.string.archive_task_kind_task
-    CallTaskKind.PROMISE -> R.string.archive_task_kind_promise
-    CallTaskKind.AGREEMENT -> R.string.archive_task_kind_agreement
-}
 private fun repeatRes(kind:RepeatKind):Int=when(kind) {
     RepeatKind.NONE -> R.string.archive_repeat_none
     RepeatKind.DAILY -> R.string.archive_repeat_daily
@@ -77,11 +72,13 @@ internal fun PrivateTaskEditor(request:PrivateEditorRequest,onDismiss:()->Unit,o
                     actions={TextButton(enabled=draft.title.isNotBlank()&&!dateError&&!timeError,
                         onClick={onSave(draft.copy(date=date,time=time),kind)}){Text(stringResource(R.string.archive_task_save))}})
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(request.proposal?.kind==CallTaskKind.OPEN_QUESTION)
+                        Text(stringResource(R.string.archive_notes_open_notice),style=MaterialTheme.typography.bodySmall)
                     OutlinedTextField(draft.title,{draft=draft.copy(title=it.take(Task.MAX_TITLE))},Modifier.fillMaxWidth(),
                         label={Text(stringResource(R.string.archive_task_title))},maxLines=3)
                     OutlinedTextField(draft.note,{draft=draft.copy(note=it.take(Task.MAX_NOTE))},Modifier.fillMaxWidth(),
                         label={Text(stringResource(R.string.archive_task_note))},minLines=2,maxLines=5)
-                    PrivateChoice(stringResource(R.string.archive_task_kind),kind,CallTaskKind.entries.toList(),{stringResource(kindRes(it))}){kind=it}
+                    PrivateChoice(stringResource(R.string.archive_task_kind),kind,CallTaskKind.entries.toList(),{stringResource(archiveTaskKindLabel(it))}){kind=it}
                     if(!request.existing) Row {
                         Checkbox(checked=draft.permanent,onCheckedChange={draft=draft.copy(permanent=it)})
                         Text(stringResource(R.string.archive_task_permanent),modifier=Modifier.padding(top=12.dp))

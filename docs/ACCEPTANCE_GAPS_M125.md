@@ -35,3 +35,5 @@ M134/M135: local lexical recording label suggestions implemented with exact cite
 M136: distinct detailed chronological extractive outline and preset (24 excerpts), unchanged compact summary, source playback and local export. Representative sampling only; semantic quality on real Russian conversations and manual acceptance remain open.
 
 M137: AI-01 adds explicit Russian pending-issue cues without question punctuation, including contact excerpts and export. Verify false positives and missed cues on real transcripts, especially mixed statements, ASR segment boundaries and issues answered later. Check scrolling at large font sizes and playback after edits on device. No automatic resolution status or task creation.
+
+M138 (UX-04): explicit review of open questions from conversation notes or the task suggestion scan, type filter, and existing encrypted task lifecycle. Verify on a phone that editing a draft, locking, returning to a linked quote, and enabling a reminder respect authentication and notification privacy. Check scrolling, TalkBack and large fonts with the keyboard open. Older builds cannot read a v3 task ledger containing questions.

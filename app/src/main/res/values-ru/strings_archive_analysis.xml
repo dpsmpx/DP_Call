@@ -30,6 +30,11 @@
     <string name="archive_task_kind_task">Задача</string>
     <string name="archive_task_kind_promise">Обещание</string>
     <string name="archive_task_kind_agreement">Договорённость</string>
+    <string name="archive_task_kind_question">Открытый вопрос</string>
+    <string name="archive_task_kind_all">Все типы</string>
+    <string name="archive_question_to_tasks">Добавить вопрос в задачи</string>
+    <string name="archive_question_already_saved">Для этой реплики уже есть запись в задачах. Проверьте также выполненные.</string>
+    <string name="archive_question_resolve">Решён</string>
     <string name="archive_task_save">Сохранить задачу</string>
     <string name="archive_tasks_done">Показать выполненные</string>
     <string name="archive_tasks_empty">Нет задач</string>

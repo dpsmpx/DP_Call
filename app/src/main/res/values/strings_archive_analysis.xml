@@ -30,6 +30,11 @@
     <string name="archive_task_kind_task">Task</string>
     <string name="archive_task_kind_promise">Promise</string>
     <string name="archive_task_kind_agreement">Agreement</string>
+    <string name="archive_task_kind_question">Open question</string>
+    <string name="archive_task_kind_all">All types</string>
+    <string name="archive_question_to_tasks">Add question to tasks</string>
+    <string name="archive_question_already_saved">This excerpt is already in Tasks. Check completed items too.</string>
+    <string name="archive_question_resolve">Resolved</string>
     <string name="archive_task_save">Save task</string>
     <string name="archive_tasks_done">Include completed</string>
     <string name="archive_tasks_empty">No tasks</string>

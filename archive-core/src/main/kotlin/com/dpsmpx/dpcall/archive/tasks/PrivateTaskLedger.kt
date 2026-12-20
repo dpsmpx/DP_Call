@@ -64,8 +64,9 @@ data class PrivateTaskLedger(val tasks: List<CallTask> = emptyList(), val marks:
         require(tasks.any { it.task.id == id } && tasks.none { it.task.parentId == id })
         return copy(tasks=tasks.filterNot { it.task.id == id },marks=marks.filterNot { it.taskId == id })
     }
-    fun search(query: String, includeDone: Boolean = false, sort: TaskSort = TaskSort.DUE): List<CallTask> =
-        tasks.filter { (includeDone || !it.task.done) && TaskTree.matches(it.task,query) }
+    fun search(query: String, includeDone: Boolean = false, sort: TaskSort = TaskSort.DUE,
+               kind: CallTaskKind? = null): List<CallTask> =
+        tasks.filter { (kind == null || it.kind == kind) && (includeDone || !it.task.done) && TaskTree.matches(it.task,query) }
             .sortedWith(compareBy<CallTask,Task>(TaskTree.order(sort,marks.groupBy{it.taskId}.mapValues{(_,rows)->rows.maxOf{it.at}})) { it.task })
 }
 
@@ -74,7 +75,12 @@ internal object PrivateTaskCodec {
     const val MAX_BYTES = 16*1024*1024
     fun write(ledger: PrivateTaskLedger, output: OutputStream) {
         val out = DataOutputStream(output)
-        val version=if(ledger.tasks.any{it.sourceFingerprint!=null})2 else 1
+        // V3 reserves the new kind. Retain the old wire version for existing ledgers.
+        val version=when {
+            ledger.tasks.any{it.kind==CallTaskKind.OPEN_QUESTION} -> 3
+            ledger.tasks.any{it.sourceFingerprint!=null} -> 2
+            else -> 1
+        }
         out.writeInt(version)
         out.writeInt(ledger.tasks.size)
         fun optional(s: String?) { out.writeBoolean(s != null); s?.let(out::writeUTF) }
@@ -89,7 +95,7 @@ internal object PrivateTaskCodec {
             out.writeUTF(row.kind.name)
             out.writeBoolean(row.evidence != null)
             row.evidence?.let { out.writeUTF(it.recordingId.toString()); out.writeLong(it.startMs); out.writeLong(it.endMs) }
-            if(version==2)optional(row.sourceFingerprint)
+            if(version>=2)optional(row.sourceFingerprint)
         }
         out.writeInt(ledger.marks.size)
         for (mark in ledger.marks) { out.writeUTF(mark.id); out.writeUTF(mark.taskId); out.writeLong(mark.at) }
@@ -99,7 +105,7 @@ internal object PrivateTaskCodec {
     fun read(input: InputStream): PrivateTaskLedger {
         val d = DataInputStream(input)
         val version=d.readInt()
-        if(version !in 1..2)throw IOException("Unsupported task ledger")
+        if(version !in 1..3)throw IOException("Unsupported task ledger")
         fun optional(): String? = if (d.readBoolean()) d.readUTF() else null
         fun number(): Long? = if (d.readBoolean()) d.readLong() else null
         fun int(): Int? = number()?.let { Math.toIntExact(it) }
@@ -113,8 +119,9 @@ internal object PrivateTaskCodec {
             val task=Task(id,title,note,date,time,reminder,repeat,d.readBoolean(),number(),d.readLong(),
                 d.readBoolean(),optional(),TaskLevel.valueOf(d.readUTF()),TaskLevel.valueOf(d.readUTF()),d.readBoolean(),int(),number())
             val kind=CallTaskKind.valueOf(d.readUTF())
+            require(version>=3 || kind!=CallTaskKind.OPEN_QUESTION)
             val evidence=if (d.readBoolean()) TaskEvidence(UUID.fromString(d.readUTF()),d.readLong(),d.readLong()) else null
-            CallTask(task,kind,evidence,if(version==2)optional() else null)
+            CallTask(task,kind,evidence,if(version>=2)optional() else null)
         }
         val markCount=d.readInt()
         if (markCount !in 0..200_000) throw IOException("Invalid mark count")

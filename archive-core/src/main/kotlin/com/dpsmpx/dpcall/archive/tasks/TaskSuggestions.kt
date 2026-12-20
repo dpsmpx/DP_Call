@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.tasks
 
+import com.dpsmpx.dpcall.archive.ExplicitOpenQuestions
 import com.dpsmpx.dpcall.archive.LocalTranscript
 import com.dpsmpx.dpcall.archive.TranscriptSegment
 import java.nio.ByteBuffer
@@ -11,7 +12,7 @@ import java.util.concurrent.CancellationException
 
 /** Conservative Russian lexical baseline. Not a language model, speaker attribution,
  * intent certainty or automatic acceptance. Quotes and timestamps are evidence only. */
-enum class SuggestionRule { EXPLICIT_PROMISE, EXPLICIT_AGREEMENT, ACTION_REQUEST }
+enum class SuggestionRule { EXPLICIT_PROMISE, EXPLICIT_AGREEMENT, ACTION_REQUEST, OPEN_QUESTION }
 data class TaskSuggestion(val proposal:TaskProposal,val quote:String,val rule:SuggestionRule)
 data class TaskSuggestionBatch(val items:List<TaskSuggestion>,val truncated:Boolean)
 
@@ -42,6 +43,17 @@ object RussianTaskSuggestions {
     private val uncertain=rx("не обещаю|не обязуюсь|не договорились|не согласовали|не нужно|не надо|необходимо ли|возможно|наверное|может быть|если получится|в случае если|если|например|допустим|не смогу|не буду")
     private val actionTail=rx("отправить|отправлю|отправим|отправь|отправьте|прислать|пришлю|пришли|пришлите|сделать|сделаю|проверить|проверю|проверь|проверьте|подготовить|подготовлю|подготовим|перезвоню|позвонить|оплатить|оплачу|встретиться|обсудить|передать|закончить|сдать|купить|привезти|подписать|выполнить")
     private val token=Regex("[\\p{L}\\p{N}]+")
+    /** Both the transcript scan and the notes dialog must identify the same proposal. */
+    internal fun proposal(kind: CallTaskKind, evidence: TaskEvidence, fingerprint: String, quote: String): TaskProposal {
+        val id=UUID.nameUUIDFromBytes(("dpcall-task-suggestion-v1:"+evidence.recordingId+":"+fingerprint).toByteArray(Charsets.UTF_8))
+        val clipped=quote.trim().take(Task.MAX_TITLE)
+        val title=if(clipped.lastOrNull()?.isHighSurrogate()==true)clipped.dropLast(1) else clipped
+        return TaskProposal(id,kind,title.trimEnd(),evidence=evidence,sourceFingerprint=fingerprint)
+    }
+
+    internal fun isOpenQuestion(text: String): Boolean =
+        text.length in 3..4096 && ExplicitOpenQuestions.matches(normal(text))
+
     fun scan(recordingId:UUID,transcript:LocalTranscript,existing:Set<TaskEvidence> = emptySet(),
              cancelled:()->Boolean={false},limit:Int=MAX_RESULTS):TaskSuggestionBatch {
         require(limit in 1..MAX_RESULTS)
@@ -53,28 +65,29 @@ object RussianTaskSuggestions {
             if(segment.text.length !in 3..4096) continue
             val quote=segment.text.trim()
             val text=normal(quote)
-            if(text.contains('?') || uncertain.containsMatchIn(text)) continue
             val rule=when {
+                ExplicitOpenQuestions.matches(text) -> SuggestionRule.OPEN_QUESTION
+                text.contains('?') || uncertain.containsMatchIn(text) -> continue
                 promise.containsMatchIn(text) -> SuggestionRule.EXPLICIT_PROMISE
                 agreement.containsMatchIn(text) -> SuggestionRule.EXPLICIT_AGREEMENT
                 request.containsMatchIn(text) -> SuggestionRule.ACTION_REQUEST
                 else -> continue
             }
-            if(!actionTail.containsMatchIn(text)||token.findAll(text).take(4).count()<3) continue
+            if(rule!=SuggestionRule.OPEN_QUESTION &&
+                (!actionTail.containsMatchIn(text)||token.findAll(text).take(4).count()<3)) continue
             val evidence=TaskEvidence(recordingId,segment.startMs,segment.endMs)
             if(evidence in existing || !seen.add(evidence)) continue
             val normalized=token.findAll(text).joinToString(" "){it.value}
             if(!seenText.add(normalized)) continue
             if(out.size==limit) return TaskSuggestionBatch(out,true)
             val fingerprint=TaskSourceFingerprint.of(segment)
-            val id=UUID.nameUUIDFromBytes(("dpcall-task-suggestion-v1:"+recordingId+":"+fingerprint).toByteArray(Charsets.UTF_8))
             val kind=when(rule) {
                 SuggestionRule.EXPLICIT_PROMISE -> CallTaskKind.PROMISE
                 SuggestionRule.EXPLICIT_AGREEMENT -> CallTaskKind.AGREEMENT
                 SuggestionRule.ACTION_REQUEST -> CallTaskKind.TASK
+                SuggestionRule.OPEN_QUESTION -> CallTaskKind.OPEN_QUESTION
             }
-            val title=quote.take(Task.MAX_TITLE).trimEnd()
-            out.add(TaskSuggestion(TaskProposal(id,kind,title,evidence=evidence,sourceFingerprint=fingerprint),quote,rule))
+            out.add(TaskSuggestion(proposal(kind,evidence,fingerprint,quote),segment.text,rule))
         }
         return TaskSuggestionBatch(out,false)
     }

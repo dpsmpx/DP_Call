@@ -16,7 +16,8 @@ import java.util.UUID
 
 /** Query, results and return position stay in authenticated Activity memory only. */
 @Composable
-internal fun ColumnScope.ArchiveSearchPanel(
+internal fun ArchiveSearchPanel(
+    modifier: Modifier,
     rows: List<ArchiveRecording>, hits: List<TranscriptHit>, busy: Boolean, searched: Boolean,
     searchMetadataFailures: Int, searchTranscriptFailures: Int,
     input:ArchiveSearchInput,position:ArchiveSearchPosition,onInput:(ArchiveSearchInput)->Unit,
@@ -48,7 +49,7 @@ internal fun ColumnScope.ArchiveSearchPanel(
     if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
     if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
     val byId = remember(rows,hits) { ArchiveCatalog.recordsForHits(rows,hits) }
-    LazyColumn(Modifier.weight(1f),state=listState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier,state=listState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(hits,key={index,_->index}) { _,hit ->
             val record = byId[hit.recordingId]
             Card(Modifier.fillMaxWidth()) {

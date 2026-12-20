@@ -35,6 +35,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     saved:List<SavedAnalysisTemplate>?,savedFailed:Boolean,onRefresh:()->Unit,
     onSave:(SavedAnalysisTemplate?,AnalysisTemplateDraft?)->Unit,
     onAnalyze:(ConversationAnalysisTemplate)->Unit,onClear:()->Unit,onOpen:(ConversationNote)->Unit,
+    onReviewQuestion:(ConversationNote)->Unit,
     onExport:(ConversationAnalysisTemplate,ConversationNotes,TranscriptExportFormat)->Unit,
     onCancel:()->Unit,onDismiss:()->Unit){
     var selected by remember{mutableStateOf(ConversationAnalysisTemplate.ALL.kinds)}
@@ -153,6 +154,11 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                             Text(note.evidence.quote)
                             TextButton(enabled=!running,onClick={onOpen(note)}){
                                 Text(stringResource(R.string.archive_notes_play_at,note.evidence.startMs/1000))
+                            }
+                            if(note.kind==NoteKind.OPEN_QUESTION){
+                                TextButton(enabled=!running,onClick={onReviewQuestion(note)}){
+                                    Text(stringResource(R.string.archive_question_to_tasks))
+                                }
                             }
                             HorizontalDivider()
                         }

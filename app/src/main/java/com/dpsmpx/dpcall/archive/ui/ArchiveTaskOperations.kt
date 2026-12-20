@@ -68,7 +68,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.findTaskSuggestions(record:ArchiveRecording) {
     val active=archive ?: return
-    if(busy || !active.isAuthorized()) return
+    if(busy || !resumed || !callsPermitArchive() || !active.isAuthorized() || selectedTranscript?.first!=record) return
     val stamp=generation
     busy=true
     status=null
@@ -77,8 +77,10 @@ internal fun ArchiveActivity.findTaskSuggestions(record:ArchiveRecording) {
     operation=lifecycleScope.launch {
         val worker=currentCoroutineContext().job
         try {
-            val result=withContext(Dispatchers.IO){active.suggestTasks(record.id,{!worker.isActive})}
-            if(stamp==generation && active.isAuthorized() && selectedTranscript?.first?.id==record.id) {
+            val result=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock {
+                active.suggestTasks(record.id,{!worker.isActive || !callsPermitArchive()})
+            }}
+            if(stamp==generation && resumed && callsPermitArchive() && active.isAuthorized() && selectedTranscript?.first==record) {
                 suggestionRecord=record.id
                 suggestionBatch=result
             }
@@ -90,17 +92,28 @@ internal fun ArchiveActivity.findTaskSuggestions(record:ArchiveRecording) {
 
 internal fun ArchiveActivity.taskWork(updatePlan:Boolean=true,action: (AuthorizedArchive)->PrivateTaskLedger) {
     val active=archive ?: return
-    if (busy || !active.isAuthorized()) return
+    if (busy || !resumed || !callsPermitArchive() || !active.isAuthorized()) return
     val stamp=generation
     busy=true
     status=null
     operation=lifecycleScope.launch {
         try {
             val ledger=withContext(Dispatchers.IO) { ArchiveActivity.WRITER.withLock {
-                if(updatePlan && reminders.enabled()) reminders.invalidate()
-                val updated=action(active)
-                if(updatePlan && reminders.enabled() && active.isAuthorized()) reminders.replace(PrivateReminderPlan.from(updated,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
-                updated
+                currentCoroutineContext().ensureActive()
+                if(!callsPermitArchive() || !active.isAuthorized())throw CancellationException()
+                val refresh=updatePlan && reminders.enabled()
+                if(refresh) reminders.invalidate()
+                // A stale proposal can fail after invalidation. Rebuild only from the
+                // authenticated ledger so unrelated reminders are not lost on rejection.
+                var updated:PrivateTaskLedger?=null
+                try {
+                    action(active).also { updated=it }
+                } finally {
+                    if(refresh && active.isAuthorized()){
+                        val current=updated ?: active.tasks()
+                        reminders.replace(PrivateReminderPlan.from(current,java.time.ZoneId.systemDefault(),java.time.Instant.now()))
+                    }
+                }
             } }
             if (stamp==generation && active.isAuthorized()) {
                 taskLedger=ledger;remindersEnabled=reminders.enabled()
