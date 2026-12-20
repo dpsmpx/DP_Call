@@ -37,6 +37,28 @@ internal class ArchiveLedgers(private val root:Path,private val io:EncryptedSide
         return next
     }
 
+    private val searchesContext = "dp-call-archive-v1:saved-searches".toByteArray(Charsets.UTF_8)
+    private val searchesFile = root.resolve("saved-searches.enc")
+
+    fun readSavedSearches(guard: () -> Unit): List<SavedSearch> {
+        guard()
+        if (Files.notExists(searchesFile, LinkOption.NOFOLLOW_LINKS)) return emptyList()
+        if (!Files.isRegularFile(searchesFile, LinkOption.NOFOLLOW_LINKS) ||
+            Files.size(searchesFile) > SavedSearchCodec.MAX_BYTES + 1024L * 1024)
+            throw IOException("Invalid saved searches file")
+        return io.read(searchesFile, searchesContext, SavedSearchCodec.MAX_BYTES, guard) {
+            SavedSearchCodec.read(it, guard)
+        }
+    }
+
+    fun updateSavedSearches(add: ArchiveSearchInput?, remove: SavedSearch?, guard: () -> Unit): List<SavedSearch> {
+        val next = SavedSearches.update(readSavedSearches(guard), add, remove, guard)
+        io.write(searchesFile, ".saved-searches-", searchesContext, SavedSearchCodec.MAX_BYTES, guard) {
+            SavedSearchCodec.write(next, it, guard)
+        }
+        return next
+    }
+
     private val templatesContext="dp-call-archive-v1:analysis-templates".toByteArray(Charsets.UTF_8)
     fun readAnalysisTemplates(guard:()->Unit):List<SavedAnalysisTemplate>{
         guard()

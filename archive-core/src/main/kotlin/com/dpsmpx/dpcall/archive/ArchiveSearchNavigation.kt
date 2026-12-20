@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive
 
-/** In-memory UI parameters only; never serialize private queries or result positions. */
+/** Session-only by default. Only an explicit save writes these fields to the encrypted archive. */
 data class ArchiveSearchInput(val query:String="",val phraseOnly:Boolean=false,val fileQuery:String="",val speaker:Int=0){
     init{require(query.length<=512&&fileQuery.length<=256&&speaker in -1..SpeakerLabels.MAX_SPEAKERS)}
 }

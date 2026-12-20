@@ -21,6 +21,8 @@ DP Call не имеет собственных серверов, учётных 
 зашифрованный вашим паролем. Он сохраняется туда, куда вы укажете; приложение никуда его
 не отправляет.
 
+**Поиск в архиве разговоров.** Приложение сохраняет текст запроса и выбранные фильтры только по команде «Сохранить текущий запрос». Зашифрованный список входит в создаваемую вами резервную копию архива. Удаление запроса не изменяет ранее созданные копии. Результаты поиска и позиция в списке остаются в памяти сеанса. Для поиска и сохранения запросов приложение не обращается к сети.
+
 **Что передаётся по сети**
 
 - *Релеям Nostr* (публичные серверы третьих лиц, список в настройках) — зашифрованные
@@ -88,6 +90,8 @@ app removes it completely.
 
 The exception is a backup you create yourself: a file with your key and contacts,
 encrypted with your password. It is saved where you choose; the app never sends it anywhere.
+
+**Call archive searches.** The app stores query text and filters only when you choose “Save current search”. The encrypted list is included in archive backups you create. Deleting a search leaves previous backups unchanged. Search results and scroll position stay in session memory. Searching and saving searches require no network requests.
 
 **Sent over the network**
 

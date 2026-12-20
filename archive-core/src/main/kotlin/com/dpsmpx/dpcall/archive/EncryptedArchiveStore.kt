@@ -406,6 +406,13 @@ class EncryptedArchiveStore(
     }
 
     @Synchronized
+    internal fun readSavedSearches(guard: () -> Unit) = ledgers.readSavedSearches(guard)
+
+    @Synchronized
+    internal fun updateSavedSearches(add: ArchiveSearchInput?, remove: SavedSearch?, guard: () -> Unit) =
+        ledgers.updateSavedSearches(add, remove, guard)
+
+    @Synchronized
     internal fun readAnalysisTemplates(guard:()->Unit)=ledgers.readAnalysisTemplates(guard)
 
     @Synchronized
@@ -496,6 +503,9 @@ class EncryptedArchiveStore(
         }
         Files.newDirectoryStream(root,".audio-bookmarks-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)
+        }
+        Files.newDirectoryStream(root,".saved-searches-*.part").use { files ->
+            for (file in files) if (Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(file)
         }
         Files.newDirectoryStream(root,".analysis-templates-*.part").use { files ->
             for(file in files)if(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file)

@@ -45,7 +45,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         require(query.length <= 512 && limit in 1..200)
         val queryTokens = tokens(query)
         val terms = queryTokens.distinct()
-        if (terms.isEmpty() || terms.size > 32) return emptyList()
+        if (terms.size !in 1..MAX_TERMS) return emptyList()
         val sets = terms.map { postings[it] ?: return emptyList() }.sortedBy { it.size }
         val smallest=sets.first()
         val prefix=IntArray(queryTokens.size)
@@ -104,8 +104,12 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     }
     fun close() { closed = true; rows.clear(); postings.clear() }
 
-    private fun tokenSequence(value:String):Sequence<String> =
-        WORD.findAll(value.lowercase(Locale.ROOT).replace('ё','е')).map{it.value}
-    private fun tokens(value:String):List<String> = tokenSequence(value).toList()
-    companion object { private val WORD = Regex("[\\p{L}\\p{N}]+") }
+    companion object {
+        private val WORD = Regex("[\\p{L}\\p{N}]+")
+        private const val MAX_TERMS = 32
+        private fun tokenSequence(value: String): Sequence<String> =
+            WORD.findAll(value.lowercase(Locale.ROOT).replace('ё','е')).map { it.value }
+        private fun tokens(value: String): List<String> = tokenSequence(value).toList()
+        internal fun validQuery(query: String) = tokens(query).distinct().size in 1..MAX_TERMS
+    }
 }

@@ -7,6 +7,8 @@
 ## [Unreleased]
 
 ### Added
+- M142. В архиве можно сохранить запрос с фильтрами и повторить его по актуальным расшифровкам. Для восстановления копий со списком запросов нужна M142 или новее.
+- M142. Save transcript searches with filters and reuse them on current transcripts. Restoring backups containing saved searches requires M142 or later.
 - M141. В «Статистике общения» можно найти повторяющиеся слова в связанных расшифровках, посмотреть цитату и узнать, сколько событий удалось обработать.
 - M141. Communication statistics can now find recurring words in linked transcripts on demand and show a source quote and event coverage.
 

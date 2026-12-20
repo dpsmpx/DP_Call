@@ -14,7 +14,7 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 import java.util.UUID
 
-/** Query, results and return position stay in authenticated Activity memory only. */
+/** Only an explicit save persists form fields. Results and return position stay in memory. */
 @Composable
 internal fun ArchiveSearchPanel(
     modifier: Modifier,

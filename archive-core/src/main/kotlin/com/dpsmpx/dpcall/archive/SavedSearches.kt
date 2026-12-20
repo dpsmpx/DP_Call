@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.Collections
+import java.util.UUID
+
+/** An explicitly saved search form. No hits, timestamps, navigation state or search history. */
+data class SavedSearch(val id: UUID, val input: ArchiveSearchInput) {
+    init { require(SavedSearches.valid(input)) }
+    override fun toString() = "SavedSearch($id)"
+}
+
+object SavedSearches {
+    const val MAX_ENTRIES = 32
+
+    private fun singleLine(value: String) = value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' } &&
+        value.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8) == value
+
+    fun valid(input: ArchiveSearchInput) = singleLine(input.query) && singleLine(input.fileQuery) &&
+        TranscriptIndex.validQuery(input.query)
+
+    internal fun validate(rows: List<SavedSearch>, guard: () -> Unit) {
+        guard()
+        require(rows.size <= MAX_ENTRIES)
+        val ids = HashSet<UUID>()
+        val inputs = HashSet<ArchiveSearchInput>()
+        for (row in rows) {
+            guard()
+            require(ids.add(row.id) && inputs.add(row.input))
+        }
+        guard()
+    }
+
+    internal fun update(rows: List<SavedSearch>, add: ArchiveSearchInput?, remove: SavedSearch?,
+                        guard: () -> Unit): List<SavedSearch> {
+        require((add == null) != (remove == null))
+        validate(rows, guard)
+        val next = if (add != null) {
+            require(rows.size < MAX_ENTRIES)
+            listOf(SavedSearch(UUID.randomUUID(), add)) + rows
+        } else {
+            // A stale confirmation must not delete an identical query saved again later.
+            require(remove in rows)
+            rows.filterNot { it == remove }
+        }
+        validate(next, guard)
+        return Collections.unmodifiableList(next)
+    }
+}
+
+internal object SavedSearchCodec {
+    // At most 32 entries with 768 UTF-16 code units each (3 bytes/unit in modified UTF-8).
+    const val MAX_BYTES = 80 * 1024
+    private const val VERSION = 1
+
+    fun write(rows: List<SavedSearch>, output: OutputStream, guard: () -> Unit) {
+        SavedSearches.validate(rows, guard)
+        val out = DataOutputStream(output)
+        out.writeInt(VERSION)
+        out.writeInt(rows.size)
+        for ((id, input) in rows) {
+            guard()
+            out.writeLong(id.mostSignificantBits)
+            out.writeLong(id.leastSignificantBits)
+            out.writeUTF(input.query)
+            out.writeBoolean(input.phraseOnly)
+            out.writeUTF(input.fileQuery)
+            out.writeInt(input.speaker)
+        }
+        out.flush()
+        guard()
+    }
+
+    fun read(input: InputStream, guard: () -> Unit): List<SavedSearch> {
+        guard()
+        val data = DataInputStream(input)
+        require(data.readInt() == VERSION)
+        val count = data.readInt()
+        require(count in 0..SavedSearches.MAX_ENTRIES)
+        val rows = List(count) {
+            guard()
+            val id = UUID(data.readLong(), data.readLong())
+            val query = data.readUTF()
+            val phrase = data.readUnsignedByte()
+            require(phrase in 0..1)
+            SavedSearch(id, ArchiveSearchInput(query, phrase == 1, data.readUTF(), data.readInt()))
+        }
+        require(data.read() == -1)
+        SavedSearches.validate(rows, guard)
+        return Collections.unmodifiableList(rows)
+    }
+}

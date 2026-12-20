@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dpcall.archive
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.CancellationException
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.SecretKeySpec
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SavedSearchesTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private val root by lazy { folder.newFolder().toPath() }
+    private val file get() = root.resolve("saved-searches.enc")
+    private val form = ArchiveSearchInput("Срок оплаты", true, "private-fixture.wav", -1)
+    private fun archive(path: Path = root) = AuthorizedArchive(EncryptedArchiveStore(path, secret),
+        ArchiveSessionPolicy({ 0L }).apply { authenticated() })
+
+    @Test fun noHistoryUntilExplicitSave() {
+        val active = archive()
+        active.searchAvailableTranscripts(form.query)
+        assertTrue(active.savedSearches().isEmpty())
+        assertFalse(Files.exists(file))
+        assertTrue(ArchiveBackup.allowed("saved-searches.enc"))
+        assertFalse(ArchiveBackup.allowed(".saved-searches-temp.part"))
+    }
+
+    @Test fun reopensWithAllFiltersEncryptedAndReturnsNewestFirst() {
+        val active = archive()
+        val forms = listOf(form, form.copy(phraseOnly = false), form.copy(fileQuery = ""),
+            form.copy(speaker = 0), form.copy(speaker = SpeakerLabels.MAX_SPEAKERS))
+        forms.forEach { active.saveSearch(it) }
+        val rows = archive().savedSearches()
+        assertEquals(forms.reversed(), rows.map { it.input })
+        assertFalse(String(Files.readAllBytes(file), Charsets.UTF_8).contains(form.fileQuery))
+        assertFalse(rows.last().toString().contains(form.query))
+        assertThrows(IllegalArgumentException::class.java) { active.saveSearch(form) }
+        assertEquals(rows, active.savedSearches())
+    }
+
+    @Test fun staleRemovalCannotDeleteReplacementOrOtherForm() {
+        val active = archive()
+        val old = active.saveSearch(form).single()
+        val other = active.saveSearch(form.copy(speaker = 0)).first()
+        assertThrows(IllegalArgumentException::class.java) { active.deleteSearch(old.copy(input = other.input)) }
+        assertEquals(listOf(other), active.deleteSearch(old))
+        val replacement = active.saveSearch(form)
+        assertNotEquals(old.id, replacement.first().id)
+        assertThrows(IllegalArgumentException::class.java) { active.deleteSearch(old) }
+        assertEquals(replacement, archive().savedSearches())
+    }
+
+    @Test fun rejectUnusableOrMalformedInput() {
+        for (text in listOf("", "   ", "!", "abc\n", "a\u0000", "b\uD800",
+                (0..32).joinToString(" "))) {
+            assertFalse(SavedSearches.valid(form.copy(query = text)))
+            assertThrows(IllegalArgumentException::class.java) { archive().saveSearch(form.copy(query = text)) }
+        }
+        assertFalse(SavedSearches.valid(form.copy(fileQuery = "a\rb")))
+        assertTrue(SavedSearches.valid(form.copy(query = (1..32).joinToString(" "))))
+        assertTrue(SavedSearches.valid(form.copy(query = "ёлка еЛка ".repeat(40))))
+        assertFalse(Files.exists(file))
+    }
+
+    @Test fun maximumRowsAndEncodedSize() {
+        val rows = List(SavedSearches.MAX_ENTRIES) {
+            SavedSearch(UUID.randomUUID(), form.copy(query = "界".repeat(511) + ('а' + it), fileQuery = "語".repeat(256)))
+        }
+        val bytes = ByteArrayOutputStream().also { SavedSearchCodec.write(rows, it) {} }.toByteArray()
+        assertTrue(bytes.size <= SavedSearchCodec.MAX_BYTES)
+        assertEquals(rows, SavedSearchCodec.read(ByteArrayInputStream(bytes)) {})
+        assertThrows(IllegalArgumentException::class.java) { SavedSearches.update(rows, form, null) {} }
+        assertEquals(rows.drop(1), SavedSearches.update(rows, null, rows.first()) {})
+    }
+
+    @Test fun rejectInvalidBinaryFieldsAndDuplicates() {
+        val row = SavedSearch(UUID.randomUUID(), ArchiveSearchInput("abc"))
+        val data = ByteArrayOutputStream().also { SavedSearchCodec.write(listOf(row), it) {} }.toByteArray()
+        for (bad in listOf(data + 1.toByte(), data.copyOf(data.size - 1),
+                data.clone().apply { this[3] = 2 }, data.clone().apply { this[7] = 33 },
+                data.clone().apply { this[29] = 2 },
+                data.clone().apply { ByteBuffer.wrap(this).putInt(size - 4, Int.MAX_VALUE) },
+                (data + data.copyOfRange(8, data.size)).apply { this[7] = 2 })) {
+            assertThrows(Exception::class.java) { SavedSearchCodec.read(ByteArrayInputStream(bad)) {} }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SavedSearches.validate(listOf(row, row.copy(input = form))) {}
+        }
+    }
+
+    @Test fun cancellationAndRevocationPreserveStoredForms() {
+        val active = archive()
+        val row = active.saveSearch(form).single()
+        assertThrows(CancellationException::class.java) { active.savedSearches { true } }
+        assertThrows(CancellationException::class.java) { active.deleteSearch(row) { true } }
+        assertThrows(CancellationException::class.java) {
+            active.saveSearch(form.copy(speaker = 1)) {
+                Files.newDirectoryStream(root, ".saved-searches-*.part").use { it.iterator().hasNext() }
+            }
+        }
+        assertFalse(Files.newDirectoryStream(root, ".saved-searches-*.part").use { it.iterator().hasNext() })
+        active.revoke()
+        assertThrows(SecurityException::class.java) { active.saveSearch(form.copy(speaker = 2)) }
+        assertThrows(SecurityException::class.java) { active.savedSearches() }
+        assertThrows(SecurityException::class.java) { active.deleteSearch(row) }
+        assertEquals(listOf(row), archive().savedSearches())
+    }
+
+    @Test fun damagedLedgerFailsClosedAndSurvivesWriteAttempt() {
+        val active = archive()
+        val row = active.saveSearch(form).single()
+        val damaged = Files.readAllBytes(file).apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
+        Files.write(file, damaged)
+        assertThrows(Exception::class.java) { active.savedSearches() }
+        assertThrows(Exception::class.java) { active.saveSearch(form.copy(speaker = 0)) }
+        assertThrows(Exception::class.java) { active.deleteSearch(row) }
+        assertThrows(Exception::class.java) { ArchiveRestoreValidation.validate(root, secret) }
+        assertArrayEquals(damaged, Files.readAllBytes(file))
+    }
+
+    @Test fun stagingCleanupPreservesLedgerAndRejectsOtherSidecars() {
+        val active = archive()
+        val saved = active.saveSearch(form)
+        val temp = Files.createFile(root.resolve(".saved-searches-test.part"))
+        val store = EncryptedArchiveStore(root, secret)
+        store.discardInterruptedImports()
+        assertFalse(Files.exists(temp))
+        assertEquals(saved, active.savedSearches())
+        Files.copy(file, root.resolve("analysis-templates.enc"))
+        assertThrows(Exception::class.java) { active.analysisTemplates() }
+    }
+
+    @Test fun backupRoundTripWithAndWithoutSearches() {
+        val active = archive()
+        for (saved in listOf(false, true)) {
+            val rows = if (saved) active.saveSearch(form) else emptyList()
+            val password = "backup-fixture-password".toCharArray()
+            val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()
+            val parent = folder.newFolder().toPath()
+            val staged = ArchiveBackup.stage(ByteArrayInputStream(bytes), password, parent)
+            try {
+                ArchiveBackup.validateStaged(staged, password)
+                val raw = PasswordKeyEnvelope.unwrap(password, staged.passwordEnvelope)
+                val store = try { EncryptedArchiveStore(staged.directory, SecretKeySpec(raw, "AES")) }
+                    finally { raw.fill(0) }
+                assertEquals(rows, store.readSavedSearches {})
+            } finally { ArchiveGenerationLayout.discardStaging(parent, staged.directory) }
+        }
+    }
+}

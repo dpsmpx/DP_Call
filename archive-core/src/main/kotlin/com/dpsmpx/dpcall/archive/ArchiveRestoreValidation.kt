@@ -17,6 +17,7 @@ object ArchiveRestoreValidation{
         store.readSystemHistory(guard)
         store.readPeerHistory(guard)
         store.readContactNotes(guard)
+        store.readSavedSearches(guard)
         store.readAnalysisTemplates(guard)
         store.readAudioBookmarks(guard)
         store.readRecordingLabels(guard)

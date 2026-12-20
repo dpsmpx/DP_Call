@@ -170,6 +170,21 @@ class AuthorizedArchive(
         return store.openAudio(record.id,check).use{source->read(source,check).also{check()}}
     }
 
+    fun savedSearches(cancelled: () -> Boolean = { false }): List<SavedSearch> {
+        val check = archiveCancellationCheck(::guard, cancelled, "Saved search read cancelled")
+        return store.readSavedSearches(check).also { check() }
+    }
+
+    fun saveSearch(input: ArchiveSearchInput, cancelled: () -> Boolean = { false }): List<SavedSearch> {
+        val check = archiveCancellationCheck(::guard, cancelled, "Save search cancelled")
+        return store.updateSavedSearches(input, null, check).also { check() }
+    }
+
+    fun deleteSearch(expected: SavedSearch, cancelled: () -> Boolean = { false }): List<SavedSearch> {
+        val check = archiveCancellationCheck(::guard, cancelled, "Delete search cancelled")
+        return store.updateSavedSearches(null, expected, check).also { check() }
+    }
+
     fun analysisTemplates(cancelled:()->Boolean={false}):List<SavedAnalysisTemplate>{
         val check=archiveCancellationCheck(::guard,cancelled,"Analysis templates cancelled")
         return store.readAnalysisTemplates(check).also{check()}

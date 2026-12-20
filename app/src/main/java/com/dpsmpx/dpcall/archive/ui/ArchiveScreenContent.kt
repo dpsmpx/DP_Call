@@ -461,6 +461,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                             if(record!=null&&archive?.isAuthorized()==true&&callsPermitArchive())playAt(record,ms)
                             else status=R.string.archive_io_error
                         },onDismiss=::clearQuestion)
+                    SavedSearchButton()
                     ArchiveSearchPanel(listModifier,rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
                         input=searchInput,position=searchPosition,onInput=::updateSearchInput,
                         onSearch={query,phrase,file,speaker->searchTranscripts(query,phrase,file,speaker)},
