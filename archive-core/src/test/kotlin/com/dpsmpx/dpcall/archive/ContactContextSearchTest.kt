@@ -48,6 +48,20 @@ class ContactContextSearchTest{
         assertEquals(2,report.searchedRecords);assertEquals(2,report.metadataFailures);assertFalse(report.peerUnavailable)
         assertTrue(report.excerpts.isNotEmpty());assertTrue(report.excerpts.all{QuestionEvidence.matches(transcript,it.note.evidence)})
     }
+    @Test fun linkedOpenQuestionsHaveIndependentCoverageAndLimit(){
+        val text=LocalTranscript(model,listOf(
+            TranscriptSegment(0,100,"Когда?"),
+            TranscriptSegment(100,200,"Осталось уточнить время"),
+            TranscriptSegment(200,300,"Мы ещё не решили где встречаемся")))
+        val report=ContactContextSearch.search(scope,listOf(call),emptyList(),listOf(link()),listOf(sim,p2p),0,{text})
+        val candidate=report.excerpts.single{it.note.kind==NoteKind.OPEN_QUESTION}
+        assertEquals(sim.id,candidate.recordingId)
+        assertEquals(1,candidate.note.evidence.index)
+        assertTrue(QuestionEvidence.matches(text,candidate.note.evidence))
+        assertTrue(report.excerpts.any{it.note.kind==NoteKind.QUESTION})
+        assertTrue(report.limited)
+        assertTrue(report.excerpts.size<=ContactContextSearch.MAX_EXCERPTS_PER_RECORD)
+    }
     @Test fun missingAndReadFailureVisible(){
         val report=ContactContextSearch.search(scope,listOf(call),listOf(peer),listOf(link()),listOf(sim,p2p),0,
             {if(it==sim.id)null else throw java.io.IOException()})

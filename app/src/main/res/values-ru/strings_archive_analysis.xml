@@ -132,6 +132,8 @@
     <string name="archive_notes_promises">Возможные обещания</string>
     <string name="archive_notes_requests">Возможные поручения</string>
     <string name="archive_notes_questions">Вопросы со знаком вопроса</string>
+    <string name="archive_notes_open_questions">Возможные открытые вопросы</string>
+    <string name="archive_notes_open_notice">Открытые вопросы отмечены по отдельным фразам вроде «осталось уточнить». Позже в разговоре вопрос могли решить.</string>
     <string name="archive_notes_dates">Упоминания дат и времени</string>
     <string name="archive_notes_amounts">Упоминания сумм</string>
     <string name="archive_notes_addresses">Упоминания адресов</string>

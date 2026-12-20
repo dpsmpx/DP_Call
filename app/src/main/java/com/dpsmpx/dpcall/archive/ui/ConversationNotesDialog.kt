@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.archive.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -12,13 +14,14 @@ import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 
-private fun noteLabel(kind:NoteKind)=when(kind){
+internal fun noteLabel(kind:NoteKind)=when(kind){
     NoteKind.SUMMARY->R.string.archive_notes_summary
     NoteKind.DETAIL->R.string.home_analysis_outline
     NoteKind.DECISION->R.string.archive_notes_decisions
     NoteKind.PROMISE->R.string.archive_notes_promises
     NoteKind.REQUEST->R.string.archive_notes_requests
     NoteKind.QUESTION->R.string.archive_notes_questions
+    NoteKind.OPEN_QUESTION->R.string.archive_notes_open_questions
     NoteKind.DATE->R.string.archive_notes_dates
     NoteKind.AMOUNT->R.string.archive_notes_amounts
     NoteKind.ADDRESS->R.string.archive_notes_addresses
@@ -45,13 +48,16 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     var name by remember{mutableStateOf("")}
     val current=editing?.takeIf{it in saved.orEmpty()}
     fun select(kinds:Set<NoteKind>){selected=kinds;onClear()}
+    val scroll=key(report==null){rememberScrollState()}
     val filtered=remember(report,kind){report?.notes.orEmpty().filter{kind==null||it.kind==kind}}
     AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_notes_title))},
-        text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+        text={Column(Modifier.verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_notes_notice),style=MaterialTheme.typography.bodySmall)
             if(selected.any{it==NoteKind.PERSON||it==NoteKind.ORGANIZATION})Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
             if(NoteKind.DETAIL in selected)Text(stringResource(R.string.home_analysis_outline_notice,
                 RussianConversationNotes.DETAIL_SLOTS),style=MaterialTheme.typography.bodySmall)
+            if(report?.notes?.any{it.kind==NoteKind.OPEN_QUESTION}==true)
+                Text(stringResource(R.string.archive_notes_open_notice),style=MaterialTheme.typography.bodySmall)
             if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(sourceChanged)Text(stringResource(R.string.home_search_source_changed),color=MaterialTheme.colorScheme.error)
             if(report==null){
@@ -101,9 +107,8 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                 TextButton(enabled=!running,onClick={select(ConversationAnalysisTemplate.ENTITIES.kinds)}){
                     Text(stringResource(R.string.home_analysis_entities))
                 }
-                LazyColumn(Modifier.heightIn(max=230.dp)){
-                    items(NoteKind.entries.size){index->
-                        val item=NoteKind.entries[index]
+                Column{
+                    NoteKind.entries.forEach{item->
                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             Checkbox(checked=item in selected,enabled=!running,onCheckedChange={checked->
                                 select(if(checked)selected+item else selected-item)

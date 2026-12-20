@@ -5,7 +5,7 @@ import com.dpsmpx.dpcall.archive.tasks.TaskSourceFingerprint
 import java.util.Locale
 import java.util.UUID
 
-enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD, PERSON, ORGANIZATION, DETAIL }
+enum class NoteKind { SUMMARY, DECISION, PROMISE, REQUEST, QUESTION, DATE, AMOUNT, ADDRESS, KEYWORD, PERSON, ORGANIZATION, DETAIL, OPEN_QUESTION }
 data class NoteEvidence(val index:Int,val startMs:Long,val endMs:Long,val quote:String,val fingerprint:String)
 data class ConversationNote(val kind:NoteKind,val evidence:NoteEvidence,val keyword:String?=null)
 data class ConversationNotes(val recordingId:UUID,val notes:List<ConversationNote>,val totalSegments:Int,
@@ -52,7 +52,8 @@ object RussianConversationNotes{
             chars+=row.text.length;scanned++
             val normalized=normal(row.text)
             val found=ArrayList<NoteKind>(7)
-            if(!uncertainty.containsMatchIn(normalized)&&!normalized.contains('?')){
+            if(ExplicitOpenQuestions.matches(normalized))found.add(NoteKind.OPEN_QUESTION)
+            else if(!uncertainty.containsMatchIn(normalized)&&!normalized.contains('?')){
                 if(decision.containsMatchIn(normalized))found.add(NoteKind.DECISION)
                 if(promise.containsMatchIn(normalized))found.add(NoteKind.PROMISE)
                 if(request.containsMatchIn(normalized))found.add(NoteKind.REQUEST)

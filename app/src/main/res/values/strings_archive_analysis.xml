@@ -132,6 +132,8 @@
     <string name="archive_notes_promises">Possible promises</string>
     <string name="archive_notes_requests">Possible requests</string>
     <string name="archive_notes_questions">Questions with punctuation</string>
+    <string name="archive_notes_open_questions">Possible open questions</string>
+    <string name="archive_notes_open_notice">Open questions are flagged by phrases such as «осталось уточнить» (still to clarify). The issue may have been resolved later.</string>
     <string name="archive_notes_dates">Date and time mentions</string>
     <string name="archive_notes_amounts">Money mentions</string>
     <string name="archive_notes_addresses">Address mentions</string>

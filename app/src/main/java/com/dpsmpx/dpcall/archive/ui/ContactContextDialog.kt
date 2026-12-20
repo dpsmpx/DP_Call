@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.archive.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -13,21 +15,6 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 import java.util.UUID
 
-private fun contextKindLabel(kind:NoteKind)=when(kind){
-    NoteKind.KEYWORD->R.string.archive_notes_keywords
-    NoteKind.PERSON->R.string.home_analysis_person
-    NoteKind.ORGANIZATION->R.string.home_analysis_organization
-    NoteKind.SUMMARY->R.string.archive_notes_summary
-    NoteKind.DETAIL->R.string.home_analysis_outline
-    NoteKind.DECISION->R.string.archive_notes_decisions
-    NoteKind.PROMISE->R.string.archive_notes_promises
-    NoteKind.REQUEST->R.string.archive_notes_requests
-    NoteKind.QUESTION->R.string.archive_notes_questions
-    NoteKind.DATE->R.string.archive_notes_dates
-    NoteKind.AMOUNT->R.string.archive_notes_amounts
-    NoteKind.ADDRESS->R.string.archive_notes_addresses
-}
-
 @Composable
 internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,busy:Boolean,
     onSource:(UUID)->Unit,onDismiss:()->Unit,onCancel:()->Unit){
@@ -35,10 +22,12 @@ internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,bu
     var menu by remember{mutableStateOf(false)}
     val filtered=remember(report,kind){report?.excerpts.orEmpty().filter{kind==null||it.note.kind==kind}}
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_contact_context_title))},
-        text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_contact_context_notice),style=MaterialTheme.typography.bodySmall)
             if(report?.excerpts?.any{it.note.kind==NoteKind.PERSON||it.note.kind==NoteKind.ORGANIZATION}==true)
                 Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
+            if(report?.excerpts?.any{it.note.kind==NoteKind.OPEN_QUESTION}==true)
+                Text(stringResource(R.string.archive_notes_open_notice),style=MaterialTheme.typography.bodySmall)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(failed)Text(stringResource(R.string.archive_io_error),color=MaterialTheme.colorScheme.error)
             report?.let{result->
@@ -50,12 +39,12 @@ internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,bu
                 if(result.limited)Text(stringResource(R.string.home_contact_context_limits),style=MaterialTheme.typography.bodySmall)
                 Box{
                     OutlinedButton(onClick={menu=true},enabled=!busy){
-                        Text(stringResource(kind?.let(::contextKindLabel)?:R.string.phone_contacts_all))
+                        Text(stringResource(kind?.let(::noteLabel)?:R.string.phone_contacts_all))
                     }
                     DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                         DropdownMenuItem(text={Text(stringResource(R.string.phone_contacts_all))},onClick={kind=null;menu=false})
                         result.excerpts.map{it.note.kind}.distinct().forEach{option->
-                            DropdownMenuItem(text={Text(stringResource(contextKindLabel(option)))},onClick={kind=option;menu=false})
+                            DropdownMenuItem(text={Text(stringResource(noteLabel(option)))},onClick={kind=option;menu=false})
                         }
                     }
                 }
@@ -63,7 +52,7 @@ internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,bu
                 LazyColumn(Modifier.heightIn(max=300.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     itemsIndexed(filtered,key={index,_->index}){_,excerpt->
                         Column{
-                            Text(stringResource(contextKindLabel(excerpt.note.kind)),style=MaterialTheme.typography.labelMedium)
+                            Text(stringResource(noteLabel(excerpt.note.kind)),style=MaterialTheme.typography.labelMedium)
                             excerpt.note.keyword?.let{Text(it,style=MaterialTheme.typography.titleSmall)}
                             Text(excerpt.note.evidence.quote)
                             Text(stringResource(R.string.home_contact_context_time,excerpt.displayName,excerpt.note.evidence.startMs/1000),

@@ -240,3 +240,11 @@ M135: AI-01 source-backed recording label suggestions: exact original segment qu
 ## M136 — detailed chronological outline
 
 M136: AI-01 distinct detailed chronological extractive outline (DETAIL, up to 24 representative original excerpts) alongside unchanged six-slot compact summary. Same bounded transcript scan; stable timeline buckets and lexical/explicit-cue scores, original full quote/timecode/fingerprint, duplicate normalized quotes omitted, single substantive Russian words eligible, no invented facts. New independent template preset/category with existing saved category selections unchanged, current-source playback, TXT/MD/JSON export, RU/EN sampling notice, 14 JVM methods. Maximum total analysis candidates 146, within existing 160-note export cap. M134 CI 49625285759 and M135 CI 49631959603 SUCCESS; exact fast-forward of integration branch to 34664f5. No new dependencies/permissions; CI and physical acceptance pending.
+
+## M137 — открытые вопросы в русских расшифровках
+
+AI-01. Конспект выделяет реплики, в которых собеседник прямо говорит о нерешённом вопросе. Для этого достаточно фразы в начале реплики, например «осталось уточнить дату». Категория `OPEN_QUESTION` отделена от `QUESTION` со знаком вопроса. Поиск выполняется локально по текущей расшифровке. Каждая цитата описывает момент разговора. Её актуальность после последующих ответов проверяет пользователь.
+
+Встроенный шаблон договорённостей включает обе категории. Ранее сохранённые наборы категорий остаются прежними. До 12 разных цитат на запись и до одной такой цитаты на запись в конспекте контакта. При заполнении всех категорий в отчёте 158 результатов при лимите экспорта 160. Проверены TXT, Markdown и JSON, отказ при изменении источника, отмена и отзыв доступа. Добавлены 14 тестов и строки RU/EN.
+
+База M136 `30b7d6e` прошла [CI 49644554061](https://github.com/dpsmpx/DP_Call/actions/runs/49644554061). Для M137 локально прошли 1610 тестов archive-core и отдельная компиляция двух диалогов Compose с ресурсами проекта. Полная сборка приложения, CI M137 и проверка на телефоне остаются открытыми.

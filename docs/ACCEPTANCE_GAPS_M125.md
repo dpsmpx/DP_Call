@@ -33,3 +33,5 @@ M132/M133: separate license coverage artifact and manual encrypted recording tit
 M134/M135: local lexical recording label suggestions implemented with exact cited source quotes and bounded scan coverage, current source revalidation on playback. Manual acceptance and physical QA remain required; no semantic summarization or persistent automatic labels.
 
 M136: distinct detailed chronological extractive outline and preset (24 excerpts), unchanged compact summary, source playback and local export. Representative sampling only; semantic quality on real Russian conversations and manual acceptance remain open.
+
+M137: AI-01 adds explicit Russian pending-issue cues without question punctuation, including contact excerpts and export. Verify false positives and missed cues on real transcripts, especially mixed statements, ASR segment boundaries and issues answered later. Check scrolling at large font sizes and playback after edits on device. No automatic resolution status or task creation.
