@@ -10,6 +10,8 @@
             android:foregroundServiceType="microphone|phoneCall" tools:replace="android:foregroundServiceType"/>
         <service android:name=".call.ListenService" android:exported="false"
             android:foregroundServiceType="remoteMessaging" tools:replace="android:foregroundServiceType"/>
+        <service android:name=".archive.platform.LocalInferenceService" android:exported="false"
+            android:isolatedProcess="true" android:process=":local_inference" android:stopWithTask="true"/>
         <activity android:name=".telephony.DialEntryActivity" android:exported="true" tools:replace="android:exported">
             <intent-filter>
                 <action android:name="android.intent.action.DIAL"/>

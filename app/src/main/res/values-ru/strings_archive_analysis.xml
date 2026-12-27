@@ -149,7 +149,7 @@
     <string name="archive_notes_keywords">Повторяющиеся слова</string>
     <string name="archive_notes_play_at">Воспроизвести с %1$d с</string>
     <string name="archive_question_title">Вопрос к разговору</string>
-    <string name="archive_question_notice">Локальный поиск по словам и приблизительным словоформам, а не сгенерированный ответ. Совпадения — цитаты, не подтверждённые выводы. Сверяйте с исходным аудио.</string>
+    <string name="archive_question_notice">«Найти цитаты» работает по словам без нейросети. Сверяйте цитаты с аудио.</string>
     <string name="archive_question_input">Вопрос или ключевые слова</string>
     <string name="archive_question_find">Найти цитаты</string>
     <string name="archive_question_refine">Введите более конкретные ключевые слова (до 24 разных слов).</string>
@@ -169,7 +169,7 @@
     <string name="archive_related_source">Исходный разговор</string>
     <string name="archive_related_candidate">Связанный кандидат</string>
     <string name="archive_llm_models">Локальные AI-модели</string>
-    <string name="archive_llm_notice">Экспериментальное хранилище весов. В этой сборке модели ещё не анализируют звонки. Нет автоматического скачивания и облачного inference. Скачайте точный GGUF отдельно и импортируйте вручную.</string>
+    <string name="archive_llm_notice">Выберите модель Qwen3 для раздела «Вопрос к разговору» в расшифровке. Q4 занимает меньше места. Загрузите модель здесь или импортируйте точный файл GGUF. После установки интернет для анализа не нужен.</string>
     <string name="archive_llm_storage">Файлы моделей: %1$s</string>
     <string name="archive_llm_missing">Не установлена</string>
     <string name="archive_llm_unverified">Файл есть, контрольная сумма в этой сессии не проверена</string>
@@ -180,4 +180,18 @@
     <string name="archive_llm_import">Импортировать точный GGUF</string>
     <string name="archive_llm_refresh">Обновить состояние файлов</string>
     <string name="archive_llm_device_qa">Запустить синтетические испытания на устройстве</string>
+    <string name="llm_unsupported">Для локальной нейросети нужен Android 11 или новее и 64-разрядная версия приложения на ARM64. Поиск цитат по словам доступен без модели.</string>
+    <string name="llm_download">Скачать модель</string>
+    <string name="llm_resume">Продолжить загрузку</string>
+    <string name="llm_confirm_download">Загрузить до %1$s с Hugging Face? Сайт и его сеть доставки увидят ваш IP-адрес. Возможна плата за трафик. Записи и вопросы остаются на устройстве. После прерывания можно продолжить загрузку.</string>
+    <string name="llm_consent">По кнопке ниже нейросеть на устройстве получит вопрос и до шести цитат из этого разговора. Она может пропустить важное или ошибиться.</string>
+    <string name="llm_ask">Спросить %1$s</string>
+    <string name="llm_coverage">Цитат передано модели — %1$d. Из отобранных пропущено — %2$d.</string>
+    <string name="llm_memory">Недостаточно свободной оперативной памяти. Закройте другие приложения или попробуйте Q4.</string>
+    <string name="llm_timeout">Модель не ответила за три минуты. Попробуйте Q4 или найдите цитаты по словам.</string>
+    <string name="llm_no_candidates">Не удалось подобрать подходящие цитаты для модели. Уточните вопрос.</string>
+    <string name="llm_no_selection">Модель не смогла выбрать цитату, прошедшую проверку. Ответ может быть в других репликах.</string>
+    <string name="llm_stale">Расшифровка изменилась. Задайте вопрос ещё раз.</string>
+    <string name="llm_failed">Не удалось получить допустимый ответ модели. Попробуйте ещё раз или найдите цитаты по словам.</string>
+    <string name="llm_selected">Модель выбрала эти цитаты из расшифровки. Проверьте их по записи.</string>
 </resources>

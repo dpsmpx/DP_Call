@@ -318,7 +318,8 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         TextButton(enabled=!busy,onClick={openAnalysisTemplates(record)}){Text(stringResource(R.string.archive_notes_title))}
                         TextButton(enabled=!busy,onClick={clearQuestion();questionOpen=true}){Text(stringResource(R.string.archive_question_title))}
                         if(questionOpen)ConversationQuestionDialog(questionReport,analysisRunning,questionFailed,
-                            onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false},
+                            localReply=localReply,onLocal={query,model->askLocalModel(record,query,model)},
+                            onQuery={askConversation(record,it)},onClear={questionReport=null;questionFailed=false;localReply=null},
                             onCancel={operation?.cancel()},onPlay={ms->clearQuestion();playAt(record,ms)},onDismiss=::clearQuestion)
                         TextButton(enabled=!busy,onClick={clearQuestion();relatedOpen=true}){Text(stringResource(R.string.archive_related_title))}
                         if(relatedOpen)RelatedConversationsDialog(relatedReport,analysisRunning,relatedFailed,

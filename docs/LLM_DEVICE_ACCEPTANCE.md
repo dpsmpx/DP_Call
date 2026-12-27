@@ -1,3 +1,12 @@
+# Проверка локальных моделей в едином приложении M152
+
+Используйте синтетические записи без частных данных. Проверяйте один и тот же подписанный APK с Tor, SIM и локальным движком. Старые отчёты M80 относятся к другому интерфейсу и не подтверждают приёмку M152.
+
+1. На Android 11 и на актуальной версии Android с ARM64 откройте «Настройки» → «Локальные AI-модели». Проверьте отмену до начала скачивания, прерывание, продолжение и удаление частичного файла. Импортируйте файл с неверной контрольной суммой и убедитесь, что он не запускается.
+2. Установите Q4 и Q8. Отключите сеть. В тестовой расшифровке с репликами «Доставка стоит 500 рублей.» и «Доставка ожидается завтра.» задайте обеим моделям вопрос «Сколько стоит доставка?». Запишите модель, время, фактический выбор цитат и точность перехода к аудио. Проверьте также отсутствие ответа и ложные указания внутри текста.
+3. Проверьте отмену во время загрузки весов и генерации, повторный запуск, сворачивание, блокировку, входящий звонок и восстановление интерфейса. Убедитесь, что процесс :local_inference завершился и результат не появился после повторной разблокировки.
+4. Проверьте TalkBack, крупный шрифт и нехватку памяти без искусственного истощения ресурсов устройства. На 32-разрядной системе проверьте пояснение о несовместимости, работу с цитатами без модели, обычные звонки и Tor.
+
 # Physical Android LLM QA (M80)
 
 This is a manual acceptance process, not an automated device test. Only use the experimental debug builds. No private recordings, account details, phone numbers, device serials or other personal data. Obtain the APK, SHA256SUMS.txt and QA_REPORT.json from the same GitHub Actions artifact and verify its publisher/provenance independently. The report binds the checkout, APK and native library; a checksum does not authenticate the publisher. CI preflight checks actual APK signature, manifest and native packaging; it does not assert installation or device execution.

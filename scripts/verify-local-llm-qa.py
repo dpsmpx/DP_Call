@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify native experiment only; never treat compile/packaging as inference."""
+"""Verify product and QA native packaging; never treat compile/packaging as inference."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -25,6 +25,7 @@ def elf(path,readelf):
     needed=set(re.findall(r"Shared library: \[([^\]]+)\]",read("-d")))
     require(needed<={"libc.so","libm.so","libdl.so","liblog.so","libandroid.so"},"Unexpected native dependencies: "+str(needed))
     require("Java_com_dpsmpx_dpcall_llmqa_GenerationService_generate" in read("--dyn-syms","--wide"),"Missing JNI")
+    require("Java_com_dpsmpx_dpcall_archive_platform_LocalInferenceService_generate" in read("--dyn-syms","--wide"),"Missing product JNI")
     require(0<path.stat().st_size<=64*1024*1024,"Unexpected size")
 
 def apk(path,library,manifest):
@@ -84,6 +85,24 @@ def integrated(path,library,manifest):
     require(len(activities)==1 and activities[0].get(NS+"exported")=="false","QA activity exposed")
     require(not any(s.tag.startswith("uses-permission") and s.get(NS+"name") in
         ("android.permission.CALL_PHONE","android.permission.READ_CALL_LOG") for s in root),"Dialer role leaked")
+    verify_engine(path,library)
+
+def product(path,library,manifest):
+    root=ET.parse(manifest).getroot()
+    require(root.get("package") in {"com.dpsmpx.dpcall","com.dpsmpx.dpcall.debug"},"Unexpected app")
+    verify_foreground_services(root)
+    require(not any(".llmqa." in n.get(NS+"name","") or n.get(NS+"process")==":llm_worker"
+        for n in root.iter()),"Synthetic QA components leaked into product")
+    workers=[n for n in root.iter() if n.get(NS+"process")==":local_inference" or
+             service_name(n)=="com.dpsmpx.dpcall.archive.platform.LocalInferenceService"]
+    require(len(workers)==1 and workers[0].tag=="service","Missing or duplicate model process")
+    worker=workers[0]
+    require(service_name(worker)=="com.dpsmpx.dpcall.archive.platform.LocalInferenceService" and
+            worker.get(NS+"process")==":local_inference" and worker.get(NS+"isolatedProcess")=="true" and
+            worker.get(NS+"stopWithTask")=="true" and worker.get(NS+"exported")=="false","Unsafe model service")
+    verify_engine(path,library)
+
+def verify_engine(path,library):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
         require([n for n in names if n.startswith("lib/") and n.endswith("/libdpcall_llm_qa.so")]==[LIB],"Wrong QA ABI")
@@ -108,10 +127,12 @@ if __name__=="__main__":
     p.add_argument("--readelf")
     p.add_argument("--apk",type=Path)
     p.add_argument("--manifest",type=Path)
+    p.add_argument("--product",type=Path)
     p.add_argument("--ordinary",type=Path)
     p.add_argument("--integrated",type=Path)
     a=p.parse_args()
-    if a.ordinary: ordinary(a.ordinary,a.manifest)
+    if a.product: product(a.product,a.elf,a.manifest)
+    elif a.ordinary: ordinary(a.ordinary,a.manifest)
     elif a.integrated: integrated(a.integrated,a.elf,a.manifest)
     elif a.apk: apk(a.apk,a.elf,a.manifest)
     else: elf(a.elf,a.readelf)

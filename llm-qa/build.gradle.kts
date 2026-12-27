@@ -32,6 +32,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.getByName("main") {
+        java.srcDir(rootProject.file("llm-runtime/src/main/java"))
         jniLibs.srcDir(nativeOutput.resolve("jniLibs"))
         assets.srcDir(notices)
     }

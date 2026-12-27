@@ -21,16 +21,19 @@ import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 import com.dpsmpx.dpcall.archive.platform.LocalLlmModelRepository
+import com.dpsmpx.dpcall.archive.platform.LocalInference
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import kotlinx.coroutines.*
 
-/** Model storage only; verified weights are not an enabled inference backend. */
+/** Public model management is independent of the protected conversation. */
 class LocalLlmModelsActivity:ComponentActivity(){
     private lateinit var repository:LocalLlmModelRepository
     private var operation:Job?=null
     private var busy by mutableStateOf(false)
     private var picking by mutableStateOf(false)
     private var states by mutableStateOf<Map<LocalLanguageModel,ModelFileInfo>>(emptyMap())
+    private var partial by mutableStateOf<Map<LocalLanguageModel, Long>>(emptyMap())
+    private var downloadChoice by mutableStateOf<LocalLanguageModel?>(null)
     private var active by mutableStateOf<LocalLanguageModel?>(null)
     private var copied by mutableLongStateOf(0L)
     private var failure by mutableStateOf(false)
@@ -48,7 +51,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
         setContent{DPCallTheme{Content()}}
         refresh()
     }
-    override fun onStop(){operation?.cancel();confirm=null;super.onStop()}
+    override fun onStop(){operation?.cancel();confirm=null;downloadChoice=null;super.onStop()}
     private fun work(model:LocalLanguageModel?=null,
         action:(Job)->Map<LocalLanguageModel,ModelFileInfo>){
         if(busy)return
@@ -66,6 +69,9 @@ class LocalLlmModelsActivity:ComponentActivity(){
                     val inspected=withContext(NonCancellable+Dispatchers.IO){runCatching{repository.inspect()}.getOrNull()}
                     states=inspected?:emptyMap()
                 }
+                partial = withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { repository.partial() }.getOrDefault(emptyMap())
+                }
                 busy=false;active=null
             }
         }
@@ -75,15 +81,19 @@ class LocalLlmModelsActivity:ComponentActivity(){
     private fun remove(model:LocalLanguageModel)=work(model){worker->
         worker.ensureActive();repository.remove(model)
     }
-    private fun install(model:LocalLanguageModel,uri:Uri)=work(model){worker->
-        require(uri.scheme=="content")
+    private fun install(model:LocalLanguageModel,uri:Uri?)=work(model){worker->
         var reported=0L
-        repository.install(model,{contentResolver.openInputStream(uri)?:error("Model unavailable")},
-            {!worker.isActive}){bytes->
+        val progress: (Long) -> Unit = { bytes ->
             if(bytes-reported>=4*1024*1024||bytes==model.bytes){
                 reported=bytes
                 runOnUiThread{if(worker.isActive)copied=bytes}
             }
+        }
+        if (uri == null) repository.download(model, { !worker.isActive }, progress)
+        else {
+            require(uri.scheme == "content")
+            repository.install(model, { contentResolver.openInputStream(uri) ?: error("Model unavailable") },
+                { !worker.isActive }, progress)
         }
     }
     private fun pick(model:LocalLanguageModel){
@@ -102,7 +112,8 @@ class LocalLlmModelsActivity:ComponentActivity(){
             navigationIcon={TextButton(onClick={finish()}){Text(stringResource(R.string.close))}})}){pad->
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text(stringResource(R.string.archive_llm_notice))
+                Text(stringResource(if (LocalInference.supported()) R.string.archive_llm_notice
+                    else R.string.llm_unsupported))
                 if(com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_LLM &&
                     android.os.Build.VERSION.SDK_INT>=30 && android.os.Process.is64Bit() &&
                     android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")){
@@ -114,7 +125,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                     }){Text(stringResource(R.string.archive_llm_device_qa))}
                 }
                 Text(stringResource(R.string.archive_llm_storage,
-                    Formatter.formatShortFileSize(this@LocalLlmModelsActivity,states.values.sumOf{it.storedBytes})))
+                    Formatter.formatShortFileSize(this@LocalLlmModelsActivity,states.values.sumOf{it.storedBytes}+partial.values.sum())))
                 if(busy){
                     val model=active
                     if(model!=null&&copied>0)LinearProgressIndicator(progress={(copied.toFloat()/model.bytes).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
@@ -138,15 +149,34 @@ class LocalLlmModelsActivity:ComponentActivity(){
                     OutlinedButton(enabled=!busy&&!picking,onClick={
                         try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=true}
                     }){Text(stringResource(R.string.archive_llm_source))}
-                    Button(enabled=!busy&&!picking&&state==ModelFileState.MISSING,onClick={pick(model)}){
+                    val pending = partial[model] ?: 0L
+                    if (pending > 0) Text(stringResource(R.string.archive_model_partial,
+                        Formatter.formatShortFileSize(this@LocalLlmModelsActivity, pending)))
+                    if (LocalInference.supported() && state == ModelFileState.MISSING) {
+                        Button(enabled = !busy && !picking, onClick = { downloadChoice = model }) {
+                            Text(stringResource(if (pending > 0) R.string.llm_resume else R.string.llm_download))
+                        }
+                    }
+                    OutlinedButton(enabled=!busy&&!picking&&state==ModelFileState.MISSING,onClick={pick(model)}){
                         Text(stringResource(R.string.archive_llm_import))
                     }
                     TextButton(enabled=!busy&&!picking&&state!=null&&state!=ModelFileState.MISSING,onClick={verify(model)}){
                         Text(stringResource(R.string.archive_model_verify))
                     }
-                    TextButton(enabled=!busy&&!picking&&state!=null&&state!=ModelFileState.MISSING,onClick={confirm=model}){
+                    TextButton(enabled=!busy&&!picking&&state!=null&&(state!=ModelFileState.MISSING||pending>0),onClick={confirm=model}){
                         Text(stringResource(R.string.archive_model_remove))
                     }
+                }
+                downloadChoice?.let { model ->
+                    AlertDialog(onDismissRequest = { downloadChoice = null }, title = { Text(model.title) },
+                        text = { Text(stringResource(R.string.llm_confirm_download,
+                            Formatter.formatShortFileSize(this@LocalLlmModelsActivity, model.bytes))) },
+                        confirmButton = { TextButton(onClick = { downloadChoice = null; install(model, null) }) {
+                            Text(stringResource(R.string.llm_download))
+                        } },
+                        dismissButton = { TextButton(onClick = { downloadChoice = null }) {
+                            Text(stringResource(R.string.archive_cancel))
+                        } })
                 }
                 confirm?.let{model->AlertDialog(onDismissRequest={confirm=null},title={Text(model.title)},
                     text={Text(stringResource(R.string.archive_model_remove_confirm))},

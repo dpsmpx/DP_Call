@@ -21,4 +21,16 @@ class ModelDownloadTest {
         for(url in listOf("https://alphacephei.com/model","https://evilhuggingface.co/model",
             "https://huggingface.co.evil.example/model","http://huggingface.co/model")) assertFalse(allowed(url,s))
     }
+    @Test fun pinnedQwenDownloadsAllowDeliveryNetworkButNoOtherHostsOrCredentials() {
+        for (source in listOf(ModelDownload.Source.Q4, ModelDownload.Source.Q8)) {
+            val url = ModelDownload.initial(source)
+            assertTrue(ModelDownload.trusted(url, source))
+            assertTrue(url.encodedPath.contains(Regex("/resolve/[a-f0-9]{40}/")))
+            assertTrue(url.encodedPath.endsWith(if (source == ModelDownload.Source.Q4) "Q4_K_M.gguf" else "Q8_0.gguf"))
+            assertTrue(allowed("https://us.aws.cdn.hf.co/x", source))
+            for (bad in listOf("http://huggingface.co/x", "https://x.cdn.hf.co.evil.example/x",
+                    "https://user@huggingface.co/x", "https://huggingface.co:445/x", "https://alphacephei.com/x"))
+                assertFalse(allowed(bad, source))
+        }
+    }
 }

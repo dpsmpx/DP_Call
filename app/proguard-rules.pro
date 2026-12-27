@@ -32,3 +32,6 @@
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }
 -dontwarn com.sun.jna.**
+
+# JNI symbol and isolated service identity are checked in the packaged APK.
+-keep class com.dpsmpx.dpcall.archive.platform.LocalInferenceService { *; }

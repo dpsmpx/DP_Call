@@ -149,7 +149,7 @@
     <string name="archive_notes_keywords">Repeated words</string>
     <string name="archive_notes_play_at">Play from %1$d s</string>
     <string name="archive_question_title">Question about this conversation</string>
-    <string name="archive_question_notice">Local keyword and approximate word-form retrieval, not a generated answer. Matches are quotations, not verified conclusions. Check the original audio.</string>
+    <string name="archive_question_notice">Find quotes matches words without an AI model. Check quotations against the audio.</string>
     <string name="archive_question_input">Question or keywords</string>
     <string name="archive_question_find">Find quotations</string>
     <string name="archive_question_refine">Enter more specific keywords (up to 24 distinct terms).</string>
@@ -169,7 +169,7 @@
     <string name="archive_related_source">Source conversation</string>
     <string name="archive_related_candidate">Related candidate</string>
     <string name="archive_llm_models">Local AI models</string>
-    <string name="archive_llm_notice">Experimental weight storage only. These models cannot analyze your calls in this build. No automatic download or cloud inference. Download the exact GGUF separately, then import it manually.</string>
+    <string name="archive_llm_notice">Choose a Qwen3 model for questions in a transcript. Q4 uses less storage. Download here or import the exact GGUF file. Analysis works offline after installation.</string>
     <string name="archive_llm_storage">Stored model files: %1$s</string>
     <string name="archive_llm_missing">Not installed</string>
     <string name="archive_llm_unverified">File present; checksum not checked in this session</string>
@@ -180,4 +180,18 @@
     <string name="archive_llm_import">Import exact GGUF</string>
     <string name="archive_llm_refresh">Refresh file status</string>
     <string name="archive_llm_device_qa">Run synthetic device QA</string>
+    <string name="llm_unsupported">Local AI requires Android 11 or later and the 64-bit ARM64 app. Keyword matching works without a model.</string>
+    <string name="llm_download">Download model</string>
+    <string name="llm_resume">Resume download</string>
+    <string name="llm_confirm_download">Download up to %1$s from Hugging Face? The site and its delivery network will see your IP address. Data charges may apply. Recordings and questions stay on your device. You can resume an interrupted download.</string>
+    <string name="llm_consent">When you ask a model, it receives the question and up to six quotes from this conversation on your device. It may make mistakes or miss details.</string>
+    <string name="llm_ask">Ask %1$s</string>
+    <string name="llm_coverage">Quotes sent to the model on this device — %1$d. Candidates omitted — %2$d.</string>
+    <string name="llm_memory">Not enough available RAM. Close other apps or try Q4.</string>
+    <string name="llm_timeout">The model timed out after three minutes. Try Q4 or find quotes by keyword.</string>
+    <string name="llm_no_candidates">No suitable quotes to send to the model. Try a more specific question.</string>
+    <string name="llm_no_selection">The model produced no usable selection. Other parts of the conversation may contain the answer.</string>
+    <string name="llm_stale">The transcript changed. Ask again.</string>
+    <string name="llm_failed">No valid response from the model. Try again or find quotes by keyword.</string>
+    <string name="llm_selected">The model selected these transcript quotes. Check them against the recording.</string>
 </resources>

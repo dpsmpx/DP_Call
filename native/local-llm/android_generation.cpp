@@ -22,3 +22,10 @@ Java_com_dpsmpx_dpcall_llmqa_GenerationService_generate(JNIEnv* env, jclass, jin
         return nullptr;
     }
 }
+
+// Product entry point. The separate QA app keeps its fixture-only service.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_dpsmpx_dpcall_archive_platform_LocalInferenceService_generate(
+        JNIEnv* env, jobject, jint fd, jbyteArray bytes) {
+    return Java_com_dpsmpx_dpcall_llmqa_GenerationService_generate(env, nullptr, fd, bytes);
+}

@@ -8,6 +8,8 @@
 В режиме P2P номер и регистрация не нужны. Разговор идёт напрямую между двумя телефонами (WebRTC, DTLS-SRTP). Вызов доставляется
 зашифрованным через публичные релеи Nostr — собственных серверов у приложения нет.
 
+В рабочей ветке M152 можно [загрузить локальную модель Qwen3 и задать вопрос по разговору](docs/USER_GUIDE_CALLS.md#локальные-нейросети-на-телефоне). Для этого нужен Android 11 или новее с 64-разрядным ARM64. Веса скачиваются отдельно по запросу.
+
 ## Разработка следующего поколения
 
 [ТЗ v0.4: SIM-звонилка и локальный архив](docs/CALL_ARCHIVE_TZ.md) · [Статус MVP](docs/CALL_ARCHIVE_MVP.md) · [Текущий TODO](TODO.md).
@@ -125,6 +127,9 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 
 ```bash
 ./carrier/build.sh
+# Для llama.cpp нужны CMake 3.22+ и тот же NDK. Запустите после очистки build/.
+python3 scripts/prepare-llama-source.py .build/llama
+bash scripts/build-local-llm-android.sh .build/llama "$ANDROID_NDK_HOME"
 ./gradlew :app:assembleDebug
 ./gradlew :archive-core:test :app:testDebugUnitTest :app:lintDebug
 ```

@@ -70,7 +70,7 @@ internal fun ArchiveActivity.clearQuestion(){
     clearContactContext()
     clearContactQuestion()
     clearPrivateContactNotes()
-    questionOpen=false;questionReport=null;questionFailed=false
+    questionOpen=false;localReply=null;questionReport=null;questionFailed=false
     archiveQuestionOpen=false;archiveQuestionReport=null;archiveQuestionFailed=false
     relatedOpen=false;relatedReport=null;relatedFailed=false
     comparisonOpen=false;comparisonReport=null;comparisonFailed=false
@@ -294,7 +294,7 @@ internal fun ArchiveActivity.askConversation(record:ArchiveRecording,query:Strin
     val active=archive?:return
     if(busy||!resumed||!questionOpen||!active.isAuthorized()||!callsPermitArchive()||selectedTranscript?.first?.id!=record.id)return
     val stamp=generation
-    busy=true;analysisRunning=true;questionFailed=false;questionReport=null
+    busy=true;analysisRunning=true;questionFailed=false;questionReport=null;localReply=null
     operation=lifecycleScope.launch{
         val job=currentCoroutineContext().job
         try{

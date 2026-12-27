@@ -53,30 +53,36 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
-// The same audited binary and Java worker as the standalone LLM QA harness.
+// One pinned native engine. The fixture-only activity remains exclusive to the QA harness.
 val experimentalLlm = providers.gradleProperty("experimentalLlm").orNull == "true"
 // One product manifest for all regular builds. Only the isolated LLM QA harness
 // omits Telecom, so its worker cannot become a phone app.
 val systemDialer = !experimentalLlm
 val llmQaOutput = rootProject.layout.buildDirectory.dir("llm-qa").get().asFile
-if (experimentalLlm) {
-    val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")
-    val notices = llmQaOutput.resolve("assets")
-    require(library.isFile && notices.resolve("llama-revision.txt").readText().trim() ==
-        "d3146f2b56c2db4711ac8391871c9e529d1946d7")
-    val digest = library.inputStream().buffered().use { input ->
-        val hash = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            hash.update(buffer, 0, count)
+val verifyLocalRuntime = tasks.register("verifyLocalRuntime") {
+    doLast {
+        val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")
+        val notices = llmQaOutput.resolve("assets")
+        require(library.isFile) { "Run scripts/build-local-llm-android.sh before packaging the APK (see README)" }
+        require(notices.resolve("llama-revision.txt").readText().trim() ==
+            "d3146f2b56c2db4711ac8391871c9e529d1946d7")
+        val digest = library.inputStream().buffered().use { input ->
+            val hash = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                hash.update(buffer, 0, count)
+            }
+            hash.digest()
         }
-        hash.digest()
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        require(digest == notices.resolve("llama-sha256.txt").readText().trim())
+        require(notices.resolve("llama-LICENSE.txt").length() > 0)
     }
-        .joinToString("") { "%02x".format(it.toInt() and 255) }
-    require(digest == notices.resolve("llama-sha256.txt").readText().trim())
-    require(notices.resolve("llama-LICENSE.txt").length() > 0)
+}
+tasks.matching { it.name.matches(Regex("merge(Debug|Release)NativeLibs")) }.configureEach {
+    dependsOn(verifyLocalRuntime)
 }
 android {
     namespace = "com.dpsmpx.dpcall"
@@ -155,11 +161,14 @@ android {
         sourceSets.getByName("debug") {
             manifest.srcFile("src/experimentalLlm/AndroidManifest.xml")
             java.srcDir(rootProject.file("llm-qa/src/main/java"))
-            jniLibs.srcDir(llmQaOutput.resolve("jniLibs"))
-            assets.srcDir(llmQaOutput.resolve("assets"))
         }
-        packaging.jniLibs.keepDebugSymbols += "**/libdpcall_llm_qa.so"
     }
+    sourceSets.getByName("main") {
+        java.srcDir(rootProject.file("llm-runtime/src/main/java"))
+        jniLibs.srcDir(llmQaOutput.resolve("jniLibs"))
+        assets.srcDir(llmQaOutput.resolve("assets"))
+    }
+    packaging.jniLibs.keepDebugSymbols += "**/libdpcall_llm_qa.so"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -373,7 +382,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")
                 appendLine("carrier/mobile-tor.aar — see carrier-licenses.txt for actual Go dependency notices")
                 appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
-                if(experimentalLlm&&variant.buildType=="debug")appendLine("llama.cpp / ggml — MIT; pinned experimental native backend, see llama-LICENSE.txt")
+                appendLine("llama.cpp / ggml — MIT; pinned local CPU backend, see llama-LICENSE.txt")
             })
             about.resolve("coverage.tsv").bufferedWriter().use{out->
                 out.appendLine("kind\tcomponent\tstatus")
@@ -396,7 +405,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 "native\tVosk and JNA bundled native third-party notices\tREVIEW_REQUIRED\n"+
                 "native\tGo runtime and gomobile generated binding graph\tREVIEW_REQUIRED\n")
             coverage.appendText("native\tTor Android native dependencies and bridges\tREVIEW_REQUIRED\n")
-            if(experimentalLlm&&variant.buildType=="debug")coverage.appendText("native\tllama.cpp and ggml native third-party notices\tREVIEW_REQUIRED\n")
+            coverage.appendText("native\tllama.cpp and ggml native third-party notices\tREVIEW_REQUIRED\n")
             about.resolve("binary-notices.txt").bufferedWriter().use{out->
                 out.appendLine("Original LICENSE / NOTICE / COPYING / COPYRIGHT / THIRD_PARTY files, including nested AAR classes.jar and libs/*.jar.")
                 val seen=HashSet<String>()

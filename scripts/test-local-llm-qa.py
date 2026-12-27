@@ -27,6 +27,23 @@ class PackagingTest(unittest.TestCase):
         with zipfile.ZipFile(self.apk,"w") as z:
             for name,value in data.items():z.writestr(name,value)
         self.manifest.write_text(self.xml)
+    def test_product_requires_isolated_worker_and_pinned_library_without_qa(self):
+        xml=self.xml.split('<service android:name="com.dpsmpx.dpcall.llmqa.')[0]+(
+            '<service android:name=".archive.platform.LocalInferenceService" android:exported="false" '
+            'android:isolatedProcess="true" android:stopWithTask="true" android:process=":local_inference"/></application></manifest>')
+        self.xml=xml
+        self.write()
+        verify.product(self.apk,self.lib,self.manifest)
+        for bad in (xml.replace('isolatedProcess="true"','isolatedProcess="false"'),
+                    xml.replace('android:exported="false" android:isolated','android:exported="true" android:isolated'),
+                    xml.replace(':local_inference',':llm_worker'),
+                    xml.replace('</application>','<activity android:name=".llmqa.QaActivity"/></application>')):
+            self.manifest.write_text(bad)
+            with self.assertRaises(ValueError): verify.product(self.apk,self.lib,self.manifest)
+        for extra in ({verify.LIB:b"wrong"},{"assets/model.gguf":b"bad"}):
+            self.write(extra)
+            with self.assertRaises(ValueError): verify.product(self.apk,self.lib,self.manifest)
+
     def test_integrated_valid(self):
         self.write();verify.integrated(self.apk,self.lib,self.manifest)
     def test_ordinary_rejects_worker_even_without_native(self):

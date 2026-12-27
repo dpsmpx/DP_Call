@@ -146,6 +146,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var privateNotesOpen by mutableStateOf(false)
     internal var privateNotesRows by mutableStateOf<List<PrivateContactNote>?>(null)
     internal var privateNotesFailed by mutableStateOf(false)
+    internal var localReply by mutableStateOf<LocalReply?>(null)
     internal var questionOpen by mutableStateOf(false)
     internal var questionReport by mutableStateOf<QuestionReport?>(null)
     internal var questionFailed by mutableStateOf(false)

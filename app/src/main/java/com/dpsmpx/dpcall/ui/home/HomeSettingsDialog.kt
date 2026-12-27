@@ -266,6 +266,9 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                 OutlinedButton(onClick={showAbout=true},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.about_title))
                 }
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.LocalLlmModelsActivity::class.java))
+                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.archive_llm_models)) }
                 HomeLayoutSettings(settings)
                 ContactRouteGlobalSettings()
                 PeerBlockSettings()

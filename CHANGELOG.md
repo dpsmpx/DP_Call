@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M152. В настройках можно скачать Qwen3 Q4 или Q8, продолжить прерванную загрузку или установить модель из файла. В расшифровке модель помогает выбрать цитаты по вопросу. Анализ выполняется на телефоне с Android 11+ и ARM64.
+- M152. Download, resume or import Qwen3 Q4 or Q8 from Settings. Ask a question in a transcript to select original quotes on your device. Requires ARM64 and Android 11 or later.
+
 - M151. В поиске по расшифровкам можно выбрать записи P2P, записи с привязкой к системному вызову или записи без привязки. Для восстановления копии с запросом, в котором выбран один из этих источников, нужна M151 или новее.
 - M151. Filter transcript searches by P2P recordings, recordings linked to system calls, or unlinked recordings. Restoring a backup with a saved search using one of these filters requires M151 or later.
 

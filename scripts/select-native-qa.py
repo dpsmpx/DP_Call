@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 PATHS = (
-    "native/local-llm", "llm-qa", "scripts/build-local-llm-android.sh",
+    "native/local-llm", "llm-runtime", "llm-qa", "scripts/build-local-llm-android.sh",
     "scripts/build-local-llm-reference.sh", "scripts/verify-local-llm-qa.py",
     "scripts/prepare-llama-source.py", "scripts/test-prepare-llama-source.py",
     "scripts/llama-source-commit.json",
@@ -15,6 +15,9 @@ PATHS = (
     "scripts/summarize-llm-evidence.py", "scripts/test-summarize-llm-evidence.py",
     "scripts/compare-ranked-evidence.py", "scripts/test-compare-ranked-evidence.py",
     "scripts/llm-device-acceptance.py", "scripts/test-llm-device-acceptance.py", "scripts/device-acceptance.py",
+    "app/src/main/java/com/dpsmpx/dpcall/archive/platform/LocalInference.kt",
+    "app/src/main/java/com/dpsmpx/dpcall/archive/platform/LocalInferenceService.kt",
+    "app/src/main/java/com/dpsmpx/dpcall/archive/ui/LocalConversation.kt",
     "app/src/experimentalLlm", "app/src/main/AndroidManifest.xml",
     "app/src/main/java/com/dpsmpx/dpcall/DpCallApplication.kt",
     "app/src/main/java/com/dpsmpx/dpcall/archive/ui/LocalLlmModelsActivity.kt",

@@ -106,6 +106,35 @@ jobs:
             app/src/main/assets/carrier-licenses.txt
           key: rooms-tor-android29-go1261-unified-${{ hashFiles('carrier/*.go', 'carrier/*.patch', 'carrier/*.mod', 'carrier/*.sum', 'carrier/*.in', 'carrier/build.sh', 'carrier/UPSTREAM.md', 'carrier/UPSTREAM-LICENSE') }}
 
+      - name: Restore pinned llama.cpp source
+        id: llm-source
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llama-source
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
+          restore-keys: |
+            dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
+
+      - name: Prepare pinned llama.cpp source
+        run: |
+          python3 scripts/prepare-llama-source.py "$RUNNER_TEMP/dpcall-llama-source"
+
+      - name: Save pinned llama.cpp before compilation
+        if: steps.llm-source.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/dpcall-llama-source
+          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
+
+      - name: Build ARM64 llama.cpp for the unified APK
+        run: |
+          src="$RUNNER_TEMP/dpcall-llama-source"
+          ndk="$ANDROID_HOME/ndk/29.0.14206865"
+          if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          fi
+          bash scripts/build-local-llm-android.sh "$src" "$ndk"
+
       # Explicit cache of the large instrumented SDK artifacts, saved before lint/tests.
       # Gradle still resolves the same pinned coordinates; never skip SDK verification or tests.
       - name: Restore Robolectric SDK artifacts
@@ -305,7 +334,7 @@ jobs:
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$analyzer" manifest print "dist/DP_Call.apk" > "$RUNNER_TEMP/release-manifest.xml"
           python3 scripts/verify-dialer-manifest.py "$RUNNER_TEMP/release-manifest.xml" --system-dialer
-          python3 scripts/verify-local-llm-qa.py --ordinary "dist/DP_Call.apk" --manifest "$RUNNER_TEMP/release-manifest.xml"
+          python3 scripts/verify-local-llm-qa.py --elf build/llm-qa/jniLibs/arm64-v8a/libdpcall_llm_qa.so --product "dist/DP_Call.apk" --manifest "$RUNNER_TEMP/release-manifest.xml"
 
       - name: Validate experimental dialer debug APK
         if: inputs.target == 'dialer-debug'
@@ -314,7 +343,7 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/dialer-debug-manifest.xml"
-          python3 scripts/verify-local-llm-qa.py --ordinary "$apk" --manifest "$RUNNER_TEMP/dialer-debug-manifest.xml"
+          python3 scripts/verify-local-llm-qa.py --elf build/llm-qa/jniLibs/arm64-v8a/libdpcall_llm_qa.so --product "$apk" --manifest "$RUNNER_TEMP/dialer-debug-manifest.xml"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           mkdir -p experimental-dialer
           cp "$apk" experimental-dialer/DP_Call-EXPERIMENTAL-dialer-debug.apk
@@ -359,38 +388,11 @@ jobs:
           if [ "$MANUAL" = true ]; then args+=(--manual); fi
           python3 scripts/select-native-qa.py --event-base "$BASE_SHA" --event-head "$HEAD_SHA" --output "$GITHUB_OUTPUT" "${args[@]}"
 
-      - name: Restore pinned llama.cpp source
-        id: llm-source
-        if: steps.llm-scope.outputs.run == 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
-          restore-keys: |
-            dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v1
-
-      - name: Prepare pinned llama.cpp source
-        if: steps.llm-scope.outputs.run == 'true'
-        run: |
-          python3 scripts/prepare-llama-source.py "$RUNNER_TEMP/dpcall-llama-source"
-
-      - name: Save pinned llama.cpp before compilation
-        if: steps.llm-scope.outputs.run == 'true' && steps.llm-source.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ${{ runner.temp }}/dpcall-llama-source
-          key: dpcall-llama-d3146f2b56c2db4711ac8391871c9e529d1946d7-v2
-
-      - name: Compile host reference and ARM64 JNI
+      - name: Compile host reference
         if: steps.llm-scope.outputs.run == 'true'
         run: |
           src="$RUNNER_TEMP/dpcall-llama-source"
           bash scripts/build-local-llm-reference.sh "$src"
-          ndk="$ANDROID_HOME/ndk/29.0.14206865"
-          if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
-          fi
-          bash scripts/build-local-llm-android.sh "$src" "$ndk"
 
       - name: Restore pinned QA weights
         id: llm-weights

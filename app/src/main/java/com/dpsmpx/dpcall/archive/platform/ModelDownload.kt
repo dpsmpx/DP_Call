@@ -4,6 +4,7 @@ package com.dpsmpx.dpcall.archive.platform
 import java.io.FilterInputStream
 import java.io.IOException
 import com.dpsmpx.dpcall.archive.ModelResponse
+import com.dpsmpx.dpcall.archive.LocalLanguageModel
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -17,21 +18,27 @@ internal object ModelDownload {
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build()
-    enum class Source { RUSSIAN, SPEAKER }
+    enum class Source { RUSSIAN, SPEAKER, Q4, Q8 }
     internal fun trusted(url: HttpUrl, source: Source): Boolean {
         if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()) return false
         return when(source) {
             Source.RUSSIAN -> url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") ||
                 url.host == "cas-bridge.xethub.hf.co"
+            Source.Q4, Source.Q8 -> url.host == "huggingface.co" || url.host == "cas-bridge.xethub.hf.co" ||
+                url.host.endsWith(".cdn.hf.co")
             Source.SPEAKER -> url.host == "alphacephei.com"
         }
     }
+    fun initial(source: Source) = (when (source) {
+        Source.RUSSIAN -> VoskModelRepository.MODEL_URL
+        Source.SPEAKER -> SpeakerModelManifest.SOURCE
+        Source.Q4 -> LocalLanguageModel.Q4.source.replace("/blob/", "/resolve/")
+        Source.Q8 -> LocalLanguageModel.Q8.source.replace("/blob/", "/resolve/")
+    }).toHttpUrl()
+
     fun open(offset: Long, cancelled: () -> Boolean, source: Source = Source.RUSSIAN): ModelResponse {
         require(offset >= 0)
-        var url = (when(source) {
-            Source.RUSSIAN -> VoskModelRepository.MODEL_URL
-            Source.SPEAKER -> SpeakerModelManifest.SOURCE
-        }).toHttpUrl()
+        var url = initial(source)
         repeat(6) {
             if (cancelled()) throw CancellationException("Download cancelled")
             if (!trusted(url,source)) throw IOException("Untrusted model redirect")
