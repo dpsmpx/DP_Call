@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dpsmpx.dpcall.R
@@ -85,6 +87,70 @@ class SavedSearchUiTest {
     private fun tap(id: Int) {
         compose.onNodeWithText(label(id)).performScrollTo().assertIsDisplayed().performClick()
         idle()
+    }
+
+    private fun assertHighlights(text: String, vararg expected: String) {
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        val node = compose.onNodeWithText(text, useUnmergedTree = true)
+        node.performScrollTo().assertIsDisplayed()
+        fun value() = node.fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        if (expected.isNotEmpty()) compose.waitUntil(10000) { value().spanStyles.isNotEmpty() }
+        val annotated = value()
+        assertEquals(text, annotated.text)
+        assertEquals(expected.toList(), annotated.spanStyles.map {
+            assertEquals(TextDecoration.Underline, it.item.textDecoration)
+            assertNotEquals(it.item.color, it.item.background)
+            text.substring(it.start, it.end)
+        })
+    }
+
+    @Test fun highlightChangesWithQueryAndDisappearsOnLock() {
+        prepare()
+        tap(R.string.archive_find)
+        val line = "Срок оплаты завтра"
+        assertHighlights(line, "Срок", "оплаты")
+        compose.runOnIdle { compose.activity.updateSearchInput(ArchiveSearchInput("зевтро", fuzzyEdits = 2)) }
+        compose.onNodeWithText(line).assertDoesNotExist()
+        tap(R.string.archive_find)
+        assertHighlights(line, "завтра")
+        compose.runOnIdle {
+            assertEquals(line, compose.activity.hits.single().text)
+            compose.activity.lock()
+        }
+        compose.onNodeWithText(line).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(ArchiveSearchInput(), compose.activity.searchInput) }
+    }
+
+    @Test fun prefixHighlightsFollowOnlyTheVerifiedSourceAndLeaveItsTimestampAlone() {
+        prepare(ArchiveSearchInput("сро зав", wordPrefixes = true))
+        tap(R.string.archive_find)
+        assertHighlights("Срок оплаты завтра", "Сро", "зав")
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        assertHighlights("0:00 · Срок оплаты завтра", "Сро", "зав")
+        assertHighlights("0:00 · Срок второй оплаты")
+        tap(R.string.home_search_back)
+        assertHighlights("Срок оплаты завтра", "Сро", "зав")
+    }
+
+    @Test fun editingTheSourceClearsMarksAndReturningRefreshesResults() {
+        prepare(ArchiveSearchInput("завтра"))
+        tap(R.string.archive_find)
+        assertHighlights("Срок оплаты завтра", "завтра")
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        assertHighlights("0:00 · Срок оплаты завтра", "завтра")
+        compose.runOnIdle {
+            val screen = compose.activity
+            val (record, transcript) = requireNotNull(screen.selectedTranscript)
+            screen.correctTranscript(record, 0, requireNotNull(transcript).segments.first(), "Оплатить сегодня")
+        }
+        idle()
+        assertHighlights("0:00 · Оплатить сегодня")
+        tap(R.string.home_search_back)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
     }
 
     @Test fun prefixModeIsExplicitAndExclusiveWithExactPhrase() {

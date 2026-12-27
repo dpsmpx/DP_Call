@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M146. В результатах поиска и при переходе к найденной реплике совпадения выделяются фоном и подчёркиванием. Исходный текст и время реплики сохраняются.
+- M146. Search results and the selected source segment now highlight and underline matches. Transcript text and timestamps stay unchanged.
+
 - M145. В поиске по расшифровкам можно разрешить одну или две правки на слово. Числа ищутся точно. Для восстановления копии с такими сохранёнными запросами нужна M145 или новее.
 - M145. Transcript search now allows one or two edits per word. Numbers still require an exact match. Restoring backups with saved fuzzy searches requires M145 or later.
 

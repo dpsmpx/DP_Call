@@ -67,7 +67,9 @@ internal fun ArchiveSearchPanel(
     if(searched)Text(stringResource(R.string.home_search_result_count,hits.size),style=MaterialTheme.typography.bodySmall)
     if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
     if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
+    if (hits.isEmpty()) return
     val byId = remember(rows,hits) { ArchiveCatalog.recordsForHits(rows,hits) }
+    val highlights = remember(input) { TranscriptHighlights(input) }
     LazyColumn(modifier,state=listState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(hits,key={index,_->index}) { _,hit ->
             val record = byId[hit.recordingId]
@@ -75,7 +77,7 @@ internal fun ArchiveSearchPanel(
                 Column(Modifier.padding(10.dp)) {
                     Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
                     SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
-                    Text(hit.text)
+                    TranscriptMatchText(hit.text, highlights)
                     TextButton(enabled = !busy && record != null,onClick = {
                         onOpen(hit,ArchiveSearchPosition(listState.firstVisibleItemIndex,listState.firstVisibleItemScrollOffset))
                     }) {

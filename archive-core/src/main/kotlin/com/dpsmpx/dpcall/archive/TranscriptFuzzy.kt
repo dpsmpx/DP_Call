@@ -13,6 +13,19 @@ internal class TranscriptFuzzy(private val terms: List<String>, edits: Int) {
         }
     }
 
+    private fun candidate(word: String) = word.length in 3..50 && word.all(Char::isLetter)
+
+    private fun cost(i: Int, word: String, letters: Boolean): Int = when {
+        terms[i] == word -> 0
+        !letters || budgets[i] == 0 -> 3
+        else -> distance(terms[i], word, budgets[i])
+    }
+
+    fun matches(word: String): Boolean {
+        val letters = candidate(word)
+        return terms.indices.any { cost(it, word, letters) <= 2 }
+    }
+
     fun append(
         whole: List<TranscriptHit>, limit: Int, filter: TranscriptSearchFilter,
         rows: List<TranscriptHit>, postings: Map<String, TranscriptPosting>, checkpoint: () -> Unit
@@ -27,19 +40,14 @@ internal class TranscriptFuzzy(private val terms: List<String>, edits: Int) {
         var steps = 0
         for ((word, posting) in postings) {
             if (steps++ % 128 == 0) checkpoint()
-            val letters = word.length in 3..50 && word.all(Char::isLetter)
+            val letters = candidate(word)
             var close = 0
             var farther = 0
             for (i in terms.indices) {
-                val term = terms[i]
                 val bit = 1 shl i
-                if (term == word) {
-                    close = close or bit
-                } else if (letters && budgets[i] > 0) {
-                    when (distance(term, word, budgets[i])) {
-                        1 -> close = close or bit
-                        2 -> farther = farther or bit
-                    }
+                when (cost(i, word, letters)) {
+                    0, 1 -> close = close or bit
+                    2 -> farther = farther or bit
                 }
             }
             if (close == 0 && farther == 0) continue

@@ -121,21 +121,14 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     ): List<TranscriptHit> {
         val sets = terms.map { postings[it] ?: return emptyList() }.sortedBy { it.size }
         val smallest=sets.first()
-        val prefix=IntArray(queryTokens.size)
-        for(i in 1 until queryTokens.size){
-            var k=prefix[i-1]
-            while(k>0&&queryTokens[i]!=queryTokens[k])k=prefix[k-1]
-            if(queryTokens[i]==queryTokens[k])k++
-            prefix[i]=k
-        }
+        val phrase = TranscriptPhrase(queryTokens)
         fun phraseMatches(text:String):Boolean{
             if(queryTokens.size==1)return true // posting membership already established
             var k=0
             for(token in tokenSequence(text)){
                 checkAccess()
                 if(cancelled())throw CancellationException("Search cancelled")
-                while(k>0&&token!=queryTokens[k])k=prefix[k-1]
-                if(token==queryTokens[k])k++
+                k = phrase.advance(k, token)
                 if(k==queryTokens.size)return true
             }
             return false
@@ -177,10 +170,12 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
 
     companion object {
         private val WORD = Regex("[\\p{L}\\p{N}]+")
-        private const val MAX_TERMS = 32
+        internal const val MAX_TERMS = 32
+        internal fun normalize(value: String) = value.lowercase(Locale.ROOT).replace('ё','е')
+        internal fun words(normalized: String) = WORD.findAll(normalized)
         private fun tokenSequence(value: String): Sequence<String> =
-            WORD.findAll(value.lowercase(Locale.ROOT).replace('ё','е')).map { it.value }
-        private fun tokens(value: String): List<String> = tokenSequence(value).toList()
+            words(normalize(value)).map { it.value }
+        internal fun tokens(value: String): List<String> = tokenSequence(value).toList()
         internal fun validQuery(query: String) = tokens(query).distinct().size in 1..MAX_TERMS
     }
 }

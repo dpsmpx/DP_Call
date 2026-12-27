@@ -383,6 +383,9 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         }
                         // Keep the marker after scrolling, and drop it on any transcript change.
                         val taskSourceIndex=remember(record.id,transcript,taskReturn){if(taskReturn) transcriptAnchor else null}
+                        val searchSourceIndex = remember(record.id, transcript, searchReturn) {
+                            if (searchReturn) transcriptAnchor else null
+                        }
                         val anchor=transcriptAnchor
                         LaunchedEffect(record.id,anchor,visibleSegments,suggestions){
                             if(anchor!=null&&suggestions==null){
@@ -423,7 +426,11 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                                         color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
                                     if(active)Text(stringResource(R.string.home_playback_current),style=MaterialTheme.typography.labelSmall)
                                     TextButton(enabled = !busy&&!playbackSeeking,onClick = { playAt(record,segment.startMs) }) {
-                                        Text(archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · " + segment.text)
+                                        val prefix = archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) + " · "
+                                        if (index == searchSourceIndex) {
+                                            val input = searchInput
+                                            TranscriptMatchText(segment.text, remember(input) { TranscriptHighlights(input) }, prefix)
+                                        } else Text(prefix + segment.text)
                                     }
                                     if(canRepeat)TextButton(enabled=!busy&&!playbackSeeking,onClick={selectPlaybackRepeat(record,index,segment)}){
                                         Text(stringResource(if(repeating)R.string.home_playback_repeat_stop else R.string.home_playback_repeat))
