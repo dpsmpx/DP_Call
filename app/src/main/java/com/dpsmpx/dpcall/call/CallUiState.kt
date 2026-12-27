@@ -34,7 +34,7 @@ data class CallUiState(
     val slowToReach: Boolean = false,
     val audioRoute: AudioRoute = AudioRoute.EARPIECE,
     val availableRoutes: List<AudioRoute> = listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-    val noiseSuppression: Boolean = true,
+    val sound: com.dpsmpx.dpcall.webrtc.CallSound = com.dpsmpx.dpcall.webrtc.CallSound.LIGHT,
     val quality: LinkQuality = LinkQuality.UNKNOWN,
     /** Насколько хорошо слышно собеседника: доля потерянного и восполненного звука. */
     val hearing: HearQuality = HearQuality.UNKNOWN,

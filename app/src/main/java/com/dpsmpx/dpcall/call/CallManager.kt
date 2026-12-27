@@ -34,6 +34,7 @@ import com.dpsmpx.dpcall.webrtc.AudioCallManager
 import com.dpsmpx.dpcall.webrtc.AudioRoute
 import com.dpsmpx.dpcall.webrtc.BitrateController
 import com.dpsmpx.dpcall.webrtc.CallState
+import com.dpsmpx.dpcall.webrtc.CallSound
 import com.dpsmpx.dpcall.webrtc.HearQuality
 import com.dpsmpx.dpcall.webrtc.HearingEstimate
 import com.dpsmpx.dpcall.webrtc.LinkStats
@@ -206,6 +207,7 @@ object CallManager {
             var wasOccupied=false
             ManagedCallUiBridge.state.collect { managed ->
                 val occupied=managed.owner!=null
+                if (occupied) pendingSoundReview.value = null
                 if(occupied&&!wasOccupied&&state.isActive){
                     // Stop recording and revoke consent, never disconnect the existing call.
                     if(state==CallState.RINGING)declineIncoming()
@@ -214,7 +216,7 @@ object CallManager {
                 wasOccupied=occupied
             }
         }
-        _uiState.update { it.copy(noiseSuppression = settings.noiseSuppression) }
+        _uiState.update { it.copy(sound = settings.sound.current) }
         scope.launch {
             // Журнал переходов состояния — для отчёта об ошибке.
             var last = ""
@@ -340,11 +342,24 @@ object CallManager {
         setAudioRoute(target)
     }
 
-    /** Шумоподавление в обе стороны: наш микрофон и звук собеседника. */
-    fun setNoiseSuppression(enabled: Boolean) {
-        settings.noiseSuppression = enabled
-        _uiState.update { it.copy(noiseSuppression = enabled) }
-        pcm?.setNoiseSuppression(enabled)
+    internal val pendingSoundReview = MutableStateFlow<SoundReview?>(null)
+
+    internal fun changeSound(sound: CallSound, expectedGeneration: Int, inCall: Boolean): Boolean {
+        if (generation != expectedGeneration || ManagedCallUiBridge.occupiesCallSession()) return false
+        if (inCall) {
+            if (state != CallState.CONNECTED || pcm?.applySound(sound) != true) return false
+        } else if (state != CallState.IDLE || pendingSoundReview.value != null) return false
+        settings.sound.current = sound
+        _uiState.update { it.copy(sound = sound) }
+        return true
+    }
+
+    internal fun finishSoundReview(review: SoundReview, rating: Int, next: CallSound) {
+        if (review !== pendingSoundReview.value || review.generation != generation ||
+            state.isActive || ManagedCallUiBridge.occupiesCallSession()) return
+        settings.sound.finishReview(review.sound, rating, next)
+        pendingSoundReview.value = null
+        _uiState.update { it.copy(sound = next) }
     }
 
     fun hangup() {
@@ -375,11 +390,12 @@ object CallManager {
 
     // ------------------------------------------------------------------ внутреннее
 
-    internal fun freshState() = CallUiState(noiseSuppression = _uiState.value.noiseSuppression)
+    internal fun freshState() = CallUiState(sound = _uiState.value.sound)
 
     /** Сбрасывает всё от предыдущего звонка и возвращает номер нового поколения. */
     internal fun beginCall(): Int {
         releaseResources(DisconnectCause.LOCAL, graceful = false)
+        pendingSoundReview.value = null
         incomingConsent.newCall()
         useFallbackRouting = false
         return generation
@@ -389,7 +405,7 @@ object CallManager {
         return try {
             val manager = PeerConnectionManager(app, useTurn = true)
             pcm = manager
-            manager.createPeerConnection(PeerListener(gen), _uiState.value.noiseSuppression)
+            manager.createPeerConnection(PeerListener(gen), _uiState.value.sound)
             manager
         } catch (e: Throwable) {
             Log.e(TAG, "createPeer failed", e)

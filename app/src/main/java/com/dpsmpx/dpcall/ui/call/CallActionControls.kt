@@ -113,6 +113,7 @@ import com.dpsmpx.dpcall.ui.MainActivity
 import com.dpsmpx.dpcall.ui.components.Avatar
 import com.dpsmpx.dpcall.ui.components.shareText
 import com.dpsmpx.dpcall.webrtc.AudioRoute
+import com.dpsmpx.dpcall.webrtc.CallSound
 import com.dpsmpx.dpcall.webrtc.CallState
 import kotlinx.coroutines.delay
 
@@ -175,12 +176,20 @@ internal fun InCallControls(state: CallUiState) {
                 active = state.isMuted,
                 onClick = { CallManager.toggleMute() }
             )
-            ToggleAction(
-                icon = Icons.Default.GraphicEq,
-                label = stringResource(R.string.noise_suppression),
-                active = state.noiseSuppression,
-                onClick = { CallManager.setNoiseSuppression(!state.noiseSuppression) }
-            )
+            if (state.state == CallState.CONNECTED) {
+                val generation = CallManager.generation
+                var editing by remember(generation) { mutableStateOf(false) }
+                ToggleAction(
+                    icon = Icons.Default.GraphicEq,
+                    label = stringResource(R.string.sound_active, soundName(state.sound)),
+                    active = state.sound != CallSound.ORIGINAL,
+                    onClick = { editing = true }
+                )
+                if (editing) CallSoundEditor(state.sound, onDismiss = { editing = false },
+                    onApply = { next, _ ->
+                        CallManager.changeSound(next, generation, inCall = true).also { if (it) editing = false }
+                    })
+            }
             AudioRouteAction(state)
         }
         Spacer(Modifier.height(28.dp))

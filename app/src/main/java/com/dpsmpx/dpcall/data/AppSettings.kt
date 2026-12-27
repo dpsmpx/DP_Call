@@ -86,9 +86,7 @@ class AppSettings private constructor(context: Context) {
             .putString(KEY_TURN_PASSWORD, value.password)
             .apply()
 
-    var noiseSuppression: Boolean
-        get() = prefs.getBoolean(KEY_NOISE_SUPPRESSION, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOISE_SUPPRESSION, value).apply()
+    internal val sound = CallSoundPreferences(prefs)
 
     private val _hardBackground = MutableStateFlow(prefs.getBoolean(KEY_HARD_BACKGROUND, false))
     /**
@@ -271,7 +269,6 @@ class AppSettings private constructor(context: Context) {
     companion object {
         private const val KEY_BACKGROUND = "background_listening"
         private const val KEY_CONTACTS_ONLY = "contacts_only"
-        private const val KEY_NOISE_SUPPRESSION = "noise_suppression"
         private const val KEY_ONBOARDING = "onboarding_shown"
         private const val KEY_RELAYS = "relays"
         private const val KEY_HARD_BACKGROUND = "hard_background"
