@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                if (!call.state.isActive) com.dpsmpx.dpcall.ui.call.SoundReviewPrompt()
             }
         }
 

@@ -39,7 +39,8 @@ internal object RtcEngine {
     private const val TAG = "RtcEngine"
 
     private var factory: PeerConnectionFactory? = null
-    private var processing: ExternalAudioProcessingFactory? = null
+    private val incoming = CallSoundProcessor(capture = false)
+    private val outgoing = CallSoundProcessor(capture = true)
     internal val rawMicRouter = RawMicCaptureRouter(SystemClock::elapsedRealtimeNanos)
 
     @Synchronized
@@ -77,11 +78,11 @@ internal object RtcEngine {
             .createAudioDeviceModule()
 
         val apf = ExternalAudioProcessingFactory().apply {
-            setRenderPreProcessing(ReceiveNoiseGate())
+            setRenderPreProcessing(incoming)
+            setCapturePostProcessing(outgoing)
             setBypassFlagForRenderPre(false)
-            setBypassFlagForCapturePost(true)
+            setBypassFlagForCapturePost(false)
         }
-        processing = apf
 
         val created = PeerConnectionFactory.builder()
             .setAudioDeviceModule(adm)
@@ -95,10 +96,9 @@ internal object RtcEngine {
         return created
     }
 
-    /** Включает/выключает шумоподавление входящего звука на лету. */
-    @Synchronized
-    fun setReceiveNoiseSuppression(enabled: Boolean) {
-        processing?.setBypassFlagForRenderPre(!enabled)
+    fun configureSound(sound: CallSound) {
+        incoming.configure(sound.incoming)
+        outgoing.configure(sound.microphone)
     }
 }
 
@@ -168,7 +168,9 @@ class PeerConnectionManager(
     private var lastSamples = 0L
     private var lastPacketsReceived = 0L
 
-    fun createPeerConnection(listener: Listener, noiseSuppression: Boolean) {
+    private var currentSound = CallSound.LIGHT
+
+    fun createPeerConnection(listener: Listener, sound: CallSound) {
         val carrier = if (CarrierTransport.active) requireNotNull(CarrierTransport.turn) { "Join a carrier room first" } else null
         val servers = if (carrier != null) listOf(PeerConnection.IceServer.builder(carrier.url)
             .setUsername(carrier.username).setPassword(carrier.password).createIceServer()) else
@@ -223,8 +225,9 @@ class PeerConnectionManager(
         }) ?: throw IllegalStateException("PeerConnection was not created")
         peerConnection = pc
 
-        RtcEngine.setReceiveNoiseSuppression(noiseSuppression)
-        val (source, track) = createLocalAudio(noiseSuppression)
+        currentSound = sound
+        RtcEngine.configureSound(sound)
+        val (source, track) = createLocalAudio(sound.microphone.noise != NoiseLevel.OFF)
         audioSource = source
         localAudioTrack = track
         audioSender = pc.addTrack(track, listOf("dpcall"))
@@ -268,35 +271,42 @@ class PeerConnectionManager(
             mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", noiseSuppression.toString()))
         }
         val source = factory.createAudioSource(constraints)
-        val track = factory.createAudioTrack("dpcall-audio-${trackGeneration++}", source)
-        track.setEnabled(micEnabled)
-        return source to track
+        try {
+            val track = factory.createAudioTrack("dpcall-audio-${trackGeneration++}", source)
+            if (!track.setEnabled(micEnabled)) {
+                track.dispose()
+                error("Could not preserve microphone state")
+            }
+            return source to track
+        } catch (e: Exception) {
+            source.dispose()
+            throw e
+        }
     }
 
-    /**
-     * Переключает шумоподавление во время звонка: входящее — сразу, исходящее —
-     * заменой аудиотрека (без пересогласования SDP).
-     */
-    fun setNoiseSuppression(enabled: Boolean) {
-        RtcEngine.setReceiveNoiseSuppression(enabled)
-        val sender = audioSender ?: return
-        if (peerConnection == null) return
-        try {
+    /** Only crossing the microphone NS on/off boundary requires replacing
+     * the WebRTC source. Never publish a partially applied configuration. */
+    fun applySound(sound: CallSound): Boolean {
+        if (peerConnection == null) return false
+        val enabled = sound.microphone.noise != NoiseLevel.OFF
+        if (enabled != (currentSound.microphone.noise != NoiseLevel.OFF)) {
+            val sender = audioSender ?: return false
             val oldTrack = localAudioTrack
             val oldSource = audioSource
-            val (source, track) = createLocalAudio(enabled)
-            if (sender.setTrack(track, false)) {
-                audioSource = source
-                localAudioTrack = track
-                oldTrack?.dispose()
-                oldSource?.dispose()
-            } else {
-                track.dispose()
-                source.dispose()
+            val (source, track) = try { createLocalAudio(enabled) } catch (_: Exception) { return false }
+            if (!runCatching { sender.setTrack(track, false) }.getOrDefault(false)) {
+                runCatching { track.dispose() }
+                runCatching { source.dispose() }
+                return false
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to switch noise suppression", e)
+            audioSource = source
+            localAudioTrack = track
+            runCatching { oldTrack?.dispose() }
+            runCatching { oldSource?.dispose() }
         }
+        RtcEngine.configureSound(sound)
+        currentSound = sound
+        return true
     }
 
     /** Ограничивает битрейт исходящего звука без пересогласования SDP. */

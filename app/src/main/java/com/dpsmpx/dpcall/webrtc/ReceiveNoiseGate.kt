@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * Шумоподавление входящего звука (то, что мы слышим от собеседника).
  *
  * Плавный экспандер с мягким порогом: отслеживает уровень фонового шума и приглушает
- * паузы между фразами до −20 дБ, не трогая саму речь. Чтобы не было «дыхания» —
+ * паузы между фразами по умолчанию до −20 дБ, не трогая саму речь. Чтобы не было «дыхания» —
  * слышимого подъёма и спада шума:
  * - усиление зависит от превышения над шумом плавно (в полосе 3–9 дБ), а не скачком;
  * - после речи 300 мс держится открытым, затем закрывается не быстрее ~1,5 дБ за 10 мс;
@@ -26,7 +26,7 @@ import kotlin.math.sqrt
  * передавать данные разбитыми на полосы; одинаковое усиление для всех сэмплов
  * корректно в обоих случаях.
  */
-class ReceiveNoiseGate : ExternalAudioProcessingFactory.AudioProcessing {
+class ReceiveNoiseGate(private val closedDb: Float = CLOSED_DB) : ExternalAudioProcessingFactory.AudioProcessing {
 
     private var noiseFloorDb = INITIAL_FLOOR_DB
     private var gainDb = 0f
@@ -69,8 +69,8 @@ class ReceiveNoiseGate : ExternalAudioProcessingFactory.AudioProcessing {
 
         val targetDb = when {
             holdFrames > 0 -> 0f
-            snr <= KNEE_LOW_DB -> CLOSED_DB
-            else -> CLOSED_DB * (KNEE_HIGH_DB - snr) / (KNEE_HIGH_DB - KNEE_LOW_DB)
+            snr <= KNEE_LOW_DB -> closedDb
+            else -> closedDb * (KNEE_HIGH_DB - snr) / (KNEE_HIGH_DB - KNEE_LOW_DB)
         }
         val newGainDb = if (targetDb >= gainDb) {
             targetDb // открываемся мгновенно, чтобы не съедать начало слова

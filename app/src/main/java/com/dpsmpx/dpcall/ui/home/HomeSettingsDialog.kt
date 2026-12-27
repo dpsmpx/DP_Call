@@ -154,6 +154,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
     val missedNotices by settings.missedNotices.collectAsStateWithLifecycle()
     val updateCheck by settings.updateCheck.collectAsStateWithLifecycle()
     val hardBackground by settings.hardBackground.collectAsStateWithLifecycle()
+    var soundGeneration by remember { mutableStateOf<Int?>(null) }
     var showAbout by remember { mutableStateOf(false) }
     var confirmHard by remember { mutableStateOf(false) }
     var showVendorSetup by remember { mutableStateOf(false) }
@@ -269,6 +270,8 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                 OutlinedButton(onClick = {
                     context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.LocalLlmModelsActivity::class.java))
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.archive_llm_models)) }
+                OutlinedButton(onClick = { soundGeneration = CallManager.generation },
+                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sound_title)) }
                 HomeLayoutSettings(settings)
                 ContactRouteGlobalSettings()
                 PeerBlockSettings()
@@ -284,6 +287,12 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
         dismissButton = { TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_use)) } }
     )
 
+    soundGeneration?.let { generation ->
+        com.dpsmpx.dpcall.ui.call.CallSoundEditor(settings.callSound, onDismiss = { soundGeneration = null },
+            onApply = { next, _ ->
+                CallManager.changeSound(next, generation, inCall = false).also { if (it) soundGeneration = null }
+            })
+    }
     if(showAbout)AboutDialog(onDismiss={showAbout=false})
 
     if (confirmHard) {
