@@ -3,6 +3,7 @@
 ## Навигация по тематическим частям
 
 - [Установка, контакты и готовность](USER_GUIDE_SETUP.md)
+- [Настройка звонков через SIM](PRIMARY_DIALER.md#как-включить)
 - [Звонки и журнал](USER_GUIDE_CALLS.md)
 - [Настройки и резервное копирование](USER_GUIDE_SETTINGS.md)
 - [Сеть, Tor и диагностика](USER_GUIDE_NETWORK.md)

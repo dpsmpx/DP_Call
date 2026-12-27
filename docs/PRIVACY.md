@@ -23,7 +23,13 @@ DP Call не имеет собственных серверов, учётных 
 
 **Поиск в архиве разговоров.** Приложение сохраняет текст запроса и выбранные фильтры только по команде «Сохранить текущий запрос». Зашифрованный список входит в создаваемую вами резервную копию архива. Удаление запроса не изменяет ранее созданные копии. Результаты поиска и позиция в списке остаются в памяти сеанса. Для поиска и сохранения запросов приложение не обращается к сети.
 
-**Что передаётся по сети**
+**Звонки через SIM (с 2.1.0-rc2)**
+
+Если вы назначите DP Call приложением «Телефон», Android Telecom передаст ему состояние системных вызовов и доступные сведения о звонящем. Для исходящих вызовов требуется разрешение на звонки (`CALL_PHONE`). При выборе другой звонилки DP Call передаёт ей введённый номер для подтверждения. Сотовый оператор обрабатывает номера и голосовой трафик по условиям вашего тарифа. На эти звонки не распространяются Tor и сквозное шифрование DP Call.
+
+Для импорта системного журнала нужны роль звонилки и разрешение на чтение журнала (`READ_CALL_LOG`). При открытии предпросмотра приложение читает идентификатор записи, дату, длительность, тип звонка и номер, если Android разрешает его показать. Выбранные записи попадают в локальный зашифрованный архив после подтверждения. Импорт не изменяет журнал Android. Удаление DP Call не удаляет системный журнал и данные оператора. Фильтрация звонков включается отдельно.
+
+**Что передаётся по сети для интернет-звонков**
 
 - *Релеям Nostr* (публичные серверы третьих лиц, список в настройках) — зашифрованные
   сообщения о вызове. Релей видит ваш IP-адрес, обезличенный тег получателя, время и
@@ -93,7 +99,13 @@ encrypted with your password. It is saved where you choose; the app never sends 
 
 **Call archive searches.** The app stores query text and filters only when you choose “Save current search”. The encrypted list is included in archive backups you create. Deleting a search leaves previous backups unchanged. Search results and scroll position stay in session memory. Searching and saving searches require no network requests.
 
-**Sent over the network**
+**SIM calls (from 2.1.0-rc2)**
+
+If you set DP Call as your default phone app, Android Telecom shares system call state and available caller details with it. Outgoing calls require phone permission (`CALL_PHONE`). If you choose another dialer, DP Call passes the entered number to that app for confirmation. Your carrier handles phone numbers and voice traffic under your plan. Tor and DP Call end-to-end encryption do not cover carrier calls.
+
+Importing the Android call log requires the default phone role and call log permission (`READ_CALL_LOG`). When you request a preview, DP Call reads the row ID, date, duration, call type and number when Android allows it to be displayed. Selected entries are saved in the local encrypted archive after confirmation. Importing leaves the Android log unchanged. Uninstalling DP Call does not erase the system log or carrier records. Call screening is enabled separately.
+
+**Sent over the network for internet calls**
 
 - *Nostr relays* (public third-party servers, listed in Settings) receive encrypted call
   requests. A relay can see your IP address, an anonymized recipient tag, the time and the
