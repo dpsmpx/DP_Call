@@ -13,11 +13,15 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Build exactly one APK
+        description: Build one APK or publish a verified RC artifact
         type: choice
         required: true
         default: release
-        options: [release, dialer-debug, llm-qa, llm-integrated]
+        options: [release, dialer-debug, llm-qa, llm-integrated, publish-prerelease]
+      source_run_id:
+        description: Successful release run ID for publish-prerelease only
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -27,7 +31,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  publish-prerelease:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'publish-prerelease'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify signed APK and publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: bash scripts/publish-prerelease.sh
+
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'publish-prerelease'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
