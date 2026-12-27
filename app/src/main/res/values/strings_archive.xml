@@ -69,6 +69,8 @@
     <string name="archive_search_one_edit">Up to 1 edit</string>
     <string name="archive_search_two_edits">Up to 2 edits</string>
     <string name="archive_search_fuzzy_hint">An edit inserts, removes or replaces a letter. Query words of 4–5 letters allow one edit, words of 6–48 letters use the selected limit. Other words and numbers must match exactly. All terms must occur in one segment.</string>
+    <string name="archive_search_show_full">Show full segment</string>
+    <string name="archive_search_full_segment">Full segment</string>
     <string name="archive_search_prefix">Word prefixes</string>
     <string name="archive_search_prefix_hint">All prefixes must occur in the same segment, in any order. For example, “pay dea” matches “payment deadline”. Whole words appear first.</string>
     <string name="archive_search_exact_phrase">Exact phrase</string>

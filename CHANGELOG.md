@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M147. В поиске по длинным репликам видны фрагменты вокруг совпадений. Кнопка «Показать реплику целиком» открывает полный текст с подсветкой.
+- M147. Search results show excerpts around matches in long segments. Select “Show full segment” to read the entire text with highlights.
+
 - M146. В результатах поиска и при переходе к найденной реплике совпадения выделяются фоном и подчёркиванием. Исходный текст и время реплики сохраняются.
 - M146. Search results and the selected source segment now highlight and underline matches. Transcript text and timestamps stay unchanged.
 

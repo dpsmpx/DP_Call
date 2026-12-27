@@ -104,11 +104,95 @@ class SavedSearchUiTest {
         })
     }
 
+    private val longLine = "ввод ".repeat(45) + "Срок оплаты завтра" + " конец".repeat(45)
+    private val preview = TranscriptSnippet.create(longLine, TranscriptHighlights(form).ranges(longLine)).text
+
+    private fun searchLongLine(): AuthorizedArchive {
+        val active = prepare()
+        val id = active.list().single().id
+        active.saveTranscript(id, requireNotNull(active.transcript(id)).copy(
+            segments = listOf(TranscriptSegment(100, 200, longLine))))
+        tap(R.string.archive_find)
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(preview).fetchSemanticsNodes().isNotEmpty() }
+        return active
+    }
+
+    @Test fun longResultOpensFullHighlightedTextWithoutReplacingTheHit() {
+        searchLongLine()
+        assertHighlights(preview, "Срок", "оплаты")
+        compose.onNodeWithText(longLine).assertDoesNotExist()
+        tap(R.string.archive_search_show_full)
+        inDialog(R.string.archive_search_full_segment).assertIsDisplayed()
+        val full = compose.onNode(hasText(longLine) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(longLine, full.text)
+        assertEquals(listOf("Срок", "оплаты"), full.spanStyles.map { full.text.substring(it.start, it.end) })
+        inDialog(R.string.close).performClick()
+        compose.onNodeWithText(longLine).assertDoesNotExist()
+        assertHighlights(preview, "Срок", "оплаты")
+        compose.runOnIdle { assertEquals(longLine, compose.activity.hits.single().text) }
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        assertHighlights("0:00 · $longLine", "Срок", "оплаты")
+        tap(R.string.home_search_back)
+        compose.waitUntil(10000) { compose.onAllNodesWithText(preview).fetchSemanticsNodes().isNotEmpty() }
+        assertHighlights(preview, "Срок", "оплаты")
+    }
+
+    @Test fun restoringAnOffsetTallerThanTheLoadingRowKeepsTheLongResultVisible() {
+        val active = prepare()
+        val id = active.list().single().id
+        val line = "начало\n".repeat(35) + "Срок оплаты завтра" + " конец".repeat(45)
+        val rows = List(25) { i ->
+            TranscriptSegment(i * 1000L, i * 1000L + 500, if (i == 9) line else "Срок оплаты $i")
+        }
+        active.saveTranscript(id, requireNotNull(active.transcript(id)).copy(segments = rows))
+        val offset = (200 * compose.activity.resources.displayMetrics.density).toInt()
+        compose.runOnIdle { compose.activity.searchTranscripts(form, ArchiveSearchPosition(9, offset)) }
+        idle()
+        val excerpt = TranscriptSnippet.create(line, TranscriptHighlights(form).ranges(line)).text
+        compose.waitUntil(10000) { compose.onAllNodesWithText(excerpt).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        compose.onNodeWithText(excerpt).assertIsDisplayed()
+    }
+
+    @Test fun lockingArchiveDisposesBothPreviewAndFullDialog() {
+        searchLongLine()
+        tap(R.string.archive_search_show_full)
+        compose.onNodeWithText(longLine).assertExists()
+        compose.runOnIdle { compose.activity.lock() }
+        compose.onNodeWithText(longLine).assertDoesNotExist()
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+    }
+
+    @Test fun editsOutsidePreviewInvalidateSourceNavigation() {
+        val active = searchLongLine()
+        val id = active.list().single().id
+        val changed = longLine.replaceFirst("ввод", "тест")
+        assertEquals(preview, TranscriptSnippet.create(changed, TranscriptHighlights(form).ranges(changed)).text)
+        active.saveTranscript(id, requireNotNull(active.transcript(id)).copy(
+            segments = listOf(TranscriptSegment(100, 200, changed))))
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        compose.runOnIdle {
+            assertNull(compose.activity.selectedTranscript)
+            assertEquals(R.string.home_search_source_changed, compose.activity.status)
+            assertTrue(compose.activity.hits.isEmpty())
+        }
+        compose.onNodeWithText(preview).assertDoesNotExist()
+    }
+
     @Test fun highlightChangesWithQueryAndDisappearsOnLock() {
         prepare()
         tap(R.string.archive_find)
         val line = "Срок оплаты завтра"
         assertHighlights(line, "Срок", "оплаты")
+        compose.onNodeWithText(label(R.string.archive_search_show_full)).assertDoesNotExist()
         compose.runOnIdle { compose.activity.updateSearchInput(ArchiveSearchInput("зевтро", fuzzyEdits = 2)) }
         compose.onNodeWithText(line).assertDoesNotExist()
         tap(R.string.archive_find)

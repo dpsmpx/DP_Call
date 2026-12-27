@@ -29,8 +29,8 @@ internal fun ArchiveSearchPanel(
     val phraseOnly=input.phraseOnly
     val speakerFilter=input.speaker
     // Construct directly rather than rememberLazyListState (which saves state in Bundle).
-    val listState=remember(hits,position){val start=position.clamped(hits.size)
-        LazyListState(start.index,start.offset)}
+    val start = position.clamped(hits.size)
+    val listState = remember(hits, start) { LazyListState(start.index, start.offset) }
     OutlinedTextField(textQuery,{ onInput(input.copy(query=it.take(512))) },Modifier.fillMaxWidth(),
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
     OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
@@ -70,14 +70,20 @@ internal fun ArchiveSearchPanel(
     if (hits.isEmpty()) return
     val byId = remember(rows,hits) { ArchiveCatalog.recordsForHits(rows,hits) }
     val highlights = remember(input) { TranscriptHighlights(input) }
+    // A saved pixel offset can exceed the loading placeholder and skip the anchored row.
+    // On return, measure that row with its actual preview from the first list layout.
+    val anchor = hits[start.index]
+    val restored = if (start.offset > 0 && anchor.text.length > TranscriptSnippet.MAX_LENGTH) {
+        rememberTranscriptPreview(anchor, highlights) ?: return
+    } else null
     LazyColumn(modifier,state=listState,verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        itemsIndexed(hits,key={index,_->index}) { _,hit ->
+        itemsIndexed(hits,key={index,_->index}) { index,hit ->
             val record = byId[hit.recordingId]
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
                     Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
                     SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
-                    TranscriptMatchText(hit.text, highlights)
+                    TranscriptResultText(hit, highlights, if (index == start.index) restored else null)
                     TextButton(enabled = !busy && record != null,onClick = {
                         onOpen(hit,ArchiveSearchPosition(listState.firstVisibleItemIndex,listState.firstVisibleItemScrollOffset))
                     }) {
