@@ -21,7 +21,7 @@ internal fun ArchiveSearchPanel(
     rows: List<ArchiveRecording>, hits: List<TranscriptHit>, busy: Boolean, searched: Boolean,
     searchMetadataFailures: Int, searchTranscriptFailures: Int,
     input:ArchiveSearchInput,position:ArchiveSearchPosition,onInput:(ArchiveSearchInput)->Unit,
-    onSearch: (String, Boolean, String, Int) -> Unit,onCancel:()->Unit,
+    onSearch: (ArchiveSearchInput) -> Unit,onCancel:()->Unit,
     onOpen:(TranscriptHit,ArchiveSearchPosition)->Unit
 ) {
     val textQuery=input.query
@@ -35,16 +35,22 @@ internal fun ArchiveSearchPanel(
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
     OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
-    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly)) },
+    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false)) },
         label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
+    FilterChip(selected = input.wordPrefixes, enabled = !busy,
+        onClick = { onInput(input.copy(wordPrefixes = !input.wordPrefixes, phraseOnly = false)) },
+        label = { Text(stringResource(R.string.archive_search_prefix)) })
+    if (input.wordPrefixes) {
+        Text(stringResource(R.string.archive_search_prefix_hint), style = MaterialTheme.typography.bodySmall)
+    }
     PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
         { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
         if(!busy)onInput(input.copy(speaker=it))
     }
-    Button(onClick = { onSearch(textQuery,phraseOnly,fileQuery,speakerFilter) },enabled = !busy && textQuery.isNotBlank()) {
+    Button(onClick = { onSearch(input) },enabled = !busy && textQuery.isNotBlank()) {
         Text(stringResource(R.string.archive_find))
     }
-    if(busy)TextButton(onClick=onCancel){Text(stringResource(R.string.archive_cancel))}
+    if(busy)TextButton(onClick=onCancel){Text(stringResource(R.string.cancel))}
     if(searched)Text(stringResource(R.string.home_search_result_count,hits.size),style=MaterialTheme.typography.bodySmall)
     if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
     if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))

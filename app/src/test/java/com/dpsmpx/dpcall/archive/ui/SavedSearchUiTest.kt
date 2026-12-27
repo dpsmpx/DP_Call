@@ -82,6 +82,80 @@ class SavedSearchUiTest {
         compose.runOnIdle { assertEquals("Срок оплаты завтра", compose.activity.hits.single().text) }
     }
 
+    private fun tap(id: Int) {
+        compose.onNodeWithText(label(id)).performScrollTo().assertIsDisplayed().performClick()
+        idle()
+    }
+
+    @Test fun prefixModeIsExplicitAndExclusiveWithExactPhrase() {
+        prepare(ArchiveSearchInput("сро опла"))
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        tap(R.string.archive_search_prefix)
+        compose.onNodeWithText(label(R.string.archive_search_prefix)).assertIsSelected()
+        compose.runOnIdle { assertFalse(compose.activity.searched) }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(2, compose.activity.hits.size) }
+        tap(R.string.archive_search_exact_phrase)
+        compose.onNodeWithText(label(R.string.archive_search_prefix)).assertIsNotSelected()
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        tap(R.string.archive_search_prefix)
+        compose.onNodeWithText(label(R.string.archive_search_exact_phrase)).assertIsNotSelected()
+        tap(R.string.archive_search_prefix)
+        compose.runOnIdle { assertEquals(ArchiveSearchInput("сро опла"), compose.activity.searchInput) }
+    }
+
+    @Test fun prefixFiltersSurviveSaveAndApplyWithoutAutomaticSearch() {
+        val input = ArchiveSearchInput("сро опла", fileQuery = "счет", speaker = -1)
+        val active = prepare(input)
+        tap(R.string.archive_search_prefix)
+        open()
+        click(R.string.saved_search_add)
+        idle()
+        val saved = input.copy(wordPrefixes = true)
+        assertEquals(saved, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        compose.runOnIdle { compose.activity.updateSearchInput(ArchiveSearchInput()) }
+        open()
+        compose.onNode(hasText(label(R.string.archive_search_prefix), substring = true) and
+            hasAnyAncestor(isDialog())).assertExists()
+        click(R.string.saved_search_apply)
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(2, compose.activity.hits.size) }
+    }
+
+    @Test fun returnFromSourceRepeatsPrefixSearchWithCurrentTranscript() {
+        val input = ArchiveSearchInput("сро зав", fileQuery = "счет", speaker = -1, wordPrefixes = true)
+        val active = prepare(input)
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(1, compose.activity.hits.size) }
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        idle()
+        compose.runOnIdle {
+            val screen = compose.activity
+            assertTrue("Source navigation failed, status=${screen.status?.let(::label)}, hits=${screen.hits.size}",
+                screen.searchReturn)
+            assertEquals("Срок оплаты завтра", compose.activity.selectedTranscript?.second?.segments?.first()?.text)
+        }
+        val record = active.list().single()
+        val old = requireNotNull(active.transcript(record.id))
+        active.saveTranscript(record.id, old.copy(segments = old.segments.drop(1)))
+        tap(R.string.home_search_back)
+        compose.runOnIdle {
+            assertEquals(input, compose.activity.searchInput)
+            assertTrue(compose.activity.searched)
+            assertTrue(compose.activity.hits.isEmpty())
+        }
+    }
+
     @Test fun removalRequiresConfirmationAndLeavesDraft() {
         val active = prepare()
         active.saveSearch(form)

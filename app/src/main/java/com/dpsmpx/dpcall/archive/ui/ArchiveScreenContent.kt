@@ -464,7 +464,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     SavedSearchButton()
                     ArchiveSearchPanel(listModifier,rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
                         input=searchInput,position=searchPosition,onInput=::updateSearchInput,
-                        onSearch={query,phrase,file,speaker->searchTranscripts(query,phrase,file,speaker)},
+                        onSearch={searchTranscripts(it)},
                         onCancel={if(archiveNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)
                 } else {
                     ArchiveRecordingsPanel(listModifier,this@Content,rows,busy,

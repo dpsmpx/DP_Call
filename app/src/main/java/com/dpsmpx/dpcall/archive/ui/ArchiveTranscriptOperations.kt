@@ -166,9 +166,7 @@ internal fun ArchiveActivity.returnToSearch(){
     selectedTranscript=null;transcriptAnchor=null;searchReturn=false
     searchMode=true
     // Do not display a potentially stale result list after returning from an editor.
-    val input=searchInput
-    val position=searchPosition
-    searchTranscripts(input.query,input.phraseOnly,input.fileQuery,input.speaker,position)
+    searchTranscripts(searchInput, searchPosition)
 }
 internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSearchPosition){
     val active=archive?:return
@@ -205,11 +203,10 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
     }
 }
 
-internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolean, fileQuery: String,speaker:Int,
-    restore:ArchiveSearchPosition=ArchiveSearchPosition()) {
+internal fun ArchiveActivity.searchTranscripts(input: ArchiveSearchInput,
+    restore: ArchiveSearchPosition = ArchiveSearchPosition()) {
     val active = archive ?: return
-    if (busy || !resumed || !searchMode || query.isBlank() || !active.isAuthorized()||!callsPermitArchive()) return
-    val input=ArchiveSearchInput(query,phraseOnly,fileQuery,speaker)
+    if (busy || !resumed || !searchMode || input.query.isBlank() || !active.isAuthorized() || !callsPermitArchive()) return
     val stamp = generation
     searchInput=input
     busy = true
@@ -220,8 +217,10 @@ internal fun ArchiveActivity.searchTranscripts(query: String, phraseOnly: Boolea
         val worker = currentCoroutineContext().job
         try {
             val result = withContext(Dispatchers.IO) {
-                val ids = if (fileQuery.isBlank()) null else ArchiveCatalog.filter(active.inspectCatalog().records,fileQuery).map { it.id }.toSet()
-                active.searchAvailableTranscripts(query,TranscriptSearchFilter(ids,phraseOnly,speaker.takeIf{it>0},speaker<0),cancelled = { !worker.isActive||!callsPermitArchive() })
+                val ids = if (input.fileQuery.isBlank()) null else
+                    ArchiveCatalog.filter(active.inspectCatalog().records, input.fileQuery).map { it.id }.toSet()
+                active.searchAvailableTranscripts(input.query, input.filter(ids),
+                    cancelled = { !worker.isActive || !callsPermitArchive() })
             }
             if (stamp == generation && resumed && searchMode && searchInput==input && active.isAuthorized()&&callsPermitArchive()) {
                 hits = result.hits; searchMetadataFailures=result.metadataFailures; searchTranscriptFailures=result.transcriptFailures

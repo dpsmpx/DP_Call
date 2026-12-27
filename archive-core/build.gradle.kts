@@ -39,3 +39,11 @@ tasks.register<JavaExec>("evaluateRankedEvidenceFixtures") {
     args("evaluate-ranked", layout.buildDirectory.file("ranked-evidence-responses.tsv").get().asFile.absolutePath,
         layout.buildDirectory.file("ranked-evidence-evaluation.tsv").get().asFile.absolutePath)
 }
+
+// Host-only measurement, separate from unit tests and Android device acceptance.
+tasks.register<JavaExec>("benchmarkTranscriptPrefixes") {
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.dpsmpx.dpcall.archive.TranscriptPrefixBenchmark")
+    maxHeapSize = "512m"
+}

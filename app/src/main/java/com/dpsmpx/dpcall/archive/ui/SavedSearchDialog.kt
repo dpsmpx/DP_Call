@@ -154,7 +154,11 @@ private fun SearchDetails(input: ArchiveSearchInput) {
         input.speaker == 0 -> stringResource(R.string.archive_speaker_all)
         else -> stringResource(R.string.archive_speaker_number, input.speaker)
     }
-    val match = stringResource(if (input.phraseOnly) R.string.archive_search_exact_phrase else R.string.saved_search_all_words)
+    val match = stringResource(when {
+        input.phraseOnly -> R.string.archive_search_exact_phrase
+        input.wordPrefixes -> R.string.archive_search_prefix
+        else -> R.string.saved_search_all_words
+    })
     Text("$match · $speaker", style = MaterialTheme.typography.bodySmall)
     if (input.fileQuery.isNotBlank())
         Text(stringResource(R.string.saved_search_file, input.fileQuery), style = MaterialTheme.typography.bodySmall)

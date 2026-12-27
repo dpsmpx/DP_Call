@@ -55,19 +55,25 @@ object SavedSearches {
 internal object SavedSearchCodec {
     // At most 32 entries with 768 UTF-16 code units each (3 bytes/unit in modified UTF-8).
     const val MAX_BYTES = 80 * 1024
-    private const val VERSION = 1
+    private const val ORIGINAL = 1
+    private const val WITH_PREFIX = 2
 
     fun write(rows: List<SavedSearch>, output: OutputStream, guard: () -> Unit) {
         SavedSearches.validate(rows, guard)
         val out = DataOutputStream(output)
-        out.writeInt(VERSION)
+        // Keep the M142 format whenever every saved form is representable in it.
+        out.writeInt(if (rows.any { it.input.wordPrefixes }) WITH_PREFIX else ORIGINAL)
         out.writeInt(rows.size)
         for ((id, input) in rows) {
             guard()
             out.writeLong(id.mostSignificantBits)
             out.writeLong(id.leastSignificantBits)
             out.writeUTF(input.query)
-            out.writeBoolean(input.phraseOnly)
+            out.writeByte(when {
+                input.wordPrefixes -> 2
+                input.phraseOnly -> 1
+                else -> 0
+            })
             out.writeUTF(input.fileQuery)
             out.writeInt(input.speaker)
         }
@@ -78,17 +84,19 @@ internal object SavedSearchCodec {
     fun read(input: InputStream, guard: () -> Unit): List<SavedSearch> {
         guard()
         val data = DataInputStream(input)
-        require(data.readInt() == VERSION)
+        val version = data.readInt()
+        require(version == ORIGINAL || version == WITH_PREFIX)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
             guard()
             val id = UUID(data.readLong(), data.readLong())
             val query = data.readUTF()
-            val phrase = data.readUnsignedByte()
-            require(phrase in 0..1)
-            SavedSearch(id, ArchiveSearchInput(query, phrase == 1, data.readUTF(), data.readInt()))
+            val mode = data.readUnsignedByte()
+            require(mode in 0..1 || (version == WITH_PREFIX && mode == 2))
+            SavedSearch(id, ArchiveSearchInput(query, mode == 1, data.readUTF(), data.readInt(), wordPrefixes = mode == 2))
         }
+        require(version == ORIGINAL || rows.any { it.input.wordPrefixes })
         require(data.read() == -1)
         SavedSearches.validate(rows, guard)
         return Collections.unmodifiableList(rows)

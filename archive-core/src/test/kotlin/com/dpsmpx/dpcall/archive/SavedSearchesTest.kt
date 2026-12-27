@@ -138,10 +138,41 @@ class SavedSearchesTest {
         assertThrows(Exception::class.java) { active.analysisTemplates() }
     }
 
+    @Test fun m142FormsRemainCompatibleUntilPrefixModeIsExplicitlySaved() {
+        // M142 v1 fixture with an exact phrase, file filter and unknown speaker.
+        val legacy = byteArrayOf(0,0,0,1, 0,0,0,1) + ByteArray(16) +
+            byteArrayOf(0,1,97, 1, 0,1,98, -1,-1,-1,-1)
+        val old = SavedSearchCodec.read(ByteArrayInputStream(legacy)) {}
+        assertEquals(ArchiveSearchInput("a", true, "b", -1), old.single().input)
+        fun bytes(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        assertArrayEquals(legacy, bytes(old))
+        val added = SavedSearches.update(old, old.single().input.copy(phraseOnly = false, wordPrefixes = true), null) {}
+        val encoded = bytes(added)
+        assertEquals(2, ByteBuffer.wrap(encoded).int)
+        assertEquals(added, SavedSearchCodec.read(ByteArrayInputStream(encoded)) {})
+        assertThrows(IllegalArgumentException::class.java) {
+            SavedSearchCodec.read(ByteArrayInputStream(encoded.clone().apply { this[27] = 3 })) {}
+        }
+        assertArrayEquals(legacy, bytes(SavedSearches.update(added, null, added.first()) {}))
+    }
+
+    @Test fun sameWordsCanBeSavedInAllThreeModes() {
+        val active = archive()
+        val normal = form.copy(phraseOnly = false)
+        val prefixes = normal.copy(wordPrefixes = true)
+        listOf(form, normal, prefixes).forEach { active.saveSearch(it) }
+        val rows = archive().savedSearches()
+        assertEquals(listOf(prefixes, normal, form), rows.map { it.input })
+        assertThrows(IllegalArgumentException::class.java) { active.saveSearch(prefixes) }
+        assertEquals(rows.drop(1), active.deleteSearch(rows.first()))
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
-        for (saved in listOf(false, true)) {
-            val rows = if (saved) active.saveSearch(form) else emptyList()
+        for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true))) {
+            val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()
             val parent = folder.newFolder().toPath()

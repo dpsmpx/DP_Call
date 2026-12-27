@@ -8,12 +8,22 @@ import java.util.concurrent.CancellationException
 data class TranscriptHit(val recordingId: UUID, val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
 data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false,
-    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false) {
-    init { require(speakerNumber==null || speakerNumber in 1..SpeakerLabels.MAX_SPEAKERS); require(speakerNumber==null || !unknownSpeakerOnly) }
+    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false) {
+    init {
+        require(!phraseOnly || !wordPrefixes)
+        require(speakerNumber == null || speakerNumber in 1..SpeakerLabels.MAX_SPEAKERS)
+        require(speakerNumber == null || !unknownSpeakerOnly)
+    }
+
+    internal fun accepts(row: TranscriptHit): Boolean {
+        if (recordingIds != null && row.recordingId !in recordingIds) return false
+        if (speakerNumber != null && SpeakerLabels.number(row.speaker) != speakerNumber) return false
+        return !unknownSpeakerOnly || SpeakerLabels.number(row.speaker) == null
+    }
 }
 
-/** Session-only inverted index, no plaintext index files. Exact whole-word AND,
- * phrase match bonus. Not morphology, semantic retrieval or a persistent FTS engine. */
+/** Session-only inverted index, no plaintext index files. Whole-word AND with
+ * phrase bonus, optionally followed by word-prefix matches. Not morphology, semantic retrieval or a persistent FTS engine. */
 class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     private val rows = ArrayList<TranscriptHit>()
     private val postings = HashMap<String,TranscriptPosting>()
@@ -46,6 +56,63 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         val queryTokens = tokens(query)
         val terms = queryTokens.distinct()
         if (terms.size !in 1..MAX_TERMS) return emptyList()
+        val whole = searchWholeWords(queryTokens, terms, limit, filter, cancelled)
+        if (!filter.wordPrefixes || whole.size == limit) return whole
+        return appendPrefixMatches(whole, terms, limit, filter, cancelled)
+    }
+
+    /** Keep whole-word ranking intact. Expand only if there are still free slots.
+     * A token matching a longer prefix also satisfies its shorter prefixes. Removing
+     * those leaves disjoint sorted ranges, so each dictionary entry visits at most
+     * one posting list. At most one temporary 32-bit mask per indexed segment. */
+    private fun appendPrefixMatches(
+        whole: List<TranscriptHit>, terms: List<String>, limit: Int,
+        filter: TranscriptSearchFilter, cancelled: () -> Boolean
+    ): List<TranscriptHit> {
+        fun checkpoint() {
+            checkAccess()
+            if (cancelled()) throw CancellationException("Search cancelled")
+        }
+        checkpoint()
+        val sorted = terms.sorted()
+        val prefixes = sorted.filterIndexed { i, term -> sorted.getOrNull(i + 1)?.startsWith(term) != true }
+        val matches = IntArray(rows.size)
+        val all = -1 ushr (Int.SIZE_BITS - prefixes.size)
+        var steps = 0
+        for ((word, posting) in postings) {
+            if (steps++ % 128 == 0) checkpoint()
+            val found = prefixes.binarySearch(word)
+            // For a non-exact key, only the predecessor of the insertion point can match.
+            val i = if (found >= 0) found else -found - 2
+            if (i < 0 || !word.startsWith(prefixes[i])) continue
+            val bit = 1 shl i
+            for (j in 0 until posting.size) {
+                if (steps++ % 128 == 0) checkpoint()
+                val row = posting[j]
+                matches[row] = matches[row] or bit
+            }
+        }
+        // Every whole-word result is already present because that pass did not fill the limit.
+        val seen = whole.toHashSet()
+        val result = ArrayList<TranscriptHit>(limit)
+        result.addAll(whole)
+        for (i in matches.indices) {
+            if (i % 128 == 0) checkpoint()
+            if (matches[i] != all) continue
+            val row = rows[i]
+            if (filter.accepts(row) && row !in seen) {
+                result.add(row)
+                if (result.size == limit) break
+            }
+        }
+        checkpoint()
+        return result
+    }
+
+    private fun searchWholeWords(
+        queryTokens: List<String>, terms: List<String>, limit: Int,
+        filter: TranscriptSearchFilter, cancelled: () -> Boolean
+    ): List<TranscriptHit> {
         val sets = terms.map { postings[it] ?: return emptyList() }.sortedBy { it.size }
         val smallest=sets.first()
         val prefix=IntArray(queryTokens.size)
@@ -80,9 +147,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
             checkAccess()
             if(cancelled())throw CancellationException("Search cancelled")
             val row=rows[i]
-            if(filter.recordingIds!=null&&row.recordingId !in filter.recordingIds)continue
-            if(filter.speakerNumber!=null&&SpeakerLabels.number(row.speaker)!=filter.speakerNumber)continue
-            if(filter.unknownSpeakerOnly&&SpeakerLabels.number(row.speaker)!=null)continue
+            if (!filter.accepts(row)) continue
             // The first posting already contains i.
             var matches=true
             for (j in 1 until sets.size) {
