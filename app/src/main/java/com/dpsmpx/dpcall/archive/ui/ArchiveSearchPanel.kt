@@ -35,11 +35,24 @@ internal fun ArchiveSearchPanel(
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
     OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
-    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false)) },
+    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false, fuzzyEdits=0)) },
         label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
     FilterChip(selected = input.wordPrefixes, enabled = !busy,
-        onClick = { onInput(input.copy(wordPrefixes = !input.wordPrefixes, phraseOnly = false)) },
+        onClick = { onInput(input.copy(wordPrefixes = !input.wordPrefixes, phraseOnly = false, fuzzyEdits = 0)) },
         label = { Text(stringResource(R.string.archive_search_prefix)) })
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (edits in 1..2) {
+            val selected = input.fuzzyEdits == edits
+            FilterChip(selected = selected, enabled = !busy, modifier = Modifier.weight(1f),
+                onClick = { onInput(input.copy(phraseOnly = false, wordPrefixes = false,
+                    fuzzyEdits = if (selected) 0 else edits)) },
+                label = { Text(stringResource(if (edits == 1) R.string.archive_search_one_edit
+                    else R.string.archive_search_two_edits)) })
+        }
+    }
+    if (input.fuzzyEdits > 0) {
+        Text(stringResource(R.string.archive_search_fuzzy_hint), style = MaterialTheme.typography.bodySmall)
+    }
     if (input.wordPrefixes) {
         Text(stringResource(R.string.archive_search_prefix_hint), style = MaterialTheme.typography.bodySmall)
     }

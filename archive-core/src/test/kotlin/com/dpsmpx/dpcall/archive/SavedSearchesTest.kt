@@ -169,9 +169,30 @@ class SavedSearchesTest {
         assertEquals(rows.drop(1), active.deleteSearch(rows.first()))
     }
 
+    @Test fun fuzzyModeIsVersionedWithoutChangingOlderSavedForms() {
+        fun encode(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        val normal = ArchiveSearchInput("a")
+        val old = listOf(SavedSearch(UUID.randomUUID(), normal.copy(wordPrefixes = true)))
+        val one = SavedSearches.update(old, normal.copy(fuzzyEdits = 1), null) {}
+        val both = SavedSearches.update(one, normal.copy(fuzzyEdits = 2), null) {}
+        val bytes = encode(both)
+        assertEquals(3, ByteBuffer.wrap(bytes).int)
+        assertEquals(both, SavedSearchCodec.read(ByteArrayInputStream(bytes)) {})
+        for (invalid in listOf(bytes.clone().apply { this[3] = 2 }, bytes.clone().apply { this[27] = 5 },
+                encode(old).apply { this[3] = 3 })) {
+            assertThrows(IllegalArgumentException::class.java) {
+                SavedSearchCodec.read(ByteArrayInputStream(invalid)) {}
+            }
+        }
+        assertArrayEquals(encode(old), encode(SavedSearches.update(one, null, one.first()) {}))
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
-        for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true))) {
+        for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true),
+            form.copy(phraseOnly = false, fuzzyEdits = 2))) {
             val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()

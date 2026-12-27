@@ -4,16 +4,17 @@ package com.dpsmpx.dpcall.archive
 /** Session-only by default. Only an explicit save writes these fields to the encrypted archive. */
 data class ArchiveSearchInput(
     val query: String = "", val phraseOnly: Boolean = false, val fileQuery: String = "",
-    val speaker: Int = 0, val wordPrefixes: Boolean = false
+    val speaker: Int = 0, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0
 ) {
     init {
         require(query.length <= 512 && fileQuery.length <= 256 && speaker in -1..SpeakerLabels.MAX_SPEAKERS)
         require(!phraseOnly || !wordPrefixes)
+        require(fuzzyEdits in 0..2 && (fuzzyEdits == 0 || (!phraseOnly && !wordPrefixes)))
     }
 
     fun filter(ids: Set<java.util.UUID>?) = TranscriptSearchFilter(
         recordingIds = ids, phraseOnly = phraseOnly, speakerNumber = speaker.takeIf { it > 0 },
-        unknownSpeakerOnly = speaker < 0, wordPrefixes = wordPrefixes
+        unknownSpeakerOnly = speaker < 0, wordPrefixes = wordPrefixes, fuzzyEdits = fuzzyEdits
     )
 }
 data class ArchiveSearchPosition(val index:Int=0,val offset:Int=0){

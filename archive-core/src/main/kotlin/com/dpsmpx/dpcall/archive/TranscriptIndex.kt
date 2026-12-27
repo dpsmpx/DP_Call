@@ -8,9 +8,10 @@ import java.util.concurrent.CancellationException
 data class TranscriptHit(val recordingId: UUID, val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
 data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false,
-    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false) {
+    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0) {
     init {
         require(!phraseOnly || !wordPrefixes)
+        require(fuzzyEdits in 0..2 && (fuzzyEdits == 0 || (!phraseOnly && !wordPrefixes)))
         require(speakerNumber == null || speakerNumber in 1..SpeakerLabels.MAX_SPEAKERS)
         require(speakerNumber == null || !unknownSpeakerOnly)
     }
@@ -23,7 +24,7 @@ data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phras
 }
 
 /** Session-only inverted index, no plaintext index files. Whole-word AND with
- * phrase bonus, optionally followed by word-prefix matches. Not morphology, semantic retrieval or a persistent FTS engine. */
+ * phrase bonus, optionally followed by word-prefix or fuzzy matches. Not morphology, semantic retrieval or a persistent FTS engine. */
 class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     private val rows = ArrayList<TranscriptHit>()
     private val postings = HashMap<String,TranscriptPosting>()
@@ -57,8 +58,13 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         val terms = queryTokens.distinct()
         if (terms.size !in 1..MAX_TERMS) return emptyList()
         val whole = searchWholeWords(queryTokens, terms, limit, filter, cancelled)
-        if (!filter.wordPrefixes || whole.size == limit) return whole
-        return appendPrefixMatches(whole, terms, limit, filter, cancelled)
+        if (whole.size == limit) return whole
+        if (filter.wordPrefixes) return appendPrefixMatches(whole, terms, limit, filter, cancelled)
+        if (filter.fuzzyEdits == 0) return whole
+        return TranscriptFuzzy(terms, filter.fuzzyEdits).append(whole, limit, filter, rows, postings) {
+            checkAccess()
+            if (cancelled()) throw CancellationException("Search cancelled")
+        }
     }
 
     /** Keep whole-word ranking intact. Expand only if there are still free slots.

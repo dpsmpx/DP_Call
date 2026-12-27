@@ -156,6 +156,53 @@ class SavedSearchUiTest {
         }
     }
 
+    @Test fun fuzzyThresholdIsExplicitAndSwitchingModesClearsOldResults() {
+        val input = ArchiveSearchInput("зевтро", wordPrefixes = true)
+        prepare(input)
+        tap(R.string.archive_search_one_edit)
+        compose.runOnIdle { assertEquals(1, compose.activity.searchInput.fuzzyEdits) }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        tap(R.string.archive_search_two_edits)
+        compose.runOnIdle { assertFalse(compose.activity.searched) }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals("Срок оплаты завтра", compose.activity.hits.single().text) }
+        tap(R.string.archive_search_exact_phrase)
+        compose.runOnIdle {
+            assertEquals(ArchiveSearchInput("зевтро", phraseOnly = true), compose.activity.searchInput)
+            assertTrue(compose.activity.hits.isEmpty())
+        }
+        tap(R.string.archive_search_one_edit)
+        tap(R.string.archive_search_prefix)
+        compose.runOnIdle { assertEquals(input, compose.activity.searchInput) }
+        tap(R.string.archive_search_two_edits)
+        tap(R.string.archive_search_two_edits)
+        compose.runOnIdle { assertEquals(ArchiveSearchInput("зевтро"), compose.activity.searchInput) }
+    }
+
+    @Test fun fuzzySearchRestoresSavedThresholdAndFiltersWithoutAutoRun() {
+        val input = ArchiveSearchInput("оплаты завтро", fileQuery = "счет", speaker = -1)
+        val active = prepare(input)
+        tap(R.string.archive_search_one_edit)
+        open()
+        click(R.string.saved_search_add)
+        idle()
+        val saved = input.copy(fuzzyEdits = 1)
+        assertEquals(saved, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        compose.runOnIdle { compose.activity.updateSearchInput(ArchiveSearchInput()) }
+        open()
+        compose.onNode(hasText(label(R.string.archive_search_one_edit), substring = true) and
+            hasAnyAncestor(isDialog())).assertExists()
+        click(R.string.saved_search_apply)
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(1, compose.activity.hits.size) }
+    }
+
     @Test fun removalRequiresConfirmationAndLeavesDraft() {
         val active = prepare()
         active.saveSearch(form)

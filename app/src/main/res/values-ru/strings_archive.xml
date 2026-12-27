@@ -66,6 +66,9 @@
     <string name="archive_batch_transcribe">Расшифровать список (%1$d)</string>
     <string name="archive_batch_confirm">Готовые расшифровки сохранятся. Обработка локальная; при блокировке или выходе из архива она остановится. Продолжение вручную.</string>
     <string name="archive_search_file_filter">Фильтр по имени записи (необязательно)</string>
+    <string name="archive_search_one_edit">До 1 правки</string>
+    <string name="archive_search_two_edits">До 2 правок</string>
+    <string name="archive_search_fuzzy_hint">Можно вставить, удалить или заменить букву. В словах запроса из 4–5 букв допускается одна правка, из 6–48 букв — до выбранного предела. Остальные слова и числа ищутся точно. Все слова должны встретиться в одной реплике.</string>
     <string name="archive_search_prefix">По началу слова</string>
     <string name="archive_search_prefix_hint">В одной реплике должны встретиться все начала слов в любом порядке. Например, «сро опла» найдёт «Срок оплаты». Сначала показываются совпадения по целым словам.</string>
     <string name="archive_search_exact_phrase">Точная фраза</string>

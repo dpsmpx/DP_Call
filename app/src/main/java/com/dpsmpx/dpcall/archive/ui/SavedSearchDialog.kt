@@ -157,6 +157,8 @@ private fun SearchDetails(input: ArchiveSearchInput) {
     val match = stringResource(when {
         input.phraseOnly -> R.string.archive_search_exact_phrase
         input.wordPrefixes -> R.string.archive_search_prefix
+        input.fuzzyEdits == 1 -> R.string.archive_search_one_edit
+        input.fuzzyEdits == 2 -> R.string.archive_search_two_edits
         else -> R.string.saved_search_all_words
     })
     Text("$match · $speaker", style = MaterialTheme.typography.bodySmall)

@@ -47,3 +47,11 @@ tasks.register<JavaExec>("benchmarkTranscriptPrefixes") {
     mainClass.set("com.dpsmpx.dpcall.archive.TranscriptPrefixBenchmark")
     maxHeapSize = "512m"
 }
+
+tasks.register<JavaExec>("benchmarkTranscriptFuzzy") {
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.dpsmpx.dpcall.archive.TranscriptPrefixBenchmark")
+    args("--fuzzy")
+    maxHeapSize = "512m"
+}

@@ -57,12 +57,19 @@ internal object SavedSearchCodec {
     const val MAX_BYTES = 80 * 1024
     private const val ORIGINAL = 1
     private const val WITH_PREFIX = 2
+    private const val WITH_FUZZY = 3
+
+    private fun versionFor(rows: List<SavedSearch>) = when {
+        rows.any { it.input.fuzzyEdits > 0 } -> WITH_FUZZY
+        rows.any { it.input.wordPrefixes } -> WITH_PREFIX
+        else -> ORIGINAL
+    }
 
     fun write(rows: List<SavedSearch>, output: OutputStream, guard: () -> Unit) {
         SavedSearches.validate(rows, guard)
         val out = DataOutputStream(output)
         // Keep the M142 format whenever every saved form is representable in it.
-        out.writeInt(if (rows.any { it.input.wordPrefixes }) WITH_PREFIX else ORIGINAL)
+        out.writeInt(versionFor(rows))
         out.writeInt(rows.size)
         for ((id, input) in rows) {
             guard()
@@ -70,6 +77,7 @@ internal object SavedSearchCodec {
             out.writeLong(id.leastSignificantBits)
             out.writeUTF(input.query)
             out.writeByte(when {
+                input.fuzzyEdits > 0 -> 2 + input.fuzzyEdits
                 input.wordPrefixes -> 2
                 input.phraseOnly -> 1
                 else -> 0
@@ -85,7 +93,7 @@ internal object SavedSearchCodec {
         guard()
         val data = DataInputStream(input)
         val version = data.readInt()
-        require(version == ORIGINAL || version == WITH_PREFIX)
+        require(version in ORIGINAL..WITH_FUZZY)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
@@ -93,10 +101,12 @@ internal object SavedSearchCodec {
             val id = UUID(data.readLong(), data.readLong())
             val query = data.readUTF()
             val mode = data.readUnsignedByte()
-            require(mode in 0..1 || (version == WITH_PREFIX && mode == 2))
-            SavedSearch(id, ArchiveSearchInput(query, mode == 1, data.readUTF(), data.readInt(), wordPrefixes = mode == 2))
+            require(mode in 0..1 || (version >= WITH_PREFIX && mode == 2) ||
+                (version == WITH_FUZZY && mode in 3..4))
+            SavedSearch(id, ArchiveSearchInput(query, mode == 1, data.readUTF(), data.readInt(),
+                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0)))
         }
-        require(version == ORIGINAL || rows.any { it.input.wordPrefixes })
+        require(version == versionFor(rows))
         require(data.read() == -1)
         SavedSearches.validate(rows, guard)
         return Collections.unmodifiableList(rows)
