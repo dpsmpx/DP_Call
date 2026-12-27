@@ -55,13 +55,9 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 
 // The same audited binary and Java worker as the standalone LLM QA harness.
 val experimentalLlm = providers.gradleProperty("experimentalLlm").orNull == "true"
-// Primary product is a complete default dialer. Regular debug builds exercise it.
-// Release candidates are explicitly enabled until physical acceptance and release approval.
-val systemDialerRelease = providers.gradleProperty("systemDialer").orNull == "true"
-val systemDialerDebug = !experimentalLlm
-require(!experimentalLlm || !project.hasProperty("experimentalDialer")) {
-    "Build SIM dialer QA and LLM QA separately"
-}
+// One product manifest for all regular builds. Only the isolated LLM QA harness
+// omits Telecom, so its worker cannot become a phone app.
+val systemDialer = !experimentalLlm
 val llmQaOutput = rootProject.layout.buildDirectory.dir("llm-qa").get().asFile
 if (experimentalLlm) {
     val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")
@@ -91,8 +87,9 @@ android {
         // Os.fcntlInt is public from API 30. Only the opt-in QA build raises minSdk.
         minSdk = if (experimentalLlm) 30 else 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.1.0-rc1"
+        versionCode = 14
+        versionName = "2.1.0-rc2"
+        buildConfigField("boolean", "SYSTEM_DIALER", systemDialer.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -121,7 +118,6 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("boolean", "EXPERIMENTAL_DIALER", systemDialerRelease.toString())
             buildConfigField("boolean", "EXPERIMENTAL_LLM", "false")
             // -PnoMinify собирает ту же версию без R8 — для сравнения при поиске ошибок.
             val minify = !project.hasProperty("noMinify")
@@ -142,7 +138,6 @@ android {
             )
         }
         debug {
-            buildConfigField("boolean", "EXPERIMENTAL_DIALER", systemDialerDebug.toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             buildConfigField("boolean", "EXPERIMENTAL_LLM", experimentalLlm.toString())
@@ -150,10 +145,11 @@ android {
         }
     }
 
-    // Reuse the protected Telecom components for approved dialer builds.
-    val dialerManifest = "src/experimentalDialer/AndroidManifest.xml"
-    if (systemDialerDebug) sourceSets.getByName("debug").manifest.srcFile(dialerManifest)
-    if (systemDialerRelease) sourceSets.getByName("release").manifest.srcFile(dialerManifest)
+    if (systemDialer) {
+        for (type in listOf("debug", "release")) {
+            sourceSets.getByName(type).manifest.srcFile("src/dialer/AndroidManifest.xml")
+        }
+    }
 
     if (experimentalLlm) {
         sourceSets.getByName("debug") {

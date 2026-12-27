@@ -50,7 +50,7 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
                 Text(stringResource(R.string.about_version,UpdateChecker.installedVersion(context)))
                 Text(stringResource(R.string.about_developer,"dpsmpx"))
                 Text(stringResource(R.string.about_description))
-                Text(stringResource(if(BuildConfig.EXPERIMENTAL_DIALER)R.string.about_dialer_enabled else R.string.about_dialer_disabled),
+                Text(stringResource(if(BuildConfig.SYSTEM_DIALER)R.string.about_dialer_enabled else R.string.about_dialer_disabled),
                     style=MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.about_models),style=MaterialTheme.typography.bodySmall)
                 Text(REPOSITORY,style=MaterialTheme.typography.bodySmall)

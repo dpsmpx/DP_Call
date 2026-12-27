@@ -17,7 +17,7 @@ import com.dpsmpx.dpcall.archive.DialInput
 
 /** Role capability is a build contract. Actual role activation always needs explicit Android consent. */
 internal object ExperimentalDialer{
-    val enabled:Boolean get()=BuildConfig.EXPERIMENTAL_DIALER
+    val enabled:Boolean get()=BuildConfig.SYSTEM_DIALER
     fun isHeld(context:Context):Boolean=enabled && runCatching{
         context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage==context.packageName
     }.getOrDefault(false)

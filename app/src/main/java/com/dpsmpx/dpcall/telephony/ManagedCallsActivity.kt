@@ -160,14 +160,17 @@ class ManagedCallsActivity:ComponentActivity(){
                     Text(stringResource(R.string.managed_calls_title),style=MaterialTheme.typography.titleLarge)
                     TextButton(onClick={finish()}){Text(stringResource(R.string.close))}
                 }
-                if(state.owner==null)item(key="inactive"){
-                    Text(stringResource(R.string.managed_calls_inactive))
-                }else if(state.calls.isEmpty())item(key="empty"){
+                if(setupVisible && readiness!=null)item(key="inactive"){
+                    Text(stringResource(if(readiness?.roleHeld==true) R.string.managed_calls_ready else R.string.managed_calls_inactive))
+                }else if(state.owner!=null && state.calls.isEmpty())item(key="empty"){
                     Text(stringResource(R.string.managed_calls_empty))
                 }
                 items(orderedCalls,key={"${state.owner}/${it.id}"}){call->
                     val token=state.owner
                     if(token!=null)ManagedCallCard(call,locked,
+                        showKeypad = intent.getBooleanExtra(ManagedCallNotifications.SHOW_KEYPAD,false) &&
+                            intent.getStringExtra(ManagedCallNotifications.CALL)==call.id.toString(),
+                        generation = entryGeneration,
                         selectAccount={choice->ManagedCallUiBridge.selectAccount(token,call.id,choice)},
                         conference={target->ManagedCallUiBridge.conference(token,call.id,target)},peers=state.calls){action,digit->
                         ManagedCallUiBridge.dispatch(token,call.id,action,digit)
@@ -254,7 +257,7 @@ class ManagedCallsActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,showKeypad:Boolean,generation:Int,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
     var result by remember(call.id,call.phase,call.accountSelectionPending,call.pendingCommand,call.commandUnconfirmed){mutableStateOf<ManagedDispatch?>(null)}
     var clock by remember(call.id){mutableLongStateOf(SystemClock.elapsedRealtime())}
     LaunchedEffect(call.id,call.timing,call.phase){
@@ -264,7 +267,9 @@ class ManagedCallsActivity:ComponentActivity(){
             while(true){delay(1000L);clock=SystemClock.elapsedRealtime()}
         }
     }
-    var keypad by remember(call.id){mutableStateOf(false)}
+    var keypad by remember(call.id,generation){
+        mutableStateOf(showKeypad && !locked && call.commandAllowed(ManagedCallAction.DTMF))
+    }
     var mergeTarget by remember(call.id){mutableStateOf<UUID?>(null)}
     var conferenceCommand by remember(call.id){mutableStateOf<ManagedCallAction?>(null)}
     LaunchedEffect(locked,call){ 

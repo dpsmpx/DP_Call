@@ -46,6 +46,15 @@ internal object ManagedCallNotifications {
             .putExtra(OWNER,owner.toString()).putExtra(CALL,id.toString()).putExtra(ACTION,action.name)
         return PendingIntent.getBroadcast(context,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
+    const val SHOW_KEYPAD="managed_show_keypad"
+
+    fun screenIntent(context:Context,owner:UUID,id:UUID,showKeypad:Boolean=false) =
+        Intent(context,ManagedCallsActivity::class.java)
+            .setData(Uri.parse("dpcall-managed://screen/$owner/$id"))
+            .putExtra(OWNER,owner.toString()).putExtra(CALL,id.toString())
+            .putExtra(SHOW_KEYPAD,showKeypad)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
     fun publish(context:Context,owner:UUID,calls:List<ManagedCallSnapshot>){
         val target=ManagedCallPresentation.target(calls)
         if(target==null){cancel(context);return}
@@ -56,10 +65,7 @@ internal object ManagedCallNotifications {
         val incoming=target.phase==ManagedCallPhase.RINGING
         val channel=nm.getNotificationChannel(if(incoming)INCOMING else ONGOING)
         if(channel==null||channel.importance==NotificationManager.IMPORTANCE_NONE){cancel(context);return}
-        val intent=Intent(context,ManagedCallsActivity::class.java)
-            .setData(Uri.parse("dpcall-managed://screen/$owner/${target.id}"))
-            .putExtra(OWNER,owner.toString()).putExtra(CALL,target.id.toString())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent=screenIntent(context,owner,target.id)
         val open=PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title=context.getString(if(incoming)R.string.managed_notif_incoming else R.string.managed_notif_ongoing)
         val person=Person.Builder().setName(title).setImportant(true).build()

@@ -1,0 +1,1 @@
+DP Call 2.1.0-rc2. The unified APK with Tor now includes a SIM dialer. Tap the phone icon → Set up DP Call, then confirm in Android. Make and receive calls, select a SIM and use in-call controls. Carrier charges may apply. P2P encryption and Tor do not cover SIM calls. Test build pending device validation. Keep the preinstalled phone app available.

@@ -53,7 +53,7 @@
     <string name="directory_phone">Phone</string>
     <string name="directory_no_matches">No matching contacts.</string>
     <string name="managed_calls_title">System calls and SIM audio</string>
-    <string name="managed_calls_inactive">System call management is not enabled. Calls still open in your current system dialer.</string>
+    <string name="managed_calls_inactive">Another phone app currently handles cellular calls.</string>
     <string name="managed_calls_empty">No managed calls.</string>
     <string name="sim_audio_capabilities">Audio capability report</string>
     <string name="sim_audio_limitation">DP Call has no verified live SIM audio processing backend. The system controls the cellular audio path.</string>
@@ -111,8 +111,8 @@
     <string name="experimental_dialer_request">Set DP Call as default phone app</string>
     <string name="experimental_dialer_settings">Change default dialer in system settings</string>
     <string name="experimental_dialer_error">Role request unavailable. Check notification and fullscreen access.</string>
-    <string name="experimental_dial_notice">DP Call places and manages cellular calls through Android Telecom. The system handles account selection and emergency routing.</string>
-    <string name="experimental_dial_call">Call</string>
+    <string name="experimental_dial_notice">Carrier charges may apply. P2P encryption and Tor do not cover SIM calls.</string>
+    <string name="experimental_dial_call">Call via SIM</string>
     <string name="managed_merge">Merge calls</string>
     <string name="managed_merge_confirm">Merge these two calls into a conference? The carrier must support it.</string>
     <string name="managed_merge_with">Merge with %1$s</string>
@@ -236,7 +236,12 @@
     <string name="peer_history_recent_changed">Recent journal changed or is unavailable. Reopen and confirm again.</string>
     <string name="peer_history_recent_loading">Loading recent calls…</string>
     <string name="peer_history_recent_unavailable">Recent call history is unavailable. Existing data has not been replaced.</string>
-    <string name="primary_dialer_setup_notice">Set DP Call as your default phone app for native SIM calls. Until then, another phone app can be opened only by choosing the optional companion action below.</string>
+    <string name="primary_dialer_setup_notice">Set DP Call as your default phone app to make and receive SIM calls. Your number will stay on the keypad.</string>
     <string name="primary_dialer_setup">Set up DP Call</string>
-    <string name="primary_dialer_companion">Open another phone app (companion)</string>
+    <string name="primary_dialer_companion">Open another phone app</string>
+    <string name="managed_calls_ready">DP Call is your default phone app. No calls are active.</string>
+    <string name="sim_service_execute">I want to send this service code to my carrier. It may change my services or balance.</string>
+    <string name="sim_permission_request">Allow phone calls</string>
+    <string name="sim_permission_denied">Phone permission is missing. Allow calls in Android settings, then press the call button again.</string>
+    <string name="sim_place_error">Could not start the call. Check the number, SIM selection and app permissions.</string>
 </resources>

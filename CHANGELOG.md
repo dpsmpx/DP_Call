@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc2]
+
+- DP Call 2.1.0-rc2. В едином APK с Tor появилась системная SIM-звонилка. Нажмите на трубку → «Настроить DP Call» и подтвердите выбор в Android. Доступны приём и набор, выбор SIM и управление разговором. Вызовы через оператора оплачиваются по тарифу, без защиты P2P и Tor. Тестовая версия для проверки на телефоне. Сохраните предустановленную звонилку.
+- DP Call 2.1.0-rc2. The unified APK with Tor now includes a SIM dialer. Tap the phone icon → Set up DP Call, then confirm in Android. Make and receive calls, select a SIM and use in-call controls. Carrier charges may apply. P2P encryption and Tor do not cover SIM calls. Test build pending device validation. Keep the preinstalled phone app available.
+
 ## [2.1.0-rc1]
 
 ### Проверка перед выпуском / Release candidate

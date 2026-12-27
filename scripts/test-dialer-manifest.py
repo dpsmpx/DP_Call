@@ -26,6 +26,7 @@ def fixture(capable=False,debug=False):
     add("receiver",".telephony.ManagedCallActionReceiver",exported="false")
     dial=add("activity",".telephony.DialEntryActivity",exported="true" if capable else "false")
     if capable:
+        add("activity",".telephony.ManagedCallsActivity",exported="false")
         permission("CALL_PHONE");permission("READ_CALL_LOG")
         for scheme in (None,"tel"):
             f=ET.SubElement(dial,"intent-filter")
@@ -73,6 +74,23 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):contract.check(root,False,True)
     def test_privileged_capture_rejected(self):
         root=fixture(True);ET.SubElement(root,"uses-permission",{A+"name":"android.permission.CAPTURE_AUDIO_OUTPUT"})
+        with self.assertRaises(ValueError):contract.check(root,False,True)
+    def test_both_dial_filters_require_default_category(self):
+        for index in (0,1):
+            root=fixture(True)
+            dial=next(s for s in root.findall("application/activity") if s.get(A+"name")==".telephony.DialEntryActivity")
+            f=dial.findall("intent-filter")[index]
+            f.remove(f.find("category"))
+            with self.assertRaises(ValueError):contract.check(root,False,True)
+    def test_exposed_incall_screen_rejected(self):
+        root=fixture(True)
+        screen=next(s for s in root.findall("application/activity") if s.get(A+"name")==".telephony.ManagedCallsActivity")
+        screen.set(A+"exported","true")
+        with self.assertRaises(ValueError):contract.check(root,False,True)
+    def test_direct_call_filter_rejected(self):
+        root=fixture(True)
+        dial=next(s for s in root.findall("application/activity") if s.get(A+"name")==".telephony.DialEntryActivity")
+        ET.SubElement(dial.find("intent-filter"),"action",{A+"name":"android.intent.action.CALL"})
         with self.assertRaises(ValueError):contract.check(root,False,True)
     def test_missing_tel_action_rejected(self):
         root=fixture(True)

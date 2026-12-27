@@ -17,7 +17,7 @@ def check(root, experimental, system_dialer=False):
     require(app is not None, "missing application")
     def component(tag, name):
         return next((e for e in app.findall(tag) if e.get(A+"name") in (name, BASE+name)), None)
-    # The opt-in overlay must remain an additive overlay over the real application.
+    # Telecom must coexist with the base P2P and Tor services.
     for permission in (
         "android.permission.INTERNET",
         "android.permission.RECORD_AUDIO",
@@ -82,7 +82,13 @@ def check(root, experimental, system_dialer=False):
     require(screening is not None and screening.get(A+"exported")=="true", "missing screening service")
     require(screening.get(A+"permission")=="android.permission.BIND_SCREENING_SERVICE", "unprotected screening service")
     require(any(a.get(A+"name")=="android.telecom.CallScreeningService" for a in screening.findall("intent-filter/action")), "missing screening binding intent")
+    screen = component("activity", ".telephony.ManagedCallsActivity")
+    require(screen is not None and screen.get(A+"exported")=="false", "in-call screen must be private")
     require(dial.get(A+"exported")=="true", "dial entry not exported")
+    require(not any(a.get(A+"name")=="android.intent.action.CALL"
+                    for a in dial.findall("intent-filter/action")), "dial entry must not handle ACTION_CALL")
+    filters = [f for f in filters if any(c.get(A+"name")=="android.intent.category.DEFAULT"
+                                        for c in f.findall("category"))]
     require(any(not f.findall("data") for f in filters), "missing empty ACTION_DIAL")
     require(any(any(d.get(A+"scheme")=="tel" for d in f.findall("data")) for f in filters), "missing tel ACTION_DIAL")
     require(service is not None and service.get(A+"exported")=="true", "missing exported service")

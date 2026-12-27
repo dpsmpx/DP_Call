@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.IdentityHashMap
 import java.util.UUID
 
-/** Adapter for a future InCallService. No role request or service registration here.
+/** Adapter for ManagedInCallService. No role request or service registration here.
  * Keeps only live managed call state; never logs numbers or persists call data.
  * All callbacks, commands and teardown occur on the main looper. */
 internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.getMainLooper()),

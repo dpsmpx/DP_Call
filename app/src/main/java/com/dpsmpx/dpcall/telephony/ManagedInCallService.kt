@@ -22,7 +22,7 @@ import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.webrtc.CallState
 import java.util.UUID
 
-/** Registered only in the opt-in experimental dialer overlay; production remains isolated. */
+/** Android Telecom binds this service for system calls while DP Call holds the dialer role. */
 class ManagedInCallService:InCallService() {
     private var owner:UUID?=null
     private var watchingRole=false
@@ -83,6 +83,7 @@ class ManagedInCallService:InCallService() {
         return sequence
     }
     private data class NotificationKey(val owner:UUID,val id:UUID,val phase:ManagedCallPhase,val pending:ManagedCallAction?)
+    private val outgoingScreen = ManagedOutgoingScreen()
     private var lastNotification:NotificationKey?=null
     internal val adapter by lazy { ManagedTelecomAdapter(onChanged=::changed,accountLabel={handle->
         runCatching{getSystemService(TelecomManager::class.java)?.getPhoneAccount(handle)?.label?.toString()}.getOrNull()
@@ -114,7 +115,25 @@ class ManagedInCallService:InCallService() {
                 lastNotification=null
             }
         }
+        outgoingScreen.next(calls)?.let { showCall(token,it,false) }
     }
+
+    private fun showCall(token:UUID,id:UUID,showDialpad:Boolean) {
+        val state = ManagedCallUiBridge.state.value
+        if (!hasRole() || !ManagedCallPresentation.screenAllowed(state.owner,state.calls,token,id)) return
+        try {
+            startActivity(ManagedCallNotifications.screenIntent(this,token,id,showDialpad))
+        } catch (_: RuntimeException) {
+            // OEM background launch restrictions must leave the call and its notification intact.
+        }
+    }
+
+    override fun onBringToForeground(showDialpad:Boolean) {
+        val token = owner ?: return
+        val target = ManagedCallPresentation.target(adapter.state.value) ?: return
+        showCall(token,target.id,showDialpad && target.commandAllowed(ManagedCallAction.DTMF))
+    }
+
     override fun onCallAdded(call:Call) {
         super.onCallAdded(call)
         if(!hasRole()||runCatching{call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)}.getOrNull()==true)return
@@ -271,6 +290,7 @@ class ManagedInCallService:InCallService() {
         endpoints=emptyList()
         routeRequest++
         lastNotification=null
+        outgoingScreen.clear()
         adapter.clear()
     }
     override fun onUnbind(intent:Intent?):Boolean{

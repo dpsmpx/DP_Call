@@ -13,12 +13,12 @@ import java.io.File
 
 internal object ScreeningRole {
     fun available(context: Context): Boolean {
-        if (!BuildConfig.EXPERIMENTAL_DIALER || Build.VERSION.SDK_INT < 29) return false
+        if (!BuildConfig.SYSTEM_DIALER || Build.VERSION.SDK_INT < 29) return false
         return runCatching { context.getSystemService(RoleManager::class.java)
             ?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true }.getOrDefault(false)
     }
     fun held(context: Context): Boolean {
-        if (!BuildConfig.EXPERIMENTAL_DIALER || Build.VERSION.SDK_INT < 29) return false
+        if (!BuildConfig.SYSTEM_DIALER || Build.VERSION.SDK_INT < 29) return false
         return runCatching { context.getSystemService(RoleManager::class.java)
             ?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true }.getOrDefault(false)
     }
