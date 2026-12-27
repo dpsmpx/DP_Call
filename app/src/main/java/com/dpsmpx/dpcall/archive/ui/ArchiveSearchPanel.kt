@@ -70,7 +70,9 @@ internal fun ArchiveSearchPanel(
     }
     PrivateChoice(stringResource(R.string.archive_search_sort), input.sort, TranscriptSort.entries,
         { transcriptSortLabel(it) }) { if (!busy) onInput(input.copy(sort = it)) }
-    if (input.sort != TranscriptSort.RELEVANCE) {
+    TranscriptDateFilter(input.dateRange, !busy) { onInput(input.copy(dateRange = it)) }
+    val showDate = input.dateRange.active || input.sort != TranscriptSort.RELEVANCE
+    if (showDate) {
         Text(stringResource(R.string.archive_search_date_hint), style = MaterialTheme.typography.bodySmall)
     }
     Button(onClick = { onSearch(input) },enabled = !busy && textQuery.isNotBlank()) {
@@ -95,7 +97,7 @@ internal fun ArchiveSearchPanel(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
                     Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
-                    if (record != null && input.sort != TranscriptSort.RELEVANCE) {
+                    if (record != null && showDate) {
                         val label = if (record.sourceModifiedAtMs != null) R.string.archive_search_modified
                             else R.string.archive_search_imported
                         Text(stringResource(label, DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),

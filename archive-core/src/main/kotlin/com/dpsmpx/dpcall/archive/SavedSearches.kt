@@ -5,6 +5,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.LocalDate
 import java.util.Collections
 import java.util.UUID
 
@@ -59,8 +60,17 @@ internal object SavedSearchCodec {
     private const val WITH_PREFIX = 2
     private const val WITH_FUZZY = 3
     private const val WITH_SORT = 4
+    private const val WITH_DATES = 5
+    // Outside the supported four-digit calendar years.
+    private const val NO_DATE = Int.MIN_VALUE
+
+    private fun readDate(data: DataInputStream): LocalDate? {
+        val day = data.readInt()
+        return if (day == NO_DATE) null else LocalDate.ofEpochDay(day.toLong())
+    }
 
     private fun versionFor(rows: List<SavedSearch>) = when {
+        rows.any { it.input.dateRange.active } -> WITH_DATES
         rows.any { it.input.sort != TranscriptSort.RELEVANCE } -> WITH_SORT
         rows.any { it.input.fuzzyEdits > 0 } -> WITH_FUZZY
         rows.any { it.input.wordPrefixes } -> WITH_PREFIX
@@ -88,6 +98,10 @@ internal object SavedSearchCodec {
             out.writeUTF(input.fileQuery)
             out.writeInt(input.speaker)
             if (version >= WITH_SORT) out.writeByte(input.sort.wireId)
+            if (version >= WITH_DATES) {
+                out.writeInt(input.dateRange.from?.toEpochDay()?.toInt() ?: NO_DATE)
+                out.writeInt(input.dateRange.through?.toEpochDay()?.toInt() ?: NO_DATE)
+            }
         }
         out.flush()
         guard()
@@ -97,7 +111,7 @@ internal object SavedSearchCodec {
         guard()
         val data = DataInputStream(input)
         val version = data.readInt()
-        require(version in ORIGINAL..WITH_SORT)
+        require(version in ORIGINAL..WITH_DATES)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
@@ -113,8 +127,10 @@ internal object SavedSearchCodec {
                 val code = data.readUnsignedByte()
                 requireNotNull(TranscriptSort.entries.find { it.wireId == code })
             } else TranscriptSort.RELEVANCE
+            val dates = if (version >= WITH_DATES) TranscriptDateRange(readDate(data), readDate(data))
+                else TranscriptDateRange()
             SavedSearch(id, ArchiveSearchInput(query, mode == 1, file, speaker,
-                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort))
+                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort, dateRange = dates))
         }
         require(version == versionFor(rows))
         require(data.read() == -1)

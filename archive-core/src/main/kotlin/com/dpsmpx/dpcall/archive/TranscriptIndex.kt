@@ -9,7 +9,7 @@ data class TranscriptHit(val recordingId: UUID, val startMs: Long, val endMs: Lo
 
 data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false,
     val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0,
-    val sort: TranscriptSort = TranscriptSort.RELEVANCE) {
+    val sort: TranscriptSort = TranscriptSort.RELEVANCE, val dateWindowMs: LongRange? = null) {
     init {
         require(!phraseOnly || !wordPrefixes)
         require(fuzzyEdits in 0..2 && (fuzzyEdits == 0 || (!phraseOnly && !wordPrefixes)))
@@ -17,8 +17,9 @@ data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phras
         require(speakerNumber == null || !unknownSpeakerOnly)
     }
 
-    internal fun accepts(row: TranscriptHit): Boolean {
+    internal fun accepts(row: TranscriptHit, dates: Map<UUID, Long>): Boolean {
         if (recordingIds != null && row.recordingId !in recordingIds) return false
+        if (dateWindowMs != null && dates.getValue(row.recordingId) !in dateWindowMs) return false
         if (speakerNumber != null && SpeakerLabels.number(row.speaker) != speakerNumber) return false
         return !unknownSpeakerOnly || SpeakerLabels.number(row.speaker) == null
     }
@@ -86,7 +87,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         result.addAll(whole)
         fun collect(i: Int): Boolean {
             val row = rows[i]
-            if (!filter.accepts(row)) return false
+            if (!filter.accepts(row, dates)) return false
             if (dated != null) dated.offer(i)
             else if (row !in seen) result.add(row)
             return result.size == limit
@@ -160,7 +161,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
             checkAccess()
             if(cancelled())throw CancellationException("Search cancelled")
             val row=rows[i]
-            if (!filter.accepts(row)) continue
+            if (!filter.accepts(row, dates)) continue
             // The first posting already contains i.
             var matches=true
             for (j in 1 until sets.size) {

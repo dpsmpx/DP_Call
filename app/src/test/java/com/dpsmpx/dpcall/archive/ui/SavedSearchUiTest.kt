@@ -11,6 +11,8 @@ import com.dpsmpx.dpcall.archive.*
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.text.DateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import javax.crypto.KeyGenerator
 import org.junit.Assert.*
@@ -237,6 +239,127 @@ class SavedSearchUiTest {
         assertHighlights("0:00 · Оплатить сегодня")
         tap(R.string.home_search_back)
         compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+    }
+
+    private fun openDates() {
+        compose.onNodeWithText(compose.activity.getString(R.string.archive_dates_filter, ""),
+            substring = true).performScrollTo().performClick()
+        inDialog(R.string.archive_dates_title).assertExists()
+    }
+
+    private fun enterDate(index: Int, date: String) {
+        compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[index]
+            .performScrollTo().performTextReplacement(date)
+    }
+
+    @Test fun invalidDatesCannotApplyAndCancellingLeavesResultsIntact() {
+        prepare()
+        tap(R.string.archive_find)
+        openDates()
+        enterDate(0, "2023-02-29")
+        inDialog(R.string.archive_dates_invalid).assertExists()
+        inDialog(R.string.saved_search_apply).assertIsNotEnabled()
+        enterDate(0, "2024-02-29")
+        enterDate(1, "2024-02-28")
+        inDialog(R.string.archive_dates_reversed).assertExists()
+        inDialog(R.string.saved_search_apply).assertIsNotEnabled()
+        enterDate(1, "2024-02-29")
+        inDialog(R.string.saved_search_apply).assertIsEnabled()
+        inDialog(R.string.cancel).performClick()
+        compose.runOnIdle {
+            assertEquals(form, compose.activity.searchInput)
+            assertEquals("Срок оплаты завтра", compose.activity.hits.single().text)
+        }
+    }
+
+    @Test fun oneDayUsesFileDateWithRelevanceAndSurvivesNavigationThenClears() {
+        val active = prepare()
+        val imported = active.list().single()
+        val day = LocalDate.of(2001, 2, 3)
+        val time = day.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val record = (active.import(AudioSource("Счёт ранее.wav", modifiedAtMs = time) {
+            ByteArrayInputStream(byteArrayOf(2))
+        }) as ImportResult.Added).recording
+        active.saveTranscript(record.id, requireNotNull(active.transcript(imported.id)).copy(
+            segments = listOf(TranscriptSegment(1, 2, "Срок оплаты вчера"))))
+        val records = active.list()
+        compose.runOnIdle { compose.activity.rows = records }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(2, compose.activity.hits.size) }
+        openDates()
+        enterDate(0, day.toString())
+        enterDate(1, day.toString())
+        inDialog(R.string.saved_search_apply).performClick()
+        compose.runOnIdle {
+            assertFalse(compose.activity.searched)
+            assertTrue(compose.activity.hits.isEmpty())
+            assertEquals(form.copy(dateRange = TranscriptDateRange(day, day)), compose.activity.searchInput)
+        }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(record.id, compose.activity.hits.single().recordingId) }
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        val dateLabel = compose.activity.getString(R.string.archive_search_modified,
+            DateFormat.getDateTimeInstance().format(Date(time)))
+        compose.onNodeWithText(dateLabel).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        tap(R.string.home_search_back)
+        compose.runOnIdle { assertEquals(record.id, compose.activity.hits.single().recordingId) }
+        openDates()
+        click(R.string.archive_dates_clear)
+        inDialog(R.string.saved_search_apply).performClick()
+        tap(R.string.archive_find)
+        compose.runOnIdle {
+            assertEquals(form, compose.activity.searchInput)
+            assertEquals(2, compose.activity.hits.size)
+        }
+    }
+
+    @Test fun openEndedRangeIsOnlySavedExplicitlyAndRestoresWithoutRunning() {
+        val active = prepare()
+        openDates()
+        val day = LocalDate.of(2024, 2, 29)
+        enterDate(1, day.toString())
+        inDialog(R.string.saved_search_apply).performClick()
+        idle()
+        val request = form.copy(dateRange = TranscriptDateRange(through = day))
+        compose.runOnIdle { assertEquals(request, compose.activity.searchInput) }
+        assertTrue(active.savedSearches().isEmpty())
+        open()
+        click(R.string.saved_search_add)
+        idle()
+        assertEquals(request, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        compose.runOnIdle { compose.activity.updateSearchInput(form) }
+        open()
+        compose.onNode(hasText(day.toString(), substring = true) and hasAnyAncestor(isDialog())).assertExists()
+        click(R.string.saved_search_apply)
+        compose.runOnIdle {
+            assertEquals(request, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+    }
+
+    @Test fun shortcutsSetCalendarDatesAndLockDiscardsDialogAndFilter() {
+        prepare()
+        val today = LocalDate.now()
+        openDates()
+        click(R.string.archive_dates_week)
+        inDialog(R.string.saved_search_apply).performClick()
+        compose.runOnIdle {
+            assertEquals(TranscriptDateRange(today.minusDays(6), today), compose.activity.searchInput.dateRange)
+        }
+        openDates()
+        click(R.string.archive_task_today)
+        inDialog(R.string.saved_search_apply).performClick()
+        compose.runOnIdle { assertEquals(TranscriptDateRange(today, today), compose.activity.searchInput.dateRange) }
+        openDates()
+        enterDate(0, "2001-02-03")
+        compose.runOnIdle { compose.activity.lock() }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithText("2001-02-03", substring = true).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(ArchiveSearchInput(), compose.activity.searchInput) }
     }
 
     private fun selectOrder(labelId: Int) {

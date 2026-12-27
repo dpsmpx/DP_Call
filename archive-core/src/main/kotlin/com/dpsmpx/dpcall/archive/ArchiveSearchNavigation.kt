@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive
 
+import java.time.ZoneId
+
 /** Session-only by default. Only an explicit save writes these fields to the encrypted archive. */
 data class ArchiveSearchInput(
     val query: String = "", val phraseOnly: Boolean = false, val fileQuery: String = "",
     val speaker: Int = 0, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0,
-    val sort: TranscriptSort = TranscriptSort.RELEVANCE
+    val sort: TranscriptSort = TranscriptSort.RELEVANCE,
+    val dateRange: TranscriptDateRange = TranscriptDateRange()
 ) {
     init {
         require(query.length <= 512 && fileQuery.length <= 256 && speaker in -1..SpeakerLabels.MAX_SPEAKERS)
@@ -13,9 +16,10 @@ data class ArchiveSearchInput(
         require(fuzzyEdits in 0..2 && (fuzzyEdits == 0 || (!phraseOnly && !wordPrefixes)))
     }
 
-    fun filter(ids: Set<java.util.UUID>?) = TranscriptSearchFilter(
+    fun filter(ids: Set<java.util.UUID>?, zone: ZoneId = ZoneId.systemDefault()) = TranscriptSearchFilter(
         recordingIds = ids, phraseOnly = phraseOnly, speakerNumber = speaker.takeIf { it > 0 },
-        unknownSpeakerOnly = speaker < 0, wordPrefixes = wordPrefixes, fuzzyEdits = fuzzyEdits, sort = sort
+        unknownSpeakerOnly = speaker < 0, wordPrefixes = wordPrefixes, fuzzyEdits = fuzzyEdits, sort = sort,
+        dateWindowMs = dateRange.windowMs(zone)
     )
 }
 data class ArchiveSearchPosition(val index:Int=0,val offset:Int=0){

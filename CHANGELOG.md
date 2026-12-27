@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M149. Поиск по расшифровкам можно ограничить одним днём или периодом, в том числе без начальной или конечной даты. Для восстановления копии с сохранённым периодом нужна M149 или новее.
+- M149. Filter transcript searches by a single day or an inclusive date range with an optional start or end. Restoring a backup with a saved date range requires M149 or later.
+
 - M148. Результаты поиска по расшифровкам можно отсортировать по релевантности, от новых к старым или наоборот. Для восстановления копии с сохранённой сортировкой по дате нужна M148 или новее.
 - M148. Sort transcript results by relevance, newest first or oldest first. Restoring a backup with a saved date sort requires M148 or later.
 

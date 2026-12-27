@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import javax.crypto.KeyGenerator
@@ -209,10 +210,46 @@ class SavedSearchesTest {
         }
     }
 
+    @Test fun inclusiveAndOpenDateRangesRoundTripAndRestoreV4AfterRemoval() {
+        fun encode(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        val day = LocalDate.of(2024, 2, 29)
+        val sorted = form.copy(sort = TranscriptSort.NEWEST)
+        val old = listOf(SavedSearch(UUID.randomUUID(), sorted))
+        val ranges = listOf(TranscriptDateRange(day), TranscriptDateRange(through = day),
+            TranscriptDateRange(day, day), TranscriptDateRange(day, day.plusDays(2)))
+        val rows = ranges.fold(old) { current, dates ->
+            SavedSearches.update(current, sorted.copy(dateRange = dates), null) {}
+        }
+        val bytes = encode(rows)
+        assertEquals(5, ByteBuffer.wrap(bytes).int)
+        assertEquals(rows, SavedSearchCodec.read(ByteArrayInputStream(bytes)) {})
+        var remaining = rows
+        repeat(ranges.size) { remaining = SavedSearches.update(remaining, null, remaining.first()) {} }
+        assertArrayEquals(encode(old), encode(remaining))
+        assertEquals(4, ByteBuffer.wrap(encode(remaining)).int)
+    }
+
+    @Test fun malformedDateBoundsAndNoncanonicalVersionAreRejected() {
+        val day = LocalDate.of(2024, 2, 29)
+        val entry = SavedSearch(UUID.randomUUID(), form.copy(dateRange = TranscriptDateRange(day, day)))
+        val bytes = ByteArrayOutputStream().also { SavedSearchCodec.write(listOf(entry), it) {} }.toByteArray()
+        fun bounds(from: Int, through: Int) = bytes.clone().apply {
+            ByteBuffer.wrap(this, size - 8, 8).putInt(from).putInt(through)
+        }
+        for (invalid in listOf(bounds(1, 0), bounds(Int.MIN_VALUE, Int.MIN_VALUE),
+                bounds(Int.MIN_VALUE, Int.MAX_VALUE), bounds(Int.MIN_VALUE + 1, 0),
+                bytes.copyOf(bytes.size - 1), bytes.clone().apply { this[3] = 4 })) {
+            assertThrows(Exception::class.java) { SavedSearchCodec.read(ByteArrayInputStream(invalid)) {} }
+        }
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
         for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true),
-            form.copy(phraseOnly = false, fuzzyEdits = 2), form.copy(sort = TranscriptSort.OLDEST))) {
+            form.copy(phraseOnly = false, fuzzyEdits = 2), form.copy(sort = TranscriptSort.OLDEST),
+            form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29))))) {
             val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()
