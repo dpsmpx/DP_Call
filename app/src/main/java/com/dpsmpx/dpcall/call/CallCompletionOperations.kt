@@ -117,7 +117,7 @@ internal fun CallManager.finish(
     }
     val gen = generation
     pendingSoundReview.value = SoundReview.afterCall(prev, gen, ManagedCallUiBridge.occupiesCallSession(),
-        settings::reviewedSound)
+        settings.sound::reviewed)
     main.postDelayed({
         if (gen == generation && state == CallState.ENDED) _uiState.update { freshState() }
     }, ENDED_SCREEN_MS)

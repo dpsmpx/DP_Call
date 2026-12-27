@@ -216,7 +216,7 @@ object CallManager {
                 wasOccupied=occupied
             }
         }
-        _uiState.update { it.copy(sound = settings.callSound) }
+        _uiState.update { it.copy(sound = settings.sound.current) }
         scope.launch {
             // Журнал переходов состояния — для отчёта об ошибке.
             var last = ""
@@ -349,7 +349,7 @@ object CallManager {
         if (inCall) {
             if (state != CallState.CONNECTED || pcm?.applySound(sound) != true) return false
         } else if (state != CallState.IDLE || pendingSoundReview.value != null) return false
-        settings.callSound = sound
+        settings.sound.current = sound
         _uiState.update { it.copy(sound = sound) }
         return true
     }
@@ -357,7 +357,7 @@ object CallManager {
     internal fun finishSoundReview(review: SoundReview, rating: Int, next: CallSound) {
         if (review !== pendingSoundReview.value || review.generation != generation ||
             state.isActive || ManagedCallUiBridge.occupiesCallSession()) return
-        settings.finishSoundReview(review.sound, rating, next)
+        settings.sound.finishReview(review.sound, rating, next)
         pendingSoundReview.value = null
         _uiState.update { it.copy(sound = next) }
     }

@@ -1,7 +1,5 @@
 package com.dpsmpx.dpcall.data
 
-import com.dpsmpx.dpcall.webrtc.CallSound
-
 import com.dpsmpx.dpcall.archive.HomeLayout
 import com.dpsmpx.dpcall.archive.MissedCounter
 import com.dpsmpx.dpcall.tor.TorBridges
@@ -88,18 +86,7 @@ class AppSettings private constructor(context: Context) {
             .putString(KEY_TURN_PASSWORD, value.password)
             .apply()
 
-    var callSound: CallSound
-        get() = CallSound.decode(prefs.getInt("p2p_sound_v1", -1), prefs.getBoolean(KEY_NOISE_SUPPRESSION, true))
-        set(value) { prefs.edit().putInt("p2p_sound_v1", value.code).apply() }
-
-    fun reviewedSound(sound: CallSound) = prefs.contains("p2p_review_v1_" + sound.code)
-
-    /** At most 36 local preferences. No contact, call ID, timestamp or audio. */
-    fun finishSoundReview(tried: CallSound, rating: Int, next: CallSound) {
-        require(rating in 0..16) // 0 skipped, 1 good, otherwise 1 + issue flags
-        prefs.edit().putInt("p2p_review_v1_" + tried.code, rating)
-            .putInt("p2p_sound_v1", next.code).apply()
-    }
+    internal val sound = CallSoundPreferences(prefs)
 
     private val _hardBackground = MutableStateFlow(prefs.getBoolean(KEY_HARD_BACKGROUND, false))
     /**
@@ -282,7 +269,6 @@ class AppSettings private constructor(context: Context) {
     companion object {
         private const val KEY_BACKGROUND = "background_listening"
         private const val KEY_CONTACTS_ONLY = "contacts_only"
-        private const val KEY_NOISE_SUPPRESSION = "noise_suppression"
         private const val KEY_ONBOARDING = "onboarding_shown"
         private const val KEY_RELAYS = "relays"
         private const val KEY_HARD_BACKGROUND = "hard_background"

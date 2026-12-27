@@ -8,7 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.dpsmpx.dpcall.data.AppSettings
+import com.dpsmpx.dpcall.data.CallSoundPreferences
 import com.dpsmpx.dpcall.ui.call.CallSoundEditor
 import com.dpsmpx.dpcall.webrtc.CallSound
 import org.junit.Assert.*
@@ -23,12 +23,13 @@ class CallSoundUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun feedbackAndNextModeAreIndependent() {
-        val settings = AppSettings.get(compose.activity)
-        assertEquals(CallSound.LIGHT, settings.callSound)
+        val prefs = compose.activity.getSharedPreferences("test_sound_new", Context.MODE_PRIVATE)
+        val settings = CallSoundPreferences(prefs)
+        assertEquals(CallSound.LIGHT, settings.current)
         compose.setContent {
             MaterialTheme {
                 CallSoundEditor(CallSound.LIGHT, review = true, onDismiss = {}, onApply = { next, rating ->
-                    settings.finishSoundReview(CallSound.LIGHT, rating, next)
+                    settings.finishReview(CallSound.LIGHT, rating, next)
                     true
                 })
             }
@@ -39,32 +40,31 @@ class CallSoundUiTest {
         compose.onNodeWithText("Усиленный").performScrollTo().performClick()
         compose.onNodeWithText("Сохранить").performClick()
         compose.runOnIdle {
-            assertEquals(CallSound.STRONG, settings.callSound)
-            assertTrue(settings.reviewedSound(CallSound.LIGHT))
-            assertFalse(settings.reviewedSound(CallSound.STRONG))
-            val prefs = compose.activity.getSharedPreferences("call_settings", Context.MODE_PRIVATE)
+            assertEquals(CallSound.STRONG, CallSoundPreferences(prefs).current)
+            assertTrue(CallSoundPreferences(prefs).reviewed(CallSound.LIGHT))
+            assertFalse(CallSoundPreferences(prefs).reviewed(CallSound.STRONG))
             assertEquals(10, prefs.getInt("p2p_review_v1_" + CallSound.LIGHT.code, -1))
         }
     }
 
     @Test fun skipKeepsLegacyChoiceAndSuppressesAnotherPrompt() {
-        val prefs = compose.activity.getSharedPreferences("call_settings", Context.MODE_PRIVATE)
+        val prefs = compose.activity.getSharedPreferences("test_sound_upgrade", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("noise_suppression", false).apply()
-        val settings = AppSettings.get(compose.activity)
-        val tried = settings.callSound
+        val settings = CallSoundPreferences(prefs)
+        val tried = settings.current
         assertEquals(CallSound.ORIGINAL, tried)
         compose.setContent {
             MaterialTheme {
                 CallSoundEditor(tried, review = true,
-                    onDismiss = { settings.finishSoundReview(tried, 0, tried) },
+                    onDismiss = { settings.finishReview(tried, 0, tried) },
                     onApply = { _, _ -> error("Unexpected apply") })
             }
         }
         compose.onNodeWithText("Усиленный").performScrollTo().performClick()
         compose.onNodeWithText("Пропустить").performClick()
         compose.runOnIdle {
-            assertTrue(settings.reviewedSound(tried))
-            assertEquals(tried, settings.callSound)
+            assertTrue(CallSoundPreferences(prefs).reviewed(tried))
+            assertEquals(tried, CallSoundPreferences(prefs).current)
         }
     }
 }
