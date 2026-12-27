@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M148. Результаты поиска по расшифровкам можно отсортировать по релевантности, от новых к старым или наоборот. Для восстановления копии с сохранённой сортировкой по дате нужна M148 или новее.
+- M148. Sort transcript results by relevance, newest first or oldest first. Restoring a backup with a saved date sort requires M148 or later.
+
 - M147. В поиске по длинным репликам видны фрагменты вокруг совпадений. Кнопка «Показать реплику целиком» открывает полный текст с подсветкой.
 - M147. Search results show excerpts around matches in long segments. Select “Show full segment” to read the entire text with highlights.
 

@@ -10,6 +10,8 @@ import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
+import java.text.DateFormat
+import java.util.Date
 import javax.crypto.KeyGenerator
 import org.junit.Assert.*
 import org.junit.Rule
@@ -235,6 +237,82 @@ class SavedSearchUiTest {
         assertHighlights("0:00 · Оплатить сегодня")
         tap(R.string.home_search_back)
         compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+    }
+
+    private fun selectOrder(labelId: Int) {
+        compose.onNodeWithText(label(R.string.archive_search_sort), substring = true)
+            .performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText(label(labelId)).performClick()
+        idle()
+    }
+
+    @Test fun dateSortUsesFileAndImportLabelsAndClearsPreviousResults() {
+        val active = prepare()
+        val imported = active.list().single()
+        val file = (active.import(AudioSource("Счёт ранее.wav", modifiedAtMs = 1000000L) {
+            ByteArrayInputStream(byteArrayOf(2))
+        }) as ImportResult.Added).recording
+        active.saveTranscript(file.id, requireNotNull(active.transcript(imported.id)).copy(
+            segments = listOf(TranscriptSegment(1, 2, "Срок оплаты вчера"))))
+        val records = active.list()
+        compose.runOnIdle { compose.activity.rows = records }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(2, compose.activity.hits.size) }
+        selectOrder(R.string.archive_search_oldest)
+        compose.runOnIdle {
+            assertFalse(compose.activity.searched)
+            assertTrue(compose.activity.hits.isEmpty())
+            assertEquals(form.copy(sort = TranscriptSort.OLDEST), compose.activity.searchInput)
+        }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(listOf(file.id, imported.id), compose.activity.hits.map { it.recordingId }) }
+        fun checkDate(id: Int, date: Long) {
+            val value = compose.activity.getString(id, DateFormat.getDateTimeInstance().format(Date(date)))
+            compose.onNode(hasScrollToIndexAction()).performScrollTo()
+            compose.onNodeWithText(value).performScrollTo().assertIsDisplayed()
+        }
+        checkDate(R.string.archive_search_modified, requireNotNull(file.sourceModifiedAtMs))
+        selectOrder(R.string.archive_search_newest)
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(listOf(imported.id, file.id), compose.activity.hits.map { it.recordingId }) }
+        checkDate(R.string.archive_search_imported, imported.importedAtMs)
+        selectOrder(R.string.archive_search_relevance)
+        compose.onNodeWithText(label(R.string.archive_search_date_hint)).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(form, compose.activity.searchInput) }
+    }
+
+    @Test fun savedOrderSurvivesSourceNavigationAndClearsOnLock() {
+        val active = prepare()
+        selectOrder(R.string.archive_search_newest)
+        val sorted = form.copy(sort = TranscriptSort.NEWEST)
+        open()
+        click(R.string.saved_search_add)
+        idle()
+        assertEquals(sorted, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        selectOrder(R.string.archive_search_relevance)
+        open()
+        compose.onNode(hasText(label(R.string.archive_search_newest), substring = true) and
+            hasAnyAncestor(isDialog())).assertExists()
+        click(R.string.saved_search_apply)
+        idle()
+        compose.runOnIdle {
+            assertEquals(sorted, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+        tap(R.string.archive_find)
+        compose.onNode(hasScrollToIndexAction()).performScrollTo()
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        tap(R.string.home_search_back)
+        compose.runOnIdle {
+            assertEquals(sorted, compose.activity.searchInput)
+            assertEquals("Срок оплаты завтра", compose.activity.hits.single().text)
+            compose.activity.lock()
+        }
+        compose.runOnIdle { assertEquals(ArchiveSearchInput(), compose.activity.searchInput) }
+        compose.onNodeWithText(label(R.string.archive_search_newest), substring = true).assertDoesNotExist()
     }
 
     @Test fun prefixModeIsExplicitAndExclusiveWithExactPhrase() {

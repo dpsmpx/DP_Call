@@ -58,8 +58,10 @@ internal object SavedSearchCodec {
     private const val ORIGINAL = 1
     private const val WITH_PREFIX = 2
     private const val WITH_FUZZY = 3
+    private const val WITH_SORT = 4
 
     private fun versionFor(rows: List<SavedSearch>) = when {
+        rows.any { it.input.sort != TranscriptSort.RELEVANCE } -> WITH_SORT
         rows.any { it.input.fuzzyEdits > 0 } -> WITH_FUZZY
         rows.any { it.input.wordPrefixes } -> WITH_PREFIX
         else -> ORIGINAL
@@ -69,7 +71,8 @@ internal object SavedSearchCodec {
         SavedSearches.validate(rows, guard)
         val out = DataOutputStream(output)
         // Keep the M142 format whenever every saved form is representable in it.
-        out.writeInt(versionFor(rows))
+        val version = versionFor(rows)
+        out.writeInt(version)
         out.writeInt(rows.size)
         for ((id, input) in rows) {
             guard()
@@ -84,6 +87,7 @@ internal object SavedSearchCodec {
             })
             out.writeUTF(input.fileQuery)
             out.writeInt(input.speaker)
+            if (version >= WITH_SORT) out.writeByte(input.sort.wireId)
         }
         out.flush()
         guard()
@@ -93,7 +97,7 @@ internal object SavedSearchCodec {
         guard()
         val data = DataInputStream(input)
         val version = data.readInt()
-        require(version in ORIGINAL..WITH_FUZZY)
+        require(version in ORIGINAL..WITH_SORT)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
@@ -102,9 +106,15 @@ internal object SavedSearchCodec {
             val query = data.readUTF()
             val mode = data.readUnsignedByte()
             require(mode in 0..1 || (version >= WITH_PREFIX && mode == 2) ||
-                (version == WITH_FUZZY && mode in 3..4))
-            SavedSearch(id, ArchiveSearchInput(query, mode == 1, data.readUTF(), data.readInt(),
-                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0)))
+                (version >= WITH_FUZZY && mode in 3..4))
+            val file = data.readUTF()
+            val speaker = data.readInt()
+            val sort = if (version >= WITH_SORT) {
+                val code = data.readUnsignedByte()
+                requireNotNull(TranscriptSort.entries.find { it.wireId == code })
+            } else TranscriptSort.RELEVANCE
+            SavedSearch(id, ArchiveSearchInput(query, mode == 1, file, speaker,
+                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort))
         }
         require(version == versionFor(rows))
         require(data.read() == -1)

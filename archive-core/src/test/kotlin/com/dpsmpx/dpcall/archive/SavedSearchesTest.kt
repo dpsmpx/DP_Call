@@ -189,10 +189,30 @@ class SavedSearchesTest {
         assertArrayEquals(encode(old), encode(SavedSearches.update(one, null, one.first()) {}))
     }
 
+    @Test fun dateSortIsVersionedAndRemovingItRestoresOlderEncoding() {
+        fun encode(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        val old = listOf(SavedSearch(UUID.randomUUID(), form.copy(phraseOnly = false, fuzzyEdits = 2)))
+        val dated = SavedSearches.update(old, form.copy(sort = TranscriptSort.NEWEST), null) {}
+        val all = SavedSearches.update(dated, form.copy(sort = TranscriptSort.OLDEST), null) {}
+        val encoded = encode(all)
+        assertEquals(4, ByteBuffer.wrap(encoded).int)
+        assertEquals(all, SavedSearchCodec.read(ByteArrayInputStream(encoded)) {})
+        assertEquals(3, ByteBuffer.wrap(encode(old)).int)
+        assertArrayEquals(encode(old), encode(SavedSearches.update(dated, null, dated.first()) {}))
+        val single = encode(listOf(dated.first()))
+        for (invalid in listOf(single.clone().apply { this[lastIndex] = 3 },
+                single.clone().apply { this[lastIndex] = 0 }, single.clone().apply { this[3] = 3 },
+                single.copyOf(single.size - 1))) {
+            assertThrows(Exception::class.java) { SavedSearchCodec.read(ByteArrayInputStream(invalid)) {} }
+        }
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
         for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true),
-            form.copy(phraseOnly = false, fuzzyEdits = 2))) {
+            form.copy(phraseOnly = false, fuzzyEdits = 2), form.copy(sort = TranscriptSort.OLDEST))) {
             val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()

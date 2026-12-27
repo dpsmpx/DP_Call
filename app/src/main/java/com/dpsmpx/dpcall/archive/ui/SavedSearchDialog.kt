@@ -161,7 +161,7 @@ private fun SearchDetails(input: ArchiveSearchInput) {
         input.fuzzyEdits == 2 -> R.string.archive_search_two_edits
         else -> R.string.saved_search_all_words
     })
-    Text("$match · $speaker", style = MaterialTheme.typography.bodySmall)
+    Text("$match · $speaker · ${transcriptSortLabel(input.sort)}", style = MaterialTheme.typography.bodySmall)
     if (input.fileQuery.isNotBlank())
         Text(stringResource(R.string.saved_search_file, input.fileQuery), style = MaterialTheme.typography.bodySmall)
 }

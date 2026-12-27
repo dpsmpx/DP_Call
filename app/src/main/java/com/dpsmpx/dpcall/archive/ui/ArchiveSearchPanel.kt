@@ -12,7 +12,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.archive.*
-import java.util.UUID
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun transcriptSortLabel(sort: TranscriptSort) = stringResource(when (sort) {
+    TranscriptSort.RELEVANCE -> R.string.archive_search_relevance
+    TranscriptSort.NEWEST -> R.string.archive_search_newest
+    TranscriptSort.OLDEST -> R.string.archive_search_oldest
+})
 
 /** Only an explicit save persists form fields. Results and return position stay in memory. */
 @Composable
@@ -60,6 +68,11 @@ internal fun ArchiveSearchPanel(
         { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
         if(!busy)onInput(input.copy(speaker=it))
     }
+    PrivateChoice(stringResource(R.string.archive_search_sort), input.sort, TranscriptSort.entries,
+        { transcriptSortLabel(it) }) { if (!busy) onInput(input.copy(sort = it)) }
+    if (input.sort != TranscriptSort.RELEVANCE) {
+        Text(stringResource(R.string.archive_search_date_hint), style = MaterialTheme.typography.bodySmall)
+    }
     Button(onClick = { onSearch(input) },enabled = !busy && textQuery.isNotBlank()) {
         Text(stringResource(R.string.archive_find))
     }
@@ -82,6 +95,12 @@ internal fun ArchiveSearchPanel(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
                     Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                    if (record != null && input.sort != TranscriptSort.RELEVANCE) {
+                        val label = if (record.sourceModifiedAtMs != null) R.string.archive_search_modified
+                            else R.string.archive_search_imported
+                        Text(stringResource(label, DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     SpeakerLabels.number(hit.speaker)?.let { Text(stringResource(R.string.archive_speaker_number,it),style=MaterialTheme.typography.bodySmall) }
                     TranscriptResultText(hit, highlights, if (index == start.index) restored else null)
                     TextButton(enabled = !busy && record != null,onClick = {

@@ -26,16 +26,17 @@ internal class TranscriptFuzzy(private val terms: List<String>, edits: Int) {
         return terms.indices.any { cost(it, word, letters) <= 2 }
     }
 
-    fun append(
-        whole: List<TranscriptHit>, limit: Int, filter: TranscriptSearchFilter,
-        rows: List<TranscriptHit>, postings: Map<String, TranscriptPosting>, checkpoint: () -> Unit
-    ): List<TranscriptHit> {
+    val canExpand: Boolean get() = budgets.any { it > 0 }
+
+    /** Visits each matching row once, including exact matches. Stop if collect returns true. */
+    fun visit(
+        size: Int, postings: Map<String, TranscriptPosting>, checkpoint: () -> Unit, collect: (Int) -> Boolean
+    ) {
         checkpoint()
-        if (budgets.none { it > 0 }) return whole
         // Numbers, identifiers and short terms still have to appear verbatim.
-        for (i in terms.indices) if (budgets[i] == 0 && terms[i] !in postings) return whole
-        val one = IntArray(rows.size)
-        val two = if (2 in budgets) IntArray(rows.size) else null
+        for (i in terms.indices) if (budgets[i] == 0 && terms[i] !in postings) return
+        val one = IntArray(size)
+        val two = if (2 in budgets) IntArray(size) else null
         val all = -1 ushr (Int.SIZE_BITS - terms.size)
         var steps = 0
         for ((word, posting) in postings) {
@@ -60,24 +61,17 @@ internal class TranscriptFuzzy(private val terms: List<String>, edits: Int) {
         }
 
         // Stable tiers by the largest edit count required by any term.
-        val seen = whole.toHashSet()
-        val result = ArrayList<TranscriptHit>(limit)
-        result.addAll(whole)
-        fun collect(extra: IntArray?) {
-            for (i in rows.indices) {
+        fun visitTier(extra: IntArray?): Boolean {
+            for (i in one.indices) {
                 if (i % 128 == 0) checkpoint()
                 if (extra == null) {
                     if (one[i] != all) continue
                 } else if (one[i] == all || (one[i] or extra[i]) != all) continue
-                val row = rows[i]
-                if (filter.accepts(row) && row !in seen) result.add(row)
-                if (result.size == limit) return
+                if (collect(i)) return true
             }
+            return false
         }
-        collect(null)
-        if (two != null && result.size < limit) collect(two)
-        checkpoint()
-        return result
+        if (!visitTier(null) && two != null) visitTier(two)
     }
 
     companion object {

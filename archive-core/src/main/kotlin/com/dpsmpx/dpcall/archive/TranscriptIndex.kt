@@ -8,7 +8,8 @@ import java.util.concurrent.CancellationException
 data class TranscriptHit(val recordingId: UUID, val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
 data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phraseOnly: Boolean = false,
-    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0) {
+    val speakerNumber:Int? = null, val unknownSpeakerOnly:Boolean = false, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0,
+    val sort: TranscriptSort = TranscriptSort.RELEVANCE) {
     init {
         require(!phraseOnly || !wordPrefixes)
         require(fuzzyEdits in 0..2 && (fuzzyEdits == 0 || (!phraseOnly && !wordPrefixes)))
@@ -27,14 +28,22 @@ data class TranscriptSearchFilter(val recordingIds: Set<UUID>? = null, val phras
  * phrase bonus, optionally followed by word-prefix or fuzzy matches. Not morphology, semantic retrieval or a persistent FTS engine. */
 class TranscriptIndex internal constructor(private val guard: () -> Unit) {
     private val rows = ArrayList<TranscriptHit>()
+    private val dates = HashMap<UUID, Long>()
     private val postings = HashMap<String,TranscriptPosting>()
     private var associations = 0L
     private var textUnits = 0L
     private var closed = false
     private fun checkAccess() { check(!closed); guard() }
 
-    internal fun add(id: UUID, transcript: LocalTranscript, cancelled: () -> Boolean) {
+    internal fun add(record: ArchiveRecording, transcript: LocalTranscript, cancelled: () -> Boolean) =
+        add(record.id, transcript, record.transcriptSortTimeMs, cancelled)
+
+    internal fun add(id: UUID, transcript: LocalTranscript, cancelled: () -> Boolean) =
+        add(id, transcript, 0L, cancelled)
+
+    private fun add(id: UUID, transcript: LocalTranscript, time: Long, cancelled: () -> Boolean) {
         checkAccess()
+        if (transcript.segments.isNotEmpty()) dates[id] = time
         for (s in transcript.segments) {
             checkAccess()
             if (cancelled()) throw CancellationException("Index cancelled")
@@ -57,28 +66,44 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         val queryTokens = tokens(query)
         val terms = queryTokens.distinct()
         if (terms.size !in 1..MAX_TERMS) return emptyList()
-        val whole = searchWholeWords(queryTokens, terms, limit, filter, cancelled)
-        if (whole.size == limit) return whole
-        if (filter.wordPrefixes) return appendPrefixMatches(whole, terms, limit, filter, cancelled)
-        if (filter.fuzzyEdits == 0) return whole
-        return TranscriptFuzzy(terms, filter.fuzzyEdits).append(whole, limit, filter, rows, postings) {
-            checkAccess()
-            if (cancelled()) throw CancellationException("Search cancelled")
-        }
-    }
+        val dated = if (filter.sort == TranscriptSort.RELEVANCE) null
+            else TranscriptDateResults(limit, filter.sort, rows, dates)
+        val fuzzy = if (filter.fuzzyEdits > 0) TranscriptFuzzy(terms, filter.fuzzyEdits) else null
+        val expand = filter.wordPrefixes || fuzzy?.canExpand == true
 
-    /** Keep whole-word ranking intact. Expand only if there are still free slots.
-     * A token matching a longer prefix also satisfies its shorter prefixes. Removing
-     * those leaves disjoint sorted ranges, so each dictionary entry visits at most
-     * one posting list. At most one temporary 32-bit mask per indexed segment. */
-    private fun appendPrefixMatches(
-        whole: List<TranscriptHit>, terms: List<String>, limit: Int,
-        filter: TranscriptSearchFilter, cancelled: () -> Boolean
-    ): List<TranscriptHit> {
+        // Prefix and fuzzy masks include whole words. In date order visit each such row once,
+        // even when an entire page of exact matches would have filled the relevance limit.
+        val whole = if (dated != null && expand) emptyList()
+            else searchWholeWords(queryTokens, terms, limit, filter, cancelled, dated)
+        if (!expand || whole.size == limit) return whole
+
         fun checkpoint() {
             checkAccess()
             if (cancelled()) throw CancellationException("Search cancelled")
         }
+        val seen = whole.toHashSet()
+        val result = ArrayList<TranscriptHit>(limit)
+        result.addAll(whole)
+        fun collect(i: Int): Boolean {
+            val row = rows[i]
+            if (!filter.accepts(row)) return false
+            if (dated != null) dated.offer(i)
+            else if (row !in seen) result.add(row)
+            return result.size == limit
+        }
+        if (filter.wordPrefixes) visitPrefixes(terms, ::checkpoint, ::collect)
+        else checkNotNull(fuzzy).visit(rows.size, postings, ::checkpoint, ::collect)
+        checkpoint()
+        return dated?.results() ?: result
+    }
+
+    /** Expand whole-word results in relevance order, or scan all matches in date order.
+     * A token matching a longer prefix also satisfies its shorter prefixes. Removing
+     * those leaves disjoint sorted ranges, so each dictionary entry visits at most
+     * one posting list. At most one temporary 32-bit mask per indexed segment. */
+    private fun visitPrefixes(
+        terms: List<String>, checkpoint: () -> Unit, collect: (Int) -> Boolean
+    ) {
         checkpoint()
         val sorted = terms.sorted()
         val prefixes = sorted.filterIndexed { i, term -> sorted.getOrNull(i + 1)?.startsWith(term) != true }
@@ -98,26 +123,15 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
                 matches[row] = matches[row] or bit
             }
         }
-        // Every whole-word result is already present because that pass did not fill the limit.
-        val seen = whole.toHashSet()
-        val result = ArrayList<TranscriptHit>(limit)
-        result.addAll(whole)
         for (i in matches.indices) {
             if (i % 128 == 0) checkpoint()
-            if (matches[i] != all) continue
-            val row = rows[i]
-            if (filter.accepts(row) && row !in seen) {
-                result.add(row)
-                if (result.size == limit) break
-            }
+            if (matches[i] == all && collect(i)) break
         }
-        checkpoint()
-        return result
     }
 
     private fun searchWholeWords(
         queryTokens: List<String>, terms: List<String>, limit: Int,
-        filter: TranscriptSearchFilter, cancelled: () -> Boolean
+        filter: TranscriptSearchFilter, cancelled: () -> Boolean, dated: TranscriptDateResults?
     ): List<TranscriptHit> {
         val sets = terms.map { postings[it] ?: return emptyList() }.sortedBy { it.size }
         val smallest=sets.first()
@@ -154,11 +168,18 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
             }
             if(!matches)continue
             checkAccess()
-            if(phraseMatches(row.text)){
+            if (dated != null) {
+                if (!filter.phraseOnly || phraseMatches(row.text)) dated.offer(i)
+            } else if(phraseMatches(row.text)){
                 if(exactCount<limit)exact[exactCount++]=i
             }else if(other!=null&&otherCount<limit){
                 other[otherCount++]=i
             }
+        }
+        if (dated != null) {
+            checkAccess()
+            if (cancelled()) throw CancellationException("Search cancelled")
+            return dated.results()
         }
         val result=ArrayList<TranscriptHit>(minOf(limit,exactCount+otherCount))
         for(i in 0 until exactCount)result.add(rows[exact[i]])
@@ -166,7 +187,7 @@ class TranscriptIndex internal constructor(private val guard: () -> Unit) {
         checkAccess()
         return result
     }
-    fun close() { closed = true; rows.clear(); postings.clear() }
+    fun close() { closed = true; rows.clear(); dates.clear(); postings.clear() }
 
     companion object {
         private val WORD = Regex("[\\p{L}\\p{N}]+")

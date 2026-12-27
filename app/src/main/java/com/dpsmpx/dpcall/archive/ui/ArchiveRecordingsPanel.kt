@@ -65,7 +65,7 @@ internal fun ArchiveRecordingsPanel(
                     TextButton(enabled=!busy,onClick={onEditLabel(record)}){Text(stringResource(R.string.home_recording_labels))}
                     Text(stringResource(R.string.archive_size,
                         android.text.format.Formatter.formatShortFileSize(context, record.byteCount),
-                        DateFormat.getDateTimeInstance().format(Date(record.sourceModifiedAtMs ?: record.importedAtMs))),
+                        DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),
                         style = MaterialTheme.typography.bodySmall)
                 }
             }

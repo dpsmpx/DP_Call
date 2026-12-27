@@ -51,7 +51,7 @@ internal class ArchiveTranscriptSearch(
                 catch(e:java.util.concurrent.CancellationException){throw e}
                 catch(e:SecurityException){throw e}
                 catch(_:Exception){check();failures++;null}
-                text?.let{index.add(record.id,it,cancelled)}
+                text?.let{index.add(record,it,cancelled)}
             }
             val hits=index.search(query,limit,filter,cancelled)
             check()
@@ -70,7 +70,7 @@ internal class ArchiveTranscriptSearch(
         try {
             for (record in list()) {
                 if (cancelled()) throw java.util.concurrent.CancellationException("Index cancelled")
-                transcript(record.id)?.let { index.add(record.id,it,cancelled) }
+                transcript(record.id)?.let { index.add(record,it,cancelled) }
             }
             guard()
             return index
