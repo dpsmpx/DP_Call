@@ -87,6 +87,13 @@
     <string name="archive_dates_reversed">The end date must be on or after the start date.</string>
     <string name="archive_dates_week">Last 7 days</string>
     <string name="archive_dates_clear">Clear dates</string>
+    <string name="archive_search_source">Recording source</string>
+    <string name="archive_search_source_all">All recordings</string>
+    <string name="archive_search_source_p2p">P2P recordings</string>
+    <string name="archive_search_source_system">Linked to a system call</string>
+    <string name="archive_search_source_unlinked">Unlinked recordings</string>
+    <string name="archive_search_source_unlinked_hint">Includes files without P2P origin or a confirmed link to a system call.</string>
+    <string name="archive_search_links_error">Could not verify system call links. Retry or select “All recordings” or “P2P recordings”.</string>
     <string name="archive_search_sort">Sort by</string>
     <string name="archive_search_relevance">Relevance</string>
     <string name="archive_search_newest">Newest first</string>

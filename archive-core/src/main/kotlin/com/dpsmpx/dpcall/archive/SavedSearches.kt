@@ -62,6 +62,7 @@ internal object SavedSearchCodec {
     private const val WITH_SORT = 4
     private const val WITH_DATES = 5
     private const val WITH_LABELS = 6
+    private const val WITH_SOURCE = 7
     // Outside the supported four-digit calendar years.
     private const val NO_DATE = Int.MIN_VALUE
 
@@ -71,6 +72,7 @@ internal object SavedSearchCodec {
     }
 
     private fun versionFor(rows: List<SavedSearch>) = when {
+        rows.any { it.input.source != TranscriptSource.ALL } -> WITH_SOURCE
         rows.any { it.input.includeLabels } -> WITH_LABELS
         rows.any { it.input.dateRange.active } -> WITH_DATES
         rows.any { it.input.sort != TranscriptSort.RELEVANCE } -> WITH_SORT
@@ -105,6 +107,7 @@ internal object SavedSearchCodec {
                 out.writeInt(input.dateRange.through?.toEpochDay()?.toInt() ?: NO_DATE)
             }
             if (version >= WITH_LABELS) out.writeBoolean(input.includeLabels)
+            if (version >= WITH_SOURCE) out.writeByte(input.source.wireId)
         }
         out.flush()
         guard()
@@ -114,7 +117,7 @@ internal object SavedSearchCodec {
         guard()
         val data = DataInputStream(input)
         val version = data.readInt()
-        require(version in ORIGINAL..WITH_LABELS)
+        require(version in ORIGINAL..WITH_SOURCE)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
@@ -137,9 +140,13 @@ internal object SavedSearchCodec {
                 1 -> true
                 else -> throw IllegalArgumentException("Invalid label filter")
             }
+            val source = if (version >= WITH_SOURCE) {
+                val code = data.readUnsignedByte()
+                requireNotNull(TranscriptSource.entries.find { it.wireId == code })
+            } else TranscriptSource.ALL
             SavedSearch(id, ArchiveSearchInput(query, mode == 1, file, speaker,
                 wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort, dateRange = dates,
-                includeLabels = includeLabels))
+                includeLabels = includeLabels, source = source))
         }
         require(version == versionFor(rows))
         require(data.read() == -1)

@@ -151,7 +151,7 @@ internal fun ArchiveActivity.clearTranscriptNavigation(){
 }
 internal fun ArchiveActivity.invalidateSearchResults(){
     searchReport = null;searchPosition=ArchiveSearchPosition()
-    if (status == R.string.archive_search_labels_error) status = null
+    if (status == R.string.archive_search_labels_error || status == R.string.archive_search_links_error) status = null
 }
 internal fun ArchiveActivity.updateSearchInput(input:ArchiveSearchInput){
     if(busy||input==searchInput)return
@@ -223,6 +223,9 @@ internal fun ArchiveActivity.searchTranscripts(input: ArchiveSearchInput,
                 searchPosition = restore.clamped(result.hits.size)
             }
         } catch (e: CancellationException) { throw e }
+        catch (_: SearchLinksUnavailableException) {
+            if (stamp == generation && resumed) status = R.string.archive_search_links_error
+        }
         catch (_: SearchLabelsUnavailableException) {
             if (stamp == generation && resumed) status = R.string.archive_search_labels_error
         }

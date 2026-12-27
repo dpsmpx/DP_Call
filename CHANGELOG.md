@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M151. В поиске по расшифровкам можно выбрать записи P2P, записи с привязкой к системному вызову или записи без привязки. Для восстановления копии с запросом, в котором выбран один из этих источников, нужна M151 или новее.
+- M151. Filter transcript searches by P2P recordings, recordings linked to system calls, or unlinked recordings. Restoring a backup with a saved search using one of these filters requires M151 or later.
+
 - M150. В поиске по расшифровкам можно дополнительно отбирать записи по пользовательским названиям и тегам. Для восстановления копии с запросом, в котором включён этот фильтр, нужна M150 или новее.
 - M150. Transcript search can also filter recordings by custom titles and tags. Restoring a backup with a saved search using this option requires M150 or later.
 

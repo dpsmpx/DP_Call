@@ -266,11 +266,39 @@ class SavedSearchesTest {
         }
     }
 
+    @Test fun explicitSourceRoundTripsAndRemovalRestoresVersionSix() {
+        fun encode(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        val previous = form.copy(includeLabels = true, sort = TranscriptSort.NEWEST,
+            dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29)))
+        val old = listOf(SavedSearch(UUID.randomUUID(), previous))
+        val legacy = encode(old)
+        assertEquals(6, ByteBuffer.wrap(legacy).int)
+        assertEquals(TranscriptSource.ALL, SavedSearchCodec.read(ByteArrayInputStream(legacy)) {}.single().input.source)
+        var rows = old
+        for (source in listOf(TranscriptSource.P2P, TranscriptSource.SYSTEM, TranscriptSource.UNLINKED)) {
+            rows = SavedSearches.update(rows, previous.copy(source = source), null) {}
+        }
+        val bytes = encode(rows)
+        assertEquals(7, ByteBuffer.wrap(bytes).int)
+        assertEquals(rows, SavedSearchCodec.read(ByteArrayInputStream(bytes)) {})
+        val single = encode(rows.take(1))
+        for (invalid in listOf(single.clone().apply { this[lastIndex] = 4 },
+                single.clone().apply { this[lastIndex] = 0 }, single.clone().apply { this[3] = 6 },
+                single.copyOf(single.size - 1))) {
+            assertThrows(Exception::class.java) { SavedSearchCodec.read(ByteArrayInputStream(invalid)) {} }
+        }
+        repeat(3) { rows = SavedSearches.update(rows, null, rows.first()) {} }
+        assertArrayEquals(legacy, encode(rows))
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
         for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true),
             form.copy(phraseOnly = false, fuzzyEdits = 2), form.copy(sort = TranscriptSort.OLDEST),
-            form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29))), form.copy(includeLabels = true))) {
+            form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29))), form.copy(includeLabels = true),
+            form.copy(source = TranscriptSource.SYSTEM))) {
             val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()

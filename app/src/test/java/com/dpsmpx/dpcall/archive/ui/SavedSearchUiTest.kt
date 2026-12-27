@@ -455,6 +455,109 @@ class SavedSearchUiTest {
         compose.runOnIdle { assertEquals(ArchiveSearchInput(), compose.activity.searchInput) }
     }
 
+    private fun selectSource(option: Int) {
+        compose.onNodeWithText(label(R.string.archive_search_source), substring = true)
+            .performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText(label(option)).performClick()
+        idle()
+    }
+
+    private fun linkToCall(active: AuthorizedArchive, record: ArchiveRecording): SystemCallKey {
+        val call = SystemCallEntry(1, 100, 1, SystemCallKind.INCOMING, "9001")
+        active.importSystemHistory(listOf(call))
+        val key = SystemCallHistory.key(call)
+        active.linkSystemCallRecording(key, record.id, 1000)
+        return key
+    }
+
+    @Test fun changingSourceClearsOldResultsAndCombinesWithOtherFilters() {
+        val active = prepare()
+        val ordinary = active.list().single()
+        val linked = (active.import(AudioSource("Счёт ранее.wav") {
+            ByteArrayInputStream(byteArrayOf(2))
+        }) as ImportResult.Added).recording
+        active.saveTranscript(linked.id, requireNotNull(active.transcript(ordinary.id)))
+        linkToCall(active, linked)
+        val rows = active.list()
+        compose.runOnIdle { compose.activity.rows = rows }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(2, compose.activity.hits.size) }
+        selectSource(R.string.archive_search_source_system)
+        compose.runOnIdle {
+            assertNull(compose.activity.searchReport)
+            assertEquals(form.copy(source = TranscriptSource.SYSTEM), compose.activity.searchInput)
+        }
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(linked.id, compose.activity.hits.single().recordingId) }
+        selectSource(R.string.archive_search_source_unlinked)
+        compose.onNodeWithText(label(R.string.archive_search_source_unlinked_hint)).assertExists()
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(ordinary.id, compose.activity.hits.single().recordingId) }
+        selectSource(R.string.archive_search_source_p2p)
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        selectSource(R.string.archive_search_source_all)
+        tap(R.string.archive_find)
+        compose.runOnIdle {
+            assertEquals(form, compose.activity.searchInput)
+            assertEquals(2, compose.activity.hits.size)
+        }
+    }
+
+    @Test fun savedSourceRefreshesLinksOnReturnAndResetsOnLock() {
+        val active = prepare()
+        val record = active.list().single()
+        val key = linkToCall(active, record)
+        selectSource(R.string.archive_search_source_system)
+        open()
+        inDialog(R.string.archive_search_source_system).assertExists()
+        click(R.string.saved_search_add)
+        idle()
+        val saved = form.copy(source = TranscriptSource.SYSTEM)
+        assertEquals(saved, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        selectSource(R.string.archive_search_source_all)
+        open()
+        click(R.string.saved_search_apply)
+        idle()
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+        tap(R.string.archive_find)
+        assertHighlights("Срок оплаты завтра", "Срок", "оплаты")
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        active.unlinkSystemCallRecording(key, record.id)
+        tap(R.string.home_search_back)
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertTrue(compose.activity.searched)
+            assertTrue(compose.activity.hits.isEmpty())
+            compose.activity.lock()
+        }
+        compose.runOnIdle {
+            assertEquals(ArchiveSearchInput(), compose.activity.searchInput)
+            assertNull(compose.activity.searchReport)
+        }
+    }
+
+    @Test fun unreadableLinksDoNotShowUnlinkedHitsAndAllRecordingsStillWorks() {
+        val active = prepare(form.copy(source = TranscriptSource.UNLINKED))
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(1, compose.activity.hits.size) }
+        linkToCall(active, active.list().single())
+        Files.write(folder.root.toPath().resolve("system-call-links.enc"), byteArrayOf(1))
+        tap(R.string.archive_find)
+        compose.onNodeWithText(label(R.string.archive_search_links_error)).assertExists()
+        compose.runOnIdle { assertNull(compose.activity.searchReport) }
+        selectSource(R.string.archive_search_source_all)
+        compose.onNodeWithText(label(R.string.archive_search_links_error)).assertDoesNotExist()
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(1, compose.activity.hits.size) }
+    }
+
     private fun selectOrder(labelId: Int) {
         compose.onNodeWithText(label(R.string.archive_search_sort), substring = true)
             .performScrollTo().assertIsDisplayed().performClick()

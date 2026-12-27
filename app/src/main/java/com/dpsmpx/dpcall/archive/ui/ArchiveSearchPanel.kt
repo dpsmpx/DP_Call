@@ -22,6 +22,14 @@ internal fun transcriptSortLabel(sort: TranscriptSort) = stringResource(when (so
     TranscriptSort.OLDEST -> R.string.archive_search_oldest
 })
 
+@Composable
+internal fun transcriptSourceLabel(source: TranscriptSource) = stringResource(when (source) {
+    TranscriptSource.ALL -> R.string.archive_search_source_all
+    TranscriptSource.P2P -> R.string.archive_search_source_p2p
+    TranscriptSource.SYSTEM -> R.string.archive_search_source_system
+    TranscriptSource.UNLINKED -> R.string.archive_search_source_unlinked
+})
+
 /** Only an explicit save persists form fields. Results and return position stay in memory. */
 @Composable
 internal fun ArchiveSearchPanel(
@@ -73,6 +81,11 @@ internal fun ArchiveSearchPanel(
     PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
         { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
         if(!busy)onInput(input.copy(speaker=it))
+    }
+    PrivateChoice(stringResource(R.string.archive_search_source), input.source, TranscriptSource.entries,
+        { transcriptSourceLabel(it) }) { if (!busy) onInput(input.copy(source = it)) }
+    if (input.source == TranscriptSource.UNLINKED) {
+        Text(stringResource(R.string.archive_search_source_unlinked_hint), style = MaterialTheme.typography.bodySmall)
     }
     PrivateChoice(stringResource(R.string.archive_search_sort), input.sort, TranscriptSort.entries,
         { transcriptSortLabel(it) }) { if (!busy) onInput(input.copy(sort = it)) }

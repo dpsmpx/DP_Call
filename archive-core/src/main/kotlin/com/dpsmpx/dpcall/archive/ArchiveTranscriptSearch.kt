@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.AtomicReference
 class SearchLabelsUnavailableException internal constructor(cause: Exception) :
     IOException("Recording titles and tags unavailable", cause)
 
+class SearchLinksUnavailableException internal constructor(cause: Exception) :
+    IOException("System call links unavailable", cause)
+
 /** Owns the session-only search index. Transcript edits and search share [lock].
  * Revocation remains nonblocking, while active operations recheck the session. */
 internal class ArchiveTranscriptSearch(
@@ -40,17 +43,28 @@ internal class ArchiveTranscriptSearch(
     fun searchAvailableTranscripts(input: ArchiveSearchInput, limit: Int, cancelled: () -> Boolean): TranscriptSearchReport {
         val check = archiveCancellationCheck(guard, cancelled, "Search cancelled")
         check()
-        if (input.fileQuery.isBlank()) {
+        val filterNames = input.fileQuery.isNotBlank()
+        if (!filterNames && input.source == TranscriptSource.ALL) {
             return searchAvailableTranscripts(input.query, input.filter(null), limit, cancelled)
         }
         val catalog = store.inspectCatalog(check)
-        val labels = if (input.includeLabels) currentLabels(catalog.records, check) else emptyMap()
-        val byName = ArchiveCatalog.nameMatcher(input.fileQuery)
-        val byLabel = if (input.includeLabels) RecordingLabels.matcher(input.fileQuery) else null
+        // Associations can change while the transcript index remains valid. Never infer
+        // "unlinked" from an unreadable ledger or require it for P2P and unrestricted queries.
+        val systemIds = when (input.source) {
+            TranscriptSource.SYSTEM, TranscriptSource.UNLINKED -> linkedRecordingIds(check)
+            TranscriptSource.ALL, TranscriptSource.P2P -> emptySet()
+        }
+        val filterLabels = filterNames && input.includeLabels
+        val labels = if (filterLabels) currentLabels(catalog.records, check) else emptyMap()
+        val byName = if (filterNames) ArchiveCatalog.nameMatcher(input.fileQuery) else null
+        val byLabel = if (filterLabels) RecordingLabels.matcher(input.fileQuery) else null
         val ids = HashSet<UUID>()
         for (record in catalog.records) {
             check()
-            if (byName(record) || byLabel?.invoke(record, labels[record.id]?.draft) == true) ids.add(record.id)
+            if (!input.source.accepts(record, systemIds)) continue
+            if (byName == null || byName(record) || byLabel?.invoke(record, labels[record.id]?.draft) == true) {
+                ids.add(record.id)
+            }
         }
         check()
         val report = searchAvailableTranscripts(input.query, input.filter(ids), limit, cancelled)
@@ -60,6 +74,22 @@ internal class ArchiveTranscriptSearch(
         }
         check()
         return report.copy(metadataFailures = maxOf(catalog.metadataFailures, report.metadataFailures), labels = visible)
+    }
+
+    private fun linkedRecordingIds(check: () -> Unit): Set<UUID> {
+        try {
+            return store.systemCallLinks(check).mapTo(HashSet()) {
+                check()
+                it.recordingId
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            check()
+            throw SearchLinksUnavailableException(e)
+        }
     }
 
     private fun currentLabels(records: List<ArchiveRecording>, check: () -> Unit): Map<UUID, RecordingLabel> {

@@ -162,6 +162,9 @@ private fun SearchDetails(input: ArchiveSearchInput) {
         else -> R.string.saved_search_all_words
     })
     Text("$match · $speaker · ${transcriptSortLabel(input.sort)}", style = MaterialTheme.typography.bodySmall)
+    if (input.source != TranscriptSource.ALL) {
+        Text(transcriptSourceLabel(input.source), style = MaterialTheme.typography.bodySmall)
+    }
     if (input.dateRange.active) {
         Text(stringResource(R.string.archive_dates_filter, transcriptDateLabel(input.dateRange)),
             style = MaterialTheme.typography.bodySmall)

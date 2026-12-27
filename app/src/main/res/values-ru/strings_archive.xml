@@ -87,6 +87,13 @@
     <string name="archive_dates_reversed">Дата окончания не может быть раньше даты начала.</string>
     <string name="archive_dates_week">Последние 7 дней</string>
     <string name="archive_dates_clear">Очистить даты</string>
+    <string name="archive_search_source">Источник записи</string>
+    <string name="archive_search_source_all">Все записи</string>
+    <string name="archive_search_source_p2p">Записи P2P</string>
+    <string name="archive_search_source_system">С привязкой к системному вызову</string>
+    <string name="archive_search_source_unlinked">Без привязки</string>
+    <string name="archive_search_source_unlinked_hint">Записи без отметки P2P и без подтверждённой привязки к системному вызову.</string>
+    <string name="archive_search_links_error">Не удалось проверить привязки к системным вызовам. Повторите поиск или выберите «Все записи» либо «Записи P2P».</string>
     <string name="archive_search_sort">Сортировка</string>
     <string name="archive_search_relevance">По релевантности</string>
     <string name="archive_search_newest">Сначала новые</string>
