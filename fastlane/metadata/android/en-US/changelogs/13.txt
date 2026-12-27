@@ -1,0 +1,1 @@
+DP Call 2.1.0-rc1. One APK includes Tor, bridges and room calls. Tor is off on fresh installs. The archive adds word-prefix search, saved queries and conversation topics with quotes. Save open questions as tasks and return to the source segment. Backups with prefix searches require M143 or later. This is a test build. Physical device validation is still pending.

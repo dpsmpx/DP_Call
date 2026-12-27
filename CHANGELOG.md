@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc1]
+
+### Проверка перед выпуском / Release candidate
+- Тестовая сборка для Android, код версии 13. Для восстановления резервных копий с поиском по началу слова нужна M143 или новее. Приёмка на телефонах продолжается.
+- Android test build, version code 13. Restoring backups with prefix searches requires M143 or later. Physical device validation is pending.
+
 ### Added
 - M143. В поиске по расшифровкам можно вводить начала слов. Режим сохраняется вместе с запросом. Для восстановления копий с такими запросами нужна M143 или новее.
 - M143. Transcript search now supports word prefixes. Saved searches retain this mode. Backups containing prefix searches require M143 or later.
