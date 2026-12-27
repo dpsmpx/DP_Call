@@ -111,8 +111,7 @@ internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean
             }
             if (stamp == generation && active.isAuthorized()) {
                 searchMode = false
-                hits = emptyList()
-                searched = false
+                searchReport = null
                 selectedTranscript = record to result.first
                 speakerAvailable=result.second
                 signalQuality=result.third.first?.let{record.id to it}

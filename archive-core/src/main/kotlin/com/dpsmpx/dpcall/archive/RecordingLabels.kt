@@ -61,18 +61,22 @@ object RecordingLabels{
         validate(result,guard)
         return Collections.unmodifiableList(result)
     }
-    fun filter(records:List<ArchiveRecording>,labels:List<RecordingLabel>,query:String):List<ArchiveRecording>{
-        require(query.length<=256)
-        val matched=current(labels,records).associateBy{it.recordingId}
-        val sorted=ArchiveCatalog.filter(records,"")
-        val needle=key(query.trim())
-        if(needle.isEmpty())return sorted
-        return sorted.filter{record->
-            val draft=matched[record.id]?.draft
-            key(record.displayName).contains(needle)||draft?.let{
-                key(it.title).contains(needle)||it.tags.any{tag->key(tag).contains(needle)}
-            }==true
+    /** Shared with transcript searches. Only pass drafts from the verified current catalog. */
+    internal fun matcher(query: String): (ArchiveRecording, RecordingLabelDraft?) -> Boolean {
+        require(query.length <= 256)
+        val needle = key(query.trim())
+        return { record, draft ->
+            key(record.displayName).contains(needle) || draft?.let {
+                key(it.title).contains(needle) || it.tags.any { tag -> key(tag).contains(needle) }
+            } == true
         }
+    }
+
+    fun filter(records: List<ArchiveRecording>, labels: List<RecordingLabel>, query: String): List<ArchiveRecording> {
+        val matches = matcher(query)
+        val current = current(labels, records).associateBy { it.recordingId }
+        if (query.isBlank()) return records
+        return records.filter { matches(it, current[it.id]?.draft) }
     }
 }
 internal object RecordingLabelCodec{

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive
 
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicReference
+
+class SearchLabelsUnavailableException internal constructor(cause: Exception) :
+    IOException("Recording titles and tags unavailable", cause)
 
 /** Owns the session-only search index. Transcript edits and search share [lock].
  * Revocation remains nonblocking, while active operations recheck the session. */
@@ -28,6 +33,48 @@ internal class ArchiveTranscriptSearch(
         }
         try { index.search(query,limit,filter,cancelled).also { guard() } }
         finally { if (!isAuthorized()) { indexCache.compareAndSet(index,null); index.close() } }
+    }
+
+    /** Resolve metadata on every execution, independently of the cached transcript index.
+     * Blank and filename-only filters must not access the optional label ledger. */
+    fun searchAvailableTranscripts(input: ArchiveSearchInput, limit: Int, cancelled: () -> Boolean): TranscriptSearchReport {
+        val check = archiveCancellationCheck(guard, cancelled, "Search cancelled")
+        check()
+        if (input.fileQuery.isBlank()) {
+            return searchAvailableTranscripts(input.query, input.filter(null), limit, cancelled)
+        }
+        val catalog = store.inspectCatalog(check)
+        val labels = if (input.includeLabels) currentLabels(catalog.records, check) else emptyMap()
+        val byName = ArchiveCatalog.nameMatcher(input.fileQuery)
+        val byLabel = if (input.includeLabels) RecordingLabels.matcher(input.fileQuery) else null
+        val ids = HashSet<UUID>()
+        for (record in catalog.records) {
+            check()
+            if (byName(record) || byLabel?.invoke(record, labels[record.id]?.draft) == true) ids.add(record.id)
+        }
+        check()
+        val report = searchAvailableTranscripts(input.query, input.filter(ids), limit, cancelled)
+        val visible = mutableMapOf<UUID, RecordingLabel>()
+        if (labels.isNotEmpty()) for (hit in report.hits) {
+            labels[hit.recordingId]?.let { visible[hit.recordingId] = it }
+        }
+        check()
+        return report.copy(metadataFailures = maxOf(catalog.metadataFailures, report.metadataFailures), labels = visible)
+    }
+
+    private fun currentLabels(records: List<ArchiveRecording>, check: () -> Unit): Map<UUID, RecordingLabel> {
+        try {
+            val labels = store.readRecordingLabels(check)
+            if (labels.isEmpty()) return emptyMap()
+            return RecordingLabels.current(labels, records, check).associateBy { it.recordingId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            check()
+            throw SearchLabelsUnavailableException(e)
+        }
     }
 
     /** Partial results have explicit coverage; never cache a partial index. */

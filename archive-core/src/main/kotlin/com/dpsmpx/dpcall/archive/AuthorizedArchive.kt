@@ -480,6 +480,10 @@ class AuthorizedArchive(
                           limit: Int = 50, cancelled: () -> Boolean = { false }): List<TranscriptHit> =
         search.searchTranscripts(query,filter,limit,cancelled)
 
+    fun searchAvailableTranscripts(input: ArchiveSearchInput, limit: Int = 50,
+                                   cancelled: () -> Boolean = { false }): TranscriptSearchReport =
+        search.searchAvailableTranscripts(input, limit, cancelled)
+
     /** Partial results have explicit coverage; never cache a partial index. */
     fun searchAvailableTranscripts(query:String,filter:TranscriptSearchFilter=TranscriptSearchFilter(),
                                    limit:Int=50,cancelled:()->Boolean={false}):TranscriptSearchReport=

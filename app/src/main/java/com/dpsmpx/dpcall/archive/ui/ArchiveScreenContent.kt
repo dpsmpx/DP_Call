@@ -469,7 +469,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                             else status=R.string.archive_io_error
                         },onDismiss=::clearQuestion)
                     SavedSearchButton()
-                    ArchiveSearchPanel(listModifier,rows,hits,busy,searched,searchMetadataFailures,searchTranscriptFailures,
+                    ArchiveSearchPanel(listModifier,rows,searchReport,busy,
                         input=searchInput,position=searchPosition,onInput=::updateSearchInput,
                         onSearch={searchTranscripts(it)},
                         onCancel={if(archiveNavigationRunning)operation?.cancel()},onOpen=::openSearchHit)

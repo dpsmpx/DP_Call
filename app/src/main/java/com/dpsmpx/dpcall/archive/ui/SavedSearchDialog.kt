@@ -166,6 +166,10 @@ private fun SearchDetails(input: ArchiveSearchInput) {
         Text(stringResource(R.string.archive_dates_filter, transcriptDateLabel(input.dateRange)),
             style = MaterialTheme.typography.bodySmall)
     }
-    if (input.fileQuery.isNotBlank())
-        Text(stringResource(R.string.saved_search_file, input.fileQuery), style = MaterialTheme.typography.bodySmall)
+    if (input.fileQuery.isNotBlank()) {
+        val label = if (input.includeLabels) R.string.saved_search_metadata else R.string.saved_search_file
+        Text(stringResource(label, input.fileQuery), style = MaterialTheme.typography.bodySmall)
+    } else if (input.includeLabels) {
+        Text(stringResource(R.string.archive_search_include_labels), style = MaterialTheme.typography.bodySmall)
+    }
 }

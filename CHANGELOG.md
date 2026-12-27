@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M150. В поиске по расшифровкам можно дополнительно отбирать записи по пользовательским названиям и тегам. Для восстановления копии с запросом, в котором включён этот фильтр, нужна M150 или новее.
+- M150. Transcript search can also filter recordings by custom titles and tags. Restoring a backup with a saved search using this option requires M150 or later.
+
 - M149. Поиск по расшифровкам можно ограничить одним днём или периодом, в том числе без начальной или конечной даты. Для восстановления копии с сохранённым периодом нужна M149 или новее.
 - M149. Filter transcript searches by a single day or an inclusive date range with an optional start or end. Restoring a backup with a saved date range requires M149 or later.
 

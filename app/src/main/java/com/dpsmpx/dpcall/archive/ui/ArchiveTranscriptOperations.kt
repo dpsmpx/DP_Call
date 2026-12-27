@@ -85,8 +85,7 @@ internal fun ArchiveActivity.loadTranscript(record: ArchiveRecording) {
             val text=result.first
             if (stamp == generation && active.isAuthorized()) {
                 searchMode = false
-                hits = emptyList()
-                searched = false
+                searchReport = null
                 selectedTranscript = record to text
                 speakerAvailable=result.second
             }
@@ -112,7 +111,7 @@ internal fun ArchiveActivity.correctTranscript(record:ArchiveRecording,index:Int
                 clearQuestion()
                 conversationNotes=null
                 suggestionBatch=null;suggestionRecord=null;taskProposal=null
-                hits=emptyList();searched=false
+                searchReport = null
             }
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(stamp==generation)status=R.string.archive_io_error}
@@ -151,8 +150,8 @@ internal fun ArchiveActivity.clearTranscriptNavigation(){
     invalidateSearchResults()
 }
 internal fun ArchiveActivity.invalidateSearchResults(){
-    hits=emptyList();searched=false;searchPosition=ArchiveSearchPosition()
-    searchMetadataFailures=0;searchTranscriptFailures=0
+    searchReport = null;searchPosition=ArchiveSearchPosition()
+    if (status == R.string.archive_search_labels_error) status = null
 }
 internal fun ArchiveActivity.updateSearchInput(input:ArchiveSearchInput){
     if(busy||input==searchInput)return
@@ -192,7 +191,7 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
                     suggestionBatch=null;suggestionRecord=null;taskProposal=null
                     searchPosition=position
                     searchReturn=true;transcriptAnchor=source.first.third
-                    searchMode=false;hits=emptyList();searched=false
+                    searchMode=false;searchReport = null
                     selectedTranscript=source.first.first to source.first.second
                     speakerAvailable=source.second
                 }
@@ -217,16 +216,16 @@ internal fun ArchiveActivity.searchTranscripts(input: ArchiveSearchInput,
         val worker = currentCoroutineContext().job
         try {
             val result = withContext(Dispatchers.IO) {
-                val ids = if (input.fileQuery.isBlank()) null else
-                    ArchiveCatalog.filter(active.inspectCatalog().records, input.fileQuery).map { it.id }.toSet()
-                active.searchAvailableTranscripts(input.query, input.filter(ids),
-                    cancelled = { !worker.isActive || !callsPermitArchive() })
+                active.searchAvailableTranscripts(input) { !worker.isActive || !callsPermitArchive() }
             }
             if (stamp == generation && resumed && searchMode && searchInput==input && active.isAuthorized()&&callsPermitArchive()) {
-                hits = result.hits; searchMetadataFailures=result.metadataFailures; searchTranscriptFailures=result.transcriptFailures
-                searchPosition=restore.clamped(hits.size);searched = true
+                searchReport = result
+                searchPosition = restore.clamped(result.hits.size)
             }
         } catch (e: CancellationException) { throw e }
+        catch (_: SearchLabelsUnavailableException) {
+            if (stamp == generation && resumed) status = R.string.archive_search_labels_error
+        }
         catch (_: Exception) { if (stamp == generation&&resumed) status = R.string.archive_io_error }
         finally { if (stamp == generation){busy = false;archiveNavigationRunning=false} }
     }

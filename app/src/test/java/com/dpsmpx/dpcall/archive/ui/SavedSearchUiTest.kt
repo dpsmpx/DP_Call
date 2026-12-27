@@ -241,6 +241,99 @@ class SavedSearchUiTest {
         compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
     }
 
+    @Test fun labelFilterIsOptInAndResultMetadataIsClearedWithTheSearch() {
+        val request = form.copy(fileQuery = "север")
+        val active = prepare(request)
+        val record = active.list().single()
+        val draft = RecordingLabelDraft("Северный договор", listOf("Работа", "Срочно"))
+        active.updateRecordingLabel(record, null, draft)
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertTrue(compose.activity.hits.isEmpty()) }
+        tap(R.string.archive_search_include_labels)
+        compose.onNodeWithText(label(R.string.archive_search_include_labels)).assertIsSelected()
+        compose.runOnIdle {
+            assertFalse(compose.activity.searched)
+            assertEquals(request.copy(includeLabels = true), compose.activity.searchInput)
+        }
+        tap(R.string.archive_find)
+        assertHighlights("Срок оплаты завтра", "Срок", "оплаты")
+        for (value in listOf(draft.title, record.displayName, "Работа · Срочно")) {
+            compose.onNodeWithText(value).performScrollTo().assertIsDisplayed()
+        }
+        tap(R.string.archive_search_include_labels)
+        compose.runOnIdle { assertNull(compose.activity.searchReport) }
+        compose.onNodeWithText(draft.title).assertDoesNotExist()
+        tap(R.string.archive_search_include_labels)
+        tap(R.string.archive_find)
+        compose.runOnIdle {
+            assertEquals(draft, compose.activity.searchReport?.labels?.get(record.id)?.draft)
+            compose.activity.lock()
+        }
+        compose.onNodeWithText(draft.title).assertDoesNotExist()
+        compose.onNodeWithText("Работа · Срочно").assertDoesNotExist()
+        compose.runOnIdle {
+            assertNull(compose.activity.searchReport)
+            assertEquals(ArchiveSearchInput(), compose.activity.searchInput)
+        }
+    }
+
+    @Test fun applyingSavedTagSearchIsExplicitAndReturningFromSourceReloadsCurrentTags() {
+        val request = form.copy(fileQuery = "работа")
+        val active = prepare(request)
+        val record = active.list().single()
+        val original = active.updateRecordingLabel(record, null, RecordingLabelDraft("", listOf("Работа")))
+        tap(R.string.archive_search_include_labels)
+        open()
+        val summary = compose.activity.getString(R.string.saved_search_metadata, request.fileQuery)
+        compose.onNode(hasText(summary) and hasAnyAncestor(isDialog())).assertExists()
+        click(R.string.saved_search_add)
+        idle()
+        val saved = request.copy(includeLabels = true)
+        assertEquals(saved, active.savedSearches().single().input)
+        inDialog(R.string.close).performClick()
+        tap(R.string.archive_search_include_labels)
+        open()
+        click(R.string.saved_search_apply)
+        idle()
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertFalse(compose.activity.searched)
+        }
+        tap(R.string.archive_find)
+        assertHighlights("Срок оплаты завтра", "Срок", "оплаты")
+        compose.onNodeWithText(label(R.string.home_search_open_source), substring = true)
+            .performScrollTo().performClick()
+        idle()
+        compose.runOnIdle { assertNull(compose.activity.searchReport) }
+        active.updateRecordingLabel(record, original, RecordingLabelDraft("Личное", emptyList()))
+        tap(R.string.home_search_back)
+        compose.runOnIdle {
+            assertEquals(saved, compose.activity.searchInput)
+            assertTrue(compose.activity.searched)
+            assertTrue(compose.activity.hits.isEmpty())
+            assertTrue(requireNotNull(compose.activity.searchReport).labels.isEmpty())
+        }
+    }
+
+    @Test fun unreadableLabelsGiveAnExplicitErrorAndFilenameOnlySearchStillWorks() {
+        val active = prepare(form.copy(includeLabels = true))
+        val record = active.list().single()
+        active.updateRecordingLabel(record, null, RecordingLabelDraft("Оплата", emptyList()))
+        tap(R.string.archive_find)
+        compose.runOnIdle { assertEquals(1, compose.activity.hits.size) }
+        Files.write(folder.root.toPath().resolve("recording-labels.enc"), byteArrayOf(1))
+        tap(R.string.archive_find)
+        compose.onNodeWithText(label(R.string.archive_search_labels_error)).assertExists()
+        compose.runOnIdle { assertNull(compose.activity.searchReport) }
+        tap(R.string.archive_search_include_labels)
+        compose.onNodeWithText(label(R.string.archive_search_labels_error)).assertDoesNotExist()
+        tap(R.string.archive_find)
+        compose.runOnIdle {
+            assertEquals(record.id, compose.activity.hits.single().recordingId)
+            assertTrue(requireNotNull(compose.activity.searchReport).labels.isEmpty())
+        }
+    }
+
     private fun openDates() {
         compose.onNodeWithText(compose.activity.getString(R.string.archive_dates_filter, ""),
             substring = true).performScrollTo().performClick()

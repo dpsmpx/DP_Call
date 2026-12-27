@@ -221,11 +221,11 @@ class ArchiveActivity : ComponentActivity() {
     internal var searchReturn by mutableStateOf(false)
     internal var transcriptAnchor by mutableStateOf<Int?>(null)
     internal var archiveNavigationRunning=false
-    internal var hits by mutableStateOf(emptyList<TranscriptHit>())
-    internal var searched by mutableStateOf(false)
+    // Keep hits, verified labels and coverage together, and discard them together on lock.
+    internal var searchReport by mutableStateOf<TranscriptSearchReport?>(null)
+    internal val hits get() = searchReport?.hits.orEmpty()
+    internal val searched get() = searchReport != null
     internal var catalogFailures by mutableIntStateOf(0)
-    internal var searchTranscriptFailures by mutableIntStateOf(0)
-    internal var searchMetadataFailures by mutableIntStateOf(0)
     internal var transcribing by mutableStateOf(false)
     internal var asrSegments by mutableIntStateOf(0)
     internal var signalQuality by mutableStateOf<Pair<UUID,PcmSignalQuality>?>(null)
@@ -483,8 +483,6 @@ class ArchiveActivity : ComponentActivity() {
         archiveNavigationRunning=false
         rows = emptyList()
         catalogFailures=0
-        searchTranscriptFailures=0
-        searchMetadataFailures=0
         showPendingRecordings = false
         pendingRecordingIds = emptyList()
         interruptedRecordings = 0

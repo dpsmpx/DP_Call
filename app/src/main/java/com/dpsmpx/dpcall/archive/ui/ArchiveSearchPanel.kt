@@ -26,12 +26,12 @@ internal fun transcriptSortLabel(sort: TranscriptSort) = stringResource(when (so
 @Composable
 internal fun ArchiveSearchPanel(
     modifier: Modifier,
-    rows: List<ArchiveRecording>, hits: List<TranscriptHit>, busy: Boolean, searched: Boolean,
-    searchMetadataFailures: Int, searchTranscriptFailures: Int,
+    rows: List<ArchiveRecording>, report: TranscriptSearchReport?, busy: Boolean,
     input:ArchiveSearchInput,position:ArchiveSearchPosition,onInput:(ArchiveSearchInput)->Unit,
     onSearch: (ArchiveSearchInput) -> Unit,onCancel:()->Unit,
     onOpen:(TranscriptHit,ArchiveSearchPosition)->Unit
 ) {
+    val hits = report?.hits.orEmpty()
     val textQuery=input.query
     val fileQuery=input.fileQuery
     val phraseOnly=input.phraseOnly
@@ -42,7 +42,13 @@ internal fun ArchiveSearchPanel(
     OutlinedTextField(textQuery,{ onInput(input.copy(query=it.take(512))) },Modifier.fillMaxWidth(),
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
     OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
-        singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_search_file_filter)) })
+        singleLine = true, enabled = !busy, label = {
+            Text(stringResource(if (input.includeLabels) R.string.archive_search_metadata_filter
+                else R.string.archive_search_filename))
+        })
+    FilterChip(selected = input.includeLabels, enabled = !busy,
+        onClick = { onInput(input.copy(includeLabels = !input.includeLabels)) },
+        label = { Text(stringResource(R.string.archive_search_include_labels)) })
     FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false, fuzzyEdits=0)) },
         label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
     FilterChip(selected = input.wordPrefixes, enabled = !busy,
@@ -79,10 +85,16 @@ internal fun ArchiveSearchPanel(
         Text(stringResource(R.string.archive_find))
     }
     if(busy)TextButton(onClick=onCancel){Text(stringResource(R.string.cancel))}
-    if(searched)Text(stringResource(R.string.home_search_result_count,hits.size),style=MaterialTheme.typography.bodySmall)
-    if(searched&&(searchMetadataFailures>0||searchTranscriptFailures>0))Text(stringResource(R.string.archive_search_partial,searchMetadataFailures,searchTranscriptFailures),color=MaterialTheme.colorScheme.error)
-    if (searched && hits.isEmpty()) Text(stringResource(R.string.archive_no_hits))
-    if (hits.isEmpty()) return
+    if (report == null) return
+    Text(stringResource(R.string.home_search_result_count, hits.size), style = MaterialTheme.typography.bodySmall)
+    if (report.metadataFailures > 0 || report.transcriptFailures > 0) {
+        Text(stringResource(R.string.archive_search_partial, report.metadataFailures, report.transcriptFailures),
+            color = MaterialTheme.colorScheme.error)
+    }
+    if (hits.isEmpty()) {
+        Text(stringResource(R.string.archive_no_hits))
+        return
+    }
     val byId = remember(rows,hits) { ArchiveCatalog.recordsForHits(rows,hits) }
     val highlights = remember(input) { TranscriptHighlights(input) }
     // A saved pixel offset can exceed the loading placeholder and skip the anchored row.
@@ -96,7 +108,13 @@ internal fun ArchiveSearchPanel(
             val record = byId[hit.recordingId]
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
-                    Text(record?.displayName.orEmpty(),style = MaterialTheme.typography.titleSmall)
+                    val draft = report.labels[hit.recordingId]?.takeIf { it.audioHash == record?.sha256 }?.draft
+                    val title = draft?.title?.takeIf { it.isNotBlank() }
+                    Text(title ?: record?.displayName.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    if (title != null) Text(record?.displayName.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    if (draft != null && draft.tags.isNotEmpty()) {
+                        Text(draft.tags.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (record != null && showDate) {
                         val label = if (record.sourceModifiedAtMs != null) R.string.archive_search_modified
                             else R.string.archive_search_imported

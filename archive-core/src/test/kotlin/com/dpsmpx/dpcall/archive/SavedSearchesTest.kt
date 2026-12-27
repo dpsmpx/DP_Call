@@ -245,11 +245,32 @@ class SavedSearchesTest {
         }
     }
 
+    @Test fun labelFilterIsExplicitVersionedAndPreservesLegacyQueries() {
+        fun encode(rows: List<SavedSearch>) = ByteArrayOutputStream().also {
+            SavedSearchCodec.write(rows, it) {}
+        }.toByteArray()
+        val previous = form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29)),
+            sort = TranscriptSort.OLDEST)
+        val old = listOf(SavedSearch(UUID.randomUUID(), previous))
+        val both = SavedSearches.update(old, previous.copy(includeLabels = true), null) {}
+        val encoded = encode(both)
+        assertEquals(6, ByteBuffer.wrap(encoded).int)
+        assertEquals(both, SavedSearchCodec.read(ByteArrayInputStream(encoded)) {})
+        assertEquals(5, ByteBuffer.wrap(encode(old)).int)
+        assertArrayEquals(encode(old), encode(SavedSearches.update(both, null, both.first()) {}))
+        val single = encode(both.take(1))
+        for (invalid in listOf(single.clone().apply { this[lastIndex] = 2 },
+                single.clone().apply { this[lastIndex] = 0 }, single.clone().apply { this[3] = 5 },
+                single.copyOf(single.size - 1))) {
+            assertThrows(Exception::class.java) { SavedSearchCodec.read(ByteArrayInputStream(invalid)) {} }
+        }
+    }
+
     @Test fun backupRoundTripWithAndWithoutSearches() {
         val active = archive()
         for (input in listOf(null, form, form.copy(phraseOnly = false, wordPrefixes = true),
             form.copy(phraseOnly = false, fuzzyEdits = 2), form.copy(sort = TranscriptSort.OLDEST),
-            form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29))))) {
+            form.copy(dateRange = TranscriptDateRange(LocalDate.of(2024, 2, 29))), form.copy(includeLabels = true))) {
             val rows = if (input == null) emptyList() else active.saveSearch(input)
             val password = "backup-fixture-password".toCharArray()
             val bytes = ByteArrayOutputStream().also { active.exportBackup(it, password) }.toByteArray()

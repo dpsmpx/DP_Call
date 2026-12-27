@@ -61,6 +61,7 @@ internal object SavedSearchCodec {
     private const val WITH_FUZZY = 3
     private const val WITH_SORT = 4
     private const val WITH_DATES = 5
+    private const val WITH_LABELS = 6
     // Outside the supported four-digit calendar years.
     private const val NO_DATE = Int.MIN_VALUE
 
@@ -70,6 +71,7 @@ internal object SavedSearchCodec {
     }
 
     private fun versionFor(rows: List<SavedSearch>) = when {
+        rows.any { it.input.includeLabels } -> WITH_LABELS
         rows.any { it.input.dateRange.active } -> WITH_DATES
         rows.any { it.input.sort != TranscriptSort.RELEVANCE } -> WITH_SORT
         rows.any { it.input.fuzzyEdits > 0 } -> WITH_FUZZY
@@ -102,6 +104,7 @@ internal object SavedSearchCodec {
                 out.writeInt(input.dateRange.from?.toEpochDay()?.toInt() ?: NO_DATE)
                 out.writeInt(input.dateRange.through?.toEpochDay()?.toInt() ?: NO_DATE)
             }
+            if (version >= WITH_LABELS) out.writeBoolean(input.includeLabels)
         }
         out.flush()
         guard()
@@ -111,7 +114,7 @@ internal object SavedSearchCodec {
         guard()
         val data = DataInputStream(input)
         val version = data.readInt()
-        require(version in ORIGINAL..WITH_DATES)
+        require(version in ORIGINAL..WITH_LABELS)
         val count = data.readInt()
         require(count in 0..SavedSearches.MAX_ENTRIES)
         val rows = List(count) {
@@ -129,8 +132,14 @@ internal object SavedSearchCodec {
             } else TranscriptSort.RELEVANCE
             val dates = if (version >= WITH_DATES) TranscriptDateRange(readDate(data), readDate(data))
                 else TranscriptDateRange()
+            val includeLabels = version >= WITH_LABELS && when (data.readUnsignedByte()) {
+                0 -> false
+                1 -> true
+                else -> throw IllegalArgumentException("Invalid label filter")
+            }
             SavedSearch(id, ArchiveSearchInput(query, mode == 1, file, speaker,
-                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort, dateRange = dates))
+                wordPrefixes = mode == 2, fuzzyEdits = (mode - 2).coerceAtLeast(0), sort = sort, dateRange = dates,
+                includeLabels = includeLabels))
         }
         require(version == versionFor(rows))
         require(data.read() == -1)

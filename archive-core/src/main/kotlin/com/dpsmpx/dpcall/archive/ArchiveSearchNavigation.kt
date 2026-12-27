@@ -8,7 +8,8 @@ data class ArchiveSearchInput(
     val query: String = "", val phraseOnly: Boolean = false, val fileQuery: String = "",
     val speaker: Int = 0, val wordPrefixes: Boolean = false, val fuzzyEdits: Int = 0,
     val sort: TranscriptSort = TranscriptSort.RELEVANCE,
-    val dateRange: TranscriptDateRange = TranscriptDateRange()
+    val dateRange: TranscriptDateRange = TranscriptDateRange(),
+    val includeLabels: Boolean = false
 ) {
     init {
         require(query.length <= 512 && fileQuery.length <= 256 && speaker in -1..SpeakerLabels.MAX_SPEAKERS)
