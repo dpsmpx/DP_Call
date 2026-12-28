@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>DP Call · Сравнение фильтров</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:760px;padding:4vh 18px;font:17px/1.5 system-ui,sans-serif;background:#f4f7f6;color:#122e33}
+header{display:flex;justify-content:space-between;color:#09635a;font-weight:650;font-size:15px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.13;letter-spacing:-.03em;margin:28px 0 12px}
+h2{font-size:16px;margin:20px 0 8px}
+p{margin:10px 0;color:#3b5557}
+section{padding:18px;border:1px solid #d5e0dc;border-radius:20px;background:white;margin-top:22px}
+section h2:first-child{margin-top:0}
+div{display:flex;gap:7px;flex-wrap:wrap}
+button{color:#14343a;font:inherit;font-weight:550;font-size:15px;background:#fff;border:1px solid #bacdc8;border-radius:12px;padding:10px 13px;min-height:46px;cursor:pointer}
+button:hover{border-color:#05675e}
+button:focus-visible{outline:3px solid #2778cf;outline-offset:2px}
+button[aria-pressed=true]{color:white;background:#09635a;border-color:#09635a}
+audio{display:block;width:100%;margin:12px 0}
+#now{font-weight:650;margin-top:22px}
+small{display:block;color:#465f61;font-size:14px}
+aside{border-left:4px solid #e8ab41;padding-left:14px;margin:22px 0}
+</style>
+<header><span>DP Call</span><span>Проверка звука · M155</span></header>
+<h1>Как меняется голос</h1>
+<p>«Не звони раньше семи. Номер комнаты двадцать пять».</p>
+<section>
+<h2 id="background">Фон</h2>
+<div id="scenes" role="group" aria-labelledby="background"></div>
+<h2 id="filter">Обработка</h2>
+<div id="engines" role="group" aria-labelledby="filter"></div>
+<p id="now" aria-live="polite"></p>
+<audio controls preload="auto" aria-label="Слушать пробу"></audio>
+<small>Начните воспроизведение и переключайте фильтры. Позиция сохранится. При смене фона фраза начнётся сначала.</small>
+</section>
+<aside id="hint"></aside>
+<small>Тест на Linux с синтетическим голосом. Громкость после обработки сохранена. Все примеры встроены в файл. Микрофон и интернет не нужны.</small>
+<script>
+const data=/*SAMPLES*/null;
+const player=document.querySelector('audio');
+const scenes={fan:'Гул',typing:'Шум со щелчками',quiet:'Тишина'};
+const labels=['Оригинал','WebRTC 16 кГц','WebRTC 48 кГц','RNNoise','WebRTC + RNNoise','GTCRN','DeepFilterNet3'];
+const hints={fan:'Сравните фон в паузах и под голосом. Хорошо ли слышно «не» в начале фразы?',
+typing:'Прислушайтесь к согласным и числу в конце. Не сливаются ли слова с короткими щелчками?',
+quiet:'Сравните оригинал и DeepFilterNet3 в районе 2-й секунды. В этой пробе фильтр резко снижает громкость на коротком участке.'};
+let scene='fan', index=0, revision=0;
+function select(nextScene,nextIndex){
+  const keepPlaying=!player.paused;
+  const time=scene===nextScene&&!player.ended?Math.max(0,player.currentTime-data[scene][index][1]/1000):0;
+  scene=nextScene; index=nextIndex;
+  const version=++revision;
+  for(const [id,value] of [['scenes',scene],['engines',String(index)]]){
+    for(const button of document.getElementById(id).children)button.setAttribute('aria-pressed',String(button.value===value));
+  }
+  document.getElementById('now').textContent=scenes[scene]+' · '+labels[index];
+  document.getElementById('hint').textContent=hints[scene];
+  const [src,lag]=data[scene][index];
+  player.src=src;
+  player.onloadedmetadata=()=>{
+    if(version!==revision)return;
+    if(time>0)player.currentTime=Math.min(time+lag/1000,player.duration);
+    if(keepPlaying)player.play().catch(()=>{});
+  };
+}
+for(const [id,items] of [['scenes',scenes],['engines',labels]]){
+  for(const [key,label] of Object.entries(items)){
+    const button=document.createElement('button');
+    button.value=key; button.textContent=label;
+    button.onclick=()=>id==='scenes'?select(key,index):select(scene,Number(key));
+    document.getElementById(id).append(button);
+  }
+}
+select(scene,index);
+</script>
+</html>
