@@ -59,8 +59,14 @@ val experimentalLlm = providers.gradleProperty("experimentalLlm").orNull == "tru
 // omits Telecom, so its worker cannot become a phone app.
 val systemDialer = !experimentalLlm
 val llmQaOutput = rootProject.layout.buildDirectory.dir("llm-qa").get().asFile
+val rnnoiseOutput = rootProject.layout.buildDirectory.dir("rnnoise").get().asFile
 val verifyLocalRuntime = tasks.register("verifyLocalRuntime") {
     doLast {
+        for (abi in listOf("arm64-v8a", "armeabi-v7a")) {
+            val filter = rnnoiseOutput.resolve("jniLibs/$abi/libdpcall_rnnoise.so")
+            require(filter.length() in 1L..500000L) { "Run scripts/build-rnnoise.sh before packaging the APK" }
+        }
+        require(rnnoiseOutput.resolve("assets/rnnoise-LICENSE.txt").length() > 0)
         val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")
         val notices = llmQaOutput.resolve("assets")
         require(library.isFile) { "Run scripts/build-local-llm-android.sh before packaging the APK (see README)" }
@@ -165,6 +171,8 @@ android {
     }
     sourceSets.getByName("main") {
         java.srcDir(rootProject.file("llm-runtime/src/main/java"))
+        jniLibs.srcDir(rnnoiseOutput.resolve("jniLibs"))
+        assets.srcDir(rnnoiseOutput.resolve("assets"))
         jniLibs.srcDir(llmQaOutput.resolve("jniLibs"))
         assets.srcDir(llmQaOutput.resolve("assets"))
     }
@@ -382,6 +390,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
                 appendLine("io.getstream:stream-webrtc-android:1.3.10 — Apache-2.0 wrapper; upstream WebRTC BSD-3-Clause and bundled third-party notices")
                 appendLine("carrier/mobile-tor.aar — see carrier-licenses.txt for actual Go dependency notices")
                 appendLine("info.guardianproject:tor-android:"+TOR_ANDROID_VERSION+" — Tor BSD-3-Clause; see native notices")
+                appendLine("RNNoise 0.2 + 372f7b4 — BSD-3-Clause, see rnnoise-LICENSE.txt. No weights bundled.")
                 appendLine("llama.cpp / ggml — MIT; pinned local CPU backend, see llama-LICENSE.txt")
             })
             about.resolve("coverage.tsv").bufferedWriter().use{out->

@@ -18,7 +18,7 @@ internal object ModelDownload {
     private val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS).build()
-    enum class Source { RUSSIAN, SPEAKER, Q4, Q8 }
+    enum class Source { RUSSIAN, SPEAKER, Q4, Q8, RNNOISE }
     internal fun trusted(url: HttpUrl, source: Source): Boolean {
         if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()) return false
         return when(source) {
@@ -26,12 +26,14 @@ internal object ModelDownload {
                 url.host == "cas-bridge.xethub.hf.co"
             Source.Q4, Source.Q8 -> url.host == "huggingface.co" || url.host == "cas-bridge.xethub.hf.co" ||
                 url.host.endsWith(".cdn.hf.co")
+            Source.RNNOISE -> url == initial(Source.RNNOISE)
             Source.SPEAKER -> url.host == "alphacephei.com"
         }
     }
     fun initial(source: Source) = (when (source) {
         Source.RUSSIAN -> VoskModelRepository.MODEL_URL
         Source.SPEAKER -> SpeakerModelManifest.SOURCE
+        Source.RNNOISE -> com.dpsmpx.dpcall.webrtc.RnnoiseWeights.URL
         Source.Q4 -> LocalLanguageModel.Q4.source.replace("/blob/", "/resolve/")
         Source.Q8 -> LocalLanguageModel.Q8.source.replace("/blob/", "/resolve/")
     }).toHttpUrl()

@@ -22,13 +22,14 @@ class LicenseAuditTest(unittest.TestCase):
     def apk(self, change=None, remove=None):
         data = {a: (self.root / p).read_bytes() for a,p in mod.ORIGINALS.items()}
         data.update({
+            "assets/rnnoise-LICENSE.txt": "Xiph.Org Foundation\nOctasic Inc.\n",
             "assets/about/maven.txt": "Resolved runtime module graph — release\nx:y:1\n",
             "assets/about/binary-notices.txt": "Original notices\n",
             "assets/about/coverage.tsv": "kind\tcomponent\tstatus\nmaven\tx:y:1\tUNVERIFIED_POM\n",
             "assets/carrier-licenses.txt": "Resolved Android Go modules (arm/arm64 imported package graphs):\nMODULE github.com/tladesignz/IPtProxy.git v0.0.0\nUNVERIFIED — fixture\n",
         })
         for abi in ("arm64-v8a","armeabi-v7a"):
-            for lib in ("libgojni.so","libvosk.so","libjnidispatch.so","libtor.so"):
+            for lib in ("libgojni.so","libvosk.so","libjnidispatch.so","libtor.so","libdpcall_rnnoise.so"):
                 data[f"lib/{abi}/{lib}"] = b"fixture"
         data.update(change or {})
         if remove:
@@ -44,11 +45,20 @@ class LicenseAuditTest(unittest.TestCase):
         self.assertEqual(report["maven_modules"],1)
         self.assertEqual(report["pom_declared"],0)
         self.assertEqual(len(report["go_unverified"]),1)
-        self.assertEqual(len(report["native_libraries"]),8)
+        self.assertEqual(len(report["native_libraries"]),10)
     def test_tor_required_for_both_abis(self):
         for abi in ("arm64-v8a","armeabi-v7a"):
             with self.assertRaises(ValueError):
                 mod.audit(self.apk(remove=f"lib/{abi}/libtor.so"), self.root)
+    def test_rnnoise_required_for_both_abis(self):
+        for abi in ("arm64-v8a","armeabi-v7a"):
+            with self.assertRaises(ValueError):
+                mod.audit(self.apk(remove=f"lib/{abi}/libdpcall_rnnoise.so"), self.root)
+    def test_rnnoise_notice_required(self):
+        with self.assertRaises(KeyError):
+            mod.audit(self.apk(remove="assets/rnnoise-LICENSE.txt"), self.root)
+        with self.assertRaises(ValueError):
+            mod.audit(self.apk(change={"assets/rnnoise-LICENSE.txt":"Xiph.Org Foundation"}), self.root)
     def test_tor_wrapper_required(self):
         with self.assertRaises(KeyError):
             mod.audit(self.apk(remove="assets/about/tor-wrapper.txt"), self.root)

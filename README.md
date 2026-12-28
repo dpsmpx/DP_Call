@@ -130,6 +130,7 @@ ANDROID_NDK_HOME и GOPATH/bin в PATH (см. [carrier/UPSTREAM.md](carrier/UPST
 # Для llama.cpp нужны CMake 3.22+ и тот же NDK. Запустите после очистки build/.
 python3 scripts/prepare-llama-source.py .build/llama
 bash scripts/build-local-llm-android.sh .build/llama "$ANDROID_NDK_HOME"
+bash scripts/build-rnnoise.sh "$ANDROID_NDK_HOME"
 ./gradlew :app:assembleDebug
 ./gradlew :archive-core:test :app:testDebugUnitTest :app:lintDebug
 ```

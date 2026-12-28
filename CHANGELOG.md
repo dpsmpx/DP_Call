@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M156. В пробе голоса можно сравнить оригинал с локальным шумоподавлением RNNoise. Модель устанавливается по желанию с сайта Xiph или из файла. Настройки звонков сохраняются.
+- M156. Compare your original voice sample with local RNNoise suppression. Install the optional model from Xiph or a file. Call settings stay unchanged.
+
 - M154. В настройках можно записать четыре секунды своего голоса и сравнить оригинал с разными фильтрами до звонка. Проба хранится только в памяти.
 - M154. Record four seconds of your voice in Settings to compare the original with different filters before a call. The sample stays in memory only.
 

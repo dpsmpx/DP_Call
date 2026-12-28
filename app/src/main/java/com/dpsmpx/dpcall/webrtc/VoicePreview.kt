@@ -16,7 +16,7 @@ internal interface PreviewAudio {
 }
 
 internal enum class PreviewAction {
-    RECORD, ORIGINAL, MICROPHONE, INCOMING;
+    RECORD, ORIGINAL, MICROPHONE, INCOMING, RNNOISE;
 
     // WebRTC NS is part of the live capture path, not the standalone DSP.
     fun hasEffect(sound: CallSound): Boolean = when (this) {

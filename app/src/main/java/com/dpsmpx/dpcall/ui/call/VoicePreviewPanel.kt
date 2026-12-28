@@ -33,7 +33,8 @@ internal fun VoicePreviewPanel(sound: CallSound, generation: Int) {
 
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val session = remember(generation) { VoicePreviewSession(scope, AndroidPreviewAudio(context)) }
+    val model = remember(context) { RnnoiseWeights(context.noBackupFilesDir) }
+    val session = remember(generation) { VoicePreviewSession(scope, AndroidPreviewAudio(context), model) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mic = Manifest.permission.RECORD_AUDIO
     fun granted() = ContextCompat.checkSelfPermission(context, mic) == PackageManager.PERMISSION_GRANTED
@@ -58,17 +59,20 @@ internal fun VoicePreviewPanel(sound: CallSound, generation: Int) {
         onDispose { if (session.active != PreviewAction.RECORD) session.stop() }
     }
 
-    VoicePreviewControls(sound, session, allowed, denied) {
+    var installed by remember(generation) { mutableStateOf(false) }
+    VoicePreviewControls(sound, session, allowed, denied, installed) {
         if (lifecycle.currentState == Lifecycle.State.RESUMED && generation == CallManager.generation &&
             CallManager.uiState.value.state == CallState.IDLE && !ManagedCallUiBridge.occupiesCallSession()) {
             if (granted()) session.start(PreviewAction.RECORD, sound) else permission.launch(mic)
         }
     }
+    RnnoiseControls(model, session.active == null, generation) { installed = it }
 }
 
 @Composable
 internal fun VoicePreviewControls(
-    sound: CallSound, session: VoicePreviewSession, allowed: Boolean, denied: Boolean, record: () -> Unit
+    sound: CallSound, session: VoicePreviewSession, allowed: Boolean, denied: Boolean,
+    rnnoiseReady: Boolean = false, record: () -> Unit
 ) {
     Text(stringResource(R.string.preview_title), Modifier.padding(top = 12.dp),
         style = MaterialTheme.typography.titleMedium)
@@ -77,6 +81,7 @@ internal fun VoicePreviewControls(
     if (action != null) {
         Text(stringResource(when (action) {
             PreviewAction.RECORD -> R.string.preview_recording
+            PreviewAction.RNNOISE -> if (session.processing) R.string.rn_processing else R.string.preview_playing
             else -> R.string.preview_playing
         }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         OutlinedButton(onClick = session::stop, modifier = Modifier.fillMaxWidth()) {
@@ -85,6 +90,7 @@ internal fun VoicePreviewControls(
         return
     }
     if (!allowed && denied) Text(stringResource(R.string.error_mic_permission))
+    if (session.filterFailed) Text(stringResource(R.string.rn_filter_failed), color = MaterialTheme.colorScheme.error)
     if (session.failed) Text(stringResource(R.string.preview_failed), color = MaterialTheme.colorScheme.error)
     if (session.ready) {
         val mic = PreviewAction.MICROPHONE.hasEffect(sound)
@@ -100,7 +106,14 @@ internal fun VoicePreviewControls(
                 }
             }
         }
-        if (!mic && !incoming) Text(stringResource(R.string.preview_no_effect))
+        if (rnnoiseReady) {
+            FilledTonalButton(onClick = { session.start(PreviewAction.RNNOISE, sound) },
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.rn_listen)) }
+            session.previewMillis?.let {
+                Text(stringResource(R.string.rn_time, it), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (!mic && !incoming && !rnnoiseReady) Text(stringResource(R.string.preview_no_effect))
         TextButton(onClick = session::clear) { Text(stringResource(R.string.preview_clear)) }
     }
     OutlinedButton(onClick = record, modifier = Modifier.fillMaxWidth()) {

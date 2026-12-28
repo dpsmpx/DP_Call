@@ -31,6 +31,9 @@ def audit(path, root, build_type="release"):
         if not maven.startswith("Resolved runtime module graph — " + build_type + "\n"):
             raise ValueError("Wrong Maven build type")
         binary = text(z, "assets/about/binary-notices.txt")
+        rnnoise = text(z, "assets/rnnoise-LICENSE.txt")
+        if "Xiph.Org Foundation" not in rnnoise or "Octasic Inc." not in rnnoise:
+            raise ValueError("Incomplete RNNoise notices")
         go = text(z, "assets/carrier-licenses.txt")
         if "Resolved Android Go modules (arm/arm64 imported package graphs):" not in go:
             raise ValueError("Missing Android Go graph")
@@ -51,7 +54,7 @@ def audit(path, root, build_type="release"):
                 raise ValueError(f"Maven inventory mismatch: {name}")
         natives = sorted(n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so"))
         for abi in ("arm64-v8a", "armeabi-v7a"):
-            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so", "libtor.so"):
+            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so", "libtor.so", "libdpcall_rnnoise.so"):
                 if f"lib/{abi}/{name}" not in natives:
                     raise ValueError(f"Missing native library {abi}/{name}")
         native_review = [{"path": n, "status": "REVIEW_REQUIRED"} for n in natives]

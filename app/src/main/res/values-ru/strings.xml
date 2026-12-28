@@ -272,4 +272,20 @@
     <string name="preview_clear">Удалить пробу</string>
     <string name="preview_stop">Остановить</string>
     <string name="preview_failed">Звук недоступен или проба прервана. Попробуйте ещё раз вне звонка.</string>
+    <string name="about_rnnoise">RNNoise · BSD-3-Clause</string>
+    <string name="rn_title">RNNoise · проба голоса</string>
+    <string name="rn_help">Сравните нейросетевое шумоподавление с оригиналом на той же пробе. Обработка выполняется на телефоне и может занять несколько секунд. Звук в звонках не меняется.</string>
+    <string name="rn_download">Скачать RNNoise · 22,3 МБ</string>
+    <string name="rn_import">Импортировать rnnoise_data-0b50c45.tar.gz</string>
+    <string name="rn_delete">Удалить модель RNNoise</string>
+    <string name="rn_consent">DP Call загрузит 22,3 МБ напрямую с media.xiph.org. Сайт увидит ваш IP-адрес. Голосовая проба не отправляется. Оставьте экран открытым до завершения установки. Модель займёт 5,5 МБ.</string>
+    <string name="rn_installed">Модель установлена · 5,5 МБ. Для сравнения запишите пробу.</string>
+    <string name="rn_progress">Подготовка RNNoise · %1$d%%</string>
+    <string name="rn_checking">Проверяем и подготавливаем веса…</string>
+    <string name="rn_install_failed">Не удалось обновить RNNoise. Проверьте соединение, файл архива и свободное место.</string>
+    <string name="rn_filter_failed">RNNoise не смог обработать пробу. Попробуйте переустановить модель.</string>
+    <string name="rn_unsupported">Для пробы с RNNoise нужна библиотека ARM или ARM64. Остальные фильтры доступны.</string>
+    <string name="rn_listen">Слушать с RNNoise</string>
+    <string name="rn_processing">RNNoise обрабатывает пробу…</string>
+    <string name="rn_time">RNNoise проверил модель и обработал 4 секунды звука за %1$d мс. Время воспроизведения не учитывается.</string>
 </resources>

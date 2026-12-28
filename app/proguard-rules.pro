@@ -35,3 +35,6 @@
 
 # JNI symbol and isolated service identity are checked in the packaged APK.
 -keep class com.dpsmpx.dpcall.archive.platform.LocalInferenceService { *; }
+
+# JNI calls cancelled() while processing an in-memory sample.
+-keep class com.dpsmpx.dpcall.webrtc.RnnoisePreview { *; }

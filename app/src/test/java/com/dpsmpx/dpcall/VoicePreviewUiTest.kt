@@ -38,6 +38,7 @@ class VoicePreviewUiTest {
     @Test fun explicitCaptureThenSwitchDraftAndDeleteWithoutReRecording() {
         var sound by mutableStateOf(CallSound.LIGHT)
         var captures = 0
+        var installed by mutableStateOf(false)
         val audio = object : PreviewAudio {
             override suspend fun record(samples: ShortArray) {
                 captures++
@@ -50,7 +51,7 @@ class VoicePreviewUiTest {
                 val scope = rememberCoroutineScope()
                 val session = remember { VoicePreviewSession(scope, audio) }
                 androidx.compose.foundation.layout.Column {
-                    VoicePreviewControls(sound, session, allowed = true, denied = false) {
+                    VoicePreviewControls(sound, session, allowed = true, denied = false, rnnoiseReady = installed) {
                         session.start(PreviewAction.RECORD, sound)
                     }
                 }
@@ -61,7 +62,11 @@ class VoicePreviewUiTest {
         compose.onNodeWithText("Слушать оригинал").assertExists()
         compose.onNodeWithText("С фильтрами собеседника").assertExists()
         compose.onNodeWithText("С фильтрами микрофона").assertDoesNotExist()
-        compose.runOnIdle { sound = CallSound.STRONG }
+        compose.onNodeWithText("Слушать с RNNoise").assertDoesNotExist()
+        compose.runOnIdle { installed = true }
+        compose.onNodeWithText("Слушать с RNNoise").assertExists()
+        compose.runOnIdle { sound = CallSound.STRONG; installed = false }
+        compose.onNodeWithText("Слушать с RNNoise").assertDoesNotExist()
         compose.onNodeWithText("С фильтрами микрофона").assertExists()
         compose.onNodeWithText("Удалить пробу").performClick()
         compose.onNodeWithText("Слушать оригинал").assertDoesNotExist()

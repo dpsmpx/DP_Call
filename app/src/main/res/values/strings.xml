@@ -273,4 +273,20 @@
     <string name="preview_clear">Delete sample</string>
     <string name="preview_stop">Stop</string>
     <string name="preview_failed">Audio unavailable or interrupted. Try again outside a call.</string>
+    <string name="about_rnnoise">RNNoise · BSD-3-Clause</string>
+    <string name="rn_title">RNNoise · voice preview</string>
+    <string name="rn_help">Try local neural noise reduction on the same sample. This does not change call audio. Processing may take a few seconds.</string>
+    <string name="rn_download">Download RNNoise · 22.3 MB</string>
+    <string name="rn_import">Import rnnoise_data-0b50c45.tar.gz</string>
+    <string name="rn_delete">Delete RNNoise model</string>
+    <string name="rn_consent">DP Call will connect directly to media.xiph.org to download 22.3 MB. Xiph will see your IP address. No voice sample is sent. Keep this screen open. The installed model uses 5.5 MB.</string>
+    <string name="rn_installed">Model installed · 5.5 MB. Record a sample to compare.</string>
+    <string name="rn_progress">Preparing RNNoise · %1$d%%</string>
+    <string name="rn_checking">Verifying and preparing weights…</string>
+    <string name="rn_install_failed">Could not update RNNoise. Check the connection, archive and available storage.</string>
+    <string name="rn_filter_failed">RNNoise could not process this sample. Try reinstalling the model.</string>
+    <string name="rn_unsupported">Voice preview with RNNoise requires the ARM or ARM64 library. Other filters are still available.</string>
+    <string name="rn_listen">Listen with RNNoise</string>
+    <string name="rn_processing">RNNoise is processing the sample…</string>
+    <string name="rn_time">RNNoise took %1$d ms to check the model and process 4 seconds of audio. This excludes playback.</string>
 </resources>

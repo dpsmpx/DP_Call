@@ -135,6 +135,9 @@ jobs:
           fi
           bash scripts/build-local-llm-android.sh "$src" "$ndk"
 
+      - name: Build ARM RNNoise engines and host test library without embedded weights
+        run: bash scripts/build-rnnoise.sh "$ANDROID_HOME/ndk/29.0.14206865"
+
       # Explicit cache of the large instrumented SDK artifacts, saved before lint/tests.
       # Gradle still resolves the same pinned coordinates; never skip SDK verification or tests.
       - name: Restore Robolectric SDK artifacts
@@ -197,6 +200,9 @@ jobs:
           python3 scripts/verify-string-resources.py --res app/src/main/res
 
       - name: Unit tests and lint
+        env:
+          DPCALL_RNNOISE_ARCHIVE: ${{ github.workspace }}/.build/rnnoise/rn.tar.gz
+          DPCALL_RNNOISE_JNI: ${{ github.workspace }}/build/rnnoise/host.so
         run: bash scripts/gradle-with-retry.sh --no-daemon --max-workers=2 --continue :archive-core:test :app:testDebugUnitTest :app:lintDebug
 
       - name: Test summary
