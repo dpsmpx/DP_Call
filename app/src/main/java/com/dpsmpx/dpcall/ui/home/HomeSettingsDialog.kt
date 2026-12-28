@@ -288,7 +288,8 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
     )
 
     soundGeneration?.let { generation ->
-        com.dpsmpx.dpcall.ui.call.CallSoundEditor(settings.sound.current, onDismiss = { soundGeneration = null },
+        com.dpsmpx.dpcall.ui.call.CallSoundEditor(settings.sound.current,
+            previewGeneration = generation, onDismiss = { soundGeneration = null },
             onApply = { next, _ ->
                 CallManager.changeSound(next, generation, inCall = false).also { if (it) soundGeneration = null }
             })

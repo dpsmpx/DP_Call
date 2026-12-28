@@ -259,4 +259,18 @@
     <string name="sound_save">Save</string>
     <string name="sound_apply">Apply</string>
     <string name="sound_skip">Skip</string>
+    <string name="preview_title">Try your voice</string>
+    <string name="preview_help">Record a short phrase with a pause. The sample stays in memory until you leave. Compare the same phrase with the selected filters. WebRTC microphone noise suppression works only in a call.</string>
+    <string name="preview_permission">Allow microphone access</string>
+    <string name="preview_record">Record 4 seconds</string>
+    <string name="preview_again">Record again</string>
+    <string name="preview_recording">Recording… Speak now</string>
+    <string name="preview_playing">Playing sample…</string>
+    <string name="preview_original">Play original</string>
+    <string name="preview_microphone">Play with microphone filters</string>
+    <string name="preview_incoming">Play with incoming filters</string>
+    <string name="preview_no_effect">Select Enhanced or enable voice levelling for comparison.</string>
+    <string name="preview_clear">Delete sample</string>
+    <string name="preview_stop">Stop</string>
+    <string name="preview_failed">Audio unavailable or interrupted. Try again outside a call.</string>
 </resources>

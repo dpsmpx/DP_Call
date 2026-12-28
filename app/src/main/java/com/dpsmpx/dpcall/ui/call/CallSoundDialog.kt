@@ -50,6 +50,7 @@ internal fun SoundReviewPrompt() {
 @Composable
 internal fun CallSoundEditor(
     initial: CallSound, review: Boolean = false,
+    previewGeneration: Int? = null,
     onDismiss: () -> Unit, onApply: (CallSound, Int) -> Boolean
 ) {
     var code by rememberSaveable(initial.code) { mutableIntStateOf(initial.code) }
@@ -86,6 +87,7 @@ internal fun CallSoundEditor(
                     }
                 }
                 Text(stringResource(R.string.sound_explain), style = MaterialTheme.typography.bodySmall)
+                if (!review && previewGeneration != null) VoicePreviewPanel(draft, previewGeneration)
                 ChannelEditor(stringResource(R.string.microphone), draft.microphone) {
                     code = draft.copy(microphone = it).code
                 }

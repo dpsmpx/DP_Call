@@ -258,4 +258,18 @@
     <string name="sound_save">Сохранить</string>
     <string name="sound_apply">Применить</string>
     <string name="sound_skip">Пропустить</string>
+    <string name="preview_title">Проба голоса</string>
+    <string name="preview_help">Скажите короткую фразу с паузой. Проба останется в памяти до выхода. Сравните одну фразу с разными фильтрами. Шумоподавление микрофона WebRTC работает только в звонке.</string>
+    <string name="preview_permission">Разрешить доступ к микрофону</string>
+    <string name="preview_record">Записать 4 секунды</string>
+    <string name="preview_again">Записать заново</string>
+    <string name="preview_recording">Идёт запись… Говорите</string>
+    <string name="preview_playing">Идёт воспроизведение…</string>
+    <string name="preview_original">Слушать оригинал</string>
+    <string name="preview_microphone">С фильтрами микрофона</string>
+    <string name="preview_incoming">С фильтрами собеседника</string>
+    <string name="preview_no_effect">Для сравнения выберите усиленный режим или включите выравнивание громкости.</string>
+    <string name="preview_clear">Удалить пробу</string>
+    <string name="preview_stop">Остановить</string>
+    <string name="preview_failed">Звук недоступен или проба прервана. Попробуйте ещё раз вне звонка.</string>
 </resources>

@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- M154. В настройках можно записать четыре секунды своего голоса и сравнить оригинал с разными фильтрами до звонка. Проба хранится только в памяти.
+- M154. Record four seconds of your voice in Settings to compare the original with different filters before a call. The sample stays in memory only.
+
+- M153. Режимы звука для интернет-звонков, раздельные настройки микрофона и собеседника, необязательная оценка после первого разговора с новой настройкой.
+- M153. Internet call audio modes, separate microphone and incoming filters, and optional feedback after trying a new configuration.
+
 - M152. В настройках можно скачать Qwen3 Q4 или Q8, продолжить прерванную загрузку или установить модель из файла. В расшифровке модель помогает выбрать цитаты по вопросу. Анализ выполняется на телефоне с Android 11+ и ARM64.
 - M152. Download, resume or import Qwen3 Q4 or Q8 from Settings. Ask a question in a transcript to select original quotes on your device. Requires ARM64 and Android 11 or later.
 
