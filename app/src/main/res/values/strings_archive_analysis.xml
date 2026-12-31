@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="archive_models">Models</string>
-    <string name="archive_model_description">Russian speech recognition, 46.2 MB ZIP, Apache-2.0. Download manually, then import the exact ZIP. No audio is sent anywhere.</string>
+    <string name="archive_model_description">Russian speech recognition, 46.2 MB ZIP, Apache-2.0. Download in the app or import the ZIP. No audio is sent anywhere.</string>
     <string name="archive_model_installed">Model file verified</string>
     <string name="archive_model_missing">Model not installed or damaged</string>
     <string name="archive_model_error">Model operation failed. Check ZIP, space and checksum.</string>
@@ -17,7 +17,9 @@
     <string name="archive_asr_cancelled">Transcription cancelled; previous results kept.</string>
     <string name="archive_asr_error">Local recognition failed. Check model, audio format and available memory.</string>
     <string name="archive_model_direct_download">Download in app</string>
-    <string name="archive_model_direct_confirm">Download the public 46.2 MB model from huggingface.co? Only the model is downloaded; no recordings or transcripts are sent. The file is checked before installation.</string>
+    <string name="archive_model_direct_confirm">Download up to 46.2 MB from Hugging Face? The site and its delivery network will see your IP address. Audio and transcripts stay on your device. You can resume an interrupted download.</string>
+    <string name="model_speaker_confirm">Download the speaker model from alphacephei.com (up to 13.9 MB)? The site will see your IP address. Audio stays on your device. You can resume an interrupted download.</string>
+    <string name="model_bytes_progress">%1$s of %2$s</string>
     <string name="archive_model_partial">Saved download: %1$s</string>
     <string name="archive_model_resume">Resume download</string>
     <string name="archive_model_discard_partial">Discard partial download</string>
@@ -194,4 +196,11 @@
     <string name="llm_stale">The transcript changed. Ask again.</string>
     <string name="llm_failed">No valid response from the model. Try again or find quotes by keyword.</string>
     <string name="llm_selected">The model selected these transcript quotes. Check them against the recording.</string>
+    <string name="model_space_error">The remaining model data and storage reserve require %1$s. The app has %2$s available. Free up space and try again.</string>
+    <string name="model_http_error">The model server returned HTTP %1$d. Retry later or import the file.</string>
+    <string name="model_response_error">Unexpected download address or byte range. Retry or import the file.</string>
+    <string name="model_integrity_error">The model size or checksum did not match. Download again or select the original file.</string>
+    <string name="model_existing_error">The installed model is damaged. Remove it and download it again.</string>
+    <string name="model_tls_error">Could not establish a secure connection to the model server. Check your device clock and network.</string>
+    <string name="model_network_error">Download interrupted. Check your internet connection and try again. If data was saved, resume the download.</string>
 </resources>

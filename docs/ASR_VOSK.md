@@ -4,7 +4,7 @@
 - Alpha Cephei small Russian model vosk-model-small-ru-0.22, Apache-2.0, listed at https://alphacephei.com/vosk/models . Official archive URL https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip . The exact ZIP selected for MVP is the published mirror https://huggingface.co/localstack/vosk-models/blob/134b459/vosk-model-small-ru-0.22.zip (upstream model license from author; mirror repository's generic label is not a new model license). Pinned Git LFS pointer https://huggingface.co/localstack/vosk-models/raw/134b459/vosk-model-small-ru-0.22.zip supplies SHA256 961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4 and 46236750 bytes. Official ZIP was not independently downloaded/rehashed in this session. No model weight redistributed in repo or APK. Browser download and SAF import are explicit. Unsupported files fail size/hash check.
 - Model extraction: freshly verified ZIP, private scratch tree, exact root and required Vosk layout, traversal/duplicate/size/entry checks, reserve, cleanup; no untrusted model archive is passed to native runtime before hash validation.
 - Android media extractor + decoder to PCM16 mono; rational streaming linear resample to 16 kHz. Baseline resampler does not provide production-quality antialias filtering, timestamps follow decoded samples (not discontinuous container presentation timestamps). Vosk groups final recognized utterances with word-derived start/end. Speaker stays unknown; diarization not implemented. No cloud API. No decrypted audio files; audio/recognized text never passed to browser/model download.
-- Foreground manual processing only, cancellation/lock, previous transcript preserved if rerun fails before atomic commit. No live transcription, scheduler, multiple models, resume download, punctuation, or speaker identification yet. Physical QA: Redmi Note 13 HyperOS MP3 and 8k/16k/44.1k/48k audio, arm64/armv7, 16 KiB device, real Russian calls/WER and RTF, long recording memory, native lib failure, interrupted ASR. Unit tests for resampling, ZIP restrictions and result parser are synthetic, not a real inference benchmark.
+- Foreground manual processing only, cancellation/lock, previous transcript preserved if rerun fails before atomic commit. No live transcription, scheduler, multiple models, punctuation, or speaker identification yet. Physical QA: Redmi Note 13 HyperOS MP3 and 8k/16k/44.1k/48k audio, arm64/armv7, 16 KiB device, real Russian calls/WER and RTF, long recording memory, native lib failure, interrupted ASR. Unit tests for resampling, ZIP restrictions and result parser are synthetic, not a real inference benchmark.
 
 ## Навигация по тематическим частям
 
@@ -121,3 +121,18 @@
 ## M40 — exact readback and optional deep verification
 
 [Открыть раздел](ASR_VOSK_HISTORY_M30_M40.md#m40--exact-readback-and-optional-deep-verification)
+
+## M157. Проверка загрузки и докачки
+
+Обычные тесты работают без сети. Для проверки с оригинальными файлами укажите существующий временный каталог, в котором доступно не меньше 750 МБ. Установите зависимости сборки по README. При запуске тестов будет скачано около 1,2 ГБ с Hugging Face и его сети доставки, alphacephei.com и media.xiph.org.
+
+```bash
+mkdir -p "$PWD/.build/model-tests"
+DPCALL_LIVE_MODEL_DIR="$PWD/.build/model-tests" \
+./gradlew :app:testDebugUnitTest --rerun \
+  --tests '*LiveModelDownloadTest' --tests '*AsrDownloadUiTest'
+```
+
+Первый тест использует сетевой клиент приложения и LocalModelShelf. Для Vosk RU, Vosk Speaker, RNNoise, Qwen3 Q4 и Q8 он останавливает передачу после первого МиБ, заново открывает хранилище, проверяет смещение запроса и HTTP 206, докачивает файл и сверяет SHA-256. Временный каталог каждой модели удаляется после проверки. Второй тест использует экран «Модели» в Robolectric. Он проверяет сообщения об ошибках и сценарий скачивания русской модели с подтверждением, отменой и продолжением.
+
+На телефоне дополнительно проверьте сворачивание приложения при загрузке, повторный запуск после закрытия, переход с Wi-Fi на мобильную сеть, немедленную отмену и отказ в условиях дефицита места. Для проверки размера сохранённой части достаточно вернуться на экран нужной модели.

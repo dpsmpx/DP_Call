@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="archive_models">Модели</string>
-    <string name="archive_model_description">Распознавание русской речи, ZIP 46,2 МБ, Apache-2.0. Скачайте вручную, затем импортируйте ZIP. Аудио никуда не отправляется.</string>
+    <string name="archive_model_description">Распознавание русской речи, ZIP 46,2 МБ, Apache-2.0. Скачайте в приложении или импортируйте ZIP. Аудио никуда не отправляется.</string>
     <string name="archive_model_installed">Файл модели проверен</string>
     <string name="archive_model_missing">Модель не установлена или повреждена</string>
     <string name="archive_model_error">Ошибка операции с моделью. Проверьте ZIP, свободное место и контрольную сумму.</string>
@@ -17,7 +17,9 @@
     <string name="archive_asr_cancelled">Расшифровка отменена, прежние результаты сохранены.</string>
     <string name="archive_asr_error">Ошибка локального распознавания. Проверьте модель, формат записи и доступную память.</string>
     <string name="archive_model_direct_download">Скачать в приложении</string>
-    <string name="archive_model_direct_confirm">Скачать публичную модель 46,2 МБ с huggingface.co? Передаётся только запрос модели, записи и тексты не отправляются. Файл проверяется перед установкой.</string>
+    <string name="archive_model_direct_confirm">Скачать до 46,2 МБ с Hugging Face? Сайт и его сеть доставки увидят ваш IP-адрес. Записи и тексты остаются на устройстве. После прерывания можно продолжить загрузку.</string>
+    <string name="model_speaker_confirm">Скачать модель различения голосов с alphacephei.com (до 13,9 МБ)? Сайт увидит ваш IP-адрес. Записи остаются на устройстве. После прерывания можно продолжить загрузку.</string>
+    <string name="model_bytes_progress">%1$s из %2$s</string>
     <string name="archive_model_partial">Сохранено: %1$s</string>
     <string name="archive_model_resume">Продолжить загрузку</string>
     <string name="archive_model_discard_partial">Удалить незавершённую загрузку</string>
@@ -194,4 +196,11 @@
     <string name="llm_stale">Расшифровка изменилась. Задайте вопрос ещё раз.</string>
     <string name="llm_failed">Не удалось получить допустимый ответ модели. Попробуйте ещё раз или найдите цитаты по словам.</string>
     <string name="llm_selected">Модель выбрала эти цитаты из расшифровки. Проверьте их по записи.</string>
+    <string name="model_space_error">Для оставшейся части модели с запасом нужно %1$s. Доступно приложению %2$s. Освободите место и повторите попытку.</string>
+    <string name="model_http_error">Сервер модели ответил HTTP %1$d. Повторите попытку позже или импортируйте файл.</string>
+    <string name="model_response_error">Сервер вернул неожиданный адрес или диапазон данных. Повторите загрузку или импортируйте файл.</string>
+    <string name="model_integrity_error">Размер или контрольная сумма модели не совпали. Скачайте модель заново или выберите оригинальный файл.</string>
+    <string name="model_existing_error">Установленная модель повреждена. Удалите её и скачайте заново.</string>
+    <string name="model_tls_error">Не удалось установить защищённое соединение с сервером модели. Проверьте дату и время на устройстве и подключение к сети.</string>
+    <string name="model_network_error">Загрузка прервана. Проверьте подключение к интернету и повторите попытку. Если часть файла сохранилась, нажмите «Продолжить загрузку».</string>
 </resources>

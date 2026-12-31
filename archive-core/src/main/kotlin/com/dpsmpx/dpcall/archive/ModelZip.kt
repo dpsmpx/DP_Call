@@ -53,7 +53,7 @@ object ModelZip {
                             if (n.toLong() > maxBytes-total) throw IOException("Model unpack size limit")
                             out.write(buffer,0,n)
                             total += n
-                            if (Files.getFileStore(base).usableSpace < 16L*1024*1024) throw IOException("Model unpack storage reserve")
+                            if (base.toFile().usableSpace < 16L*1024*1024) throw IOException("Model unpack storage reserve")
                         }
                     }
                 }

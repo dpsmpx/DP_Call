@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.webrtc
 
+import com.dpsmpx.dpcall.archive.LocalModelShelf
+import com.dpsmpx.dpcall.archive.ModelTransport
+import com.dpsmpx.dpcall.archive.RnnoiseArchive
+import com.dpsmpx.dpcall.archive.ModelSpaceException
+import com.dpsmpx.dpcall.archive.ModelIntegrityException
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -20,6 +25,25 @@ internal class RnnoiseWeights(root: File) {
     private val archive = dir.resolve("download.part")
     private val staged = dir.resolve("weights.part")
 
+    // Retain a verified archive if conversion was interrupted. Import uses a separate
+    // file so that a bad document never destroys a resumable network download.
+    private val shelf get() = LocalModelShelf(dir.toPath(), RESERVE + SIZE)
+
+    fun pendingBytes(): Long = synchronized(lock) {
+        if (!dir.exists()) return@synchronized 0L
+        val current = shelf
+        maxOf(current.partialBytes(RnnoiseArchive), current.inspect(RnnoiseArchive).storedBytes)
+    }
+
+    fun discardDownload() = synchronized(lock) { shelf.remove(RnnoiseArchive) }
+
+    fun download(transport: ModelTransport, job: Job, progress: (Int) -> Unit) = synchronized(lock) {
+        job.ensureActive()
+        val file = shelf.download(RnnoiseArchive, transport, { !job.isActive }) { progress(it.toInt()) }
+        progress(ARCHIVE_SIZE)
+        prepare(file.toFile(), job)
+    }
+
     fun present(): Boolean = synchronized(lock) {
         clearParts()
         model.isFile
@@ -32,6 +56,7 @@ internal class RnnoiseWeights(root: File) {
 
     fun delete() = synchronized(lock) {
         clearParts()
+        discardDownload()
         check(!model.exists() || model.delete())
     }
 
@@ -47,6 +72,9 @@ internal class RnnoiseWeights(root: File) {
         check(dir.isDirectory || dir.mkdirs())
         clearParts()
         try {
+            val available = dir.usableSpace
+            val required = ARCHIVE_SIZE + RESERVE + SIZE
+            if (available < required) throw ModelSpaceException(required, available)
             val sha = MessageDigest.getInstance("SHA-256")
             var count = 0
             archive.outputStream().use { temp ->
@@ -62,13 +90,24 @@ internal class RnnoiseWeights(root: File) {
                     progress(count)
                 }
             }
-            require(count == ARCHIVE_SIZE && hex(sha.digest()) == ARCHIVE_HASH)
+            require(count == ARCHIVE_SIZE && hex(sha.digest()) == RnnoiseArchive.sha256)
+            prepare(archive, job)
+        } finally {
+            clearParts()
+        }
+    }
+
+    private fun prepare(file: File, job: Job) {
+        try {
             job.ensureActive()
-            val weights = unpack(archive, job)
-            check(digest(weights) == BLOB_HASH)
+            val available = dir.usableSpace
+            if (available < RESERVE + SIZE) throw ModelSpaceException(RESERVE + SIZE, available)
+            val weights = unpack(file, job)
+            if (digest(weights) != BLOB_HASH) throw ModelIntegrityException()
             staged.writeBytes(weights)
             job.ensureActive()
             Files.move(staged.toPath(), model.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            discardDownload()
             Unit
         } finally {
             clearParts()
@@ -77,9 +116,9 @@ internal class RnnoiseWeights(root: File) {
 
     companion object {
         const val URL = "https://media.xiph.org/rnnoise/models/rnnoise_data-0b50c45.tar.gz"
-        const val ARCHIVE_SIZE = 22_270_507
+        val ARCHIVE_SIZE = RnnoiseArchive.bytes.toInt()
         const val SIZE = 5_530_816
-        private const val ARCHIVE_HASH = "4ac81c5c0884ec4bd5907026aaae16209b7b76cd9d7f71af582094a2f98f4b43"
+        private const val RESERVE = 16L * 1024 * 1024
         // Little-endian output of upstream dump_weights_blob (50 arrays, including float weights).
         private const val BLOB_HASH = "35da861b090c25df53ba7f258b1ea55b1ea36d0c9063d9495bc145ada945c90e"
         private val lock = Any()

@@ -2,6 +2,9 @@
 package com.dpsmpx.dpcall.ui.call
 
 import android.net.Uri
+import android.text.format.Formatter
+import com.dpsmpx.dpcall.archive.ModelTransport
+import com.dpsmpx.dpcall.archive.ui.modelError
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -29,7 +32,8 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
     var supported by remember { mutableStateOf<Boolean?>(null) }
     var installed by remember { mutableStateOf(false) }
     var operation by remember { mutableStateOf<Job?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableLongStateOf(0L) }
     var confirm by remember { mutableStateOf(false) }
     var percent by remember { mutableIntStateOf(0) }
 
@@ -38,7 +42,17 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
         CallManager.uiState.value.state == CallState.IDLE && !ManagedCallUiBridge.occupiesCallSession()
 
     suspend fun refresh() {
-        installed = withContext(Dispatchers.IO) { store.present() }
+        try {
+            val state = withContext(Dispatchers.IO) { store.present() to store.pendingBytes() }
+            installed = state.first
+            pending = state.second
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            installed = false
+            pending = 0L
+            failure = context.modelError(e, R.string.rn_install_failed)
+        }
         ready(installed)
     }
     LaunchedEffect(store) {
@@ -60,39 +74,41 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
         }
     }
 
-    fun install(uri: Uri?) {
+    fun work(action: (Job) -> Unit) {
         if (!available() || operation != null || !idle || supported != true) return
         percent = 0
-        failed = false
+        failure = null
         operation = scope.launch {
             val job = currentCoroutineContext().job
-            val progress: (Int) -> Unit = { percent = (it * 100L / RnnoiseWeights.ARCHIVE_SIZE).toInt() }
             try {
                 withContext(Dispatchers.IO) {
                     job.ensureActive()
-                    if (uri != null) {
-                        require(uri.scheme == "content")
-                        checkNotNull(context.contentResolver.openInputStream(uri)).use {
-                            store.install(it, job, progress)
-                        }
-                    } else {
-                        ModelDownload.open(0, { !job.isActive }, ModelDownload.Source.RNNOISE).use {
-                            require(it.status == 200 && (it.contentLength == -1L ||
-                                it.contentLength == RnnoiseWeights.ARCHIVE_SIZE.toLong()))
-                            store.install(it.input, job, progress)
-                        }
-                    }
+                    action(job)
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                failed = true
+            } catch (e: Exception) {
+                failure = context.modelError(e, R.string.rn_install_failed)
             } finally {
                 withContext(NonCancellable) {
                     refresh()
                     operation = null
                 }
             }
+        }
+    }
+
+    fun install(uri: Uri?) = work { job ->
+        val progress: (Int) -> Unit = { percent = (it * 100L / RnnoiseWeights.ARCHIVE_SIZE).toInt() }
+        if (uri != null) {
+            require(uri.scheme == "content")
+            checkNotNull(context.contentResolver.openInputStream(uri)).use {
+                store.install(it, job, progress)
+            }
+        } else {
+            store.download(ModelTransport { offset ->
+                ModelDownload.open(offset, { !job.isActive }, ModelDownload.Source.RNNOISE)
+            }, job, progress)
         }
     }
 
@@ -106,7 +122,7 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
         return
     }
     Text(stringResource(R.string.rn_help), style = MaterialTheme.typography.bodySmall)
-    if (failed) Text(stringResource(R.string.rn_install_failed), color = MaterialTheme.colorScheme.error)
+    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     when {
         operation != null -> {
             Text(if (percent == 100) stringResource(R.string.rn_checking)
@@ -115,28 +131,20 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
         }
         installed -> {
             Text(stringResource(R.string.rn_installed))
-            TextButton(onClick = {
-                operation = scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { store.delete() }
-                        failed = false
-                        refresh()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        failed = true
-                    } finally {
-                        operation = null
-                    }
-                }
-            }) { Text(stringResource(R.string.rn_delete)) }
+            TextButton(onClick = { work { store.delete() } }) { Text(stringResource(R.string.rn_delete)) }
         }
         else -> {
+            if (pending > 0) {
+                Text(stringResource(R.string.archive_model_partial, Formatter.formatShortFileSize(context, pending)))
+                TextButton(onClick = { work { store.discardDownload() } }) {
+                    Text(stringResource(R.string.archive_model_discard_partial))
+                }
+            }
             OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.rn_download))
+                Text(stringResource(if (pending > 0) R.string.archive_model_resume else R.string.rn_download))
             }
             TextButton(onClick = {
-                runCatching { picker.launch(arrayOf("*/*")) }.onFailure { failed = true }
+                runCatching { picker.launch(arrayOf("*/*")) }.onFailure { failure = context.getString(R.string.rn_install_failed) }
             }) { Text(stringResource(R.string.rn_import)) }
         }
     }
@@ -145,7 +153,7 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
         title = { Text(stringResource(R.string.rn_title)) },
         text = { Text(stringResource(R.string.rn_consent)) },
         confirmButton = { TextButton(onClick = { confirm = false; install(null) }) {
-            Text(stringResource(R.string.llm_download))
+            Text(stringResource(if (pending > 0) R.string.archive_model_resume else R.string.llm_download))
         } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } }
     )

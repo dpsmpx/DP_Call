@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M157. Исправлена загрузка русской модели Vosk через сеть доставки Hugging Face. RNNoise можно докачать после прерывания. При нехватке места приложение показывает, сколько нужно и сколько доступно.
+- M157. Fixed Russian Vosk downloads through the Hugging Face CDN. Interrupted RNNoise downloads can now resume. Storage errors show required and available space.
+
 - M156. В пробе голоса можно сравнить оригинал с локальным шумоподавлением RNNoise. Модель устанавливается по желанию с сайта Xiph или из файла. Настройки звонков сохраняются.
 - M156. Compare your original voice sample with local RNNoise suppression. Install the optional model from Xiph or a file. Call settings stay unchanged.
 

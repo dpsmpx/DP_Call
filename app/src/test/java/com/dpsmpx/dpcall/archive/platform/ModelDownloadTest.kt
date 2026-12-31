@@ -17,8 +17,10 @@ class ModelDownloadTest {
     @Test fun russianRedirectAllowlistRemainsIsolated() {
         val s=ModelDownload.Source.RUSSIAN
         for(url in listOf("https://huggingface.co/model","https://cdn-lfs.huggingface.co/model",
+            "https://us.aws.cdn.hf.co/model",
             "https://cas-bridge.xethub.hf.co/model")) assertTrue(allowed(url,s))
         for(url in listOf("https://alphacephei.com/model","https://evilhuggingface.co/model",
+            "https://us.aws.cdn.hf.co.example.org/model","https://user@us.aws.cdn.hf.co/model",
             "https://huggingface.co.evil.example/model","http://huggingface.co/model")) assertFalse(allowed(url,s))
     }
     @Test fun pinnedQwenDownloadsAllowDeliveryNetworkButNoOtherHostsOrCredentials() {

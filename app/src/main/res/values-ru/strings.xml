@@ -278,7 +278,7 @@
     <string name="rn_download">Скачать RNNoise · 22,3 МБ</string>
     <string name="rn_import">Импортировать rnnoise_data-0b50c45.tar.gz</string>
     <string name="rn_delete">Удалить модель RNNoise</string>
-    <string name="rn_consent">DP Call загрузит 22,3 МБ напрямую с media.xiph.org. Сайт увидит ваш IP-адрес. Голосовая проба не отправляется. Оставьте экран открытым до завершения установки. Модель займёт 5,5 МБ.</string>
+    <string name="rn_consent">DP Call загрузит до 22,3 МБ напрямую с media.xiph.org. Сайт увидит ваш IP-адрес. Голосовая проба не отправляется. После прерывания можно продолжить загрузку. Модель займёт 5,5 МБ.</string>
     <string name="rn_installed">Модель установлена · 5,5 МБ. Для сравнения запишите пробу.</string>
     <string name="rn_progress">Подготовка RNNoise · %1$d%%</string>
     <string name="rn_checking">Проверяем и подготавливаем веса…</string>

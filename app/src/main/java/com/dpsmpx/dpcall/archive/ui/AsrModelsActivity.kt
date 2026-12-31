@@ -36,7 +36,7 @@ class AsrModelsActivity : ComponentActivity() {
     private var speakerPartial by mutableLongStateOf(0L)
     private var activeBytes by mutableLongStateOf(VoskModelRepository.SMALL_RU.bytes)
     private var progress by mutableLongStateOf(0L)
-    private var status by mutableStateOf<Int?>(null)
+    private var status by mutableStateOf<String?>(null)
     private var confirmRemove by mutableStateOf(false)
     private var confirmDownload by mutableStateOf(false)
     private var partial by mutableLongStateOf(0L)
@@ -67,7 +67,7 @@ class AsrModelsActivity : ComponentActivity() {
         job = lifecycleScope.launch {
             try { action() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = R.string.archive_model_error }
+            catch (e: Exception) { status = modelError(e, R.string.archive_model_error) }
             finally {
                 withContext(NonCancellable) {
                     runCatching { withContext(Dispatchers.IO) { Triple(repository.partialBytes(),repository.speakerPartialBytes(),repository.unpackedBytes()) } }
@@ -89,14 +89,14 @@ class AsrModelsActivity : ComponentActivity() {
                 { !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
         }
         installed = true
-        status = R.string.archive_model_installed
+        status = getString(R.string.archive_model_installed)
     }
     private fun installSpeaker(uri:Uri)=work {
         activeBytes=requireNotNull(speakerSpec).bytes
         val worker=currentCoroutineContext().job
         withContext(Dispatchers.IO){repository.installSpeaker({contentResolver.openInputStream(uri) ?: error("Model unavailable")},
             {!worker.isActive},{bytes->runOnUiThread{if(worker.isActive)progress=bytes}})}
-        speakerInstalled=true;status=R.string.archive_model_installed
+        speakerInstalled=true;status=getString(R.string.archive_model_installed)
     }
     private fun removeSpeaker()=work {withContext(Dispatchers.IO){repository.removeSpeaker()};speakerInstalled=false}
     private fun downloadSpeaker()=work {
@@ -104,7 +104,7 @@ class AsrModelsActivity : ComponentActivity() {
         val worker=currentCoroutineContext().job
         withContext(Dispatchers.IO){repository.downloadSpeaker(
             {!worker.isActive},{bytes->runOnUiThread{if(worker.isActive)progress=bytes}})}
-        speakerInstalled=true;status=R.string.archive_model_installed
+        speakerInstalled=true;status=getString(R.string.archive_model_installed)
     }
     private fun discardSpeaker()=work {withContext(Dispatchers.IO){repository.discardSpeakerPartial()};speakerPartial=0L}
     private fun download() = work {
@@ -113,7 +113,7 @@ class AsrModelsActivity : ComponentActivity() {
             repository.download({ !worker.isActive }, { bytes -> runOnUiThread { if (worker.isActive) progress = bytes } })
         }
         installed = true
-        status = R.string.archive_model_installed
+        status = getString(R.string.archive_model_installed)
     }
     private fun clearCache()=work{withContext(Dispatchers.IO){repository.clearUnpackedCache()}}
     private fun discard() = work { withContext(Dispatchers.IO) { repository.discardPartial() }; partial = 0L }
@@ -140,12 +140,15 @@ class AsrModelsActivity : ComponentActivity() {
                 Text(if (installed) stringResource(R.string.archive_model_installed) else stringResource(R.string.archive_model_missing))
                 if (busy) {
                     LinearProgressIndicator(progress = { (progress.toFloat()/activeBytes).coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+                    if (progress > 0) Text(stringResource(R.string.model_bytes_progress,
+                        android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,progress),
+                        android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,activeBytes)))
                     TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
                 }
-                status?.let { Text(stringResource(it)) }
+                status?.let { Text(it) }
                 OutlinedButton(enabled = !busy,onClick = {
                     try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
-                    catch (_: Exception) { status = R.string.archive_model_error }
+                    catch (e: Exception) { status = modelError(e, R.string.archive_model_error) }
                 }) { Text(stringResource(R.string.archive_model_download)) }
                 if (partial > 0 && !installed) {
                     Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,partial)))
@@ -160,7 +163,7 @@ class AsrModelsActivity : ComponentActivity() {
                 if (confirmDownload) AlertDialog(onDismissRequest = { confirmDownload = false },
                     title = { Text(stringResource(R.string.archive_model_direct_download)) },
                     text = { Text(stringResource(R.string.archive_model_direct_confirm)) },
-                    confirmButton = { TextButton(onClick = { confirmDownload = false; download() }) { Text(stringResource(R.string.archive_model_direct_download)) } },
+                    confirmButton = { TextButton(onClick = { confirmDownload = false; download() }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) } },
                     dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text(stringResource(R.string.close)) } })
                 Button(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
                 TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
@@ -172,7 +175,7 @@ class AsrModelsActivity : ComponentActivity() {
                 else {
                     Text(stringResource(R.string.archive_speaker_experimental_notice))
                     Text(stringResource(if(speakerInstalled) R.string.archive_model_installed else R.string.archive_model_missing))
-                    OutlinedButton(enabled=!busy,onClick={try {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(com.dpsmpx.dpcall.archive.SpeakerModelManifest.SOURCE)))} catch(_:Exception){status=R.string.archive_model_error}}){Text(stringResource(R.string.archive_model_download))}
+                    OutlinedButton(enabled=!busy,onClick={try {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(com.dpsmpx.dpcall.archive.SpeakerModelManifest.SOURCE)))} catch(_:Exception){status=getString(R.string.archive_model_error)}}){Text(stringResource(R.string.archive_model_download))}
                     if(speakerPartial>0 && !speakerInstalled) {
                         Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,speakerPartial)))
                         TextButton(enabled=!busy,onClick={confirmSpeakerDiscard=true}) { Text(stringResource(R.string.archive_model_discard_partial)) }
@@ -185,8 +188,8 @@ class AsrModelsActivity : ComponentActivity() {
                 }
                 if(confirmSpeakerDownload) AlertDialog(onDismissRequest={confirmSpeakerDownload=false},
                     title={Text("Vosk · vosk-model-spk-0.4")},
-                    text={Text(stringResource(R.string.archive_model_direct_confirm))},
-                    confirmButton={TextButton(onClick={confirmSpeakerDownload=false;downloadSpeaker()}){Text(stringResource(R.string.archive_model_direct_download))}},
+                    text={Text(stringResource(R.string.model_speaker_confirm))},
+                    confirmButton={TextButton(onClick={confirmSpeakerDownload=false;downloadSpeaker()}){Text(stringResource(if (speakerPartial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download))}},
                     dismissButton={TextButton(onClick={confirmSpeakerDownload=false}){Text(stringResource(R.string.close))}})
                 if(confirmSpeakerDiscard) AlertDialog(onDismissRequest={confirmSpeakerDiscard=false},
                     title={Text(stringResource(R.string.archive_model_discard_partial))},

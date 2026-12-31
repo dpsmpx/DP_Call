@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall
 
+import com.dpsmpx.dpcall.archive.ModelResponse
+import com.dpsmpx.dpcall.archive.ModelTransport
+import com.dpsmpx.dpcall.archive.ModelInterruptedException
 import com.dpsmpx.dpcall.archive.platform.ModelDownload
 import com.dpsmpx.dpcall.webrtc.*
 import com.dpsmpx.dpcall.ui.call.VoicePreviewSession
@@ -47,6 +50,23 @@ class RnnoiseTest {
         assertFalse(store.present())
     }
 
+    @Test fun interruptedDownloadSurvivesReopeningAndFailedImport() {
+        val store = RnnoiseWeights(temp.root)
+        val total = RnnoiseWeights.ARCHIVE_SIZE.toLong()
+        assertThrows(ModelInterruptedException::class.java) {
+            store.download(ModelTransport { ModelResponse(200, null, total, ByteArray(3000).inputStream()) }, Job()) {}
+        }
+        val reopened = RnnoiseWeights(temp.root)
+        assertFalse(reopened.present())
+        assertEquals(3000L, reopened.pendingBytes())
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.install(ByteArray(42).inputStream(), Job()) {}
+        }
+        assertEquals(3000L, reopened.pendingBytes())
+        reopened.discardDownload()
+        assertEquals(0L, reopened.pendingBytes())
+    }
+
     @Test fun missingModelNeverPlaysUnfilteredAudioAsProcessed() = runBlocking {
         var played = 0
         val audio = object : PreviewAudio {
@@ -79,6 +99,27 @@ class RnnoiseTest {
         File(checkNotNull(path)).inputStream().use { store.install(it, coroutineContext.job) { n -> copied = n } }
         assertEquals(RnnoiseWeights.ARCHIVE_SIZE, copied)
         assertEquals(RnnoiseWeights.SIZE, store.verified().size)
+        val expected = store.verified()
+        store.delete()
+        val file = File(checkNotNull(path))
+        val transfer = Job()
+        assertThrows(CancellationException::class.java) {
+            store.download(ModelTransport {
+                ModelResponse(200, null, file.length(), file.inputStream())
+            }, transfer) { if (it >= 65536) transfer.cancel() }
+        }
+        val saved = store.pendingBytes()
+        assertTrue(saved in 65536L until file.length())
+        val reopened = RnnoiseWeights(temp.root)
+        reopened.download(ModelTransport { offset ->
+            assertEquals(saved, offset)
+            val stream = file.inputStream()
+            assertEquals(offset, stream.skip(offset))
+            ModelResponse(206, "bytes $offset-${file.length()-1}/${file.length()}",
+                file.length() - offset, stream)
+        }, Job()) {}
+        assertEquals(0L, reopened.pendingBytes())
+        assertArrayEquals(expected, reopened.verified())
         val random = Random(156)
         val noise = ShortArray(PREVIEW_SAMPLES) { random.nextInt(-1200, 1201).toShort() }
         val first = noise.clone()

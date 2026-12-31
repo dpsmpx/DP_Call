@@ -2,7 +2,7 @@
 package com.dpsmpx.dpcall.archive.platform
 
 import java.io.FilterInputStream
-import java.io.IOException
+import com.dpsmpx.dpcall.archive.ModelResponseException
 import com.dpsmpx.dpcall.archive.ModelResponse
 import com.dpsmpx.dpcall.archive.LocalLanguageModel
 import java.util.concurrent.CancellationException
@@ -23,7 +23,7 @@ internal object ModelDownload {
         if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()) return false
         return when(source) {
             Source.RUSSIAN -> url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") ||
-                url.host == "cas-bridge.xethub.hf.co"
+                url.host == "cas-bridge.xethub.hf.co" || url.host.endsWith(".cdn.hf.co")
             Source.Q4, Source.Q8 -> url.host == "huggingface.co" || url.host == "cas-bridge.xethub.hf.co" ||
                 url.host.endsWith(".cdn.hf.co")
             Source.RNNOISE -> url == initial(Source.RNNOISE)
@@ -43,20 +43,20 @@ internal object ModelDownload {
         var url = initial(source)
         repeat(6) {
             if (cancelled()) throw CancellationException("Download cancelled")
-            if (!trusted(url,source)) throw IOException("Untrusted model redirect")
+            if (!trusted(url,source)) throw ModelResponseException()
             val request = Request.Builder().url(url).header("Accept-Encoding","identity")
             if (offset > 0) request.header("Range","bytes=" + offset + "-")
             val response = client.newCall(request.get().build()).execute()
             if (response.code in listOf(301,302,303,307,308)) {
                 val next = response.header("Location")?.let(url::resolve)
                 response.close()
-                url = next ?: throw IOException("Invalid model redirect")
+                url = next ?: throw ModelResponseException()
             } else {
                 val body = response.body
                 if (response.code !in listOf(200,206) || body == null ||
                     response.header("Content-Encoding")?.let { !it.equals("identity",true) } == true) {
                     response.close()
-                    throw IOException("Unexpected model response")
+                    throw ModelResponseException(response.code)
                 }
                 val stream = object : FilterInputStream(body.byteStream()) {
                     private fun guard() { if (cancelled()) throw CancellationException("Download cancelled") }
@@ -67,6 +67,6 @@ internal object ModelDownload {
                 return ModelResponse(response.code,response.header("Content-Range"),body.contentLength(),stream)
             }
         }
-        throw IOException("Too many model redirects")
+        throw ModelResponseException()
     }
 }

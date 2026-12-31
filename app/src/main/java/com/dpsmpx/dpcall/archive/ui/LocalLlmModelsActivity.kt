@@ -36,7 +36,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
     private var downloadChoice by mutableStateOf<LocalLanguageModel?>(null)
     private var active by mutableStateOf<LocalLanguageModel?>(null)
     private var copied by mutableLongStateOf(0L)
-    private var failure by mutableStateOf(false)
+    private var failure by mutableStateOf<String?>(null)
     private var confirm by mutableStateOf<LocalLanguageModel?>(null)
     private val q4Picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         picking=false;if(uri!=null&&!busy)install(LocalLanguageModel.Q4,uri)
@@ -55,17 +55,17 @@ class LocalLlmModelsActivity:ComponentActivity(){
     private fun work(model:LocalLanguageModel?=null,
         action:(Job)->Map<LocalLanguageModel,ModelFileInfo>){
         if(busy)return
-        busy=true;failure=false;active=model;copied=0
+        busy=true;failure=null;active=model;copied=0
         operation=lifecycleScope.launch{
             val worker=currentCoroutineContext().job
             try{
                 states=withContext(Dispatchers.IO){action(worker)}
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){failure=true}
+            catch(e:Exception){failure=modelError(e, R.string.archive_llm_error)}
             finally{
                 // A failed/cancelled operation may have changed a file. Show fresh
                 // metadata, never keep a stale verified badge for that model.
-                if(!worker.isActive||failure){
+                if(!worker.isActive||failure != null){
                     val inspected=withContext(NonCancellable+Dispatchers.IO){runCatching{repository.inspect()}.getOrNull()}
                     states=inspected?:emptyMap()
                 }
@@ -82,9 +82,9 @@ class LocalLlmModelsActivity:ComponentActivity(){
         worker.ensureActive();repository.remove(model)
     }
     private fun install(model:LocalLanguageModel,uri:Uri?)=work(model){worker->
-        var reported=0L
+        var reported=-4L*1024*1024
         val progress: (Long) -> Unit = { bytes ->
-            if(bytes-reported>=4*1024*1024||bytes==model.bytes){
+            if(bytes < reported || bytes-reported>=4*1024*1024||bytes==model.bytes){
                 reported=bytes
                 runOnUiThread{if(worker.isActive)copied=bytes}
             }
@@ -104,7 +104,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                 LocalLanguageModel.Q4->q4Picker.launch(arrayOf("*/*"))
                 LocalLanguageModel.Q8->q8Picker.launch(arrayOf("*/*"))
             }
-        }catch(_:Exception){picking=false;failure=true}
+        }catch(_:Exception){picking=false;failure=getString(R.string.archive_llm_error)}
     }
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Content(){
@@ -121,7 +121,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                         it.state==ModelFileState.PRESENT_UNVERIFIED||it.state==ModelFileState.VERIFIED
                     },onClick={
                         try{startActivity(Intent().setClassName(packageName,"com.dpsmpx.dpcall.llmqa.QaActivity"))}
-                        catch(_:Exception){failure=true}
+                        catch(_:Exception){failure=getString(R.string.archive_llm_error)}
                     }){Text(stringResource(R.string.archive_llm_device_qa))}
                 }
                 Text(stringResource(R.string.archive_llm_storage,
@@ -130,9 +130,12 @@ class LocalLlmModelsActivity:ComponentActivity(){
                     val model=active
                     if(model!=null&&copied>0)LinearProgressIndicator(progress={(copied.toFloat()/model.bytes).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (model != null && copied > 0) Text(stringResource(R.string.model_bytes_progress,
+                        Formatter.formatShortFileSize(this@LocalLlmModelsActivity,copied),
+                        Formatter.formatShortFileSize(this@LocalLlmModelsActivity,model.bytes)))
                     TextButton(onClick={operation?.cancel()}){Text(stringResource(R.string.archive_cancel_asr))}
                 }
-                if(failure)Text(stringResource(R.string.archive_llm_error),color=MaterialTheme.colorScheme.error)
+                failure?.let { Text(it, color=MaterialTheme.colorScheme.error) }
                 TextButton(enabled=!busy&&!picking,onClick=::refresh){Text(stringResource(R.string.archive_llm_refresh))}
                 for(model in LocalLanguageModel.entries){
                     HorizontalDivider()
@@ -147,7 +150,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                         null->R.string.archive_llm_unavailable
                     }))
                     OutlinedButton(enabled=!busy&&!picking,onClick={
-                        try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=true}
+                        try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=getString(R.string.archive_llm_error)}
                     }){Text(stringResource(R.string.archive_llm_source))}
                     val pending = partial[model] ?: 0L
                     if (pending > 0) Text(stringResource(R.string.archive_model_partial,
@@ -172,7 +175,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                         text = { Text(stringResource(R.string.llm_confirm_download,
                             Formatter.formatShortFileSize(this@LocalLlmModelsActivity, model.bytes))) },
                         confirmButton = { TextButton(onClick = { downloadChoice = null; install(model, null) }) {
-                            Text(stringResource(R.string.llm_download))
+                            Text(stringResource(if ((partial[model] ?: 0L) > 0) R.string.llm_resume else R.string.llm_download))
                         } },
                         dismissButton = { TextButton(onClick = { downloadChoice = null }) {
                             Text(stringResource(R.string.archive_cancel))
