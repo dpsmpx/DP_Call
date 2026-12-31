@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -58,15 +61,58 @@ internal fun ArchiveRecordingsPanel(
                         if(label.draft.title.isNotBlank())Text(record.displayName,style=MaterialTheme.typography.bodySmall)
                         if(label.draft.tags.isNotEmpty())Text(label.draft.tags.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { onPlay(record) }, enabled = !busy) { Text(stringResource(R.string.archive_play)) }
-                        TextButton(onClick = { onTranscript(record) }, enabled = !busy) { Text(stringResource(R.string.archive_transcript)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        FilledTonalButton(onClick = { onTranscript(record) }, enabled = !busy, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.Article, null, Modifier.size(19.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.archive_transcript))
+                        }
+                        FilledIconButton(onClick = { onPlay(record) }, enabled = !busy) {
+                            Icon(Icons.Default.PlayArrow, stringResource(R.string.archive_play))
+                        }
                     }
                     TextButton(enabled=!busy,onClick={onEditLabel(record)}){Text(stringResource(R.string.home_recording_labels))}
                     Text(stringResource(R.string.archive_size,
                         android.text.format.Formatter.formatShortFileSize(context, record.byteCount),
                         DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),
                         style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+/** Opening saved text never starts audio or runs recognition again. */
+@Composable
+internal fun TranscriptReader(modifier: Modifier, transcript: LocalTranscript, enabled: Boolean,
+                              positionMs: Long?, onPlay: (Long) -> Unit) {
+    if (transcript.segments.isEmpty()) {
+        Text(stringResource(R.string.archive_no_speech))
+        return
+    }
+    val timeline = remember(transcript) { TranscriptPlaybackIndex(transcript) }
+    val active = positionMs?.let { timeline.activeAt(it) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(transcript.segments.size) { index ->
+            val segment = transcript.segments[index]
+            Surface(onClick = { onPlay(segment.startMs) }, enabled = enabled,
+                shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
+                color = if (index == active) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayArrow, stringResource(R.string.archive_play),
+                            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(archiveFormatTime(segment.startMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        SpeakerLabels.number(segment.speaker)?.let {
+                            Text("  ·  " + stringResource(R.string.archive_speaker_number, it),
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Text(segment.text, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }

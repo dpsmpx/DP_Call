@@ -233,6 +233,8 @@ object CallManager {
         scope.launch {
             // Запасной путь уведомлений, когда foreground-сервис звонка недоступен.
             uiState.collect { state ->
+                // Keep the incoming UI available even if Android denies the foreground service.
+                updateIncomingWindow(state)
                 if (!serviceFallback) return@collect
                 if (state.state.isActive) {
                     CallNotifications.notifyDirect(app, state)
@@ -295,6 +297,16 @@ object CallManager {
      * @param autoAccept сразу принять Offer без «звонка» — пользователь сам его вставил.
      */
     fun handleSignal(raw: String, auto: Boolean = false, autoAccept: Boolean = false): SignalResult = handleSignalImpl(raw, auto, autoAccept)
+
+    private fun updateIncomingWindow(state: CallUiState) {
+        if (state.state == CallState.RINGING) {
+            val ring = generation
+            internetWindow.show(app, ring, state.contactName.ifBlank { app.getString(R.string.unknown_caller) },
+                current = { generation == ring && uiState.value.state == CallState.RINGING },
+                answer = { CallNotifications.openApp(app, answer = true) },
+                decline = { declineIncoming() })
+        } else internetWindow.reset()
+    }
 
     /** Сообщение сигнального канала. Отправитель уже проверен криптографически. */
     fun onRelayMessage(fromCode: String, message: CallMessage) = onRelayMessageImpl(fromCode, message)

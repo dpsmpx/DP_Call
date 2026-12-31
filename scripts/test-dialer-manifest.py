@@ -26,6 +26,7 @@ def fixture(capable=False,debug=False):
     add("receiver",".telephony.ManagedCallActionReceiver",exported="false")
     dial=add("activity",".telephony.DialEntryActivity",exported="true" if capable else "false")
     if capable:
+        permission("SYSTEM_ALERT_WINDOW")
         add("activity",".telephony.ManagedCallsActivity",exported="false")
         permission("CALL_PHONE");permission("READ_CALL_LOG")
         for scheme in (None,"tel"):
@@ -82,6 +83,11 @@ class ManifestTests(unittest.TestCase):
             f=dial.findall("intent-filter")[index]
             f.remove(f.find("category"))
             with self.assertRaises(ValueError):contract.check(root,False,True)
+    def test_missing_incoming_overlay_rejected(self):
+        root=fixture(True)
+        root.remove(next(item for item in root.findall("uses-permission")
+                         if item.get(A+"name")=="android.permission.SYSTEM_ALERT_WINDOW"))
+        with self.assertRaisesRegex(ValueError,"incoming call overlay"):contract.check(root,False,True)
     def test_exposed_incall_screen_rejected(self):
         root=fixture(True)
         screen=next(s for s in root.findall("application/activity") if s.get(A+"name")==".telephony.ManagedCallsActivity")

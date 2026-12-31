@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ class DialEntryActivity:ComponentActivity(){
     private var entry by mutableStateOf<Entry?>(null)
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!accept(intent)){finish();return}
         setContent{DPCallTheme{

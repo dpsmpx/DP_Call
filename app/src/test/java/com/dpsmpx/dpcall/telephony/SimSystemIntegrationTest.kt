@@ -49,7 +49,8 @@ class SimSystemIntegrationTest {
         assertEquals(incoming.id.toString(), open.getStringExtra(ManagedCallNotifications.CALL))
         assertFalse(alert.extras.toString().contains(number))
         assertFalse(open.toUri(0).contains(number))
-        if (Build.VERSION.SDK_INT < 34) assertNotNull(alert.fullScreenIntent)
+        if (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()) assertNotNull(alert.fullScreenIntent)
+        else assertNull(alert.fullScreenIntent)
         val active = incoming.copy(phase = ManagedCallPhase.ACTIVE)
         ManagedCallNotifications.publish(app, owner, listOf(active))
         val ongoing = manager.activeNotifications.single().notification

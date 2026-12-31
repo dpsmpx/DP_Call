@@ -27,6 +27,30 @@ class TaskSourceUiTest {
     private val model = AsrModel("fixture", "1", "test", "test", "a".repeat(64), 1)
     private fun label(id: Int) = compose.activity.getString(id)
 
+    @Test fun recordingOpensItsSavedTranscriptWithoutPlaybackOrRecognition() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val active = AuthorizedArchive(EncryptedArchiveStore(folder.root.toPath(), key),
+            ArchiveSessionPolicy({ 0L }).apply { authenticated() })
+        val record = (active.import(AudioSource("call.wav") { ByteArrayInputStream(byteArrayOf(1)) }) as ImportResult.Added).recording
+        active.saveTranscript(record.id, LocalTranscript(model, listOf(source)))
+        compose.runOnIdle {
+            with(compose.activity) {
+                archive = active
+                unlocked = true
+                rows = listOf(record)
+            }
+        }
+        compose.onNodeWithText(label(R.string.archive_transcript)).performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(10000) { !compose.activity.busy }
+        compose.onNodeWithText(source.text, substring = true).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertNull(compose.activity.player) }
+        compose.onNodeWithText(label(R.string.archive_retranscribe)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.archive_transcript_tools)).performScrollTo().performClick()
+        compose.onNodeWithText(label(R.string.archive_text_export)).assertExists()
+        compose.onNodeWithText(label(R.string.archive_read)).performScrollTo().performClick()
+        compose.onNodeWithText(source.text).assertIsDisplayed()
+    }
+
     private fun prepare(legacy: Boolean = false, changed: Boolean = false) {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val active = AuthorizedArchive(EncryptedArchiveStore(folder.root.toPath(), key),

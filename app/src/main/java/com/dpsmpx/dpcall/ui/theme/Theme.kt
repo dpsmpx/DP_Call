@@ -12,31 +12,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF90CAF9),
-    onPrimary = Color(0xFF003258),
-    secondary = Color(0xFF81D4FA),
-    background = Color(0xFF121212),
-    onBackground = Color(0xFFE0E0E0),
-    surface = Color(0xFF1E1E1E),
-    onSurface = Color(0xFFE0E0E0),
-    onSurfaceVariant = Color(0xFFB0B0B0)
+    primary = Color(0xFF8DE1D1), onPrimary = Color(0xFF003731),
+    primaryContainer = Color(0xFF154C4A), onPrimaryContainer = Color(0xFFB7F5E9),
+    secondary = Color(0xFFB7D1DC), onSecondary = Color(0xFF20333F),
+    secondaryContainer = Color(0xFF263D48), onSecondaryContainer = Color(0xFFDAEDF6),
+    background = Color(0xFF10181E), onBackground = Color(0xFFE7EFF3),
+    surface = Color(0xFF10181E), onSurface = Color(0xFFE7EFF3),
+    surfaceContainerLowest = Color(0xFF0B1217), surfaceContainerLow = Color(0xFF172127),
+    surfaceContainer = Color(0xFF1C2830), surfaceContainerHigh = Color(0xFF23333D),
+    surfaceContainerHighest = Color(0xFF30424B), surfaceVariant = Color(0xFF2C3B43),
+    onSurfaceVariant = Color(0xFFB2C4CD), outlineVariant = Color(0xFF3B4D55),
+    outline = Color(0xFF879CA5), surfaceTint = Color(0xFF8DE1D1)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF1565C0),
-    onPrimary = Color.White,
-    secondary = Color(0xFF0277BD),
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF1C1B1F),
-    surface = Color.White,
-    onSurface = Color(0xFF1C1B1F),
-    onSurfaceVariant = Color(0xFF49454F)
+    primary = Color(0xFF00685F), onPrimary = Color.White,
+    primaryContainer = Color(0xFFC5F3E9), onPrimaryContainer = Color(0xFF003932),
+    secondary = Color(0xFF425F70), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCEBF0), onSecondaryContainer = Color(0xFF143743),
+    background = Color(0xFFF5F8F9), onBackground = Color(0xFF14232D),
+    surface = Color(0xFFF5F8F9), onSurface = Color(0xFF14232D),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFECF2F4), surfaceContainerHigh = Color(0xFFE6EEF0),
+    surfaceContainerHighest = Color(0xFFDDE7E9), surfaceVariant = Color(0xFFE3EBEE),
+    onSurfaceVariant = Color(0xFF4A6069), outline = Color(0xFF687E86),
+    outlineVariant = Color(0xFFC7D4D9), surfaceTint = Color(0xFF00685F)
 )
 
 @Composable
 fun DPCallTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {

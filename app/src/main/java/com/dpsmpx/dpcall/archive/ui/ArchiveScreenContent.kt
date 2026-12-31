@@ -31,6 +31,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -85,12 +88,12 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
 @Composable internal fun ArchiveActivity.Content() {
     val backgroundRunning by BackgroundAsrCoordinator.active.collectAsState()
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.archive_open)) }, navigationIcon = {
+        TopAppBar(title = { Text(stringResource(R.string.phone_archive), maxLines = 1) }, navigationIcon = {
             if (taskReturn) TaskSourceBack(busy, ::showTasks)
-            else TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
+            else IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
         }, actions = {
             TextButton(onClick = ::models, enabled = !busy&&!backgroundRunning) { Text(stringResource(R.string.archive_models)) }
-            if (unlocked) TextButton(onClick = { lock() }) { Text(stringResource(R.string.archive_lock)) }
+            if (unlocked) IconButton(onClick = { lock() }) { Icon(Icons.Default.Lock, stringResource(R.string.archive_lock)) }
         })
     }) { padding ->
         // Preserve the search viewport on return without storing archive state in a Bundle.
@@ -105,9 +108,16 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
         ArchiveBody(padding,scroll) { listModifier ->
             status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            BackupControls()
+            var tools by remember(generation, unlocked) { mutableStateOf(false) }
+            if (unlocked) {
+                TextButton(onClick = { tools = !tools }) {
+                    Icon(if (tools) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    Text(stringResource(R.string.archive_tools))
+                }
+            }
+            if (!unlocked || tools || backupRunning || backupSelection != null || backupReport != null) BackupControls()
             TextExportControls()
-            GenerationControls()
+            if (!unlocked || tools || generationInventory != null || emergencyPlan != null) GenerationControls()
             if (!unlocked) {
                 ArchiveUnlockPanel(backgroundRunning,busy,timeout,passwordMode,createPassword,
                     canUnlock=!busy&&!backgroundRunning&&!recoveryAwaiting&&recoveryPermit==null,
@@ -118,10 +128,10 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                 if (showPendingRecordings) PendingRecordingsDialog()
                 if (showSystemHistory) SystemHistoryDialog()
                 if (storageDialog) StorageDialog()
-                TextButton(enabled=!busy,onClick={showAutoSettings=true}){Text(stringResource(R.string.archive_auto_asr_settings))}
+                if (tools) TextButton(enabled=!busy,onClick={showAutoSettings=true}){Text(stringResource(R.string.archive_auto_asr_settings))}
                 ArchiveAsrStatus(autoAsr.mode,autoPowerBlock,catalogFailures,asrQueueUnavailable,busy,
                     onRetry=::retryAsrRecovery)
-                TextButton(enabled=!busy,onClick={diagnoseAsr(false)}){Text(stringResource(R.string.archive_asr_diagnostic))}
+                if (tools || asrQueueUnavailable || catalogFailures > 0) TextButton(enabled=!busy,onClick={diagnoseAsr(false)}){Text(stringResource(R.string.archive_asr_diagnostic))}
                 if(showAsrDiagnostic)ArchiveAsrDiagnosticDialog(busy,diagnosticProgress,asrDiagnostic,
                     catalogFailures,asrQueueUnavailable,onDismiss={showAsrDiagnostic=false},
                     onRequestQuarantine={confirmQuarantine=true},onFullDiagnostic={diagnoseAsr(true)},
@@ -161,6 +171,9 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     }},
                     onTasks=::showTasks)
                 if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
+                    val storageWarning = storageUsage?.let { storageThresholds.evaluate(it) }
+                    if (tools || rows.isEmpty() || scanning || importing || preview != null || confirmAutoImport ||
+                        requestedHistoryScope != null || storageWarning?.freeLow == true || storageWarning?.archiveHigh == true)
                     ArchiveImportPanel(busy,storageUsage,storageThresholds,requestedHistoryScope!=null,
                         hasFolder,catalogFailures,autoImportOnUnlock,confirmAutoImport,scanning,preview,
                         importing,progress,rows.size,onStorage={refreshStorage(true)},onHistory=::openSystemHistory,
@@ -225,6 +238,20 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                 } else if (selected != null) {
                     val (record, transcript) = selected
                     Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    var details by remember(record.id) { mutableStateOf(false) }
+                    if (transcript != null && !searchReturn && !taskReturn && transcriptAnchor == null && !transcribing) {
+                        TextButton(enabled = !busy, onClick = { details = !details }) {
+                            Icon(if (details) Icons.AutoMirrored.Filled.Article else Icons.Default.Tune, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(if (details) R.string.archive_read else R.string.archive_transcript_tools))
+                        }
+                        if (!details) {
+                            TranscriptReader(listModifier, transcript, !busy && !playbackSeeking,
+                                if (ready && playingRecord?.id == record.id) positionMs.toLong() else null,
+                                onPlay = { playAt(record, it) })
+                            return@ArchiveBody
+                        }
+                    }
                     TextButton(enabled=!busy,onClick={openRecordingLabel(record)}){
                         Text(stringResource(R.string.home_recording_labels))
                     }

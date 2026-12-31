@@ -1,0 +1,20 @@
+<resources>
+    <string name="phone_archive">Archive</string>
+    <string name="phone_delete_digit">Delete digit</string>
+    <string name="phone_keypad">Keypad</string>
+    <string name="phone_audio">Audio</string>
+    <string name="phone_more">More</string>
+    <string name="phone_incoming_settings">Full-screen incoming calls</string>
+    <string name="phone_over_apps">Display over other apps</string>
+    <string name="phone_over_apps_hint">Allow DP Call to show incoming calls over other apps when your phone is unlocked. Otherwise Android may show a banner.</string>
+    <string name="phone_fullscreen_hint">On the lock screen, Android controls full-screen alerts. Enable call notifications with high importance.</string>
+    <string name="phone_alert_failed">Unable to open system settings</string>
+    <string name="phone_sim_alerts">SIM call notifications</string>
+    <string name="phone_internet_alerts">Internet call notifications</string>
+    <string name="phone_fullscreen">Full-screen alerts</string>
+    <string name="phone_allowed">Enabled</string>
+    <string name="phone_setup">Set up</string>
+    <string name="archive_tools">Import and settings</string>
+    <string name="archive_read">Read transcript</string>
+    <string name="archive_transcript_tools">Edit, analyze and export</string>
+</resources>

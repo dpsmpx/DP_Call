@@ -1,0 +1,20 @@
+<resources>
+    <string name="phone_archive">Архив</string>
+    <string name="phone_delete_digit">Удалить цифру</string>
+    <string name="phone_keypad">Клавиши</string>
+    <string name="phone_audio">Звук</string>
+    <string name="phone_more">Ещё</string>
+    <string name="phone_incoming_settings">Входящие во весь экран</string>
+    <string name="phone_over_apps">Поверх других приложений</string>
+    <string name="phone_over_apps_hint">Разрешите DP Call показывать вызовы поверх других приложений на разблокированном телефоне. Без доступа Android может показать баннер.</string>
+    <string name="phone_fullscreen_hint">На экране блокировки показом вызовов управляет Android. Включите уведомления о звонках с высокой важностью.</string>
+    <string name="phone_alert_failed">Не удалось открыть настройки системы</string>
+    <string name="phone_sim_alerts">Уведомления SIM</string>
+    <string name="phone_internet_alerts">Уведомления интернет-звонков</string>
+    <string name="phone_fullscreen">Полноэкранные уведомления</string>
+    <string name="phone_allowed">Включено</string>
+    <string name="phone_setup">Настроить</string>
+    <string name="archive_tools">Импорт и настройки</string>
+    <string name="archive_read">Читать расшифровку</string>
+    <string name="archive_transcript_tools">Правка, анализ и экспорт</string>
+</resources>

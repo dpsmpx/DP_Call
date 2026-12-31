@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.dpsmpx.dpcall.call.CallManager
+import com.dpsmpx.dpcall.call.internetWindow
 import com.dpsmpx.dpcall.call.ListenService
 import com.dpsmpx.dpcall.call.RelaySignaling
 import com.dpsmpx.dpcall.call.SignalResult
@@ -77,6 +78,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CallManager.init(this)
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) internetWindow.foreground(true)
+            if (event == Lifecycle.Event.ON_PAUSE) internetWindow.foreground(false)
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
                 outgoingEpoch.invalidate()
                 com.dpsmpx.dpcall.telephony.AutomaticForwardBridge.clear()
@@ -93,9 +96,10 @@ class MainActivity : ComponentActivity() {
                 val call by CallManager.uiState.collectAsStateWithLifecycle()
                 Crossfade(targetState = call.state != CallState.IDLE, label = "screen") { inCall ->
                     if (inCall) {
+                        val ring = CallManager.generation
                         CallScreen(
                             state = call,
-                            onAccept = { withMicPermission { CallManager.acceptIncoming() } },
+                            onAccept = { answerRing(ring) },
                             onMinimize = { moveTaskToBack(true) }
                         )
                     } else {
@@ -174,9 +178,9 @@ class MainActivity : ComponentActivity() {
             // только если его прислало наше собственное уведомление.
             val trusted = intent.getStringExtra(EXTRA_ANSWER_TOKEN) == CallManager.answerToken
             intent.removeExtra(EXTRA_ANSWER_TOKEN)
-            if (trusted && CallManager.uiState.value.state == CallState.RINGING) {
-                withMicPermission { CallManager.acceptIncoming() }
-            }
+            val ring = intent.getIntExtra(EXTRA_RING, -1)
+            intent.removeExtra(EXTRA_RING)
+            if (trusted) answerRing(ring)
         }
     }
 
@@ -273,6 +277,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun answerRing(ring: Int) {
+        fun current() = CallManager.generation == ring && CallManager.uiState.value.state == CallState.RINGING
+        if (current()) withMicPermission { if (current()) CallManager.acceptIncoming() }
+    }
+
     private fun withMicPermission(action: () -> Unit) {
         if (outgoingPermissionPending || pendingMicAction != null) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
@@ -311,6 +320,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_NAME = "com.dpsmpx.dpcall.extra.NAME"
         const val EXTRA_INTENT_TOKEN = "com.dpsmpx.dpcall.extra.INTENT_TOKEN"
         private const val MAX_EXTRA_CHARS = 200
+        const val EXTRA_RING = "com.dpsmpx.dpcall.extra.RING"
         const val EXTRA_ANSWER_TOKEN = "com.dpsmpx.dpcall.extra.ANSWER_TOKEN"
 
         /** Метка наших собственных записей в буфере обмена. */

@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import java.util.UUID
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,9 +65,14 @@ class ManagedCallsActivity:ComponentActivity(){
     }
     override fun onResume(){
         super.onResume()
+        simWindow.foreground(true)
         refreshLock()
         if(ExperimentalDialer.enabled)ManagedCallNotifications.ensureChannels(this)
         resumeGeneration++
+    }
+    override fun onPause() {
+        simWindow.foreground(false)
+        super.onPause()
     }
     override fun onStop(){
         if(watchingLock){unregisterReceiver(lockReceiver);watchingLock=false}
@@ -79,6 +85,7 @@ class ManagedCallsActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         refreshLock()
         if(!updateLockscreen(intent)){finish();return}
@@ -124,6 +131,16 @@ class ManagedCallsActivity:ComponentActivity(){
         LaunchedEffect(state.owner,state.calls,entryGeneration){if(!updateLockscreen(intent))finish()}
         // Do not compose another service's call cards during the frame before finish.
         if(!scopedEntryAllowed(intent,state))return
+        val primary = ManagedCallPresentation.target(state.calls)
+        if (primary != null && state.owner != null && primary.phase != ManagedCallPhase.SELECT_ACCOUNT) {
+            key(state.owner, primary.id) {
+                ManagedPhone(state, primary, locked, audioAllowed,
+                    intent.getBooleanExtra(ManagedCallNotifications.SHOW_KEYPAD, false) &&
+                        intent.getStringExtra(ManagedCallNotifications.CALL) == primary.id.toString(),
+                    entryGeneration, minimize = { finish() })
+            }
+            return
+        }
         var report by remember{mutableStateOf<SimAudioCapabilities?>(null)}
         var refresh by remember{mutableIntStateOf(0)}
         var readiness by remember{mutableStateOf<DialerReadiness?>(null)}
@@ -257,7 +274,7 @@ class ManagedCallsActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,showKeypad:Boolean,generation:Int,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
+@Composable internal fun ManagedCallCard(call:ManagedCallSnapshot,locked:Boolean,showKeypad:Boolean,generation:Int,selectAccount:(UUID)->ManagedDispatch,conference:(UUID)->ManagedDispatch,peers:List<ManagedCallSnapshot>,dispatch:(ManagedCallAction,Char?)->ManagedDispatch){
     var result by remember(call.id,call.phase,call.accountSelectionPending,call.pendingCommand,call.commandUnconfirmed){mutableStateOf<ManagedDispatch?>(null)}
     var clock by remember(call.id){mutableLongStateOf(SystemClock.elapsedRealtime())}
     LaunchedEffect(call.id,call.timing,call.phase){
@@ -400,7 +417,7 @@ private fun conferenceActionLabel(action:ManagedCallAction):Int=when(action){
     else->error("Not a conference command")
 }
 
-@Composable private fun ManagedAudioControls(audio:ManagedAudioSnapshot,enabled:Boolean,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
+@Composable internal fun ManagedAudioControls(audio:ManagedAudioSnapshot,enabled:Boolean,route:(String)->ManagedDispatch,mute:(Boolean)->ManagedDispatch){
     var failed by remember(audio.currentId,audio.pendingRouteId,audio.muted,audio.pendingMute,enabled){mutableStateOf(false)}
     Text(stringResource(R.string.managed_audio_routes),style=MaterialTheme.typography.titleMedium)
     if(!enabled)Text(stringResource(R.string.managed_audio_unavailable_now),style=MaterialTheme.typography.bodySmall)

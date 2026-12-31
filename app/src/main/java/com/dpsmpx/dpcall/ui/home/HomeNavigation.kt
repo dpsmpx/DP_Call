@@ -3,7 +3,7 @@ package com.dpsmpx.dpcall.ui.home
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -79,8 +79,8 @@ internal fun HomeNavigation(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            FilledTonalIconButton(onClick=onDial,modifier=Modifier.size(48.dp)){
-                Icon(Icons.Default.Call,contentDescription=stringResource(R.string.sim_dial_title))
+            FilledIconButton(onClick=onDial,modifier=Modifier.size(48.dp)){
+                Icon(Icons.Default.Dialpad,contentDescription=stringResource(R.string.sim_dial_title))
             }
         }
     }

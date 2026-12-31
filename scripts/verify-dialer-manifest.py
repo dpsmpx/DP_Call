@@ -74,6 +74,8 @@ def check(root, experimental, system_dialer=False):
     require("android.permission.CAPTURE_AUDIO_OUTPUT" not in permissions, "privileged audio permission")
     filters = [f for f in dial.findall("intent-filter")
                if any(a.get(A+"name")=="android.intent.action.DIAL" for a in f.findall("action"))]
+    if role_capable:
+        require("android.permission.SYSTEM_ALERT_WINDOW" in permissions, "incoming call overlay missing")
     if not role_capable:
         require(screening is None and screening_ui is None, "normal APK advertises screening")
         require(service is None and not filters and dial.get(A+"exported")=="false", "normal APK advertises dialer")

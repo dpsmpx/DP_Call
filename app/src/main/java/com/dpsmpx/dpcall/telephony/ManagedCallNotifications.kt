@@ -72,7 +72,7 @@ internal object ManagedCallNotifications {
         val builder=NotificationCompat.Builder(context,if(incoming)INCOMING else ONGOING)
             .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(title).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setAutoCancel(false)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(!incoming).setAutoCancel(false)
         if(target.pendingCommand!=null)
             builder.setContentText(context.getString(R.string.managed_lifecycle_pending))
         if(incoming&&target.pendingCommand==null){

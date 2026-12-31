@@ -10,7 +10,9 @@ class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         CallManager.init(context)
         when (intent.action) {
-            ACTION_DECLINE -> CallManager.declineIncoming()
+            ACTION_DECLINE -> if (intent.getIntExtra(com.dpsmpx.dpcall.ui.MainActivity.EXTRA_RING, -1) == CallManager.generation) {
+                CallManager.declineIncoming()
+            }
             ACTION_HANGUP -> CallManager.hangup()
             ACTION_TOGGLE_MUTE -> CallManager.toggleMute()
         }

@@ -29,7 +29,7 @@ object CallNotifications {
     const val MISSED_NOTIFICATION_ID = 1002
     const val LISTEN_NOTIFICATION_ID = 1003
 
-    private const val CHANNEL_INCOMING = "incoming_calls"
+    internal const val CHANNEL_INCOMING = "incoming_calls"
     private const val CHANNEL_ONGOING = "ongoing_calls"
     private const val CHANNEL_MISSED = "missed_calls"
     private const val CHANNEL_LISTEN = "listening"
@@ -94,7 +94,7 @@ object CallNotifications {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(content)
-            .setFullScreenIntent(content, true)
+            .apply { if (context.fullScreenAllowed() && context.highPriorityCalls(CHANNEL_INCOMING)) setFullScreenIntent(content, true) }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
@@ -269,7 +269,11 @@ object CallNotifications {
     private fun mainIntent(context: Context, answer: Boolean): Intent =
         Intent(context, MainActivity::class.java).apply {
             action = if (answer) MainActivity.ACTION_ANSWER else MainActivity.ACTION_SHOW_CALL
-            if (answer) putExtra(MainActivity.EXTRA_ANSWER_TOKEN, CallManager.answerToken)
+            if (answer) {
+                putExtra(MainActivity.EXTRA_ANSWER_TOKEN, CallManager.answerToken)
+                putExtra(MainActivity.EXTRA_RING, CallManager.generation)
+                data = Uri.parse("dpcall://answer/${CallManager.generation}")
+            }
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
 
@@ -282,7 +286,12 @@ object CallNotifications {
     private fun broadcast(context: Context, action: String): PendingIntent =
         PendingIntent.getBroadcast(
             context, action.hashCode(),
-            Intent(context, CallActionReceiver::class.java).setAction(action),
+            Intent(context, CallActionReceiver::class.java).setAction(action).apply {
+                if (action == CallActionReceiver.ACTION_DECLINE) {
+                    putExtra(MainActivity.EXTRA_RING, CallManager.generation)
+                    data = Uri.parse("dpcall://decline/${CallManager.generation}")
+                }
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 }

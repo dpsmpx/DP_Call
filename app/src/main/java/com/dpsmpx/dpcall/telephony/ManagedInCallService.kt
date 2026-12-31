@@ -22,6 +22,8 @@ import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.webrtc.CallState
 import java.util.UUID
 
+internal val simWindow = com.dpsmpx.dpcall.call.IncomingWindow(true, ManagedCallNotifications.INCOMING)
+
 /** Android Telecom binds this service for system calls while DP Call holds the dialer role. */
 class ManagedInCallService:InCallService() {
     private var owner:UUID?=null
@@ -115,6 +117,22 @@ class ManagedInCallService:InCallService() {
                 lastNotification=null
             }
         }
+        if (target?.phase == ManagedCallPhase.RINGING && target.pendingCommand == null) {
+            val id = target.id
+            simWindow.show(this, token to id, target.contactName?.takeIf { target.number != null },
+                target.number, ManagedCallPresentation.waiting(target, calls),
+                current = {
+                    val live = ManagedCallPresentation.target(adapter.state.value)
+                    hasRole() && ManagedCallUiBridge.owns(token) && live?.id == id &&
+                        live.phase == ManagedCallPhase.RINGING && live.pendingCommand == null
+                },
+                answer = {
+                    ManagedCallUiBridge.notificationAction(token, id, ManagedCallAction.ANSWER)
+                    showCall(token, id, false)
+                },
+                decline = { ManagedCallUiBridge.notificationAction(token, id, ManagedCallAction.REJECT) },
+                systemDialer = { showCall(token, id, false) })
+        } else simWindow.reset()
         outgoingScreen.next(calls)?.let { showCall(token,it,false) }
     }
 
@@ -279,6 +297,7 @@ class ManagedInCallService:InCallService() {
         val token=owner
         owner=null
         if(token!=null && ManagedCallUiBridge.owns(token)){
+            simWindow.reset()
             ManagedCallUiBridge.release(token)
             try{ManagedCallNotifications.cancel(this)}catch(_:Exception){}
         }

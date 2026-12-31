@@ -63,6 +63,8 @@ Tor — релеи и GitHub видят адрес выхода Tor вместо
 
 **Разрешения**
 
+С вашего согласия DP Call может показывать окно входящего вызова поверх других приложений на разблокированном телефоне. Специальный доступ «Поверх других приложений» можно отозвать в настройках Android. Окно не считывает содержимое других приложений.
+
 Микрофон — для разговора; уведомления — для входящих звонков; устройства поблизости —
 для Bluetooth-гарнитур; камера — только для сканирования QR-кода контакта; работа в фоне —
 чтобы принимать звонки. Разрешения на установку приложений у DP Call нет.
@@ -139,6 +141,8 @@ also connects to the chosen bridges (Tor Browser's built-in ones or yours). Audi
 servers and to the other party does not go through Tor, as described above.
 
 **Permissions**
+
+With your consent, DP Call can display incoming call controls over other apps on an unlocked phone. You can revoke “Display over other apps” in Android settings. The call window does not read other apps’ content.
 
 Microphone — to talk; notifications — for incoming calls; nearby devices — for Bluetooth
 headsets; camera — only to scan a contact's QR code; background work — to receive calls.

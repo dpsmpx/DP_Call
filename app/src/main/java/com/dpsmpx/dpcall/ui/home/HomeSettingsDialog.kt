@@ -177,6 +177,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (relayStatus.online) OnlineGreen else MaterialTheme.colorScheme.error
                 )
+                IncomingSettings()
                 Spacer(Modifier.height(8.dp))
                 SettingRow(
                     title = stringResource(R.string.setting_background),
