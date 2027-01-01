@@ -12,7 +12,7 @@ import com.dpsmpx.dpcall.webrtc.RnnoiseWeights
 import com.dpsmpx.dpcall.webrtc.RnnoisePreview
 import kotlinx.coroutines.*
 
-/** Owned by one settings dialog on the main thread. The sample never enters saved state. */
+/** Owned by one comparison dialog on the main thread. The sample never enters saved state. */
 internal class VoicePreviewSession(private val scope: CoroutineScope, private val audio: PreviewAudio,
                                     private val model: RnnoiseWeights? = null) {
     private var sample by mutableStateOf<ShortArray?>(null)
@@ -28,6 +28,14 @@ internal class VoicePreviewSession(private val scope: CoroutineScope, private va
     var processing by mutableStateOf(false)
         private set
     private var job: Job? = null
+
+    /** Copy only valid samples. The decoder owns and wipes its staging buffer. */
+    fun loadExcerpt(samples: ShortArray, count: Int) {
+        check(job == null && scope.isActive)
+        require(count in 1..PREVIEW_SAMPLES && count <= samples.size)
+        clear()
+        sample = samples.copyOf(count)
+    }
 
     fun start(action: PreviewAction, sound: CallSound) {
         if (job != null || !scope.isActive) return
@@ -54,7 +62,14 @@ internal class VoicePreviewSession(private val scope: CoroutineScope, private va
                         processing = true
                         previewMillis = withContext(Dispatchers.IO) {
                             val start = System.nanoTime()
-                            RnnoisePreview.apply(checkNotNull(model), buffer)
+                            // JNI takes exactly four seconds. Keep any padding out of playback.
+                            val input = if (buffer.size == PREVIEW_SAMPLES) buffer else buffer.copyOf(PREVIEW_SAMPLES)
+                            try {
+                                RnnoisePreview.apply(checkNotNull(model), input)
+                                if (input !== buffer) input.copyInto(buffer, endIndex = buffer.size)
+                            } finally {
+                                if (input !== buffer) input.fill(0)
+                            }
                             if (action != PreviewAction.RNNOISE) action.process(buffer, sound)
                             (System.nanoTime() - start) / 1_000_000L
                         }

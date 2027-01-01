@@ -23,7 +23,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** Short foreground probe. Does not touch the live WebRTC factory, audio mode or route. */
-internal class AndroidPreviewAudio(private val context: Context) : PreviewAudio {
+internal class AndroidPreviewAudio(
+    private val context: Context, private val permitted: () -> Boolean = { true }
+) : PreviewAudio {
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -32,6 +34,7 @@ internal class AndroidPreviewAudio(private val context: Context) : PreviewAudio 
 
     private suspend fun checkIdle() {
         currentCoroutineContext().ensureActive()
+        check(permitted())
         check(CallManager.uiState.value.state == CallState.IDLE && !ManagedCallUiBridge.occupiesCallSession())
         check(manager.mode == AudioManager.MODE_NORMAL)
     }

@@ -192,6 +192,13 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer,
                         skipSilence=playbackSkipSilence,canSkipSilence=!playbackSilence?.intervals.isNullOrEmpty()&&playbackRepeat==null&&!busy,
                         onSkipSilence=::setPlaybackSilence)
+                    if (ready) {
+                        TextButton(enabled = !busy && !playbackSeeking && durationMs > 0,
+                            onClick = { compareRecordingSound(record) }) {
+                            Text(stringResource(R.string.archive_compare_sound))
+                        }
+                        soundComparison?.let { ArchiveComparisonDialog(it, ::closeSoundComparison) }
+                    }
                     TextButton(enabled=ready&&!busy&&!playbackSeeking,onClick={openAudioNavigation(record)}){
                         Text(stringResource(R.string.home_audio_navigation))
                     }

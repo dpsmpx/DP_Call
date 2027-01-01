@@ -286,4 +286,8 @@
     <string name="archive_stats_hours">Hours (%1$s)</string>
     <string name="archive_stats_identifiers">Identifiers by event count: %1$d of %2$d</string>
     <string name="archive_stats_hidden">Events without visible identifier: %1$d</string>
+    <string name="archive_compare_sound">Compare audio</string>
+    <string name="archive_compare_help">Up to 4 seconds from %1$s. Choose a version to play. The recording and call settings stay unchanged.</string>
+    <string name="archive_compare_loading">Preparing clip…</string>
+    <string name="archive_compare_model">To compare with RNNoise, install the model in call audio settings.</string>
 </resources>

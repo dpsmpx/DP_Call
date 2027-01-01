@@ -55,7 +55,7 @@ internal object AndroidPcmDecoder {
     }
 
     /** PCM16 native channels and timestamps; buffer valid only during the callback. */
-    fun decodeRaw(audio:SeekableAudio,cancelled:()->Boolean,
+    fun decodeRaw(audio:SeekableAudio,cancelled:()->Boolean,seekUs:Long=0,
         consume:(ByteBuffer,Int,Int,Long)->Unit){
         val source=ArchiveMediaSource(audio)
         val extractor=MediaExtractor()
@@ -67,6 +67,7 @@ internal object AndroidPcmDecoder {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: throw IOException("No audio track")
             extractor.selectTrack(index)
+            if (seekUs > 0) extractor.seekTo(seekUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val format = extractor.getTrackFormat(index)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: throw IOException("Missing audio MIME")
             val codec = MediaCodec.createDecoderByType(mime)

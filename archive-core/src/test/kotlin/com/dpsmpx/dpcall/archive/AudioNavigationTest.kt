@@ -101,9 +101,9 @@ class AudioNavigationTest{
         val rows=a.updateAudioBookmark(rec,null,draft)
         assertEquals(rows,archive().audioBookmarks(rec))
         assertFalse(String(Files.readAllBytes(root.resolve("audio-bookmarks.enc")),Charsets.UTF_8).contains(draft.name))
-        assertEquals(1600L, a.withSilenceSource(rec) { src, check -> layout(src,check).dataSize })
+        assertEquals(1600L, a.withRecordingAudio(rec) { src, check -> layout(src,check).dataSize })
         a.revoke();assertThrows(SecurityException::class.java){a.audioBookmarks(rec)}
-        assertThrows(SecurityException::class.java){a.withSilenceSource(rec) { _,_ -> fail() }}
+        assertThrows(SecurityException::class.java){a.withRecordingAudio(rec) { _,_ -> fail() }}
     }
     @Test fun backupRoundtrip(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()

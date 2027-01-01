@@ -75,6 +75,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var archive: AuthorizedArchive? = null
     private var session: ArchiveSessionPolicy? = null
     internal var operation: Job? = null
+    internal var soundComparison by mutableStateOf<ArchiveSoundComparison?>(null)
     internal var player: MediaPlayer? = null
     internal var mediaSource: ArchiveMediaSource? = null
     internal var focus: AudioFocusRequest? = null
@@ -411,6 +412,7 @@ class ArchiveActivity : ComponentActivity() {
 
     override fun onPause(){
         resumed=false
+        closeSoundComparison()
         clearAudioNavigation()
         clearRecordingLabelState()
         clearPlaybackSilence()

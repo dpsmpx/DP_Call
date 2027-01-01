@@ -286,4 +286,8 @@
     <string name="archive_stats_hours">Часы (%1$s)</string>
     <string name="archive_stats_identifiers">Идентификаторы по числу событий: %1$d из %2$d</string>
     <string name="archive_stats_hidden">Событий без видимого идентификатора: %1$d</string>
+    <string name="archive_compare_sound">Сравнить звук</string>
+    <string name="archive_compare_help">Фрагмент с %1$s · до 4 секунд. Выберите вариант для прослушивания. Оригинал и настройки звонков не изменятся.</string>
+    <string name="archive_compare_loading">Подготовка фрагмента…</string>
+    <string name="archive_compare_model">Для сравнения с RNNoise установите модель в настройках качества звука.</string>
 </resources>

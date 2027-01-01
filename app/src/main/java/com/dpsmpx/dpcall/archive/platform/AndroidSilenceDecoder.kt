@@ -15,12 +15,12 @@ internal object AndroidSilenceDecoder{
         }
         if(record.displayName.endsWith(".wav",ignoreCase=true)){
             val direct=try{
-                archive.withSilenceSource(record,{check();false}){source,guard->SilenceScan.wav(source,durationMs,guard)}
+                archive.withRecordingAudio(record,{check();false}){source,guard->SilenceScan.wav(source,durationMs,guard)}
             }catch(_:IllegalArgumentException){null}
             if(direct!=null)return direct
         }
         val scan=SilenceScan(durationMs,::check)
-        return archive.withSilenceSource(record,{check();false}){source,guard->
+        return archive.withRecordingAudio(record,{check();false}){source,guard->
             AndroidPcmDecoder.decodeRaw(source,{guard();false}){pcm,rate,channels,pts->
                 guard();scan.accept(pcm,rate,channels,pts)
             }

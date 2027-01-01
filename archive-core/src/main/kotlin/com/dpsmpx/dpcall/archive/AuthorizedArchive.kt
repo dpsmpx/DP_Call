@@ -160,9 +160,9 @@ class AuthorizedArchive(
         val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
         return AudioBookmarks.forRecord(store.updateAudioBookmark(record,expected,draft,check),record,check)
     }
-    fun <T> withSilenceSource(record:ArchiveRecording,cancelled:()->Boolean={false},
+    fun <T> withRecordingAudio(record:ArchiveRecording,cancelled:()->Boolean={false},
         read:(SeekableAudio,()->Unit)->T):T{
-        val check=archiveCancellationCheck(::guard,cancelled,"Silence scan cancelled")
+        val check=archiveCancellationCheck(::guard,cancelled,"Audio access cancelled")
         require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
         return store.openAudio(record.id,check).use{source->read(source,check).also{check()}}
     }

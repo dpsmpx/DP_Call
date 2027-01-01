@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M164. В плеере архива можно сравнить один фрагмент с оригиналом и без изменения записи попробовать выравнивание голоса, два уровня шумоподавления и установленную модель RNNoise.
+- M164. In the archive player, compare the same short clip with and without noise reduction, voice leveling or optional RNNoise. The original recording stays intact.
+
 - M163. В локальном конспекте Qwen может по запросу выбрать цитаты с возможными решениями и обещаниями. Каждую можно прослушать в записи.
 - M163. In conversation notes, ask Qwen to select original quotes about possible decisions and promises. Play each quote from the recording.
 

@@ -67,6 +67,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.closePlayer() {
+    closeSoundComparison()
     clearAudioNavigation()
     clearPlaybackSilence()
     val old = player
