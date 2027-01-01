@@ -103,8 +103,6 @@ class ArchiveActivity : ComponentActivity() {
     internal var audioNavigationRunning by mutableStateOf(false)
     internal var audioBookmarks by mutableStateOf<List<AudioBookmark>?>(null)
     internal var audioNavigationFailed by mutableStateOf(false)
-    internal var audioWaveform by mutableStateOf<AudioWaveform?>(null)
-    internal var audioWaveformFailed by mutableStateOf(false)
     internal var audioNavigationJob:Job?=null
     internal var audioNavigationEpoch=0L
     internal var playbackSeeking by mutableStateOf(false)

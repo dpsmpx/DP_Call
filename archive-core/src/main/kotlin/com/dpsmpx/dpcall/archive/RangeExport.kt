@@ -50,7 +50,7 @@ object WaveRangeExport{
     class Cut internal constructor(internal val at:Long,internal val bytes:Long,
         internal val rate:Int,internal val channels:Int,internal val sourceSize:Long)
     fun plan(source:SeekableAudio,range:AudioExportRange,guard:()->Unit={}):Cut{
-        val f=PcmWaveform.layout(source,0xffffffffL,guard)
+        val f=PcmWav.layout(source,0xffffffffL,guard)
         val start=(range.startMs*f.rate+999)/1000
         val end=range.endMs*f.rate/1000
         require(end>start&&end<=f.dataSize/f.align)
@@ -79,7 +79,7 @@ object WaveRangeExport{
             var copied=0L
             while(copied<cut.bytes){
                 guard();val n=minOf(buffer.size.toLong(),cut.bytes-copied).toInt()
-                PcmWaveform.exact(source,cut.at+copied,buffer,n,guard)
+                PcmWav.exact(source,cut.at+copied,buffer,n,guard)
                 guard();output.write(buffer,0,n);copied+=n
             }
             guard();output.flush();guard()

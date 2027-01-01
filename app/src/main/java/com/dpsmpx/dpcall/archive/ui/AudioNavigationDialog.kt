@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.R
@@ -18,7 +14,7 @@ import com.dpsmpx.dpcall.archive.*
 
 @Composable
 internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durationMs:Int,rows:List<AudioBookmark>?,
-    wave:AudioWaveform?,busy:Boolean,failed:Boolean,waveFailed:Boolean,onReload:()->Unit,onWaveform:()->Unit,
+    busy:Boolean,failed:Boolean,onReload:()->Unit,
     onSave:(AudioBookmark?,AudioBookmarkDraft?)->Unit,onSeek:(Int)->Unit,
     onExport:(AudioExportRange,TranscriptExportFormat)->Unit,onDismiss:()->Unit,
     silence:SilenceMap?,silenceFailed:Boolean,onSilence:()->Unit){
@@ -31,35 +27,7 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_audio_navigation))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.home_audio_waveform_scope),style=MaterialTheme.typography.bodySmall)
-            TextButton(enabled=!busy,onClick=onWaveform){Text(stringResource(R.string.home_audio_waveform))}
-            if(waveFailed)Text(stringResource(R.string.home_audio_waveform_error),color=MaterialTheme.colorScheme.error)
-            wave?.let{data->
-                Text(stringResource(R.string.home_audio_waveform_hint),style=MaterialTheme.typography.bodySmall)
-                if(data.observed.any{!it})Text(stringResource(R.string.home_audio_waveform_gaps),style=MaterialTheme.typography.bodySmall)
-                val color=MaterialTheme.colorScheme.primary
-                val cursor=MaterialTheme.colorScheme.tertiary
-                Canvas(Modifier.fillMaxWidth().height(64.dp).pointerInput(data,busy,durationMs){
-                    detectTapGestures{point->
-                        if(!busy&&size.width>0){
-                            val target=(point.x/size.width).coerceIn(0f,1f)*data.durationMs
-                            onSeek(target.toLong().coerceIn(0,durationMs.toLong()).toInt())
-                        }
-                    }
-                }){
-                    val step=size.width/data.peaks.size
-                    data.peaks.forEachIndexed{i,peak->
-                        val x=(i+0.5f)*step;val half=peak/32768f*size.height/2f
-                        if(data.observed[i]){
-                            val h=half.coerceAtLeast(0.5f)
-                            drawLine(color,Offset(x,size.height/2-h),Offset(x,size.height/2+h),strokeWidth=step.coerceAtLeast(1f))
-                        }
-                    }
-                    val x=(positionMs.toDouble()/data.durationMs).coerceIn(0.0,1.0).toFloat()*size.width
-                    drawLine(cursor,Offset(x,0f),Offset(x,size.height),strokeWidth=2f)
-                }
-            }
-            TextButton(enabled=!busy&&DecodedWaveformAccumulator.supportedDuration(durationMs.toLong()),onClick=onSilence){Text(stringResource(R.string.home_silence_scan))}
+            TextButton(enabled=!busy&&DecodedAudioLimits.supportedDuration(durationMs.toLong()),onClick=onSilence){Text(stringResource(R.string.home_silence_scan))}
             if(silenceFailed)Text(stringResource(R.string.home_silence_failed),color=MaterialTheme.colorScheme.error)
             silence?.let{Text(stringResource(R.string.home_silence_result,it.intervals.size),style=MaterialTheme.typography.bodySmall)}
             TextButton(enabled=!busy&&durationMs>0,onClick={rangeOpen=true}){Text(stringResource(R.string.home_range_export))}

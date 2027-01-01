@@ -160,12 +160,9 @@ class AuthorizedArchive(
         val check=archiveCancellationCheck(::guard,cancelled,"Bookmarks cancelled")
         return AudioBookmarks.forRecord(store.updateAudioBookmark(record,expected,draft,check),record,check)
     }
-    fun audioWaveform(record:ArchiveRecording,cancelled:()->Boolean={false}):AudioWaveform=
-        withWaveformSource(record,cancelled){source,check->PcmWaveform.read(source,check)}
-
-    fun <T> withWaveformSource(record:ArchiveRecording,cancelled:()->Boolean={false},
+    fun <T> withSilenceSource(record:ArchiveRecording,cancelled:()->Boolean={false},
         read:(SeekableAudio,()->Unit)->T):T{
-        val check=archiveCancellationCheck(::guard,cancelled,"Waveform cancelled")
+        val check=archiveCancellationCheck(::guard,cancelled,"Silence scan cancelled")
         require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
         return store.openAudio(record.id,check).use{source->read(source,check).also{check()}}
     }
@@ -311,7 +308,7 @@ class AuthorizedArchive(
     fun prepareDecodedRangeExport(record:ArchiveRecording,range:AudioExportRange,
         cancelled:()->Boolean={false}):RangeExportPlan{
         val check=archiveCancellationCheck(::guard,cancelled,"Range export cancelled")
-        require(range.endMs<=DecodedWaveformAccumulator.MAX_DURATION_MS)
+        require(range.endMs<=DecodedAudioLimits.MAX_DURATION_MS)
         require(store.inspectCatalog(check).records.singleOrNull{it.id==record.id}==record)
         check()
         return RangeExportPlan(record.id,record.sha256,range,TranscriptExportFormat.WAV,record.sha256,true)

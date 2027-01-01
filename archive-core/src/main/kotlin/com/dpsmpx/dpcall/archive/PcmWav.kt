@@ -2,19 +2,9 @@
 package com.dpsmpx.dpcall.archive
 
 import java.io.IOException
-import java.util.Collections
-import kotlin.math.abs
 
-data class AudioWaveform(val durationMs:Long,val peaks:List<Int>,
-    val observed:List<Boolean> = List(peaks.size){true}){
-    init{require(durationMs>0&&peaks.size in 1..PcmWaveform.MAX_BINS&&peaks.all{it in 0..32768}&&
-        observed.size==peaks.size&&observed.any{it}&&peaks.indices.all{observed[it]||peaks[it]==0})}
-}
-
-/** Exact per-bin peaks over all PCM16 samples; no codec guessing, sampling or plaintext file. */
-object PcmWaveform{
-    const val MAX_BINS=256
-    const val MAX_DATA_BYTES=64L*1024*1024
+/** Strict PCM16 WAV headers and bounded reads for range export and silence detection. */
+internal object PcmWav {
     private const val MAX_CHUNKS=1024
     private fun u16(b:ByteArray,i:Int)=(b[i].toInt() and 255) or ((b[i+1].toInt() and 255) shl 8)
     private fun u32(b:ByteArray,i:Int)=u16(b,i).toLong() or (u16(b,i+2).toLong() shl 16)
@@ -62,33 +52,10 @@ object PcmWaveform{
             return Layout(rate,channels,align,dataAt,dataSize)
         }finally{header.fill(0)}
     }
-    fun read(source:SeekableAudio,guard:()->Unit={}):AudioWaveform{
-        val buffer=ByteArray(32*1024)
-        try{
-            val layout=layout(source,MAX_DATA_BYTES,guard)
-            val rate=layout.rate;val channels=layout.channels;val align=layout.align
-            val dataAt=layout.dataAt;val dataSize=layout.dataSize
-            val frames=dataSize/align;val duration=frames*1000/rate
-            require(duration>0)
-            val bins=minOf(MAX_BINS.toLong(),frames).toInt()
-            val peaks=IntArray(bins)
-            var offset=0L;var frame=0L
-            while(offset<dataSize){
-                guard()
-                val n=minOf(buffer.size.toLong(),dataSize-offset).toInt()
-                exact(source,dataAt+offset,buffer,n,guard)
-                var i=0
-                while(i<n){
-                    if(i%4096==0)guard()
-                    val bin=(frame*bins/frames).toInt()
-                    var peak=0
-                    repeat(channels){peak=maxOf(peak,abs(u16(buffer,i).toShort().toInt()));i+=2}
-                    peaks[bin]=maxOf(peaks[bin],peak);frame++
-                }
-                offset+=n
-            }
-            guard()
-            return AudioWaveform(duration,Collections.unmodifiableList(peaks.toList()))
-        }finally{buffer.fill(0)}
-    }
+}
+
+object DecodedAudioLimits {
+    const val MAX_DURATION_MS = 2L * 60 * 60 * 1000
+    const val MAX_PCM_BYTES = 512L * 1024 * 1024
+    fun supportedDuration(ms: Long) = ms in 1..MAX_DURATION_MS
 }

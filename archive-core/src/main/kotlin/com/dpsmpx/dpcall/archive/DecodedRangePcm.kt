@@ -24,12 +24,12 @@ class DecodedRangePcm(private val range:AudioExportRange,private val output:Outp
     private val hash=MessageDigest.getInstance("SHA-256")
     private val buffer=ByteArray(32*1024)
     val complete:Boolean get()=rate!=0&&next==last
-    init{require(range.endMs<=DecodedWaveformAccumulator.MAX_DURATION_MS)}
+    init{require(range.endMs<=DecodedAudioLimits.MAX_DURATION_MS)}
 
     fun accept(pcm:ByteBuffer,sampleRate:Int,channelCount:Int,ptsUs:Long){
         guard();check(!closed&&!complete)
         require(sampleRate in 4000..192000&&channelCount in 1..2)
-        require(ptsUs in 0..(DecodedWaveformAccumulator.MAX_DURATION_MS*1000L+250_000)&&ptsUs>=previousPts)
+        require(ptsUs in 0..(DecodedAudioLimits.MAX_DURATION_MS*1000L+250_000)&&ptsUs>=previousPts)
         previousPts=ptsUs
         if(rate==0){
             rate=sampleRate;channels=channelCount
@@ -40,7 +40,7 @@ class DecodedRangePcm(private val range:AudioExportRange,private val output:Outp
         }else require(rate==sampleRate&&channels==channelCount){"PCM format changed"}
         val frameBytes=channels*2
         val size=pcm.remaining()
-        require(size>0&&size%frameBytes==0&&size.toLong()<=DecodedWaveformAccumulator.MAX_PCM_BYTES-traversed)
+        require(size>0&&size%frameBytes==0&&size.toLong()<=DecodedAudioLimits.MAX_PCM_BYTES-traversed)
         traversed+=size
         // MediaCodec timestamps are microseconds; nearest frame avoids ordinary
         // sub-frame timestamp quantization. Selection itself rounds inward.

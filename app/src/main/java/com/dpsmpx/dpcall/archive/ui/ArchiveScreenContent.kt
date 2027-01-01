@@ -187,6 +187,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                 }
                 playingRecord?.let { record ->
                     ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,playbackSeeking,playbackRepeat!=null,
+                        player=player, navigationOpen=audioNavigationOpen,
                         onToggle=::togglePlayback,onSeek=::seekPlayback,onSpeed=::nextSpeed,
                         onCancelRepeat={cancelPlaybackRepeat(pause=playbackSeeking)},onClose=::closePlayer,
                         skipSilence=playbackSkipSilence,canSkipSilence=!playbackSilence?.intervals.isNullOrEmpty()&&playbackRepeat==null&&!busy,
@@ -194,9 +195,9 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     TextButton(enabled=ready&&!busy&&!playbackSeeking,onClick={openAudioNavigation(record)}){
                         Text(stringResource(R.string.home_audio_navigation))
                     }
-                    if(audioNavigationOpen)AudioNavigationDialog(record,positionMs,durationMs,audioBookmarks,audioWaveform,
-                        audioNavigationRunning||busy||playbackSeeking,audioNavigationFailed,audioWaveformFailed,
-                        onReload={reloadAudioBookmarks(record)},onWaveform={loadAudioWaveform(record)},
+                    if(audioNavigationOpen)AudioNavigationDialog(record,positionMs,durationMs,audioBookmarks,
+                        audioNavigationRunning||busy||playbackSeeking,audioNavigationFailed,
+                        onReload={reloadAudioBookmarks(record)},
                         onSave={expected,draft->saveAudioBookmark(record,expected,draft)},
                         onSeek={ms->clearAudioNavigation();seekPlayback(ms)},
                         onExport={range,format->chooseRangeExport(record,range,format)},onDismiss=::clearAudioNavigation,

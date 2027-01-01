@@ -67,7 +67,7 @@ class RangeExportTest{
         val bytes=wav();val s=source(bytes);val out=ByteArrayOutputStream()
         WaveRangeExport.write(s,WaveRangeExport.plan(s,AudioExportRange(10,20)),out)
         assertArrayEquals(bytes.copyOfRange(44+160,44+320),out.toByteArray().copyOfRange(44,out.size()))
-        assertEquals(10L,PcmWaveform.read(source(out.toByteArray())).durationMs)
+        assertEquals(10L,PcmWav.layout(source(out.toByteArray()), Long.MAX_VALUE) {}.run { dataSize / align * 1000 / rate })
     }
     @Test fun inwardRounding(){
         val bytes=wav(44100);val s=source(bytes);val out=ByteArrayOutputStream()
@@ -100,6 +100,6 @@ class RangeExportTest{
         val record=(a.import(AudioSource("test.wav"){ByteArrayInputStream(wav())}) as ImportResult.Added).recording
         val plan=a.prepareRangeExport(record,AudioExportRange(10,20),TranscriptExportFormat.WAV)
         val out=ByteArrayOutputStream();a.writeRangeExport(plan,{out})
-        assertEquals(10L,PcmWaveform.read(source(out.toByteArray())).durationMs)
+        assertEquals(10L,PcmWav.layout(source(out.toByteArray()), Long.MAX_VALUE) {}.run { dataSize / align * 1000 / rate })
     }
 }

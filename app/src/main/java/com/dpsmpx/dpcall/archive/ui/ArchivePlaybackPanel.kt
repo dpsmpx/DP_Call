@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import android.media.MediaPlayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,6 +16,7 @@ import com.dpsmpx.dpcall.archive.ArchiveRecording
 internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:Boolean,
     positionMs:Int,durationMs:Int,speed:Float,seeking:Boolean,repeatActive:Boolean,onToggle:()->Unit,onSeek:(Int)->Unit,
     onSpeed:()->Unit,onCancelRepeat:()->Unit,onClose:()->Unit,
+    player: MediaPlayer?, navigationOpen: Boolean,
     skipSilence:Boolean,canSkipSilence:Boolean,onSkipSilence:(Boolean)->Unit){
     Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -24,7 +26,8 @@ internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:
             onValueChange = { dragging = it },
             onValueChangeFinished = { dragging?.let { onSeek(it.toInt()) }; dragging = null },
             valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
-        Text(stringResource(R.string.archive_position, archiveFormatTime(positionMs),archiveFormatTime(durationMs)))
+        PlaybackWaveformControl(player, playing && !seeking && dragging == null && !navigationOpen,
+            stringResource(R.string.archive_position, archiveFormatTime(positionMs), archiveFormatTime(durationMs)))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(enabled=!seeking,onClick = onToggle) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
             TextButton(enabled=!seeking,onClick = { onSeek((positionMs.toLong()-15_000L).coerceAtLeast(0).toInt()) }) { Text("−15s") }

@@ -3,15 +3,14 @@ package com.dpsmpx.dpcall.archive.ui
 
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.archive.*
-import com.dpsmpx.dpcall.archive.platform.AndroidWaveformDecoder
 import com.dpsmpx.dpcall.archive.platform.AndroidSilenceDecoder
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 
 internal fun ArchiveActivity.clearAudioNavigation(){
     audioNavigationEpoch++;audioNavigationJob?.cancel();audioNavigationJob=null
-    audioNavigationOpen=false;audioNavigationRunning=false;audioBookmarks=null;audioWaveform=null
-    audioNavigationFailed=false;audioWaveformFailed=false
+    audioNavigationOpen=false;audioNavigationRunning=false;audioBookmarks=null
+    audioNavigationFailed=false
 }
 internal fun ArchiveActivity.openAudioNavigation(record:ArchiveRecording){
     if(busy||!ready||!resumed||archive?.isAuthorized()!=true||!callsPermitArchive()||playingRecord!=record)return
@@ -26,21 +25,14 @@ internal fun ArchiveActivity.saveAudioBookmark(record:ArchiveRecording,expected:
     if(draft!=null&&draft.positionMs !in 0L..durationMs.toLong())return
     audioNavigationWork(record,NavigationWork.BOOKMARKS){active,cancelled->active.updateAudioBookmark(record,expected,draft,cancelled)}
 }
-internal fun ArchiveActivity.loadAudioWaveform(record:ArchiveRecording){
-    val expectedDuration=durationMs.toLong()
-    if(expectedDuration<=0)return
-    audioNavigationWork(record,NavigationWork.WAVEFORM){active,cancelled->
-        AndroidWaveformDecoder.read(active,record,expectedDuration,cancelled)
-    }
-}
 internal fun ArchiveActivity.loadPlaybackSilence(record:ArchiveRecording){
     val duration=durationMs.toLong()
-    if(!DecodedWaveformAccumulator.supportedDuration(duration))return
+    if(!DecodedAudioLimits.supportedDuration(duration))return
     audioNavigationWork(record,NavigationWork.SILENCE){active,cancelled->
         AndroidSilenceDecoder.read(active,record,duration,cancelled)
     }
 }
-private enum class NavigationWork{BOOKMARKS,WAVEFORM,SILENCE}
+private enum class NavigationWork{BOOKMARKS,SILENCE}
 private fun ArchiveActivity.audioNavigationWork(record:ArchiveRecording,kind:NavigationWork,
     work:(AuthorizedArchive,()->Boolean)->Any){
     val active=archive?:return
@@ -50,7 +42,6 @@ private fun ArchiveActivity.audioNavigationWork(record:ArchiveRecording,kind:Nav
     audioNavigationRunning=true
     when(kind){
         NavigationWork.BOOKMARKS->{audioBookmarks=null;audioNavigationFailed=false}
-        NavigationWork.WAVEFORM->{audioWaveform=null;audioWaveformFailed=false}
         NavigationWork.SILENCE->clearPlaybackSilence()
     }
     audioNavigationJob=lifecycleScope.launch{
@@ -64,7 +55,6 @@ private fun ArchiveActivity.audioNavigationWork(record:ArchiveRecording,kind:Nav
             }
             if(current()){
                 when(kind){
-                    NavigationWork.WAVEFORM->audioWaveform=result as AudioWaveform
                     NavigationWork.SILENCE->playbackSilence=result as SilenceMap
                     NavigationWork.BOOKMARKS->{
                         @Suppress("UNCHECKED_CAST")
@@ -76,7 +66,6 @@ private fun ArchiveActivity.audioNavigationWork(record:ArchiveRecording,kind:Nav
         }catch(e:CancellationException){throw e}
         catch(_:Exception){if(current()){
             when(kind){
-                NavigationWork.WAVEFORM->audioWaveformFailed=true
                 NavigationWork.BOOKMARKS->audioNavigationFailed=true
                 NavigationWork.SILENCE->playbackSilenceFailed=true
             }

@@ -35,7 +35,7 @@ class SilenceScan(private val durationMs:Long,private val guard:()->Unit={}){
         const val MIN_MS=1500L
         const val MAX_INTERVALS=4096
         fun wav(source:SeekableAudio,durationMs:Long,guard:()->Unit={}):SilenceMap{
-            val f=PcmWaveform.layout(source,DecodedWaveformAccumulator.MAX_PCM_BYTES,guard)
+            val f=PcmWav.layout(source,DecodedAudioLimits.MAX_PCM_BYTES,guard)
             val actual=f.dataSize/f.align*1000/f.rate
             require(kotlin.math.abs(actual-durationMs)<=1L)
             val scan=SilenceScan(durationMs,guard)
@@ -45,7 +45,7 @@ class SilenceScan(private val durationMs:Long,private val guard:()->Unit={}){
                 while(offset<f.dataSize){
                     guard()
                     val n=minOf(scratch.size.toLong(),f.dataSize-offset).toInt()
-                    PcmWaveform.exact(source,f.dataAt+offset,scratch,n,guard)
+                    PcmWav.exact(source,f.dataAt+offset,scratch,n,guard)
                     scan.accept(ByteBuffer.wrap(scratch,0,n),f.rate.toInt(),f.channels,(offset/f.align)*1_000_000/f.rate)
                     offset+=n
                 }
@@ -53,7 +53,7 @@ class SilenceScan(private val durationMs:Long,private val guard:()->Unit={}){
             }finally{scratch.fill(0)}
         }
     }
-    init{require(DecodedWaveformAccumulator.supportedDuration(durationMs))}
+    init{require(DecodedAudioLimits.supportedDuration(durationMs))}
     private val rows=ArrayList<SilenceInterval>()
     private var rate=0
     private var channels=0
@@ -80,7 +80,7 @@ class SilenceScan(private val durationMs:Long,private val guard:()->Unit={}){
         rate=sampleRate;channels=channelCount
         val size=pcm.remaining()
         val frameBytes=channels*2
-        require(size>0&&size%frameBytes==0&&size.toLong()<=DecodedWaveformAccumulator.MAX_PCM_BYTES-traversed)
+        require(size>0&&size%frameBytes==0&&size.toLong()<=DecodedAudioLimits.MAX_PCM_BYTES-traversed)
         val start=(ptsUs*rate+500_000)/1_000_000
         val end=start+size/frameBytes
         require(start>=nextFrame&&end<=(durationMs*1000+250_000)*rate/1_000_000){"Invalid PCM timeline"}

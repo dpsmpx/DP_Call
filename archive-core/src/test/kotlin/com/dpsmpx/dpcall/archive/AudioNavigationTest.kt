@@ -68,25 +68,29 @@ class AudioNavigationTest{
         assertEquals(rows,AudioBookmarkCodec.read(ByteArrayInputStream(out.toByteArray())){})
         assertThrows(Exception::class.java){AudioBookmarkCodec.read(ByteArrayInputStream(out.toByteArray()+byteArrayOf(1))){}}
     }
-    @Test fun actualMonoPeaks(){
-        val samples=ShortArray(800){if(it<400)1000 else Short.MIN_VALUE}
-        val wave=PcmWaveform.read(source(wav(samples)))
-        assertEquals(100L,wave.durationMs);assertEquals(256,wave.peaks.size)
-        assertEquals(1000,wave.peaks.first());assertEquals(32768,wave.peaks.last())
+    private fun layout(source: SeekableAudio, guard: () -> Unit = {}) =
+        PcmWav.layout(source, DecodedAudioLimits.MAX_PCM_BYTES, guard)
+
+    @Test fun stereoLayout(){
+        val header=layout(source(wav(ShortArray(1600),2)))
+        assertEquals(2,header.channels)
+        assertEquals(4,header.align)
+        assertEquals(3200L,header.dataSize)
     }
-    @Test fun stereoPeak(){
-        val samples=ShortArray(1600){if(it%2==0)10 else -2000}
-        assertTrue(PcmWaveform.read(source(wav(samples,2))).peaks.all{it==2000})
+    @Test fun scanLimits(){
+        assertFalse(DecodedAudioLimits.supportedDuration(0))
+        assertTrue(DecodedAudioLimits.supportedDuration(7200000))
+        assertFalse(DecodedAudioLimits.supportedDuration(7200001))
+        assertEquals(536870912L,DecodedAudioLimits.MAX_PCM_BYTES)
     }
-    @Test fun silence(){assertTrue(PcmWaveform.read(source(wav(ShortArray(800)))).peaks.all{it==0})}
     @Test fun truncatedAndUnsupported(){
         val bytes=wav(ShortArray(800))
-        assertThrows(Exception::class.java){PcmWaveform.read(source(bytes.copyOf(bytes.size-1)))}
+        assertThrows(Exception::class.java){layout(source(bytes.copyOf(bytes.size-1)))}
         bytes[20]=3
-        assertThrows(IllegalArgumentException::class.java){PcmWaveform.read(source(bytes))}
+        assertThrows(IllegalArgumentException::class.java){layout(source(bytes))}
     }
     @Test fun cancellation(){
-        assertThrows(CancellationException::class.java){PcmWaveform.read(source(wav(ShortArray(800)))){throw CancellationException()}}
+        assertThrows(CancellationException::class.java){layout(source(wav(ShortArray(800)))){throw CancellationException()}}
     }
     @Test fun encryptedRoundtripAndRevoke(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
@@ -97,9 +101,9 @@ class AudioNavigationTest{
         val rows=a.updateAudioBookmark(rec,null,draft)
         assertEquals(rows,archive().audioBookmarks(rec))
         assertFalse(String(Files.readAllBytes(root.resolve("audio-bookmarks.enc")),Charsets.UTF_8).contains(draft.name))
-        assertTrue(a.audioWaveform(rec).peaks.all{it==100})
+        assertEquals(1600L, a.withSilenceSource(rec) { src, check -> layout(src,check).dataSize })
         a.revoke();assertThrows(SecurityException::class.java){a.audioBookmarks(rec)}
-        assertThrows(SecurityException::class.java){a.audioWaveform(rec)}
+        assertThrows(SecurityException::class.java){a.withSilenceSource(rec) { _,_ -> fail() }}
     }
     @Test fun backupRoundtrip(){
         val key=KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
@@ -123,6 +127,6 @@ class AudioNavigationTest{
     @Test fun malformedDataAlignment(){
         val bytes=wav(ShortArray(800),2)
         bytes[40]=1;bytes[41]=0;bytes[42]=0;bytes[43]=0
-        assertThrows(Exception::class.java){PcmWaveform.read(source(bytes))}
+        assertThrows(Exception::class.java){layout(source(bytes))}
     }
 }
