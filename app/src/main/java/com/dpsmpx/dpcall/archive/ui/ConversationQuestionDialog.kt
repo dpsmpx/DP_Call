@@ -24,15 +24,8 @@ internal fun ConversationQuestionDialog(report:QuestionReport?,running:Boolean,f
     onQuery:(String)->Unit,onClear:()->Unit,onCancel:()->Unit,onPlay:(Long)->Unit,onDismiss:()->Unit){
     val context = LocalContext.current
     val supported = remember { LocalInference.supported() }
-    var available by remember { mutableStateOf<List<LocalLanguageModel>?>(null) }
-    LaunchedEffect(supported) {
-        if (supported) available = withContext(Dispatchers.IO) {
-            runCatching { LocalLlmModelRepository(context).inspect().filterValues {
-                it.state == ModelFileState.PRESENT_UNVERIFIED || it.state == ModelFileState.VERIFIED
-            }.keys.toList() }.getOrDefault(emptyList())
-        }
-    }
-    ConversationQuestionContent(report, running, failed, localReply, supported, available.orEmpty(),
+    val available = availableLocalModels(supported)
+    ConversationQuestionContent(report, running, failed, localReply, supported, available,
         onLocal, onQuery, onClear, onCancel, onPlay, onDismiss,
         onModels = { context.startActivity(Intent(context, LocalLlmModelsActivity::class.java)) })
 }
@@ -107,4 +100,18 @@ internal fun ConversationQuestionContent(
         },dismissButton={TextButton(onClick=if(running)onCancel else onDismiss){
             Text(stringResource(if(running)R.string.archive_cancel else R.string.close))
         }})
+}
+
+@Composable
+internal fun availableLocalModels(supported: Boolean): List<LocalLanguageModel> {
+    val context = LocalContext.current
+    var available by remember(supported) { mutableStateOf(emptyList<LocalLanguageModel>()) }
+    LaunchedEffect(supported) {
+        if (supported) available = withContext(Dispatchers.IO) {
+            runCatching { LocalLlmModelRepository(context).inspect().filterValues {
+                it.state == ModelFileState.PRESENT_UNVERIFIED || it.state == ModelFileState.VERIFIED
+            }.keys.toList() }.getOrDefault(emptyList())
+        }
+    }
+    return available
 }

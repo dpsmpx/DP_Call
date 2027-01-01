@@ -203,4 +203,7 @@
     <string name="model_existing_error">The installed model is damaged. Remove it and download it again.</string>
     <string name="model_tls_error">Could not establish a secure connection to the model server. Check your device clock and network.</string>
     <string name="model_network_error">Download interrupted. Check your internet connection and try again. If data was saved, resume the download.</string>
+    <string name="agreements_title">Agreements with Qwen</string>
+    <string name="agreements_info">The on-device model receives up to six quotes from the notes about possible decisions and promises. Listen for later changes to the terms. No tasks are created.</string>
+    <string name="agreements_empty">No eligible quote fits in the prompt in full.</string>
 </resources>

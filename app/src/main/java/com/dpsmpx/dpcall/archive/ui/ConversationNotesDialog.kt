@@ -37,7 +37,8 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     onAnalyze:(ConversationAnalysisTemplate)->Unit,onClear:()->Unit,onOpen:(ConversationNote)->Unit,
     onReviewQuestion:(ConversationNote)->Unit,
     onExport:(ConversationAnalysisTemplate,ConversationNotes,TranscriptExportFormat)->Unit,
-    onCancel:()->Unit,onDismiss:()->Unit){
+    onCancel:()->Unit,onDismiss:()->Unit,
+    localReply: LocalReply? = null, onReview: (ConversationAnalysisTemplate, LocalLanguageModel) -> Unit){
     var selected by remember{mutableStateOf(ConversationAnalysisTemplate.ALL.kinds)}
     var kind by remember(report){mutableStateOf<NoteKind?>(null)}
     var menu by remember{mutableStateOf(false)}
@@ -121,6 +122,8 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
             }else{
                 Text(stringResource(R.string.archive_notes_coverage,report.scannedSegments,report.totalSegments,report.skippedLong),style=MaterialTheme.typography.bodySmall)
                 if(report.limited||report.skippedLong>0)Text(stringResource(R.string.archive_notes_limited),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                AgreementPanel(report, running, localReply,
+                    onReview = { model -> onReview(ConversationAnalysisTemplate(selected), model) }, onOpen = onOpen)
                 Box{
                     OutlinedButton(enabled=!running,onClick={menu=true}){
                         Text(stringResource(kind?.let(::noteLabel)?:R.string.home_analysis_all))

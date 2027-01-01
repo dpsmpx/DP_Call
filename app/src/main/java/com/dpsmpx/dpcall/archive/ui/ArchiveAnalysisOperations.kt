@@ -388,7 +388,7 @@ internal fun ArchiveActivity.openConversationNote(record:ArchiveRecording,note:C
             }}
         }catch(e:CancellationException){throw e}
         catch(_:IllegalArgumentException){
-            if(stamp==generation&&notesTemplateOpen){conversationNotes=null;notesSourceChanged=true}
+            if(stamp==generation&&notesTemplateOpen){conversationNotes=null;localReply=null;notesSourceChanged=true}
             return@launch
         }catch(_:Exception){
             if(stamp==generation&&notesTemplateOpen){clearQuestion();status=R.string.archive_io_error}

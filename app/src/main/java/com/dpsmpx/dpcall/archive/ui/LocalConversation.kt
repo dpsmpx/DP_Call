@@ -34,23 +34,34 @@ internal suspend fun selectConversationEvidence(active: AuthorizedArchive, id: U
             active.resolveGuardedEvidenceSelection(request, ids, true, ::cancelled)
         }
     }
-    val message = when {
-        result.status == EvidenceSelectionStatus.STALE -> R.string.llm_stale
-        result.status == EvidenceSelectionStatus.UNKNOWN -> R.string.llm_no_selection
-        result.status != EvidenceSelectionStatus.SELECTED -> R.string.llm_failed
-        result.sources.isEmpty() -> R.string.llm_no_selection
-        else -> R.string.llm_selected
-    }
-    return LocalReply(model, message, result.sources.map { it.candidate.evidence },
+    return LocalReply(model, result.message(), result.sources.map { it.candidate.evidence },
         request.sources.size, request.omitted)
 }
 
+internal fun GuardedEvidenceSelection.message() = when {
+    status == EvidenceSelectionStatus.STALE -> R.string.llm_stale
+    status == EvidenceSelectionStatus.UNKNOWN -> R.string.llm_no_selection
+    status != EvidenceSelectionStatus.SELECTED -> R.string.llm_failed
+    sources.isEmpty() -> R.string.llm_no_selection
+    else -> R.string.llm_selected
+}
+
 internal fun ArchiveActivity.askLocalModel(record: ArchiveRecording, query: String, model: LocalLanguageModel) {
+    if (query.isBlank()) return
+    runLocalAnalysis(record, model, { questionOpen }) { active, infer ->
+        selectConversationEvidence(active, record.id, query, model, ::callsPermitArchive, infer)
+    }
+}
+
+internal fun ArchiveActivity.runLocalAnalysis(
+    record: ArchiveRecording, model: LocalLanguageModel, visible: () -> Boolean,
+    analyze: suspend (AuthorizedArchive, suspend (EvidenceSelectionRequest) -> String) -> LocalReply
+) {
     val active = archive ?: return
     val stamp = generation
-    fun current() = generation == stamp && resumed && questionOpen && active === archive &&
-        selectedTranscript?.first?.id == record.id && active.isAuthorized() && callsPermitArchive()
-    if (busy || !current() || query.isBlank() || !LocalInference.supported()) return
+    fun current() = generation == stamp && resumed && visible() && active === archive &&
+        selectedTranscript?.first == record && active.isAuthorized() && callsPermitArchive()
+    if (busy || !current() || !LocalInference.supported()) return
     busy = true
     analysisRunning = true
     questionFailed = false
@@ -58,8 +69,8 @@ internal fun ArchiveActivity.askLocalModel(record: ArchiveRecording, query: Stri
     localReply = null
     operation = lifecycleScope.launch {
         try {
-            val answer = selectConversationEvidence(active, record.id, query, model, ::callsPermitArchive) { request ->
-                LocalInference.select(this@askLocalModel, model, request) { active.isAuthorized() && callsPermitArchive() }
+            val answer = analyze(active) { request ->
+                LocalInference.select(this@runLocalAnalysis, model, request) { active.isAuthorized() && callsPermitArchive() }
             }
             if (current()) localReply = answer
         } catch (e: CancellationException) {

@@ -47,7 +47,7 @@ class OpenQuestionUiTest {
         compose.setContent {
             MaterialTheme {
                 ConversationNotesDialog(report,false,false,emptyList(),false,onRefresh={},onSave={_,_->},
-                    onAnalyze={},onClear={},onOpen={fail("Unexpected playback")},onReviewQuestion={reviewed=it},
+                    onAnalyze={},onReview={_,_->fail("Unexpected inference")},onClear={},onOpen={fail("Unexpected playback")},onReviewQuestion={reviewed=it},
                     onExport={_,_,_->fail("Unexpected export")},onCancel={},onDismiss={})
             }
         }

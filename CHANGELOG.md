@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M163. В локальном конспекте Qwen может по запросу выбрать цитаты с возможными решениями и обещаниями. Каждую можно прослушать в записи.
+- M163. In conversation notes, ask Qwen to select original quotes about possible decisions and promises. Play each quote from the recording.
+
 ## [2.1.0-rc3]
 
 - M162. В интернет-звонках можно включить график голоса собеседника или микрофона и выбрать автоматический режим звука с учётом нагрева и энергосбережения. Для SIM график доступен при активном Host PCM.

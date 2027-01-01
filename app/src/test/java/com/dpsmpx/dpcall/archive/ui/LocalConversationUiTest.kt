@@ -3,7 +3,13 @@ package com.dpsmpx.dpcall.archive.ui
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import com.dpsmpx.dpcall.archive.ConversationNote
+import com.dpsmpx.dpcall.archive.NoteKind
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -70,5 +76,31 @@ class LocalConversationUiTest {
         compose.onNode(hasSetTextAction()).performTextInput("Доставка")
         compose.onNodeWithText(text(R.string.archive_question_find)).performClick()
         compose.runOnIdle { assertEquals("Доставка", query) }
+    }
+
+    @Test fun agreementsRequireExplicitActionAndOpenOnlyTheSelectedOriginalNote() {
+        val quote = NoteEvidence(3, 5000, 6200, "Я пришлю счёт.", "c".repeat(64))
+        val note = ConversationNote(NoteKind.PROMISE, quote)
+        var reply by mutableStateOf<LocalReply?>(null)
+        var opened: ConversationNote? = null
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AgreementReview(listOf(note), listOf(LocalLanguageModel.Q4), false, reply,
+                        onReview = {
+                            reply = LocalReply(it, R.string.llm_selected, listOf(quote, quote.copy(quote = "Подмена")), 2)
+                        }, onOpen = { opened = it }, onModels = { fail() })
+                }
+            }
+        }
+        compose.runOnIdle { assertNull(reply) }
+        val ask = compose.activity.getString(R.string.llm_ask, LocalLanguageModel.Q4.title)
+        compose.onNodeWithText(ask).performScrollTo().performClick()
+        compose.onNodeWithText(quote.quote).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Подмена").assertDoesNotExist()
+        compose.runOnIdle { assertNull(opened) }
+        val play = compose.activity.getString(R.string.archive_notes_play_at, 5L)
+        compose.onNodeWithText(play).performScrollTo().performClick()
+        compose.runOnIdle { assertSame(note, opened) }
     }
 }
