@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc4]
+
 - M164. В плеере архива можно сравнить один фрагмент с оригиналом и без изменения записи попробовать выравнивание голоса, два уровня шумоподавления и установленную модель RNNoise.
 - M164. In the archive player, compare the same short clip with and without noise reduction, voice leveling or optional RNNoise. The original recording stays intact.
 

@@ -100,8 +100,8 @@ android {
         // Os.fcntlInt is public from API 30. Only the opt-in QA build raises minSdk.
         minSdk = if (experimentalLlm) 30 else 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.1.0-rc3"
+        versionCode = 16
+        versionName = "2.1.0-rc4"
         buildConfigField("boolean", "SYSTEM_DIALER", systemDialer.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,0 +1,2 @@
+DP Call 2.1.0-rc4 · M163–M164
+Ask Qwen to select quotes about decisions and promises from local conversation notes and play them from the recording. In the archive player, use Compare audio to hear up to four seconds with voice leveling, two noise reduction levels or optional RNNoise. The original stays intact. Models are installed separately. Prerelease for testing.
