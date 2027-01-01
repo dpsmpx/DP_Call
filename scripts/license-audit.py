@@ -54,7 +54,7 @@ def audit(path, root, build_type="release"):
                 raise ValueError(f"Maven inventory mismatch: {name}")
         natives = sorted(n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so"))
         for abi in ("arm64-v8a", "armeabi-v7a"):
-            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so", "libtor.so", "libdpcall_rnnoise.so"):
+            for name in ("libgojni.so", "libvosk.so", "libjnidispatch.so", "libtor.so", "libdpcall_rnnoise.so", "libdpcall_sim.so"):
                 if f"lib/{abi}/{name}" not in natives:
                     raise ValueError(f"Missing native library {abi}/{name}")
         native_review = [{"path": n, "status": "REVIEW_REQUIRED"} for n in natives]

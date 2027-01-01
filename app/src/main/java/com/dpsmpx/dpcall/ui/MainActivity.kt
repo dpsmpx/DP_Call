@@ -114,7 +114,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (!call.state.isActive) com.dpsmpx.dpcall.ui.call.SoundReviewPrompt()
+                if (!call.state.isActive) {
+                    com.dpsmpx.dpcall.ui.call.SoundReviewPrompt()
+                    com.dpsmpx.dpcall.telephony.SimReviewPrompt()
+                }
             }
         }
 

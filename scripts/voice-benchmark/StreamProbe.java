@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Host-only probe for the actual Kotlin callback and JNI library, without Android or a network.
 import com.dpsmpx.dpcall.webrtc.*;
+import com.dpsmpx.dpcall.telephony.SimFrames;
 import java.nio.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -42,6 +43,54 @@ class StreamProbe {
                 System.out.printf(Locale.ROOT, "%s p50=%.3f ms p95=%.3f ms max=%.3f ms%n",
                     name, elapsed[201] / 1e6, elapsed[382] / 1e6, elapsed[402] / 1e6);
                 Files.write(root.resolve(name + ".out"), output.array());
+            }
+        }
+
+        // SIM Maximum, both channels in the same 20 ms packet, including leveling.
+        var dir = Files.createDirectory(root.resolve("rnnoise-v1"));
+        Files.write(dir.resolve("0b50c45.bin"), blob);
+        var sound = CallSound.Companion.getMAXIMUM();
+        var model = NeuralSession.Companion.open(new RnnoiseWeights(root.toFile()), sound);
+        var frames = new SimFrames(sound, model);
+        var packet = frames.getPacket();
+        var rx = Arrays.copyOf(Files.readAllBytes(root.resolve("fan-160.in")), 202 * 640);
+        var tx = Arrays.copyOf(Files.readAllBytes(root.resolve("typing-160.in")), 202 * 640);
+        try {
+            for (int i = 0; i < 202; ++i) {
+                packet[0] = 3;
+                System.arraycopy(rx, i * 640, packet, 1, 640);
+                System.arraycopy(tx, i * 640, packet, 641, 640);
+                if (frames.process() != null) throw new IllegalStateException("SIM processing failed");
+                System.arraycopy(packet, 1, rx, i * 640, 640);
+                System.arraycopy(packet, 641, tx, i * 640, 640);
+            }
+            Files.write(root.resolve("fan-sim.out"), rx);
+            Files.write(root.resolve("typing-sim.out"), tx);
+        } finally {
+            frames.clear();
+        }
+
+        var driver = root.resolve("sim-driver").toAbsolutePath();
+        if (Files.exists(driver)) {
+            var duplex = new SimFrames(sound, NeuralSession.Companion.open(new RnnoiseWeights(root.toFile()), sound));
+            var process = new ProcessBuilder(driver.toString()).directory(root.toFile())
+                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            try (var source = new java.io.DataInputStream(process.getInputStream());
+                 var sink = process.getOutputStream()) {
+                if (source.readUnsignedByte() != 'D' || source.readUnsignedByte() != duplex.getMask())
+                    throw new IllegalStateException("Unexpected capabilities");
+                sink.write(duplex.getMask());
+                sink.flush();
+                for (int i = 0; i < 202; ++i) {
+                    source.readFully(duplex.getPacket());
+                    if (duplex.process() != null) throw new IllegalStateException("SIM frame rejected");
+                    sink.write(duplex.getPacket());
+                    sink.flush();
+                }
+                if (process.waitFor() != 0) throw new IllegalStateException("SIM adapter mismatch");
+            } finally {
+                duplex.clear();
+                process.destroyForcibly();
             }
         }
     }

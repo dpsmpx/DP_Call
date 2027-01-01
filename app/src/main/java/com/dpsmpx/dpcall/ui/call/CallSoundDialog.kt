@@ -173,7 +173,7 @@ internal fun CallSoundEditor(
 }
 
 @Composable
-private fun ChannelEditor(title: String, channel: SoundChannel, installed: Boolean, change: (SoundChannel) -> Unit) {
+internal fun ChannelEditor(title: String, channel: SoundChannel, installed: Boolean, change: (SoundChannel) -> Unit) {
     Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
     Column(Modifier.selectableGroup()) {
         for (noise in NoiseLevel.entries) {
@@ -192,7 +192,7 @@ private fun ChannelEditor(title: String, channel: SoundChannel, installed: Boole
 }
 
 @Composable
-private fun SoundOption(label: String, selected: Boolean, enabled: Boolean, click: () -> Unit) {
+internal fun SoundOption(label: String, selected: Boolean, enabled: Boolean, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = click),
         verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +202,7 @@ private fun SoundOption(label: String, selected: Boolean, enabled: Boolean, clic
 }
 
 @Composable
-private fun SoundCheck(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun SoundCheck(label: String, checked: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .toggleable(checked, role = Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {

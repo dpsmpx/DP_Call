@@ -128,7 +128,13 @@ class ManagedCallsActivity:ComponentActivity(){
         val audioAllowed=ManagedCallPresentation.audioAllowed(state.calls,peer.state==CallState.IDLE)
         val setupVisible=ManagedCallPresentation.setupVisible(state.calls,locked,state.owner)
         val orderedCalls=remember(state.calls){ManagedCallPresentation.ordered(state.calls)}
-        LaunchedEffect(state.owner,state.calls,entryGeneration){if(!updateLockscreen(intent))finish()}
+        val trial by SimSound.review.collectAsStateWithLifecycle()
+        val reviewing = trial!=null && !locked && state.owner==null && peer.state==CallState.IDLE &&
+            intent.getStringExtra(ManagedCallNotifications.CALL)==trial?.id.toString()
+        LaunchedEffect(state.owner,state.calls,entryGeneration,reviewing){
+            if(!updateLockscreen(intent) && !reviewing) finish()
+        }
+        if (reviewing) { SimReviewPrompt(); return }
         // Do not compose another service's call cards during the frame before finish.
         if(!scopedEntryAllowed(intent,state))return
         val primary = ManagedCallPresentation.target(state.calls)
@@ -254,7 +260,7 @@ class ManagedCallsActivity:ComponentActivity(){
                         CapabilityRow(R.string.sim_audio_telephony,c.telephony)
                         CapabilityRow(R.string.sim_audio_default_dialer,c.defaultDialer)
                         CapabilityRow(R.string.sim_audio_capture_permission,c.captureAudioOutputPermission)
-                        CapabilityRow(R.string.sim_audio_live_backend,c.liveProcessingSupported)
+                        SimSettingsReport()
                         Text(stringResource(R.string.sim_audio_effect_notice),style=MaterialTheme.typography.bodySmall)
                         CapabilityRow(R.string.sim_audio_aec,c.acousticEchoCanceler)
                         CapabilityRow(R.string.sim_audio_ns,c.noiseSuppressor)

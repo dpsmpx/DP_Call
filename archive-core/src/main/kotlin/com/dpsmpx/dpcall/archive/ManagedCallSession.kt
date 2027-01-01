@@ -28,6 +28,6 @@ data class SimAudioCapabilities(
     val noiseSuppressor:Boolean?,
     val automaticGainControl:Boolean?
 ) {
-    // No audited live cellular processing backend is shipped in this build.
+    // Static Android flags alone never establish an active bidirectional PCM path.
     val liveProcessingSupported:Boolean get()=false
 }

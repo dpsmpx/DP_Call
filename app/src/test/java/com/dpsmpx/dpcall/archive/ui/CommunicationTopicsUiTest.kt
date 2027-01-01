@@ -60,8 +60,10 @@ class CommunicationTopicsUiTest {
 
     private fun analyze() {
         click(R.string.archive_topics_action)
-        compose.waitUntil(10000) { !compose.activity.busy }
-        compose.onNodeWithText(label(R.string.archive_topics_back)).assertIsDisplayed()
+        // The worker clears busy before Compose replaces Cancel with Back.
+        val back = compose.onNodeWithText(label(R.string.archive_topics_back))
+        compose.waitUntil(10000) { !compose.activity.busy && back.isDisplayed() }
+        back.assertIsDisplayed()
     }
 
     @Test fun filteredPeriodControlsCoverageAndExampleIsExplicit() {

@@ -42,6 +42,8 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi
     compiler="$bin/${pair#*:}26-clang"
     target="$out/jniLibs/$abi/libdpcall_rnnoise.so"
     mkdir -p "$(dirname "$target")"
+    "$compiler" -std=gnu11 -O2 -Wall -Werror -fPIE -pie -Wl,-z,max-page-size=16384 -Wl,-s \
+        "$root/native/sim/host_voice.c" -ldl -o "$(dirname "$target")/libdpcall_sim.so"
     "$compiler" "${flags[@]}" -Wl,-soname,libdpcall_rnnoise.so -Wl,-s -o "$target"
     "$bin/llvm-readelf" --dyn-syms -W "$target" | grep 'RnnoisePreview_processChecked'
     "$bin/llvm-readelf" --dyn-syms -W "$target" | grep "RnnoiseStream_filter"
@@ -50,4 +52,6 @@ done
 # The exact JNI adapter can be exercised on the build host without a phone.
 if [[ -n "${JAVA_HOME:-}" ]]; then
     gcc "${flags[@]}" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -o "$out/host.so"
+    gcc -std=gnu11 -Wall -Werror "$root/native/sim/test_host_voice.c" -ldl -o "$out/test-host-voice"
+    "$out/test-host-voice"
 fi

@@ -74,6 +74,7 @@ class PhoneUiTest {
             call.value = call.value.copy(phase = ManagedCallPhase.ACTIVE, timing = ManagedCallTiming(startedAtMs = 0L))
         }
         ui.onNodeWithContentDescription("Завершить").assertIsDisplayed().assertIsEnabled()
+        ui.onNodeWithContentDescription("Звук SIM").assertIsDisplayed()
         capture("active")
         ui.onNodeWithContentDescription("Клавиши").performClick()
         ui.onNodeWithText("#").assertIsDisplayed()
@@ -98,5 +99,53 @@ class PhoneUiTest {
         ui.onNodeWithContentDescription(ui.activity.getString(R.string.accept))
             .assertIsDisplayed().performClick()
         ui.runOnIdle { assertTrue(answer); assertFalse(decline) }
+    }
+
+    @Test fun rootIsAnExplicitChoiceAndProbeDoesNotOfferUnverifiedFilters() {
+        val target=SimTarget(UUID.randomUUID(),UUID.randomUUID(),"ear",ManagedAudioKind.EARPIECE)
+        ui.setContent { DPCallTheme {
+            SimSoundPanel(SimDisplay(target,SimStatus.NO_PATH,mapOf(OemVoice.FLUENCE to true,OemVoice.HD to false))) {}
+        } }
+        ui.onNodeWithText("Максимальный").assertDoesNotExist()
+        ui.onNodeWithText("Применить без root").assertIsNotEnabled()
+        ui.onNodeWithText("HD Voice · обработка речи").performClick()
+        ui.onNodeWithText("Применить без root").assertIsEnabled()
+        ui.onNodeWithText("Проверить с root").performScrollTo().performClick()
+        ui.onNodeWithText("Только сейчас").assertIsDisplayed()
+        ui.onNodeWithText("Отмена").performClick()
+        ui.onNodeWithText("Только сейчас").assertDoesNotExist()
+    }
+
+    @Test fun simNeuralPresetsRequireVerifiedPathAndInstalledModel() {
+        val target=SimTarget(UUID.randomUUID(),UUID.randomUUID(),"ear",ManagedAudioKind.EARPIECE)
+        val view=mutableStateOf(SimDisplay(target,SimStatus.READY,mask=3,root=true))
+        ui.setContent { DPCallTheme { SimSoundPanel(view.value) {} } }
+        ui.onNodeWithText("Максимальный").assertIsNotEnabled()
+        ui.runOnIdle { view.value=view.value.copy(installed=true) }
+        ui.onNodeWithText("Максимальный").performScrollTo().performClick()
+        ui.onNodeWithText("Применить с root").performScrollTo().performClick()
+        ui.onNodeWithText("Только сейчас").assertIsDisplayed()
+    }
+
+    @Test fun reviewSavesTheNextChoiceWithoutReopeningRoot() {
+        val hd=SimProfile(setOf(OemVoice.HD))
+        val trial=SimTrial(UUID.randomUUID(), hd, listOf(hd,SimProfile()))
+        val prefs=ui.activity.simPrefs()
+        prefs.edit().putInt("mode",hd.code).apply()
+        SimSound.review.value=trial
+        try {
+            ui.setContent { DPCallTheme { SimReviewPrompt() } }
+            ui.onNodeWithText("Звук хороший").performClick()
+            ui.onNodeWithText("Лёгкий · системный звук").performScrollTo().performClick()
+            ui.onNodeWithText("Сохранить").performClick()
+            ui.runOnIdle {
+                assertNull(SimSound.review.value)
+                assertEquals(1,prefs.getInt("review_${hd.code}",0))
+                assertEquals(0,prefs.getInt("mode",-1))
+            }
+        } finally {
+            SimSound.review.value=null
+            prefs.edit().clear().apply()
+        }
     }
 }

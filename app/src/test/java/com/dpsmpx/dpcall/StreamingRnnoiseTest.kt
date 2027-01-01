@@ -4,6 +4,7 @@ package com.dpsmpx.dpcall
 import com.dpsmpx.dpcall.call.CallUiState
 import com.dpsmpx.dpcall.call.LiveSoundController
 import com.dpsmpx.dpcall.webrtc.*
+import com.dpsmpx.dpcall.telephony.SimFrames
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -169,5 +170,31 @@ class StreamingRnnoiseTest {
         withTimeout(3000) { while (states.lastOrNull() != NeuralStatus.HOT) delay(10) }
         assertEquals(listOf(CallSound.BALANCED, CallSound.LIGHT), switches)
         session.retire()
+    }
+
+    @Test fun simDuplexFiltersTwentyMillisecondPacketsWithoutCrosstalk() {
+        val model=NeuralSession.open(store,CallSound.MAXIMUM)
+        val sim=SimFrames(CallSound.MAXIMUM,model)
+        assertEquals(1281,sim.packet.size)
+        val bytes=ByteBuffer.wrap(sim.packet).order(ByteOrder.LITTLE_ENDIAN)
+        var power=0.0
+        repeat(40) {
+            sim.packet[0]=3
+            for (j in 0 until 320) {
+                bytes.putShort(1+j*2,0)
+                bytes.putShort(641+j*2,random.nextInt(-1200,1201).toShort())
+            }
+            assertNull(sim.process())
+            for (j in 0 until 320) {
+                assertEquals(0,bytes.getShort(1+j*2).toInt())
+                val v=bytes.getShort(641+j*2).toDouble()
+                power+=v*v
+            }
+        }
+        assertTrue(power/(40*320)<240000)
+        assertEquals(80L,model.microphone!!.budget.frames)
+        assertEquals(80L,model.incoming!!.budget.frames)
+        sim.clear()
+        assertTrue(sim.packet.all {it==0.toByte()})
     }
 }

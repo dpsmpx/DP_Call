@@ -173,16 +173,17 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                 if (!taskMode && !searchMode && selectedTranscript == null && playingRecord == null && !transcribing) {
                     val storageWarning = storageUsage?.let { storageThresholds.evaluate(it) }
                     if (tools || rows.isEmpty() || scanning || importing || preview != null || confirmAutoImport ||
-                        requestedHistoryScope != null || storageWarning?.freeLow == true || storageWarning?.archiveHigh == true)
-                    ArchiveImportPanel(busy,storageUsage,storageThresholds,requestedHistoryScope!=null,
-                        hasFolder,catalogFailures,autoImportOnUnlock,confirmAutoImport,scanning,preview,
-                        importing,progress,rows.size,onStorage={refreshStorage(true)},onHistory=::openSystemHistory,
-                        onPending=::showPending,onChooseFolder=::chooseFolder,onScan={scan()},
-                        onAutoImport={enabled->if(enabled)confirmAutoImport=true else{
-                            settings.autoImportOnUnlock=false;autoImportOnUnlock=false
-                        }},onConfirmAutoImport={
-                            confirmAutoImport=false;settings.autoImportOnUnlock=true;autoImportOnUnlock=true
-                        },onDismissAutoImport={confirmAutoImport=false},onCancel={operation?.cancel()},onImport=::importBatch)
+                        requestedHistoryScope != null || storageWarning?.freeLow == true || storageWarning?.archiveHigh == true) {
+                        ArchiveImportPanel(busy,storageUsage,storageThresholds,requestedHistoryScope!=null,
+                            hasFolder,catalogFailures,autoImportOnUnlock,confirmAutoImport,scanning,preview,
+                            importing,progress,rows.size,onStorage={refreshStorage(true)},onHistory=::openSystemHistory,
+                            onPending=::showPending,onChooseFolder=::chooseFolder,onScan={scan()},
+                            onAutoImport={enabled->if(enabled)confirmAutoImport=true else{
+                                settings.autoImportOnUnlock=false;autoImportOnUnlock=false
+                            }},onConfirmAutoImport={
+                                confirmAutoImport=false;settings.autoImportOnUnlock=true;autoImportOnUnlock=true
+                            },onDismissAutoImport={confirmAutoImport=false},onCancel={operation?.cancel()},onImport=::importBatch)
+                    }
                 }
                 playingRecord?.let { record ->
                     ArchivePlaybackPanel(record,ready,playing,positionMs,durationMs,speed,playbackSeeking,playbackRepeat!=null,

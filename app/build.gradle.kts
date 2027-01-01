@@ -65,6 +65,7 @@ val verifyLocalRuntime = tasks.register("verifyLocalRuntime") {
         for (abi in listOf("arm64-v8a", "armeabi-v7a")) {
             val filter = rnnoiseOutput.resolve("jniLibs/$abi/libdpcall_rnnoise.so")
             require(filter.length() in 1L..500000L) { "Run scripts/build-rnnoise.sh before packaging the APK" }
+            require(rnnoiseOutput.resolve("jniLibs/$abi/libdpcall_sim.so").length() in 1L..200000L)
         }
         require(rnnoiseOutput.resolve("assets/rnnoise-LICENSE.txt").length() > 0)
         val library = llmQaOutput.resolve("jniLibs/arm64-v8a/libdpcall_llm_qa.so")

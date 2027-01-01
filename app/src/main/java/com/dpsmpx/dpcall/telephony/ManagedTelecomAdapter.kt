@@ -36,6 +36,21 @@ internal class ManagedTelecomAdapter(private val handler:Handler=Handler(Looper.
     private val mutable=MutableStateFlow<List<ManagedCallSnapshot>>(emptyList())
     val state:StateFlow<List<ManagedCallSnapshot>> = mutable.asStateFlow()
     private fun assertThread(){check(Looper.myLooper()==handler.looper)}
+    fun cellular(context: android.content.Context, id: UUID): Boolean {
+        assertThread()
+        if (Build.VERSION.SDK_INT < 29) return false
+        val entry = bindings.entries.singleOrNull()?.takeIf { it.value.id == id } ?: return false
+        return runCatching {
+            val details = entry.key.details
+            val raw = details.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart ?: return false
+            details.handlePresentation == TelecomManager.PRESENTATION_ALLOWED &&
+                !details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED) &&
+                !details.hasProperty(Call.Details.PROPERTY_IS_EXTERNAL_CALL) &&
+                !details.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE) &&
+                !details.hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL) &&
+                PreDialSimAccounts.read(context,raw).any { it.handle == details.accountHandle }
+        }.getOrDefault(false)
+    }
     fun hasBindings():Boolean{assertThread();return bindings.isNotEmpty()}
     fun liveSnapshots():List<ManagedCallSnapshot>{assertThread();return registry.snapshots()}
     private fun publish(){

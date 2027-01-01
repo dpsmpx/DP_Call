@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,11 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
     val canResume = call.permits(ManagedCallAction.RESUME)
     val extended = state.calls.size > 1 || call.conference || call.hasParent ||
         call.conferenceableIds.isNotEmpty() || call.canMergeConference || call.canSwapConference || call.canSeparateConference
+    val sim by SimSound.state.collectAsStateWithLifecycle()
+    var soundOpen by remember(owner,call.id,locked,call.phase) { mutableStateOf(false) }
+    val canEdit = !locked && !extended && call.phase==ManagedCallPhase.ACTIVE && audioAllowed
+    val shown = sim.takeIf { it.target?.id==call.id && it.target?.owner==owner } ?: SimDisplay()
+    if (soundOpen && canEdit) SimSoundPanel(shown) { soundOpen=false }
     val speaker = audio.available.singleOrNull { it.kind == ManagedAudioKind.SPEAKER }
     val loud = speaker != null && speaker.id == audio.currentId
     val direct = if (loud) audio.available.singleOrNull { it.kind != ManagedAudioKind.SPEAKER } else speaker
@@ -112,7 +118,9 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
                     { dispatch(ManagedCallAction.HANG_UP) }, call.commandAllowed(ManagedCallAction.HANG_UP),
                     color = EndColor, large = true, modifier = Modifier.weight(1f))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (extended) PhoneAction(Icons.Default.MoreHoriz, stringResource(R.string.phone_more), { more = true })
+                    if (canEdit) PhoneAction(Icons.Default.Tune, stringResource(R.string.sim_sound), { soundOpen=true },
+                        selected=shown.active.code!=0)
+                    else if (extended) PhoneAction(Icons.Default.MoreHoriz, stringResource(R.string.phone_more), { more = true })
                 }
             }
         }
@@ -145,6 +153,8 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
                 Text(ManagedCallTiming.format(it), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
             }
         }
+        if (canEdit && shown.status !in listOf(SimStatus.SYSTEM,SimStatus.NO_PATH,SimStatus.READY,SimStatus.CHECKING))
+            Text(simStatus(shown),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
         val notice = when {
             call.pendingCommand != null -> R.string.managed_lifecycle_pending
             audio.pendingMute != null -> R.string.managed_mute_pending

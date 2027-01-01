@@ -103,6 +103,7 @@ class ManagedInCallService:InCallService() {
             return
         }
         ManagedCallUiBridge.publish(token)
+        SimSound.revalidate(token)
         if(pendingAudioTarget!=null&&liveAudioTarget()!=pendingAudioTarget)
             settleAudio(audio.failPending().failMute())
         val calls=adapter.state.value
@@ -155,7 +156,11 @@ class ManagedInCallService:InCallService() {
     override fun onCallAdded(call:Call) {
         super.onCallAdded(call)
         if(!hasRole()||runCatching{call.details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)}.getOrNull()==true)return
-        if(owner==null)owner=ManagedCallUiBridge.bind(adapter,::changeRoute,::changeMute,::hasRole)
+        if(owner==null) {
+            val token=ManagedCallUiBridge.bind(adapter,::changeRoute,::changeMute,::hasRole)
+            owner=token
+            SimSound.bind(this, token) { id -> hasRole() && adapter.cellular(this,id) }
+        }
         try{adapter.add(call)}catch(_:RuntimeException){
             // A failed platform callback registration must not leave an empty owner or crash Telecom UI.
             if(!adapter.hasBindings())release()
@@ -296,6 +301,7 @@ class ManagedInCallService:InCallService() {
         if(!hasRole())SimFallbackBridge.clear()
         val token=owner
         owner=null
+        if(token!=null) SimSound.release(this,token)
         if(token!=null && ManagedCallUiBridge.owns(token)){
             simWindow.reset()
             ManagedCallUiBridge.release(token)
