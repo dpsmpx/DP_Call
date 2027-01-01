@@ -309,4 +309,15 @@
     <string name="rn_offline">RNNoise выключен</string>
     <string name="rn_channels">Настроить каждое направление</string>
     <string name="rn_collapse">Скрыть раздельные настройки</string>
+    <string name="wave_incoming">Показать голос собеседника</string>
+    <string name="wave_outgoing">Показать свой микрофон</string>
+    <string name="wave_close">Скрыть волну</string>
+    <string name="wave_paused">Волна на паузе</string>
+    <string name="call_wave_lost">Звук этого канала недоступен.</string>
+    <string name="wave_sim_requirement">Волна доступна при работающей обработке Host PCM.</string>
+    <string name="sound_auto">Автоматический</string>
+    <string name="auto_balanced">Авто · RNNoise на микрофоне</string>
+    <string name="auto_power">Лёгкий · энергосбережение</string>
+    <string name="auto_light">Лёгкий · RNNoise недоступен</string>
+    <string name="auto_explain">С установленной RNNoise работает «Сбалансированный». При нагреве, энергосбережении или высокой нагрузке включается «Лёгкий». В следующем звонке условия проверяются заново.</string>
 </resources>

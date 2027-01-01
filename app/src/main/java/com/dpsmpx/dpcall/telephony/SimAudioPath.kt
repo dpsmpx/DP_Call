@@ -83,12 +83,14 @@ internal fun CallSound.simMask(): Int =
  * path, so Light uses the speech gate in both directions. No shared filter history. */
 internal class SimFrames(sound: CallSound, private val model: NeuralSession?) {
     val mask = sound.simMask()
+    val waves = com.dpsmpx.dpcall.audio.CallWaves(mask and SIM_RX != 0, mask and SIM_TX != 0)
     private val frame = ByteBuffer.allocateDirect(640).order(ByteOrder.nativeOrder())
     private val channels = arrayOf(sound.incoming, sound.microphone)
     private val filters = Array(2) { i ->
         CallSoundProcessor(false).apply {
             initialize(16000, 1)
-            configure(channels[i], if (i == 0) model?.incoming else model?.microphone)
+            configure(channels[i], if (i == 0) model?.incoming else model?.microphone,
+                if (i == 0) waves.incoming else waves.microphone)
         }
     }
     private val budget = FrameBudget()
@@ -112,6 +114,7 @@ internal class SimFrames(sound: CallSound, private val model: NeuralSession?) {
         return budget.failure ?: model?.microphone?.budget?.failure ?: model?.incoming?.budget?.failure
     }
     fun clear() {
+        waves.close()
         packet.fill(0)
         for (j in 0 until 160) frame.putFloat(j*4,0f)
         model?.retire()

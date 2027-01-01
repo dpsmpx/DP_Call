@@ -19,13 +19,19 @@ internal class LiveSoundController {
 
     fun start(scope: CoroutineScope, sound: CallSound, current: () -> CallUiState?,
               hot: () -> Boolean, prepare: suspend () -> NeuralSession,
-              apply: (CallSound, NeuralSession?) -> Boolean, report: (NeuralStatus) -> Unit) {
+              apply: (CallSound, NeuralSession?) -> Boolean, report: (NeuralStatus) -> Unit,
+              savingPower: () -> Boolean = { false }) {
         stop()
         if (!sound.neural) return
+        fun limit(): NeuralStatus? = when {
+            hot() -> NeuralStatus.HOT
+            sound.automatic && savingPower() -> NeuralStatus.POWER_SAVE
+            else -> null
+        }
         running = scope.launch {
             if (current() == null) return@launch
-            if (hot()) {
-                report(NeuralStatus.HOT)
+            limit()?.let {
+                report(it)
                 return@launch
             }
             report(NeuralStatus.LOADING)
@@ -48,10 +54,11 @@ internal class LiveSoundController {
                 report(NeuralStatus.MODEL)
                 return@launch
             }
-            val overheated = hot()
-            if (overheated || !apply(sound, session)) {
+            val blocked = limit()
+            val active = if (sound.automatic) CallSound.BALANCED else sound
+            if (blocked != null || !apply(active, session)) {
                 session.retire()
-                report(if (overheated) NeuralStatus.HOT else NeuralStatus.UNAVAILABLE)
+                report(blocked ?: NeuralStatus.UNAVAILABLE)
                 return@launch
             }
 
@@ -61,7 +68,7 @@ internal class LiveSoundController {
             while (isActive) {
                 delay(250)
                 val state = current() ?: return@launch
-                val next = session.status(state.isMuted, state.isOnHold || state.isReconnecting, hot())
+                val next = limit() ?: session.status(state.isMuted, state.isOnHold || state.isReconnecting, false)
                 if (next == last) continue
                 if (next != NeuralStatus.ACTIVE && next != NeuralStatus.STARTING) {
                     if (apply(CallSound.LIGHT, null)) report(next)
@@ -93,7 +100,8 @@ internal fun CallManager.startNeuralAudio() {
         uiState.value.takeIf { generation == gen && pcm === manager && it.state == CallState.CONNECTED && it.sound == sound }
     }, hot = {
         Build.VERSION.SDK_INT >= 29 && runCatching {
-            power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+            val threshold = if (sound.automatic) PowerManager.THERMAL_STATUS_MODERATE else PowerManager.THERMAL_STATUS_SEVERE
+            power.currentThermalStatus >= threshold
         }.getOrDefault(false)
     }, prepare = {
         withContext(Dispatchers.IO) {
@@ -102,5 +110,5 @@ internal fun CallManager.startNeuralAudio() {
         }
     }, apply = manager::applySound, report = { status ->
         _uiState.update { it.copy(neuralStatus = status) }
-    })
+    }, savingPower = { runCatching { power.isPowerSaveMode }.getOrDefault(true) })
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dpsmpx.dpcall.archive.RecordingPresence
+import com.dpsmpx.dpcall.audio.CallWaves
 import com.dpsmpx.dpcall.call.CallManager
 import com.dpsmpx.dpcall.call.label
 import com.dpsmpx.dpcall.util.CodeValidator
@@ -29,7 +30,8 @@ import com.dpsmpx.dpcall.call.CallUiState
 import com.dpsmpx.dpcall.webrtc.CallState
 
 @Composable
-fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit) {
+internal fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit,
+                        waves: CallWaves? = CallManager.pcm?.waves) {
     val finished = state.state == CallState.ENDED || state.state == CallState.FAILED
 
     // «Назад» во время звонка сворачивает приложение — звонок продолжается.
@@ -88,6 +90,10 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
         StatusLine(state)
         if (state.state == CallState.CONNECTED) {
             Spacer(Modifier.height(8.dp))
+            waves?.let {
+                CallWaveform(it, state.isOnHold || state.isReconnecting, state.isMuted, state.isRemoteMuted,
+                    state.audioRoute)
+            }
             val recording = state.remoteRecording
             Text(
                 stringResource(when (recording) {

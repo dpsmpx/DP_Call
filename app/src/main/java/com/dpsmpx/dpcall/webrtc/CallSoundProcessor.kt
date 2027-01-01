@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.webrtc
 
+import com.dpsmpx.dpcall.audio.CallWave
 import org.webrtc.ExternalAudioProcessingFactory
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -11,7 +12,7 @@ import kotlin.math.sqrt
 /** One instance per direction. Only the audio callback mutates the envelope.
  * Each settings change publishes a fresh state, including between identical calls. */
 internal class CallSoundProcessor(private val capture: Boolean) : ExternalAudioProcessingFactory.AudioProcessing {
-    private class State(val channel: SoundChannel, val stream: RnnoiseStream? = null) {
+    private class State(val channel: SoundChannel, val stream: RnnoiseStream? = null, val wave: CallWave? = null) {
         val gate = ReceiveNoiseGate(if (channel.noise == NoiseLevel.STRONG) -30f else ReceiveNoiseGate.CLOSED_DB)
         var gain = 1f
         fun reset() {
@@ -25,9 +26,10 @@ internal class CallSoundProcessor(private val capture: Boolean) : ExternalAudioP
 
     @Volatile private var rate = 0
     @Volatile private var channels = 0
-    fun configure(channel: SoundChannel, stream: RnnoiseStream? = null) {
+    @JvmOverloads
+    fun configure(channel: SoundChannel, stream: RnnoiseStream? = null, wave: CallWave? = null) {
         require(channel.neural == (stream != null))
-        state = State(channel, stream)
+        state = State(channel, stream, wave)
     }
     override fun initialize(sampleRateHz: Int, numChannels: Int) {
         channels = numChannels
@@ -56,15 +58,18 @@ internal class CallSoundProcessor(private val capture: Boolean) : ExternalAudioP
         }
         // WebRTC already suppresses microphone noise in Light and Strong.
         val gate = channel.noise == NoiseLevel.STRONG || (!capture && channel.noise == NoiseLevel.LIGHT)
-        if (!gate && !channel.levelVoice) return
+        if (!gate && !channel.levelVoice && current.wave?.observing != true) return
         if (numFrames <= 0 || numBands !in 1..3 || numFrames > buffer.limit() / 4 / bands || buffer.isReadOnly) return
         if (gate) current.gate.process(bands, numFrames, buffer)
-        if (!channel.levelVoice) return
+        val count = bands * numFrames
+        if (channel.levelVoice) level(current, count, buffer)
+        current.wave?.offer(buffer, count)
+    }
 
+    private fun level(current: State, count: Int, buffer: ByteBuffer) {
         // WebRTC float samples use the int16 scale. Keep silence and weak backgrounds
         // at unity or below. No lookahead, no copied audio, no allocation per frame.
         buffer.order(ByteOrder.nativeOrder())
-        val count = bands * numFrames
         var energy = 0.0
         var peak = 0f
         for (i in 0 until count) {

@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 enum class NeuralStatus {
-    OFF, LOADING, STARTING, ACTIVE, MODEL, FORMAT, OVERLOAD, HOT, UNAVAILABLE, SWITCH_FAILED
+    OFF, LOADING, STARTING, ACTIVE, MODEL, FORMAT, OVERLOAD, HOT, UNAVAILABLE, SWITCH_FAILED, POWER_SAVE
 }
 
 /** Audio-thread writer, main-thread reader. No timers or allocation in the steady state. */

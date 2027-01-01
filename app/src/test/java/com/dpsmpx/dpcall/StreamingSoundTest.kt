@@ -19,13 +19,15 @@ class StreamingSoundTest {
             assertEquals(CallSound(channel(i / 6), channel(i % 6)), sound)
             assertEquals(i, sound.code)
         }
+        assertEquals(CallSound.AUTOMATIC, CallSound.decode(64, false))
+        assertEquals(64, CallSound.AUTOMATIC.code)
         for (i in 36..63) assertTrue(CallSound.decode(i, false).neural)
-        assertEquals(CallSound.LIGHT, CallSound.decode(64, true))
-        assertEquals(CallSound.ORIGINAL, CallSound.decode(64, false))
+        assertEquals(CallSound.LIGHT, CallSound.decode(65, true))
+        assertEquals(CallSound.ORIGINAL, CallSound.decode(65, false))
     }
 
     @Test fun microphoneNeverStacksNeuralAndWebRtcSuppression() {
-        for (i in 0..63) {
+        for (i in 0..64) {
             val sound = CallSound.decode(i, true)
             assertEquals(sound.microphone.noise in setOf(NoiseLevel.STRONG, NoiseLevel.LIGHT), sound.webRtcNs)
             if (sound.microphone.neural) assertFalse(sound.webRtcNs)
@@ -82,5 +84,28 @@ class StreamingSoundTest {
         controller.stop()
         yield()
         assertEquals(listOf(NeuralStatus.LOADING), statuses)
+    }
+
+    @Test fun batterySaverSkipsAutomaticModelLoadOnly() = runBlocking {
+        val states = mutableListOf<NeuralStatus>()
+        var attempts = 0
+        for (sound in listOf(CallSound.AUTOMATIC, CallSound.BALANCED)) {
+            LiveSoundController().start(this, sound, { CallUiState() }, { false },
+                { attempts++; error("missing") }, { _, _ -> error("no switch") },
+                { states.add(it) }, savingPower = { true })
+            yield()
+        }
+        assertEquals(1, attempts)
+        assertEquals(listOf(NeuralStatus.POWER_SAVE, NeuralStatus.LOADING, NeuralStatus.MODEL), states)
+    }
+
+    @Test fun automaticFallbackKeepsItsOwnFirstTrialPending() {
+        val state = CallUiState(state = CallState.CONNECTED, connectedAt = 10L,
+            sound = CallSound.AUTOMATIC, neuralStatus = NeuralStatus.POWER_SAVE)
+        assertNull(SoundReview.afterCall(state, 1, false) { false })
+        val review = SoundReview.afterCall(state.copy(neuralStatus = NeuralStatus.ACTIVE), 1, false) {
+            it == CallSound.BALANCED
+        }
+        assertEquals(CallSound.AUTOMATIC, review?.sound)
     }
 }

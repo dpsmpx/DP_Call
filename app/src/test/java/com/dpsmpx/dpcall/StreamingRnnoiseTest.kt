@@ -197,4 +197,19 @@ class StreamingRnnoiseTest {
         sim.clear()
         assertTrue(sim.packet.all {it==0.toByte()})
     }
+
+    @Test fun automaticModeSwitchesToLightOnBatterySaverDuringCall() = runBlocking {
+        val session = NeuralSession.open(store, CallSound.AUTOMATIC)
+        val applied = mutableListOf<CallSound>()
+        val states = mutableListOf<NeuralStatus>()
+        var saving = false
+        try {
+            LiveSoundController().start(this, CallSound.AUTOMATIC, { CallUiState() }, { false },
+                { session }, { sound, _ -> applied.add(sound); true }, { states.add(it) }, { saving })
+            yield()
+            saving = true
+            withTimeout(3000) { while (states.lastOrNull() != NeuralStatus.POWER_SAVE) delay(10) }
+            assertEquals(listOf(CallSound.BALANCED, CallSound.LIGHT), applied)
+        } finally { session.retire() }
+    }
 }

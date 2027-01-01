@@ -2,6 +2,7 @@
 package com.dpsmpx.dpcall.archive.platform
 
 import android.media.audiofx.Visualizer
+import com.dpsmpx.dpcall.audio.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,17 +36,6 @@ private fun playerSource(session: Int): WaveformSource {
 }
 
 private const val SAMPLE_COUNT = 256
-internal const val WAVE_INTERVAL_MS = 80L
-internal enum class WaveformStop { UNAVAILABLE, SLOW }
-
-/** Separate counters for effect reads and Canvas work, each confined to its caller. */
-internal class WaveformBudget {
-    private var slow = 0
-    val exceeded get() = slow >= 3
-    fun record(nanos: Long) {
-        if (!exceeded) slow = if (nanos > 8_000_000L) slow + 1 else 0
-    }
-}
 
 internal fun unsignedPeak(samples: ByteArray): Int {
     var peak = 0

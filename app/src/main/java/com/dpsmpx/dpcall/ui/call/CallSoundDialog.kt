@@ -36,12 +36,14 @@ internal fun soundName(sound: CallSound) = stringResource(when (sound) {
     CallSound.LIGHT -> R.string.sound_light
     CallSound.STRONG -> R.string.sound_strong
     CallSound.BALANCED -> R.string.rn_balanced
+    CallSound.AUTOMATIC -> R.string.sound_auto
     CallSound.MAXIMUM -> R.string.rn_maximum
     else -> R.string.sound_custom
 })
 
 @Composable
 internal fun activeSoundName(state: CallUiState): String = when {
+    state.sound.automatic && state.neuralStatus == NeuralStatus.ACTIVE -> soundName(CallSound.BALANCED)
     !state.sound.neural || state.neuralStatus == NeuralStatus.ACTIVE -> soundName(state.sound)
     state.neuralStatus == NeuralStatus.STARTING -> stringResource(R.string.rn_switching)
     state.neuralStatus == NeuralStatus.SWITCH_FAILED -> stringResource(R.string.rn_offline)
@@ -55,11 +57,13 @@ internal fun LiveSoundStatus(state: CallUiState) {
         NeuralStatus.LOADING, NeuralStatus.OFF -> R.string.rn_loading
         NeuralStatus.STARTING -> R.string.rn_starting
         NeuralStatus.ACTIVE -> when {
+            state.sound.automatic -> R.string.auto_balanced
             !state.sound.incoming.neural -> R.string.rn_mic
             !state.sound.microphone.neural -> R.string.rn_peer
             else -> R.string.rn_both
         }
-        NeuralStatus.MODEL -> R.string.rn_model_error
+        NeuralStatus.POWER_SAVE -> R.string.auto_power
+        NeuralStatus.MODEL -> if (state.sound.automatic) R.string.auto_light else R.string.rn_model_error
         NeuralStatus.FORMAT -> R.string.rn_format
         NeuralStatus.OVERLOAD -> R.string.rn_overload
         NeuralStatus.HOT -> R.string.rn_hot
@@ -130,11 +134,15 @@ internal fun CallSoundEditor(
                 Text(stringResource(R.string.sound_active, soundName(draft)))
                 Column(Modifier.selectableGroup()) {
                     for (preset in listOf(CallSound.ORIGINAL, CallSound.LIGHT, CallSound.STRONG,
-                        CallSound.BALANCED, CallSound.MAXIMUM)) {
-                        SoundOption(soundName(preset), draft == preset, !preset.neural || installed) { code = preset.code }
+                        CallSound.AUTOMATIC, CallSound.BALANCED, CallSound.MAXIMUM)) {
+                        SoundOption(soundName(preset), draft == preset, preset.automatic || !preset.neural || installed) { code = preset.code }
                     }
                 }
-                Text(stringResource(if (draft.neural) R.string.rn_modes else R.string.sound_explain),
+                Text(stringResource(when {
+                    draft.automatic -> R.string.auto_explain
+                    draft.neural -> R.string.rn_modes
+                    else -> R.string.sound_explain
+                }),
                     style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(if (installed) R.string.rn_ready else R.string.rn_required),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -144,22 +152,22 @@ internal fun CallSoundEditor(
                 }
                 if (channels) {
                     ChannelEditor(stringResource(R.string.microphone), draft.microphone, installed) {
-                        code = draft.copy(microphone = it).code
+                        code = draft.copy(microphone = it, automatic = false).code
                     }
                     ChannelEditor(stringResource(R.string.sound_incoming), draft.incoming, installed) {
-                        code = draft.copy(incoming = it).code
+                        code = draft.copy(incoming = it, automatic = false).code
                     }
                 }
                 if (!review && previewGeneration != null) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    VoicePreviewPanel(draft, previewGeneration) { installed = it }
+                    VoicePreviewPanel(if (draft.automatic && !installed) CallSound.LIGHT else draft, previewGeneration) { installed = it }
                 }
             }
         },
         confirmButton = {
             Column {
                 if (failed) Text(stringResource(R.string.sound_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(enabled = !draft.neural || installed, onClick = { failed = !onApply(draft, rating) }) {
+                TextButton(enabled = draft.automatic || !draft.neural || installed, onClick = { failed = !onApply(draft, rating) }) {
                     Text(stringResource(if (review) R.string.sound_save else R.string.sound_apply))
                 }
             }

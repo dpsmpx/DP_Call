@@ -101,4 +101,23 @@ class CallSoundUiTest {
             assertEquals(tried, CallSoundPreferences(prefs).current)
         }
     }
+
+    @Test fun automaticModeCanBeSavedWithoutWeightsAndChangedManually() {
+        val settings = CallSoundPreferences(compose.activity.getSharedPreferences("auto", Context.MODE_PRIVATE))
+        compose.setContent {
+            MaterialTheme {
+                CallSoundEditor(CallSound.LIGHT, onDismiss = {}, onApply = { next, _ ->
+                    settings.current = next
+                    true
+                })
+            }
+        }
+        compose.onNodeWithText("Автоматический").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.sound_apply)).performClick()
+        compose.runOnIdle { assertEquals(CallSound.AUTOMATIC, settings.current) }
+        compose.onNodeWithText("Настроить каждое направление").performScrollTo().performClick()
+        compose.onAllNodesWithText(compose.activity.getString(R.string.sound_noise_light))[0].performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.sound_apply)).performClick()
+        compose.runOnIdle { assertEquals(CallSound.LIGHT, settings.current) }
+    }
 }

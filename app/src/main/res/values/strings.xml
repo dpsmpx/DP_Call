@@ -310,4 +310,15 @@
     <string name="rn_offline">RNNoise off</string>
     <string name="rn_channels">Adjust each direction</string>
     <string name="rn_collapse">Hide individual controls</string>
+    <string name="wave_incoming">Show the other person’s voice</string>
+    <string name="wave_outgoing">Show your microphone</string>
+    <string name="wave_close">Hide waveform</string>
+    <string name="wave_paused">Waveform paused</string>
+    <string name="call_wave_lost">No audio frames available for this channel.</string>
+    <string name="wave_sim_requirement">The waveform is available during active Host PCM processing.</string>
+    <string name="sound_auto">Automatic</string>
+    <string name="auto_balanced">Auto · RNNoise on microphone</string>
+    <string name="auto_power">Light · battery saver</string>
+    <string name="auto_light">Light · RNNoise unavailable</string>
+    <string name="auto_explain">Uses Balanced when RNNoise is installed. Falls back to Light if the device warms up, battery saver is on or processing is too slow. Checks again on the next call.</string>
 </resources>

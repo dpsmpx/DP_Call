@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import android.view.Display
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.lifecycle.Lifecycle
+import com.dpsmpx.dpcall.audio.CallWaves
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.robolectric.Shadows.shadowOf
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +23,9 @@ import com.dpsmpx.dpcall.ui.call.IncomingPage
 import com.dpsmpx.dpcall.ui.call.CallScreen
 import com.dpsmpx.dpcall.call.CallUiState
 import com.dpsmpx.dpcall.webrtc.CallState
+import com.dpsmpx.dpcall.webrtc.CallSound
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.SoundChannel
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.ui.theme.DPCallTheme
 import java.io.File
@@ -147,5 +159,112 @@ class PhoneUiTest {
             SimSound.review.value=null
             prefs.edit().clear().apply()
         }
+    }
+
+    private fun awaitWave(condition: () -> Boolean) {
+        ui.waitForIdle()
+        ui.waitUntil(3000, condition)
+    }
+
+    private fun feedWave(waves: CallWaves) {
+        if (System.getenv("DPCALL_PHONE_SHOTS") == null) return
+        val frame = ByteBuffer.allocateDirect(640).order(ByteOrder.nativeOrder())
+        repeat(48) { n ->
+            val amplitude = 26000 * kotlin.math.sin(n * .32) * kotlin.math.cos(n * .72)
+            repeat(160) { frame.putFloat(it * 4, (amplitude * kotlin.math.sin(it * .12)).toFloat()) }
+            waves.incoming!!.offer(frame, 160)
+            ui.mainClock.advanceTimeBy(80)
+        }
+        ui.waitForIdle()
+    }
+
+    @Test fun internetWaveStopsWhenHiddenMutedOrHeldAndDoesNotTransferToNextPeer() {
+        val waves = CallWaves()
+        val peer = waves.incoming!!
+        val mic = waves.microphone!!
+        val focus = mutableStateOf(true)
+        val window = object : WindowInfo { override val isWindowFocused get() = focus.value }
+        val state = mutableStateOf(CallUiState(state = CallState.CONNECTED, contactName = "Анна Орлова",
+            connectedAt = 1L, recordingAvailable = true))
+        val current = mutableStateOf(waves)
+        ui.setContent { CompositionLocalProvider(LocalWindowInfo provides window) {
+            DPCallTheme { CallScreen(state.value, {}, {}, current.value) }
+        } }
+        assertFalse(peer.observing || mic.observing)
+        ui.onNodeWithText("Волна").assertIsDisplayed().performClick()
+        awaitWave { peer.observing && !mic.observing }
+        feedWave(waves)
+        capture("internet-wave")
+        ui.onNodeWithContentDescription("Показать свой микрофон").performClick()
+        awaitWave { mic.observing && !peer.observing }
+        ui.runOnIdle { state.value = state.value.copy(isMuted = true) }
+        awaitWave { !mic.observing && !peer.observing }
+        ui.onNodeWithText("Волна на паузе").assertExists()
+        ui.runOnIdle { state.value = state.value.copy(isMuted = false) }
+        awaitWave { mic.observing }
+        ui.runOnIdle { focus.value = false }
+        awaitWave { !mic.observing }
+        ui.runOnIdle { focus.value = true }
+        awaitWave { mic.observing }
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        awaitWave { !mic.observing && !peer.observing }
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        awaitWave { mic.observing }
+        ui.runOnIdle { state.value = state.value.copy(isOnHold = true) }
+        awaitWave { !mic.observing && !peer.observing }
+        ui.runOnIdle { state.value = state.value.copy(isOnHold = false) }
+        awaitWave { mic.observing }
+        ui.runOnIdle { state.value = state.value.copy(isReconnecting = true) }
+        awaitWave { !mic.observing && !peer.observing }
+        ui.runOnIdle { state.value = state.value.copy(isReconnecting = false) }
+        awaitWave { mic.observing }
+        ui.runOnIdle { current.value = CallWaves() }
+        ui.onNodeWithText("Волна").assertExists()
+        assertFalse(mic.observing || current.value.microphone!!.observing || current.value.incoming!!.observing)
+    }
+
+    @Test fun simWaveRequiresActivePcmAndStopsOnDisplayOffLockAndKeypad() {
+        val call = ManagedCallSnapshot(UUID.randomUUID(), ManagedCallPhase.ACTIVE,
+            number = "+7 900 123-45-67", contactName = "Анна Орлова", canHold = true,
+            timing = ManagedCallTiming(startedAtMs = 0L))
+        val owner = UUID.randomUUID()
+        val audio = ManagedAudioSnapshot("ear", listOf(ManagedAudioEndpoint("ear", ManagedAudioKind.EARPIECE),
+            ManagedAudioEndpoint("speaker", ManagedAudioKind.SPEAKER)), muted = false)
+        val state = ManagedCallUiSnapshot(owner, listOf(call), audio)
+        val window = object : WindowInfo { override val isWindowFocused = true }
+        val waves = CallWaves(send = false)
+        val peer = waves.incoming!!
+        val locked = mutableStateOf(false)
+        val sim = mutableStateOf(SimDisplay(simTarget(state, true), SimStatus.READY, mask = SIM_RX))
+        ui.setContent { CompositionLocalProvider(LocalWindowInfo provides window) {
+            DPCallTheme {
+                ManagedPhone(state, call, locked.value, true, false, 0, {}, sim.value)
+            }
+        } }
+        ui.onNodeWithText("Волна").assertDoesNotExist()
+        val profile = SimProfile(pcm = CallSound(microphone = SoundChannel(NoiseLevel.OFF)))
+        ui.runOnIdle { sim.value = sim.value.copy(status = SimStatus.LIVE, active = profile, waves = waves) }
+        ui.onNodeWithText("Волна").assertIsDisplayed().performClick()
+        awaitWave { peer.observing }
+        ui.onNodeWithContentDescription("Показать свой микрофон").assertDoesNotExist()
+        feedWave(waves)
+        capture("sim-wave")
+        val screen = shadowOf(ui.activity.window.decorView.display)
+        ui.runOnIdle { screen.setState(Display.STATE_OFF) }
+        awaitWave { !peer.observing }
+        ui.runOnIdle { screen.setState(Display.STATE_ON) }
+        awaitWave { peer.observing }
+        ui.onNodeWithContentDescription("Скрыть волну").performClick()
+        awaitWave { !peer.observing }
+        ui.onNodeWithText("Волна").performClick()
+        awaitWave { peer.observing }
+        ui.onNodeWithContentDescription("Клавиши").performClick()
+        awaitWave { !peer.observing }
+        ui.onNodeWithContentDescription("Клавиши").performClick()
+        ui.onNodeWithText("Волна").performClick()
+        awaitWave { peer.observing }
+        ui.runOnIdle { locked.value = true }
+        awaitWave { !peer.observing }
+        ui.onNodeWithText("Волна").assertDoesNotExist()
     }
 }

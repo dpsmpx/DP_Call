@@ -8,11 +8,19 @@ data class SoundChannel(val noise: NoiseLevel = NoiseLevel.LIGHT, val levelVoice
     internal val code: Int get() = if (neural) (if (levelVoice) 7 else 6) else noise.id + if (levelVoice) 3 else 0
 }
 
-/** Preserve every M153 profile and its review key (0..35). Append neural combinations. */
-data class CallSound(val microphone: SoundChannel = SoundChannel(), val incoming: SoundChannel = SoundChannel()) {
+/** Keep the original (0..35) and neural (36..63) keys. Automatic has its own review. */
+data class CallSound @JvmOverloads constructor(
+    val microphone: SoundChannel = SoundChannel(),
+    val incoming: SoundChannel = SoundChannel(),
+    val automatic: Boolean = false
+) {
+    init {
+        require(!automatic || (microphone == SoundChannel(NoiseLevel.RNNOISE) && incoming == SoundChannel()))
+    }
     val neural get() = microphone.neural || incoming.neural
     val webRtcNs get() = microphone.noise == NoiseLevel.LIGHT || microphone.noise == NoiseLevel.STRONG
     val code: Int get() = when {
+        automatic -> 64
         microphone.neural -> 48 + (microphone.code - 6) * 8 + incoming.code
         incoming.neural -> 36 + microphone.code * 2 + incoming.code - 6
         else -> microphone.code * 6 + incoming.code
@@ -23,6 +31,7 @@ data class CallSound(val microphone: SoundChannel = SoundChannel(), val incoming
         val ORIGINAL = both(SoundChannel(NoiseLevel.OFF))
         val STRONG = both(SoundChannel(NoiseLevel.STRONG, true))
         val BALANCED = CallSound(microphone = SoundChannel(NoiseLevel.RNNOISE))
+        val AUTOMATIC = BALANCED.copy(automatic = true)
         val MAXIMUM = both(SoundChannel(NoiseLevel.RNNOISE, true))
 
         private fun both(channel: SoundChannel) = CallSound(channel, channel)
@@ -33,6 +42,7 @@ data class CallSound(val microphone: SoundChannel = SoundChannel(), val incoming
             in 0..35 -> CallSound(channel(code / 6), channel(code % 6))
             in 36..47 -> CallSound(channel((code - 36) / 2), channel(6 + code % 2))
             in 48..63 -> CallSound(channel(6 + (code - 48) / 8), channel(code % 8))
+            64 -> AUTOMATIC
             else -> if (legacySuppression) LIGHT else ORIGINAL
         }
     }

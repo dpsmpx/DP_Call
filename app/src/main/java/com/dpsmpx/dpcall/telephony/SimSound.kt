@@ -28,7 +28,8 @@ internal data class SimProfile(val oem: Set<OemVoice> = emptySet(), val pcm: Cal
 }
 internal data class SimDisplay(val target: SimTarget? = null, val status: SimStatus = SimStatus.SYSTEM,
     val oem: Map<OemVoice,Boolean> = emptyMap(), val mask: Int = 0, val root: Boolean = false,
-    val active: SimProfile = SimProfile(), val installed: Boolean = false, val reason: Int = 0)
+    val active: SimProfile = SimProfile(), val installed: Boolean = false, val reason: Int = 0,
+    val waves: com.dpsmpx.dpcall.audio.CallWaves? = null)
 /** Keep only profile codes for the survey, never a route, caller, or root grant. */
 internal data class SimTrial(val id: UUID, val profile: SimProfile, val choices: List<SimProfile>)
 
@@ -128,7 +129,7 @@ internal object SimSound {
         work?.cancel()
         trial = null
         val base = if (profile == null) SimDisplay(target,SimStatus.CHECKING,root=root)
-            else old.copy(status=SimStatus.STARTING,active=SimProfile())
+            else old.copy(status=SimStatus.STARTING,active=SimProfile(),waves=null)
         mutable.value = base
         if (profile?.code == 0) app.simPrefs().edit().putInt("mode",0).apply()
         work = scope.launch {
@@ -219,7 +220,7 @@ internal object SimSound {
                                 return@withLock
                             }
                             failure = SimStatus.FAILED
-                            val live = view.copy(status=SimStatus.LIVE,active=checkNotNull(profile))
+                            val live = view.copy(status=SimStatus.LIVE,active=checkNotNull(profile),waves=frames.waves)
                             val reason = link.stream(frames,::valid) {
                                 ready.set(true)
                                 post(live)

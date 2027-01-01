@@ -26,7 +26,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapshot,
                           locked: Boolean, audioAllowed: Boolean, showKeypad: Boolean,
-                          generation: Int, minimize: () -> Unit) {
+                          generation: Int, minimize: () -> Unit,
+                          sim: SimDisplay = SimSound.state.collectAsStateWithLifecycle().value) {
     val owner = state.owner ?: return
     val audio = state.audio
     val name = call.contactName?.takeIf { !locked && call.number != null && it.isNotBlank() }
@@ -56,7 +57,6 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
     val canResume = call.permits(ManagedCallAction.RESUME)
     val extended = state.calls.size > 1 || call.conference || call.hasParent ||
         call.conferenceableIds.isNotEmpty() || call.canMergeConference || call.canSwapConference || call.canSeparateConference
-    val sim by SimSound.state.collectAsStateWithLifecycle()
     var soundOpen by remember(owner,call.id,locked,call.phase) { mutableStateOf(false) }
     val canEdit = !locked && !extended && call.phase==ManagedCallPhase.ACTIVE && audioAllowed
     val shown = sim.takeIf { it.target?.id==call.id && it.target?.owner==owner } ?: SimDisplay()
@@ -152,6 +152,9 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
             call.timing.elapsedSeconds(clock)?.let {
                 Text(ManagedCallTiming.format(it), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
             }
+        }
+        if (canEdit && !keypad && shown.status == SimStatus.LIVE && shown.target == simTarget(state, true)) {
+            shown.waves?.let { CallWaveform(it) }
         }
         if (canEdit && shown.status !in listOf(SimStatus.SYSTEM,SimStatus.NO_PATH,SimStatus.READY,SimStatus.CHECKING))
             Text(simStatus(shown),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)

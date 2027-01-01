@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.platform
 
+import com.dpsmpx.dpcall.audio.WaveformStop
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test

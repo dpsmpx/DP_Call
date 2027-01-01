@@ -86,6 +86,8 @@ internal fun SimSoundPanel(view: SimDisplay, dismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(if (target==null) stringResource(R.string.sim_restricted) else simStatus(view),
                     Modifier.semantics { liveRegion=LiveRegionMode.Polite },color=MaterialTheme.colorScheme.primary)
+                if (view.status != SimStatus.LIVE)
+                    Text(stringResource(R.string.wave_sim_requirement), style = MaterialTheme.typography.bodySmall)
                 if (target!=null) {
                     OutlinedButton(onClick={start(SimProfile(),false)},modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.sim_system))

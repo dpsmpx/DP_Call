@@ -100,8 +100,8 @@ internal object RtcEngine {
 
     fun configureSound(owner: PeerConnectionManager, sound: CallSound, session: NeuralSession? = null) {
         soundOwner = owner
-        incoming.configure(sound.incoming, session?.incoming)
-        outgoing.configure(sound.microphone, session?.microphone)
+        incoming.configure(sound.incoming, session?.incoming, owner.waves.incoming)
+        outgoing.configure(sound.microphone, session?.microphone, owner.waves.microphone)
     }
 
     fun releaseSound(owner: PeerConnectionManager) {
@@ -179,6 +179,7 @@ class PeerConnectionManager(
     private var lastSamples = 0L
     private var lastPacketsReceived = 0L
 
+    internal val waves = com.dpsmpx.dpcall.audio.CallWaves()
     private var currentSound = CallSound.LIGHT
     private var neural: NeuralSession? = null
     private var remoteEnabled = true
@@ -421,6 +422,7 @@ class PeerConnectionManager(
     fun setMicrophoneEnabled(enabled: Boolean) {
         if (!enabled) detachRemoteCapture()
         neural?.microphone?.enable(enabled)
+        waves.microphone?.audible = enabled
         micEnabled = enabled
         localAudioTrack?.setEnabled(enabled)
     }
@@ -473,6 +475,7 @@ class PeerConnectionManager(
 
     /** Включает/выключает воспроизведение собеседника (удержание). */
     fun setRemoteAudioEnabled(enabled: Boolean) {
+        waves.incoming?.audible = enabled
         remoteEnabled = enabled
         neural?.incoming?.enable(enabled)
         detachRemoteCapture()
@@ -555,6 +558,7 @@ class PeerConnectionManager(
     }
 
     internal fun releaseSound() {
+        waves.close()
         RtcEngine.releaseSound(this)
         neural?.retire()
         neural = null
