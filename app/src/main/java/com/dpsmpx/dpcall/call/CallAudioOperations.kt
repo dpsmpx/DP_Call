@@ -120,7 +120,10 @@ internal fun CallManager.startAudio() {
 internal fun CallManager.ensureFallbackRouting() {
     if (!useFallbackRouting || telecom.isReady) return
     audio.startRouting { current, available ->
-        if(current != _uiState.value.audioRoute) stopLocalRecording()
+        if(current != _uiState.value.audioRoute) {
+            pcm?.resetSoundHistory()
+            stopLocalRecording()
+        }
         _uiState.update { it.copy(audioRoute = current, availableRoutes = available) }
     }
 }

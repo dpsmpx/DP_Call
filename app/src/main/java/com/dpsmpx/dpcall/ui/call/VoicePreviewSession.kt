@@ -48,11 +48,14 @@ internal class VoicePreviewSession(private val scope: CoroutineScope, private va
                     check(buffer.any { it.toInt() != 0 })
                     sample = buffer
                 } else {
-                    if (action == PreviewAction.RNNOISE) {
+                    if (action == PreviewAction.RNNOISE ||
+                        (action == PreviewAction.MICROPHONE && sound.microphone.neural) ||
+                        (action == PreviewAction.INCOMING && sound.incoming.neural)) {
                         processing = true
                         previewMillis = withContext(Dispatchers.IO) {
                             val start = System.nanoTime()
                             RnnoisePreview.apply(checkNotNull(model), buffer)
+                            if (action != PreviewAction.RNNOISE) action.process(buffer, sound)
                             (System.nanoTime() - start) / 1_000_000L
                         }
                         processing = false

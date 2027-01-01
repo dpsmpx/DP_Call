@@ -5,12 +5,19 @@ import android.app.Application
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dpsmpx.dpcall.data.CallSoundPreferences
 import com.dpsmpx.dpcall.ui.call.CallSoundEditor
 import com.dpsmpx.dpcall.webrtc.CallSound
+import com.dpsmpx.dpcall.webrtc.NeuralStatus
+import com.dpsmpx.dpcall.webrtc.CallState
+import com.dpsmpx.dpcall.call.CallUiState
+import com.dpsmpx.dpcall.ui.call.CallScreen
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +28,33 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [30], qualifiers = "ru")
 class CallSoundUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun unavailableModelCannotBeSelectedAndButtonsKeepPreviousChoice() {
+        compose.setContent {
+            MaterialTheme {
+                CallSoundEditor(CallSound.LIGHT, onDismiss = {}, onApply = { _, _ -> true })
+            }
+        }
+        compose.onNodeWithText("Сбалансированный").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Максимальный").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Лёгкий").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Настроить каждое направление").performScrollTo().performClick()
+        compose.onAllNodesWithText("RNNoise · нейросеть").assertCountEquals(2)
+        compose.onNodeWithText("Скрыть раздельные настройки").performScrollTo().performClick()
+        compose.onNodeWithText("RNNoise · нейросеть").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "ru-w390dp-h844dp-mdpi")
+    fun conversationShowsActualFilterAndReasonForFallback() {
+        var state by mutableStateOf(CallUiState(state = CallState.CONNECTED, contactName = "Анна",
+            sound = CallSound.MAXIMUM, neuralStatus = NeuralStatus.ACTIVE))
+        compose.setContent { CallScreen(state, {}, {}) }
+        compose.onNodeWithText("RNNoise · оба направления").assertIsDisplayed()
+        compose.runOnIdle { state = state.copy(neuralStatus = NeuralStatus.HOT) }
+        compose.onNodeWithText("Лёгкий · перегрев устройства").assertIsDisplayed()
+        compose.onNodeWithText("Звук · Лёгкий").assertIsDisplayed()
+        compose.onNodeWithText("RNNoise · оба направления").assertDoesNotExist()
+    }
 
     @Test fun feedbackAndNextModeAreIndependent() {
         val prefs = compose.activity.getSharedPreferences("test_sound_new", Context.MODE_PRIVATE)

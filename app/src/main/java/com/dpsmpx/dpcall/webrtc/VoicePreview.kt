@@ -20,7 +20,7 @@ internal enum class PreviewAction {
 
     // WebRTC NS is part of the live capture path, not the standalone DSP.
     fun hasEffect(sound: CallSound): Boolean = when (this) {
-        MICROPHONE -> sound.microphone.levelVoice || sound.microphone.noise == NoiseLevel.STRONG
+        MICROPHONE -> sound.microphone.neural || sound.microphone.levelVoice || sound.microphone.noise == NoiseLevel.STRONG
         INCOMING -> sound.incoming.levelVoice || sound.incoming.noise != NoiseLevel.OFF
         else -> false
     }
@@ -30,7 +30,9 @@ internal enum class PreviewAction {
         if (!hasEffect(sound)) return
         val capture = this == MICROPHONE
         val processor = CallSoundProcessor(capture)
-        processor.configure(if (capture) sound.microphone else sound.incoming)
+        val channel = if (capture) sound.microphone else sound.incoming
+        // The session has already applied RNNoise to the disposable copy.
+        processor.configure(if (channel.neural) channel.copy(noise = NoiseLevel.OFF) else channel)
         processor.initialize(PREVIEW_RATE, 1)
         val frameSize = PREVIEW_RATE / 100
         val frame = ByteBuffer.allocate(frameSize * 4).order(ByteOrder.nativeOrder())

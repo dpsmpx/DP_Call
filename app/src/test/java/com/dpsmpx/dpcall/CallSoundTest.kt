@@ -18,7 +18,7 @@ class CallSoundTest {
             assertTrue(codes.add(sound.code))
             assertEquals(sound, CallSound.decode(sound.code, false))
         }
-        assertEquals((0..35).toSet(), codes)
+        assertEquals((0..63).toSet(), codes)
         assertEquals(CallSound.LIGHT, CallSound.decode(-1, true))
         assertEquals(CallSound.ORIGINAL, CallSound.decode(-1, false))
         assertEquals(CallSound.LIGHT, CallSound.decode(Int.MAX_VALUE, true))

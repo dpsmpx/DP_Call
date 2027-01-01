@@ -54,7 +54,10 @@ fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: () -> Unit)
                     }
                 }
                 state.state == CallState.ENDED -> {}
-                else -> InCallControls(state)
+                else -> {
+                    if (state.state == CallState.CONNECTED) LiveSoundStatus(state)
+                    InCallControls(state)
+                }
             }
         }
     }) { compact ->

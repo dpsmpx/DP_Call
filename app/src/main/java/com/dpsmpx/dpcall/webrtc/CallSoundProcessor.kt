@@ -11,35 +11,60 @@ import kotlin.math.sqrt
 /** One instance per direction. Only the audio callback mutates the envelope.
  * Each settings change publishes a fresh state, including between identical calls. */
 internal class CallSoundProcessor(private val capture: Boolean) : ExternalAudioProcessingFactory.AudioProcessing {
-    private class State(val channel: SoundChannel) {
+    private class State(val channel: SoundChannel, val stream: RnnoiseStream? = null) {
         val gate = ReceiveNoiseGate(if (channel.noise == NoiseLevel.STRONG) -30f else ReceiveNoiseGate.CLOSED_DB)
         var gain = 1f
         fun reset() {
             gate.reset(0)
+            stream?.reset()
             gain = 1f
         }
     }
 
     @Volatile private var state = State(SoundChannel())
 
-    fun configure(channel: SoundChannel) { state = State(channel) }
-    override fun initialize(sampleRateHz: Int, numChannels: Int) = state.reset()
-    override fun reset(newRate: Int) = state.reset()
+    @Volatile private var rate = 0
+    @Volatile private var channels = 0
+    fun configure(channel: SoundChannel, stream: RnnoiseStream? = null) {
+        require(channel.neural == (stream != null))
+        state = State(channel, stream)
+    }
+    override fun initialize(sampleRateHz: Int, numChannels: Int) {
+        channels = numChannels
+        reset(sampleRateHz)
+    }
+    override fun reset(newRate: Int) {
+        rate = newRate
+        state.reset()
+    }
 
     override fun process(numBands: Int, numFrames: Int, buffer: ByteBuffer) {
         val current = state
         val channel = current.channel
+        // Full-band WebRTC callbacks can report the internal band count as
+        // well as the full frame length. Never concatenate split frequency bands.
+        val full = numFrames * 100 == rate && rate > 0
+        val bands = if (full) 1 else numBands
+        current.stream?.let { stream ->
+            if (!full || channels != 1 || numBands !in 1..3 ||
+                (numFrames != 160 && numFrames != 320 && numFrames != 480) ||
+                !buffer.isDirect || buffer.isReadOnly || buffer.position() != 0 || buffer.limit() < numFrames * 4) {
+                stream.budget.reject(NeuralStatus.FORMAT)
+                return
+            }
+            stream.process(buffer, numFrames)
+        }
         // WebRTC already suppresses microphone noise in Light and Strong.
         val gate = channel.noise == NoiseLevel.STRONG || (!capture && channel.noise == NoiseLevel.LIGHT)
         if (!gate && !channel.levelVoice) return
-        if (numFrames <= 0 || numBands !in 1..3 || numFrames > buffer.limit() / 4 / numBands || buffer.isReadOnly) return
-        if (gate) current.gate.process(numBands, numFrames, buffer)
+        if (numFrames <= 0 || numBands !in 1..3 || numFrames > buffer.limit() / 4 / bands || buffer.isReadOnly) return
+        if (gate) current.gate.process(bands, numFrames, buffer)
         if (!channel.levelVoice) return
 
         // WebRTC float samples use the int16 scale. Keep silence and weak backgrounds
         // at unity or below. No lookahead, no copied audio, no allocation per frame.
         buffer.order(ByteOrder.nativeOrder())
-        val count = numBands * numFrames
+        val count = bands * numFrames
         var energy = 0.0
         var peak = 0f
         for (i in 0 until count) {

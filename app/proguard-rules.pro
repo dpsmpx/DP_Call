@@ -38,3 +38,4 @@
 
 # JNI calls cancelled() while processing an in-memory sample.
 -keep class com.dpsmpx.dpcall.webrtc.RnnoisePreview { *; }
+-keep class com.dpsmpx.dpcall.webrtc.RnnoiseStream { *; }

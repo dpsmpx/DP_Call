@@ -27,3 +27,19 @@ with Path(sys.argv[1]).open('w', encoding='utf-8') as out:
     out.write(Path('COPYING').read_text())
     for notice, files in notices.items():
         out.write('\n' + ', '.join(files) + '\n' + notice + '\n')
+
+# The model is already pinned, but building the tensor table can still fail on
+# a memory-constrained device. Let rnnoise_init report failure to the caller.
+parser = Path('src/parse_lpcnet_weights.c')
+text = parser.read_text()
+allocate = '  *list = calloc(capacity*sizeof(WeightArray), 1);'
+grow = '        *list = realloc(*list, capacity*sizeof(WeightArray));'
+if text.count(allocate) != 1 or text.count(grow) != 1:
+    raise ValueError('Unexpected RNNoise weight parser revision')
+parser.write_text(text.replace(allocate, allocate + '\n  if (!*list) return -1;').replace(grow, '''        WeightArray *larger = realloc(*list, capacity*sizeof(WeightArray));
+        if (!larger) {
+          free(*list);
+          *list = NULL;
+          return -1;
+        }
+        *list = larger;'''))

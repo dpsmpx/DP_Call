@@ -96,9 +96,20 @@ internal object RtcEngine {
         return created
     }
 
-    fun configureSound(sound: CallSound) {
-        incoming.configure(sound.incoming)
-        outgoing.configure(sound.microphone)
+    private var soundOwner: PeerConnectionManager? = null
+
+    fun configureSound(owner: PeerConnectionManager, sound: CallSound, session: NeuralSession? = null) {
+        soundOwner = owner
+        incoming.configure(sound.incoming, session?.incoming)
+        outgoing.configure(sound.microphone, session?.microphone)
+    }
+
+    fun releaseSound(owner: PeerConnectionManager) {
+        // The preceding call can still be closing its data channel for 250 ms.
+        if (soundOwner !== owner) return
+        incoming.configure(CallSound.LIGHT.incoming)
+        outgoing.configure(CallSound.LIGHT.microphone)
+        soundOwner = null
     }
 }
 
@@ -169,6 +180,8 @@ class PeerConnectionManager(
     private var lastPacketsReceived = 0L
 
     private var currentSound = CallSound.LIGHT
+    private var neural: NeuralSession? = null
+    private var remoteEnabled = true
 
     fun createPeerConnection(listener: Listener, sound: CallSound) {
         val carrier = if (CarrierTransport.active) requireNotNull(CarrierTransport.turn) { "Join a carrier room first" } else null
@@ -225,9 +238,10 @@ class PeerConnectionManager(
         }) ?: throw IllegalStateException("PeerConnection was not created")
         peerConnection = pc
 
-        currentSound = sound
-        RtcEngine.configureSound(sound)
-        val (source, track) = createLocalAudio(sound.microphone.noise != NoiseLevel.OFF)
+        // Prepare neural weights only after connection. Call signalling must never wait for disk.
+        currentSound = if (sound.neural) CallSound.LIGHT else sound
+        RtcEngine.configureSound(this, currentSound)
+        val (source, track) = createLocalAudio(currentSound.webRtcNs)
         audioSource = source
         localAudioTrack = track
         audioSender = pc.addTrack(track, listOf("dpcall"))
@@ -286,10 +300,11 @@ class PeerConnectionManager(
 
     /** Only crossing the microphone NS on/off boundary requires replacing
      * the WebRTC source. Never publish a partially applied configuration. */
-    fun applySound(sound: CallSound): Boolean {
-        if (peerConnection == null) return false
-        val enabled = sound.microphone.noise != NoiseLevel.OFF
-        if (enabled != (currentSound.microphone.noise != NoiseLevel.OFF)) {
+    internal fun applySound(sound: CallSound, session: NeuralSession? = null): Boolean {
+        if (peerConnection == null || sound.microphone.neural != (session?.microphone != null) ||
+            sound.incoming.neural != (session?.incoming != null)) return false
+        val enabled = sound.webRtcNs
+        if (enabled != currentSound.webRtcNs) {
             val sender = audioSender ?: return false
             val oldTrack = localAudioTrack
             val oldSource = audioSource
@@ -304,7 +319,11 @@ class PeerConnectionManager(
             runCatching { oldTrack?.dispose() }
             runCatching { oldSource?.dispose() }
         }
-        RtcEngine.configureSound(sound)
+        session?.microphone?.enable(micEnabled)
+        session?.incoming?.enable(remoteEnabled)
+        RtcEngine.configureSound(this, sound, session)
+        neural?.retire()
+        neural = session
         currentSound = sound
         return true
     }
@@ -401,6 +420,7 @@ class PeerConnectionManager(
 
     fun setMicrophoneEnabled(enabled: Boolean) {
         if (!enabled) detachRemoteCapture()
+        neural?.microphone?.enable(enabled)
         micEnabled = enabled
         localAudioTrack?.setEnabled(enabled)
     }
@@ -453,6 +473,8 @@ class PeerConnectionManager(
 
     /** Включает/выключает воспроизведение собеседника (удержание). */
     fun setRemoteAudioEnabled(enabled: Boolean) {
+        remoteEnabled = enabled
+        neural?.incoming?.enable(enabled)
         detachRemoteCapture()
         try {
             peerConnection?.receivers?.forEach { it.track()?.setEnabled(enabled) }
@@ -527,7 +549,19 @@ class PeerConnectionManager(
         }
     }
 
+    internal fun resetSoundHistory() {
+        neural?.microphone?.reset()
+        neural?.incoming?.reset()
+    }
+
+    internal fun releaseSound() {
+        RtcEngine.releaseSound(this)
+        neural?.retire()
+        neural = null
+    }
+
     fun close() {
+        releaseSound()
         detachRemoteCapture()
         val pc = peerConnection
         peerConnection = null

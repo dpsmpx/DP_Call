@@ -34,6 +34,7 @@ grep -q '^int init_rnnoise(' src/layout.c
 python3 "$root/native/rnnoise/prepare.py" "$out/assets/rnnoise-LICENSE.txt"
 flags=(-std=gnu11 -O3 -fPIC -shared -fvisibility=hidden -DUSE_WEIGHTS_FILE -Iinclude -Isrc
     "$root/native/rnnoise/preview.c"
+    "$root/native/rnnoise/stream.c"
     src/{denoise,rnn,pitch,kiss_fft,celt_lpc,nnet,nnet_default,parse_lpcnet_weights,layout,rnnoise_tables}.c
     -Wl,-z,defs -Wl,-z,max-page-size=16384 -lm)
 for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi; do
@@ -43,6 +44,7 @@ for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi
     mkdir -p "$(dirname "$target")"
     "$compiler" "${flags[@]}" -Wl,-soname,libdpcall_rnnoise.so -Wl,-s -o "$target"
     "$bin/llvm-readelf" --dyn-syms -W "$target" | grep 'RnnoisePreview_processChecked'
+    "$bin/llvm-readelf" --dyn-syms -W "$target" | grep "RnnoiseStream_filter"
     test "$(stat -c%s "$target")" -lt 500000
 done
 # The exact JNI adapter can be exercised on the build host without a phone.

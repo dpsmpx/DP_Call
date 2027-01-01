@@ -90,6 +90,7 @@ internal fun CallManager.onConnectionChange(newState: PeerConnection.PeerConnect
             if (first) {
                 telecom.setActive()
                 startStatsPolling()
+                startNeuralAudio()
             }
         }
         PeerConnection.PeerConnectionState.DISCONNECTED -> {

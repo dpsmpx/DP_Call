@@ -11,6 +11,7 @@ internal class SoundReview private constructor(val generation: Int, val sound: C
         fun afterCall(previous: CallUiState, generation: Int, systemCall: Boolean,
                       reviewed: (CallSound) -> Boolean): SoundReview? {
             if (systemCall || previous.state != CallState.CONNECTED || previous.connectedAt <= 0 ||
+                (previous.sound.neural && previous.neuralStatus != com.dpsmpx.dpcall.webrtc.NeuralStatus.ACTIVE) ||
                 reviewed(previous.sound)) return null
             return SoundReview(generation, previous.sound)
         }

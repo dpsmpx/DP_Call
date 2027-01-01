@@ -26,7 +26,7 @@ import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
 import com.dpsmpx.dpcall.webrtc.*
 
 @Composable
-internal fun VoicePreviewPanel(sound: CallSound, generation: Int) {
+internal fun VoicePreviewPanel(sound: CallSound, generation: Int, onModel: (Boolean) -> Unit) {
     val call by CallManager.uiState.collectAsStateWithLifecycle()
     val managed by ManagedCallUiBridge.state.collectAsStateWithLifecycle()
     if (call.state != CallState.IDLE || managed.owner != null || generation != CallManager.generation) return
@@ -66,7 +66,7 @@ internal fun VoicePreviewPanel(sound: CallSound, generation: Int) {
             if (granted()) session.start(PreviewAction.RECORD, sound) else permission.launch(mic)
         }
     }
-    RnnoiseControls(model, session.active == null, generation) { installed = it }
+    RnnoiseControls(model, session.active == null, generation) { installed = it; onModel(it) }
 }
 
 @Composable
@@ -79,9 +79,9 @@ internal fun VoicePreviewControls(
     Text(stringResource(R.string.preview_help), style = MaterialTheme.typography.bodySmall)
     val action = session.active
     if (action != null) {
-        Text(stringResource(when (action) {
-            PreviewAction.RECORD -> R.string.preview_recording
-            PreviewAction.RNNOISE -> if (session.processing) R.string.rn_processing else R.string.preview_playing
+        Text(stringResource(when {
+            action == PreviewAction.RECORD -> R.string.preview_recording
+            session.processing -> R.string.rn_processing
             else -> R.string.preview_playing
         }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         OutlinedButton(onClick = session::stop, modifier = Modifier.fillMaxWidth()) {
@@ -100,7 +100,9 @@ internal fun VoicePreviewControls(
             PreviewAction.MICROPHONE to R.string.preview_microphone,
             PreviewAction.INCOMING to R.string.preview_incoming
         )) {
-            if (target == PreviewAction.ORIGINAL || target.hasEffect(sound)) {
+            val needsModel = (target == PreviewAction.MICROPHONE && sound.microphone.neural) ||
+                (target == PreviewAction.INCOMING && sound.incoming.neural)
+            if (target == PreviewAction.ORIGINAL || (target.hasEffect(sound) && (!needsModel || rnnoiseReady))) {
                 FilledTonalButton(onClick = { session.start(target, sound) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(label))
                 }

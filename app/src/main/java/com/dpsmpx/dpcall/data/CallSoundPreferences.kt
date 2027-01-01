@@ -12,7 +12,7 @@ internal class CallSoundPreferences(private val prefs: SharedPreferences) {
 
     fun reviewed(sound: CallSound) = prefs.contains("p2p_review_v1_" + sound.code)
 
-    /** At most 36 local preferences. No contact, call ID, timestamp or audio. */
+    /** At most 64 local preferences. No contact, call ID, timestamp or audio. */
     fun finishReview(tried: CallSound, rating: Int, next: CallSound) {
         require(rating in 0..16) // 0 skipped, 1 good, otherwise 1 + issue flags
         prefs.edit().putInt("p2p_review_v1_" + tried.code, rating)

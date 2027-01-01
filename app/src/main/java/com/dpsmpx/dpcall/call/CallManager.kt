@@ -354,15 +354,20 @@ object CallManager {
         setAudioRoute(target)
     }
 
+    internal val neuralAudio = LiveSoundController()
     internal val pendingSoundReview = MutableStateFlow<SoundReview?>(null)
 
     internal fun changeSound(sound: CallSound, expectedGeneration: Int, inCall: Boolean): Boolean {
         if (generation != expectedGeneration || ManagedCallUiBridge.occupiesCallSession()) return false
         if (inCall) {
-            if (state != CallState.CONNECTED || pcm?.applySound(sound) != true) return false
+            val manager = pcm ?: return false
+            if (state != CallState.CONNECTED ||
+                !manager.applySound(if (sound.neural) CallSound.LIGHT else sound)) return false
+            neuralAudio.stop()
         } else if (state != CallState.IDLE || pendingSoundReview.value != null) return false
         settings.sound.current = sound
-        _uiState.update { it.copy(sound = sound) }
+        _uiState.update { it.copy(sound = sound, neuralStatus = com.dpsmpx.dpcall.webrtc.NeuralStatus.OFF) }
+        if (inCall && sound.neural) startNeuralAudio()
         return true
     }
 
@@ -688,9 +693,11 @@ object CallManager {
             signalHistory.finish(callId)
             callId = ""
         }
+        neuralAudio.stop()
         val manager = pcm
         pcm = null
         if (manager != null) {
+            manager.releaseSound()
             manager.setMicrophoneEnabled(false)
             if (graceful) {
                 // Даём «bye» уйти по data channel до закрытия соединения.
@@ -766,7 +773,10 @@ object CallManager {
         override fun onTelecomRoutes(current: AudioRoute?, available: List<AudioRoute>) {
             main.post {
                 if (!state.isActive) return@post
-                if(current != null && current != _uiState.value.audioRoute) stopLocalRecording()
+                if(current != null && current != _uiState.value.audioRoute) {
+                    pcm?.resetSoundHistory()
+                    stopLocalRecording()
+                }
                 _uiState.update {
                     it.copy(
                         audioRoute = current ?: it.audioRoute,

@@ -62,7 +62,7 @@ internal fun InCallControls(state: CallUiState) {
                 var editing by remember(generation) { mutableStateOf(false) }
                 ToggleAction(
                     icon = Icons.Default.GraphicEq,
-                    label = stringResource(R.string.sound_active, soundName(state.sound)),
+                    label = stringResource(R.string.sound_active, activeSoundName(state)),
                     active = state.sound != CallSound.ORIGINAL,
                     onClick = { editing = true }
                 )
