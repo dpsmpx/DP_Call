@@ -29,7 +29,7 @@ class LicenseAuditTest(unittest.TestCase):
             "assets/carrier-licenses.txt": "Resolved Android Go modules (arm/arm64 imported package graphs):\nMODULE github.com/tladesignz/IPtProxy.git v0.0.0\nUNVERIFIED — fixture\n",
         })
         for abi in ("arm64-v8a","armeabi-v7a"):
-            for lib in ("libgojni.so","libvosk.so","libjnidispatch.so","libtor.so","libdpcall_rnnoise.so"):
+            for lib in ("libgojni.so","libvosk.so","libjnidispatch.so","libtor.so","libdpcall_rnnoise.so","libdpcall_sim.so"):
                 data[f"lib/{abi}/{lib}"] = b"fixture"
         data.update(change or {})
         if remove:
@@ -45,7 +45,7 @@ class LicenseAuditTest(unittest.TestCase):
         self.assertEqual(report["maven_modules"],1)
         self.assertEqual(report["pom_declared"],0)
         self.assertEqual(len(report["go_unverified"]),1)
-        self.assertEqual(len(report["native_libraries"]),10)
+        self.assertEqual(len(report["native_libraries"]),12)
     def test_tor_required_for_both_abis(self):
         for abi in ("arm64-v8a","armeabi-v7a"):
             with self.assertRaises(ValueError):
@@ -54,6 +54,12 @@ class LicenseAuditTest(unittest.TestCase):
         for abi in ("arm64-v8a","armeabi-v7a"):
             with self.assertRaises(ValueError):
                 mod.audit(self.apk(remove=f"lib/{abi}/libdpcall_rnnoise.so"), self.root)
+    def test_sim_required_for_both_abis(self):
+        for abi in ("arm64-v8a", "armeabi-v7a"):
+            with self.subTest(abi=abi), self.assertRaisesRegex(
+                ValueError, rf"Missing native library {abi}/libdpcall_sim\.so$"
+            ):
+                mod.audit(self.apk(remove=f"lib/{abi}/libdpcall_sim.so"), self.root)
     def test_rnnoise_notice_required(self):
         with self.assertRaises(KeyError):
             mod.audit(self.apk(remove="assets/rnnoise-LICENSE.txt"), self.root)
