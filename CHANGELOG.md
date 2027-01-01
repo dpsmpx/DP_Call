@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc3]
+
+- M162. В интернет-звонках можно включить график голоса собеседника или микрофона и выбрать автоматический режим звука с учётом нагрева и энергосбережения. Для SIM график доступен при активном Host PCM.
+- M161. Плеер архива показывает волну по желанию во время воспроизведения. График не сохраняется и отключается в фоне.
+- M160. Добавлены настройки звука SIM и экспериментальная обработка на совместимых устройствах Qualcomm. Root используется только с отдельного разрешения.
+- M159. Потоковое шумоподавление RNNoise для интернет-звонков с раздельными настройками двух направлений и возвратом к лёгкому режиму.
+- M158. Полноэкранный интерфейс звонка, обновлённая звонилка и чтение сохранённых расшифровок с переходом к нужной реплике.
+- M158–M162. Full-screen calls, a transcript reader, live RNNoise and automatic audio for internet calls, optional SIM processing, and foreground-only waveforms during playback and supported calls.
+
 - M157. Исправлена загрузка русской модели Vosk через сеть доставки Hugging Face. RNNoise можно докачать после прерывания. При нехватке места приложение показывает, сколько нужно и сколько доступно.
 - M157. Fixed Russian Vosk downloads through the Hugging Face CDN. Interrupted RNNoise downloads can now resume. Storage errors show required and available space.
 

@@ -1,0 +1,2 @@
+DP Call 2.1.0-rc3 · M162
+One APK with Tor and the SIM dialer. Updated call screens and transcript reader, resumable model downloads, voice preview and live RNNoise for internet calls. Automatic mode responds to heat and battery saver. The optional waveform in playback and calls is off by default and stops in the background. SIM waveforms require active Host PCM. Root is optional. For testing.
