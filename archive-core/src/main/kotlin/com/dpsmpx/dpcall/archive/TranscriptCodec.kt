@@ -18,7 +18,12 @@ internal object TranscriptCodec {
     fun write(value: LocalTranscript, output: OutputStream) {
         require(value.segments.size <= MAX_SEGMENTS)
         val out = DataOutputStream(output)
-        val version=if(value.originalTexts.isNotEmpty())3 else if(value.diarization==null)1 else 2
+        val version = when {
+            value.originalWordTimings.isNotEmpty() -> 5
+            value.originalTexts.isNotEmpty() -> 3
+            value.diarization == null -> 1
+            else -> 2
+        }
         out.writeInt(version)
         with(value.model) {
             for (value in listOf(id,revision,backend,license,sha256,language)) field(out,value,MAX_FIELD)
@@ -32,7 +37,7 @@ internal object TranscriptCodec {
             out.writeBoolean(segment.speaker != null)
             segment.speaker?.let { field(out,it,MAX_FIELD) }
         }
-        if(version==3)out.writeBoolean(value.diarization!=null)
+        if(version==3 || version==5)out.writeBoolean(value.diarization!=null)
         value.diarization?.let{run ->
             field(out,run.modelHash,MAX_FIELD)
             field(out,run.algorithm,MAX_FIELD)
@@ -42,15 +47,29 @@ internal object TranscriptCodec {
                 out.writeByte(label or (if(i in run.reviewed) 0x80 else 0))
             }
         }
-        if(version==3){
+        if(version==3 || version==5){
             out.writeInt(value.originalTexts.size)
             for((index,original) in value.originalTexts.toSortedMap()){
                 out.writeInt(index);field(out,original,MAX_TEXT)
             }
         }
+        if (version == 5) {
+            out.writeInt(value.originalWordTimings.size)
+            for ((index, words) in value.originalWordTimings.toSortedMap()) {
+                out.writeInt(index)
+                out.writeShort(words.size)
+                for (word in words) {
+                    out.writeShort(word.from)
+                    out.writeShort(word.until - 1)
+                    out.writeInt(word.startMs.toInt())
+                    out.writeInt(word.endMs.toInt())
+                    out.writeShort(word.score ?: -1)
+                }
+            }
+        }
         out.flush()
     }
-    // A non-recursive v4 envelope contains exactly two ordinary v1-v3 records.
+    // A non-recursive v4 envelope contains exactly two single transcripts (v1-v3 or v5).
     // Keep the original aggregate size ceiling and the single-record encoding.
     fun writeVersions(value: TranscriptVersions, output: OutputStream, guard: () -> Unit) {
         if (value.previous != null) DataOutputStream(output).writeInt(4)
@@ -73,7 +92,7 @@ internal object TranscriptCodec {
     }
 
     private fun readOne(data: DataInputStream, version: Int): LocalTranscript {
-        if(version !in 1..3) throw IOException("Unsupported transcript version")
+        if(version !in 1..3 && version != 5) throw IOException("Unsupported transcript version")
         val id = field(data,MAX_FIELD)
         val revision = field(data,MAX_FIELD)
         val backend = field(data,MAX_FIELD)
@@ -91,7 +110,7 @@ internal object TranscriptCodec {
             val speaker = if (data.readBoolean()) field(data,MAX_FIELD) else null
             segments.add(TranscriptSegment(start,end,text,speaker))
         }
-        val diarization=if(version==2||version==3&&data.readBoolean()) {
+        val diarization=if(version==2||(version==3||version==5)&&data.readBoolean()) {
             val hash=field(data,MAX_FIELD)
             val algorithm=field(data,MAX_FIELD)
             val originals=ArrayList<Int?>(count)
@@ -106,9 +125,9 @@ internal object TranscriptCodec {
             DiarizationRun(hash,algorithm,originals,reviewed)
         } else null
         val originals=HashMap<Int,String>()
-        if(version==3){
+        if(version==3 || version==5){
             val edited=data.readInt()
-            if(edited !in 1..count)throw IOException("Invalid correction count")
+            if(edited !in 0..count || (version==3 && edited==0))throw IOException("Invalid correction count")
             repeat(edited){
                 val index=data.readInt()
                 if(index !in segments.indices||index in originals)throw IOException("Invalid correction index")
@@ -117,7 +136,27 @@ internal object TranscriptCodec {
                 originals[index]=original
             }
         }
-        return LocalTranscript(model,segments,diarization,originals)
+        val timings = if (version == 5) readWords(data, count) else emptyMap()
+        return LocalTranscript(model, segments, diarization, originals, timings)
+    }
+
+    private fun readWords(data: DataInputStream, segments: Int): Map<Int, List<TranscriptWord>> {
+        val rows = data.readInt()
+        if (rows !in 1..segments) throw IOException("Invalid word timing count")
+        val timings = linkedMapOf<Int, List<TranscriptWord>>()
+        var remaining = TranscriptWord.MAX_TOTAL
+        repeat(rows) {
+            val index = data.readInt()
+            val n = data.readUnsignedShort()
+            if (index !in 0 until segments || index in timings ||
+                n !in 1..minOf(remaining, TranscriptWord.MAX_PER_SEGMENT)) throw IOException("Invalid word timing row")
+            remaining -= n
+            timings[index] = List(n) {
+                TranscriptWord(data.readUnsignedShort(), data.readUnsignedShort() + 1,
+                    data.readInt().toLong(), data.readInt().toLong(), data.readShort().toInt().takeUnless { it == -1 })
+            }
+        }
+        return timings
     }
     private fun field(out: DataOutputStream, value: String, max: Int) {
         val bytes = value.toByteArray(Charsets.UTF_8)

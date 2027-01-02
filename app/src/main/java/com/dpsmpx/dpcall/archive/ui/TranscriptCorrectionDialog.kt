@@ -24,7 +24,7 @@ import com.dpsmpx.dpcall.webrtc.NoiseLevel
 import com.dpsmpx.dpcall.webrtc.SoundChannel
 import kotlinx.coroutines.*
 
-private fun phraseTime(ms: Long): String =
+internal fun phraseTime(ms: Long): String =
     archiveFormatTime(ms.toInt()) + "." + (ms % 1000).toString().padStart(3, '0')
 
 @Composable

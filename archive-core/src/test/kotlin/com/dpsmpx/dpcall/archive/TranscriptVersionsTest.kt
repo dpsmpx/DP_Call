@@ -103,6 +103,28 @@ class TranscriptVersionsTest {
         assertEquals(TranscriptVersions(third, other), store.readVersions(id) {})
     }
 
+    @Test fun encryptedHistoryRetainsWordTimingAcrossCorrectionAndRecovery() {
+        val word = TranscriptWord(0, first.text.length, first.startMs, first.endMs, 430)
+        val timed = base.copy(originalWordTimings = mapOf(0 to listOf(word)))
+        archive.selectTranscript(preview(timed))
+        val edited = archive.correctTranscript(id, 0, TaskSourceFingerprint.of(first), "исправлено")
+        archive.selectTranscript(preview(other))
+        val password = "backup-words-fixture".toCharArray()
+        val out = ByteArrayOutputStream()
+        archive.exportBackup(out, password)
+        val staged = ArchiveBackup.stage(out.toByteArray().inputStream(), password, folder.newFolder().toPath())
+        val raw = PasswordKeyEnvelope.unwrap(password, staged.passwordEnvelope)
+        val store = try { EncryptedArchiveStore(staged.directory, SecretKeySpec(raw, "AES")) }
+            finally { raw.fill(0) }
+        val restored = AuthorizedArchive(store, ArchiveSessionPolicy({ 0L }).apply { authenticated() })
+        val back = restored.selectTranscript(restored.reviewPrevious(record, other))
+        assertEquals(edited, back)
+        assertTrue(back.wordsAt(0).isEmpty())
+        val original = restored.correctTranscript(id, 0, TaskSourceFingerprint.of(back.segments.first()), null)
+        assertEquals(listOf(word), original.wordsAt(0))
+        assertEquals(other, restored.transcriptVersions(id)?.previous)
+    }
+
     @Test fun sameEmptyAndWrongModelCannotReplaceSavedText() {
         archive.saveTranscript(id, base)
         val same = preview(base)

@@ -90,6 +90,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var playingRecord by mutableStateOf<ArchiveRecording?>(null)
     internal var ready by mutableStateOf(false)
     internal var playing by mutableStateOf(false)
+    internal var followingWords = false
     internal var positionMs by mutableIntStateOf(0)
     internal var durationMs by mutableIntStateOf(0)
     internal var speed by mutableFloatStateOf(1f)
@@ -377,7 +378,8 @@ class ArchiveActivity : ComponentActivity() {
         setContent { DPCallTheme { Content() } }
         lifecycleScope.launch {
             while (isActive) {
-                delay(if(playbackRepeat!=null||playbackSeeking)100L else if(playing)250L else 500L)
+                val follow = resumed && playing && followingWords
+                delay(if (playbackRepeat != null || playbackSeeking || follow) 100L else if (playing) 250L else 500L)
                 if (unlocked && archive?.isAuthorized() != true) lock()
                 if(recoveryPermit!=null&&SystemClock.elapsedRealtime()>=recoveryDeadline)lock()
                 if(ready)pollPlayback()

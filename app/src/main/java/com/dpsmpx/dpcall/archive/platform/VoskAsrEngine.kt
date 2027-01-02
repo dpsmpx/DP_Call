@@ -42,6 +42,9 @@ internal class VoskAsrEngine(
         val started=if(onPerformance!=null)SystemClock.elapsedRealtimeNanos() else 0L
         var decodedSamples=0L
         val segments = ArrayList<TranscriptSegment>()
+        val timings = linkedMapOf<Int, List<TranscriptWord>>()
+        // The phrase editor proposes text only, with relative timestamps.
+        var remainingWords = if (window == null) TranscriptWord.MAX_TOTAL else 0
         val signal=if(normalize||onQuality!=null)SpeechSignalProcessor(normalize) else null
         SpeakerClustering().use { clustering ->
         Recognizer(nativeModel,16_000f).use { recognizer ->
@@ -49,13 +52,17 @@ internal class VoskAsrEngine(
             recognizer.setWords(true)
             fun acceptResult(raw: String) {
                 if (cancelled()) throw CancellationException("ASR cancelled")
-                val result=VoskResultParser.segment(raw)
-                result?.let { segment ->
+                VoskResultParser.parse(raw, remainingWords)?.let { result ->
+                    val segment = result.segment
                     val number=if(speakerModel!=null) VoskSpeakerResult.assign(raw,clustering) else null
                     val it=segment.copy(speaker=number?.let(SpeakerLabels::code))
                     if (segments.size >= 200_000) throw IOException("Too many segments")
                     if (segments.lastOrNull()?.startMs?.let { previous -> previous > it.startMs } == true)
                         throw IOException("Unordered ASR results")
+                    if (result.words.isNotEmpty()) {
+                        timings[segments.size] = result.words
+                        remainingWords -= result.words.size
+                    }
                     segments.add(it)
                     onSegment(it)
                 }
@@ -80,7 +87,8 @@ internal class VoskAsrEngine(
         }
         if(cancelled())throw CancellationException("ASR cancelled")
         signal?.let{onQuality?.invoke(it.quality())}
-        val transcript=LocalTranscript(model,segments,speakerModelHash?.let{DiarizationRun.from(it,segments)})
+        val transcript = LocalTranscript(model, segments, speakerModelHash?.let { DiarizationRun.from(it, segments) },
+            originalWordTimings = timings)
         onPerformance?.invoke(AsrPerformance(decodedSamples,(SystemClock.elapsedRealtimeNanos()-started).coerceAtLeast(0L)))
         return transcript
     }
@@ -88,7 +96,11 @@ internal class VoskAsrEngine(
 }
 
 internal object VoskResultParser {
-    fun segment(raw: String): TranscriptSegment? {
+    data class Result(val segment: TranscriptSegment, val words: List<TranscriptWord>)
+
+    fun segment(raw: String): TranscriptSegment? = parse(raw, 0)?.segment
+
+    fun parse(raw: String, remaining: Int = TranscriptWord.MAX_TOTAL): Result? {
         if (raw.length > 2_000_000) throw IOException("ASR result exceeds limit")
         val root = Json.parseToJsonElement(raw).jsonObject
         val text = root["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -103,14 +115,33 @@ internal object VoskResultParser {
         var start = -1L
         var end = -1L
         var previous = -1L
+        var aligned = words.size <= minOf(remaining, TranscriptWord.MAX_PER_SEGMENT) &&
+            text.length <= TranscriptCorrections.MAX_TEXT_BYTES
+        val timings = ArrayList<TranscriptWord>()
+        var cursor = 0
         for (word in words) {
             val a = time(word,"start")
             val b = time(word,"end")
             if (a < previous || b < a) throw IOException("Invalid ASR word order")
+            if (aligned) {
+                val token = (word.jsonObject["word"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                while (cursor < text.length && text[cursor].isWhitespace()) cursor++
+                if (token.isNullOrBlank() || !text.startsWith(token, cursor) ||
+                    a >= b || b > Int.MAX_VALUE || a < end) {
+                    aligned = false
+                } else {
+                    val score = (word.jsonObject["conf"] as? JsonPrimitive)?.takeUnless { it.isString }
+                        ?.doubleOrNull?.takeIf { it in 0.0..1.0 }?.let { (it * 1000).toInt() }
+                    timings.add(TranscriptWord(cursor, cursor + token.length, a, b, score))
+                    cursor += token.length
+                }
+            }
             if (start < 0) start = a
             previous = a
             end = maxOf(end,b)
         }
-        return TranscriptSegment(start,end,text,null)
+        val segment = TranscriptSegment(start, end, text)
+        // Optional annotations must never invalidate a usable utterance.
+        return Result(segment, if (aligned && TranscriptWord.matches(segment, text, timings)) timings else emptyList())
     }
 }

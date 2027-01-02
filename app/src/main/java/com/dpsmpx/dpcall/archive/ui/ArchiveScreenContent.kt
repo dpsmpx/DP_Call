@@ -262,6 +262,18 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     val (record, transcript) = selected
                     Text(record.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     var details by remember(record.id) { mutableStateOf(false) }
+                    var asrNoise by remember(record.id) { mutableStateOf(NoiseLevel.OFF) }
+                    var normalize by remember(record.id) { mutableStateOf(false) }
+                    if (transcript != null) {
+                        textEdit?.let{(index,segment)->
+                            key(record.id,index,segment){
+                                TranscriptCorrectionDialog(segment, transcript.originalTexts[index], busy, asrNoise, normalize,
+                                    recognize = { noise, gain -> retryPhrase(record, index, segment, noise, gain) },
+                                    save = { text -> textEdit = null; correctTranscript(record, index, segment, text) },
+                                    dismiss = { textEdit = null })
+                            }
+                        }
+                    }
                     if (transcript != null && !searchReturn && !taskReturn && transcriptAnchor == null && !transcribing) {
                         TextButton(enabled = !busy, onClick = { details = !details }) {
                             Icon(if (details) Icons.AutoMirrored.Filled.Article else Icons.Default.Tune, null)
@@ -271,6 +283,8 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         if (!details) {
                             TranscriptReader(listModifier, transcript, !busy && !playbackSeeking,
                                 if (ready && playingRecord?.id == record.id) positionMs.toLong() else null,
+                                onEdit = { index -> textEdit = index to transcript.segments[index] },
+                                onTracking = { followingWords = it },
                                 onPlay = { playAt(record, it) })
                             return@ArchiveBody
                         }
@@ -281,11 +295,9 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     if(searchReturn)TextButton(enabled=!busy,onClick=::returnToSearch){
                         Text(stringResource(R.string.home_search_back))
                     }
-                    var asrNoise by remember(record.id) { mutableStateOf(NoiseLevel.OFF) }
                     key(record.id) {
                         ArchiveSoundPicker(SoundChannel(asrNoise), playback = false, enabled = !busy) { asrNoise = it.noise }
                     }
-                    var normalize by remember(record.id){mutableStateOf(false)}
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         Checkbox(checked=normalize,onCheckedChange={normalize=it},enabled=!busy)
                         Text(stringResource(R.string.archive_asr_normalize))
@@ -345,14 +357,6 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         val effectiveFilter=reviewFilter.takeIf{it in reviewOptions} ?: SpeakerReviewFilter.ALL
                         val visibleSegments=remember(transcript,effectiveFilter){SpeakerReview.indices(transcript,effectiveFilter)}
                         Text(stringResource(R.string.archive_text_corrected_count,transcript.originalTexts.size),style=MaterialTheme.typography.bodySmall)
-                        textEdit?.let{(index,segment)->
-                            key(record.id,index,segment){
-                                TranscriptCorrectionDialog(segment, transcript.originalTexts[index], busy, asrNoise, normalize,
-                                    recognize = { noise, gain -> retryPhrase(record, index, segment, noise, gain) },
-                                    save = { text -> textEdit = null; correctTranscript(record, index, segment, text) },
-                                    dismiss = { textEdit = null })
-                            }
-                        }
                         speakerEdit?.let { (index,segment) ->
                             AlertDialog(onDismissRequest={speakerEdit=null},title={Text(stringResource(R.string.archive_speaker_edit))},
                                 text={Column { PrivateChoice(stringResource(R.string.archive_speaker_edit),SpeakerLabels.number(segment.speaker) ?: 0,(0..SpeakerLabels.MAX_SPEAKERS).toList(),

@@ -87,10 +87,25 @@ internal fun ArchiveRecordingsPanel(
 /** Opening saved text never starts audio or runs recognition again. */
 @Composable
 internal fun TranscriptReader(modifier: Modifier, transcript: LocalTranscript, enabled: Boolean,
-                              positionMs: Long?, onPlay: (Long) -> Unit) {
+                              positionMs: Long?, onEdit: (Int) -> Unit, onTracking: (Boolean) -> Unit,
+                              onPlay: (Long) -> Unit) {
     if (transcript.segments.isEmpty()) {
         Text(stringResource(R.string.archive_no_speech))
         return
+    }
+    if (transcript.originalWordTimings.isNotEmpty()) {
+        var reviewing by remember { mutableStateOf(false) }
+        TextButton(enabled = enabled, onClick = { reviewing = !reviewing }) {
+            Text(stringResource(if (reviewing) R.string.archive_words_all else R.string.archive_words_review))
+        }
+        if (reviewing) {
+            TranscriptWordReview(modifier, transcript, enabled, onPlay, onEdit)
+            return
+        }
+        if (enabled && positionMs != null) DisposableEffect(onTracking) {
+            onTracking(true)
+            onDispose { onTracking(false) }
+        }
     }
     val timeline = remember(transcript) { TranscriptPlaybackIndex(transcript) }
     val active = positionMs?.let { timeline.activeAt(it) }
@@ -112,7 +127,8 @@ internal fun TranscriptReader(modifier: Modifier, transcript: LocalTranscript, e
                                 style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    Text(segment.text, style = MaterialTheme.typography.bodyLarge)
+                    val word = if (index == active) transcript.wordsAt(index).wordAt(positionMs) else null
+                    Text(spokenText(segment.text, word), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }

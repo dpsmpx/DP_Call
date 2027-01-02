@@ -319,4 +319,9 @@
     <string name="archive_version_compare">Compare with previous version</string>
     <string name="archive_version_overwrite">The archive keeps two versions. The new one will become active and the current one will remain available. The older version and its edits will be deleted.</string>
     <string name="archive_version_error">Could not open or switch versions. Reopen the recording and check available storage.</string>
+    <string name="archive_words_review">Review words</string>
+    <string name="archive_words_all">All passages</string>
+    <string name="archive_words_hint">Words to check · %1$d. Underlined words have a Vosk score below %2$d%%. Check them against the recording. The score does not measure transcription accuracy.</string>
+    <string name="archive_words_seek">Go to “%1$s” · %2$s</string>
+    <string name="archive_words_none">No flagged words among those scored by Vosk. Edited passages are excluded.</string>
 </resources>

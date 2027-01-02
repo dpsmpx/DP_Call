@@ -25,10 +25,23 @@ data class TranscriptSegment(val startMs: Long, val endMs: Long, val text: Strin
 }
 
 data class LocalTranscript(val model: AsrModel, val segments: List<TranscriptSegment>,
-    val diarization:DiarizationRun?=null,val originalTexts:Map<Int,String> = emptyMap()) {
+    val diarization:DiarizationRun?=null,val originalTexts:Map<Int,String> = emptyMap(),
+    val originalWordTimings: Map<Int, List<TranscriptWord>> = emptyMap()) {
+    // Human changes have no reliable alignment. Restoring the original re-enables it.
+    fun wordsAt(index: Int): List<TranscriptWord> =
+        if (index in originalTexts) emptyList() else originalWordTimings[index].orEmpty()
+
+
     init {
         require(segments.zipWithNext().all { (a,b) -> a.startMs <= b.startMs })
         require(originalTexts.all{(index,text)->index in segments.indices&&text!=segments[index].text&&TranscriptCorrections.validText(text)})
+        var remaining = TranscriptWord.MAX_TOTAL
+        for ((index, words) in originalWordTimings) {
+            require(index in segments.indices && words.size <= remaining)
+            val row = segments[index]
+            require(TranscriptWord.matches(row, originalTexts[index] ?: row.text, words))
+            remaining -= words.size
+        }
         require(diarization==null || diarization.originalLabels.size==segments.size)
         if(diarization!=null) require(segments.indices.all{ i ->
             i in diarization.reviewed || SpeakerLabels.number(segments[i].speaker)==diarization.originalLabels[i]
