@@ -1,0 +1,2 @@
+DP Call 2.1.0-rc6
+Fixed “Could not preserve microphone state” when starting or answering internet calls. Changing the audio filter now checks that a muted microphone stays muted. Update both phones over signed RC5.

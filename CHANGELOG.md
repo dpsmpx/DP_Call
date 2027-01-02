@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc6]
+
+- Исправлен срыв запуска входящих и исходящих интернет-звонков с сообщением «Could not preserve microphone state». При создании и замене звуковой дорожки проверяется фактическое состояние микрофона, в том числе при отключении звука и удержании вызова.
+- Fixed incoming and outgoing internet call setup failing with “Could not preserve microphone state”. New and replacement WebRTC tracks now check the actual microphone state, including mute and hold.
+
 ## [2.1.0-rc5]
 
 - M169. Расшифровку можно читать сплошным текстом и нажимать на слова для перехода к записи. В списке проверки можно прослушать до четырёх секунд вокруг спорного слова, сохранив позицию основного плеера.
