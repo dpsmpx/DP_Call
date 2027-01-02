@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M172. DP Call проверяет файл копии после записи. Перед восстановлением можно сверить коды и добавить только новые контакты. Замена кода и восстановление недоступного ключа требуют подтверждения. Сбой чтения сохранённого ключа при запуске больше не приводит к автоматической смене кода.
+- M172. DP Call reads back profile backups after saving. Preview the codes and import missing contacts while keeping local names and favorites. Replacing the code or recovering its key requires explicit consent. Startup preserves the stored identity if the key cannot be opened.
+
 - M171. Кнопки уведомления управляют только своим интернет-звонком. Повторное выключение микрофона не включает его. Исправлена обработка отдельных клавиш ответа и отбоя гарнитуры и повторного оповещения о втором входящем SIM.
 - M171. Bound internet call controls to the current session, made mute and unmute idempotent, fixed separate headset answer and end keys, and allowed new waiting SIM calls to alert over an ongoing call.
 

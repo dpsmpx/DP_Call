@@ -2,6 +2,7 @@ package com.dpsmpx.dpcall
 
 import com.dpsmpx.dpcall.data.BackupCodec
 import com.dpsmpx.dpcall.data.BackupFormatException
+import com.dpsmpx.dpcall.data.BackupLimitException
 import com.dpsmpx.dpcall.data.BackupPasswordException
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.domain.IdentityGenerator
@@ -88,5 +89,32 @@ class BackupCodecTest {
         val text = String(BackupCodec.encrypt(keys.secret, contacts, password, fast))
             .replace("\"iterations\":$fast", "\"iterations\":2000000000")
         assertThrows(BackupFormatException::class.java) { BackupCodec.decrypt(text.toByteArray(), password) }
+    }
+
+    @Test fun readsFrozenRc6ExportWithFavoritesAndReportsLosses() {
+        // Written by the RC6 BackupCodec with disposable test data and its production defaults.
+        val file = checkNotNull(javaClass.getResourceAsStream("/rc6-synthetic.json")).use { it.readBytes() }
+        val content = BackupCodec.decrypt(file, "rc6-test-only".toCharArray())
+        assertEquals("JWVP47TKRZWF0XQPJKFYWV2GPXE8CV5DNPSS3QXVWH4CDJY4EDDG", content.keys.code)
+        assertEquals(listOf(
+            Contact("19376WWZXG4X1PWRTXA2CXB6WQXTJBP6H5KT8MZJEW5JZ4Z17CDG", "Лена", 8525L, true),
+            Contact("LEGACY", "Z".repeat(100), 8527L, false)
+        ), content.contacts)
+        assertEquals(1, content.skipped)
+        assertEquals(1, content.shortenedNames)
+    }
+
+    @Test fun rejectsExportsThatWouldLoseContactsOrNames() {
+        val first = contacts.first()
+        for (unsupported in listOf(
+            listOf(first.copy(name = "a".repeat(BackupCodec.MAX_NAME + 1))),
+            listOf(first, first.copy(code = first.code.lowercase())),
+            List(BackupCodec.MAX_CONTACTS + 1) { first.copy(code = "C$it") },
+            List(BackupCodec.MAX_CONTACTS) { first.copy(code = "C$it", name = "я".repeat(100)) }
+        )) {
+            assertThrows(BackupLimitException::class.java) {
+                BackupCodec.encrypt(keys.secret, unsupported, password, fast)
+            }
+        }
     }
 }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import com.dpsmpx.dpcall.data.ContactsRepository
 import com.dpsmpx.dpcall.data.DuplicateContactException
 import com.dpsmpx.dpcall.data.IdentityRepository
+import com.dpsmpx.dpcall.data.IdentityUnavailableException
 import com.dpsmpx.dpcall.domain.Contact
 import com.dpsmpx.dpcall.domain.Identity
 import com.dpsmpx.dpcall.signaling.SignalCodec
@@ -103,7 +104,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             ) { identity, contacts ->
                 identity to contacts
             }.collect { (identity, contacts) ->
-                val finalIdentity = identity ?: identityRepo.getOrCreate()
+                val finalIdentity = identity ?: try {
+                    identityRepo.getOrCreate()
+                } catch (_: IdentityUnavailableException) {
+                    // Keep the SIM dialer, directory and recovery controls available.
+                    null
+                }
                 _uiState.update {
                     it.copy(
                         identity = finalIdentity,

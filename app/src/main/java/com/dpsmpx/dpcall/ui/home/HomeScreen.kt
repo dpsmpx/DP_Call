@@ -109,6 +109,7 @@ import com.dpsmpx.dpcall.call.RelaySignaling
 import com.dpsmpx.dpcall.call.RelayStatus
 import com.dpsmpx.dpcall.call.SignalResult
 import com.dpsmpx.dpcall.data.AppSettings
+import com.dpsmpx.dpcall.data.IdentityRepository
 import com.dpsmpx.dpcall.util.CodeValidator
 import com.dpsmpx.dpcall.util.Vendor
 import com.dpsmpx.dpcall.domain.Contact
@@ -156,6 +157,7 @@ fun HomeScreen(
     canStartPeer:()->Boolean={true}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val needsRecovery by IdentityRepository.recoveryRequired.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var contactToDelete by remember { mutableStateOf<Contact?>(null) }
     var contactToRename by remember { mutableStateOf<Contact?>(null) }
@@ -353,7 +355,9 @@ fun HomeScreen(
                     item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!roomActive) {
+                        if (needsRecovery) {
+                            BackupSection()
+                        } else if (!roomActive) {
                             ReadinessBanner(readiness, pathCheck, relayStatus.tor, restriction, showCarrier,
                                 toggleRooms = { showCarrier = !showCarrier }) {
                                 when (readiness) {
@@ -365,7 +369,7 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        if (roomActive || showCarrier) {
+                        if (!needsRecovery && (roomActive || showCarrier)) {
                             com.dpsmpx.dpcall.carrier.CarrierPanel { code ->
                                 val known = viewModel.uiState.value.contacts.singleOrNull { it.code.equals(code,ignoreCase=true) }
                                 if (known != null) routeContact = known
@@ -385,7 +389,7 @@ fun HomeScreen(
                     }
                     for(block in layout.visibleBlocks())when(block){
                         HomeBlock.PHONE_TOOLS->homePhoneActions(context)
-                        HomeBlock.OWN_CODE -> item(key = "own-code") {
+                        HomeBlock.OWN_CODE -> if (!needsRecovery && state.identity != null) item(key = "own-code") {
                                 OwnCodeCard(
                                     copied = state.copied,
                                     onQr = { showQr = true },

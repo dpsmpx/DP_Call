@@ -97,10 +97,21 @@ it has already seen (call ids persisted in settings) and shows a missed call.
 - `UpdateChecker` asks the GitHub Releases API for the latest release at most once a day and
   shows a banner; the browser downloads the APK and the system installs it. The app has no
   install permission and downloads nothing itself.
-- `BackupCodec` (Android-free) encrypts the secret key and the contacts with a password:
-  PBKDF2-HMAC-SHA256 (600 000 iterations) and AES-256-GCM. `BackupManager` writes the file
-  through the system file picker and restores it, replacing the identity and restarting the
-  relay connections.
+- `BackupCodec` retains the RC6 v1 profile format for the secret key and DP Call contacts
+  (PBKDF2-HMAC-SHA256 with 600 000 iterations and AES-256-GCM). `BackupTransfer` bounds
+  reads to 1 MiB and compares the document with the encrypted bytes after closing the writer.
+- `BackupManager` opens user-selected Android documents. `BackupReview` holds a temporary
+  in-memory preview. The default action adds missing peers while preserving local names,
+  favorites and relay connections. Changing the code or repairing its key takes explicit consent.
+- Restore checks for active calls and stale data. Contacts and identity use separate DataStores.
+  Directory edits compare the reviewed list inside the update. The identity is written last.
+  A failed identity write rolls back additions only if the resulting directory still matches.
+  If the process dies between writes, the old identity and newly added contacts can coexist.
+  Previewing the file again reconciles those contacts. A code change requires a fresh room join.
+- `IdentityRepository` creates keys on first use or legacy migration. An unavailable stored
+  key leaves the profile in recovery mode. Internet calls wait for retry or a confirmed
+  restore. SIM functions stay available. The [archive](USER_GUIDE_ARCHIVE.md#копия-архива)
+  has its own backup and restore flow.
 
 ## Background and system integration
 

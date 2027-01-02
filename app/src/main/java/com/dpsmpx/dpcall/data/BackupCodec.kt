@@ -15,7 +15,14 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Содержимое резервной копии после расшифровки. */
-class BackupContent(val keys: IdentityKeys, val contacts: List<Contact>)
+class BackupContent(
+    val keys: IdentityKeys,
+    val contacts: List<Contact>,
+    val skipped: Int = 0,
+    val shortenedNames: Int = 0
+)
+
+internal class BackupLimitException : Exception("Backup exceeds the supported limits")
 
 /** Неверный пароль или повреждённый файл: по шифру их не различить. */
 class BackupPasswordException : Exception("Wrong password or damaged backup")
@@ -41,7 +48,8 @@ object BackupCodec {
     private const val VERSION = 1
     private const val ITERATIONS = 600_000
     private const val MAX_ITERATIONS = 5_000_000
-    private const val MAX_CONTACTS = 5_000
+    internal const val MAX_CONTACTS = 5_000
+    internal const val MAX_NAME = 100
     private val AAD = "dpcall-backup-v1".toByteArray()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -68,6 +76,9 @@ object BackupCodec {
 
     fun encrypt(secret: ByteArray, contacts: List<Contact>, password: CharArray, iterations: Int = ITERATIONS): ByteArray {
         require(password.size >= MIN_PASSWORD_LENGTH) { "Password is too short" }
+        // Never create a "successful" backup that this same reader would truncate.
+        if (contacts.size > MAX_CONTACTS || contacts.any { it.name.length > MAX_NAME || it.code.length > 64 } ||
+            contacts.distinctBy { it.code.uppercase() }.size != contacts.size) throw BackupLimitException()
         val salt = ByteArray(16).also { random.nextBytes(it) }
         val nonce = ByteArray(12).also { random.nextBytes(it) }
         val plain = json.encodeToString(
@@ -76,17 +87,25 @@ object BackupCodec {
                 contacts = contacts.map { StoredContact(it.code, it.name, it.createdAt,it.favorite) }
             )
         ).toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password, salt, iterations), GCMParameterSpec(128, nonce))
-        cipher.updateAAD(AAD)
+        val encrypted = try {
+            if (plain.size > MAX_FILE_BYTES) throw BackupLimitException()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password, salt, iterations), GCMParameterSpec(128, nonce))
+            cipher.updateAAD(AAD)
+            cipher.doFinal(plain)
+        } finally {
+            plain.fill(0)
+        }
         val container = Container(
             format = FORMAT,
             v = VERSION,
             iterations = iterations,
             salt = Base64.getEncoder().encodeToString(salt),
-            data = Base64.getEncoder().encodeToString(nonce + cipher.doFinal(plain))
+            data = Base64.getEncoder().encodeToString(nonce + encrypted)
         )
-        return json.encodeToString(container).toByteArray(Charsets.UTF_8)
+        return json.encodeToString(container).toByteArray(Charsets.UTF_8).also {
+            if (it.size > MAX_FILE_BYTES) throw BackupLimitException()
+        }
     }
 
     /**
@@ -119,7 +138,12 @@ object BackupCodec {
                 Cipher.DECRYPT_MODE, deriveKey(password, salt, container.iterations), GCMParameterSpec(128, data, 0, 12)
             )
             cipher.updateAAD(AAD)
-            json.decodeFromString<Plain>(String(cipher.doFinal(data, 12, data.size - 12), Charsets.UTF_8))
+            val bytes = cipher.doFinal(data, 12, data.size - 12)
+            try {
+                json.decodeFromString<Plain>(String(bytes, Charsets.UTF_8))
+            } finally {
+                bytes.fill(0)
+            }
         } catch (e: Exception) {
             throw BackupPasswordException()
         }
@@ -129,13 +153,17 @@ object BackupCodec {
             null
         } ?: throw BackupFormatException("Backup holds no valid key")
         // Чужой файл не должен ни уронить приложение, ни завести мусорные контакты.
+        var shortened = 0
         val contacts = plain.contacts.asSequence()
-            .filter { it.name.isNotBlank() && it.code.isNotBlank() && it.code.length <= 64 }
+            .filter { it.code.isNotBlank() && it.code.length <= 64 && it.name.take(MAX_NAME).isNotBlank() }
             .distinctBy { it.code.uppercase() }
             .take(MAX_CONTACTS)
-            .map { Contact(code = it.code, name = it.name.take(100), createdAt = it.createdAt, favorite=it.favorite) }
+            .map {
+                if (it.name.length > MAX_NAME) shortened++
+                Contact(it.code, it.name.take(MAX_NAME), it.createdAt, it.favorite)
+            }
             .toList()
-        return BackupContent(keys, contacts)
+        return BackupContent(keys, contacts, plain.contacts.size - contacts.size, shortened)
     }
 
     private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {

@@ -68,6 +68,9 @@ import java.util.UUID
 import kotlin.math.abs
 
 internal fun CallManager.handleSignalImpl(raw: String, auto: Boolean = false, autoAccept: Boolean = false): SignalResult {
+    if (IdentityRepository.recoveryRequired.value) {
+        return if (auto) SignalResult.Ignored else SignalResult.Invalid(app.getString(R.string.backup_identity_unavailable))
+    }
     val text = SignalCodec.extract(raw) ?: raw
     val decoded = SignalCodec.decode(text).getOrElse {
         return SignalResult.Invalid(app.getString(R.string.error_bad_signal))

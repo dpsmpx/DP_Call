@@ -16,6 +16,8 @@ DP Call не имеет собственных серверов, учётных 
 
 Данные приложения исключены из системного резервного копирования. Удаление приложения очищает его внутренние файлы. Экспортированные копии, файлы в выбранной папке и данные, переданные в системные контакты, остаются в соответствующих хранилищах. Android может синхронизировать их согласно настройкам выбранного аккаунта.
 
+**Копия кода и контактов** создаётся по вашему запросу в выбранном через Android месте. Файл содержит секретный ключ и контакты DP Call, зашифрованные вашим паролем. Выбранный сервис хранения может синхронизировать файл. В M172 приложение повторно читает файл после записи. При проверке перед восстановлением данные открываются в памяти. Окна ввода пароля и просмотра копии запрашивают защиту Android от снимков экрана.
+
 **Архив и записи.** Запрос и согласие на запись интернет-звонка передаются собеседнику. Записи, расшифровки, их версии, названия, заметки, закладки, цитаты и задачи могут храниться в защищённом архиве на устройстве. Пользователь сам выбирает файлы для импорта и место экспорта. Копия ключа и контактов с паролем создаётся отдельно от копии архива. Экспортированные аудио и текст могут оказаться открытыми для других приложений.
 
 **Модели и звук.** По запросу приложение скачивает публичные веса Vosk, RNNoise и Qwen3 с серверов проекта модели или сети доставки файлов. Источники, включая Alpha Cephei, Xiph и Hugging Face, видят сетевой адрес и запрос файла. Загрузка может оставить частичный файл для продолжения. Можно импортировать подходящий файл вручную. Сигналинг через Tor не распространяется на этот трафик. При локальной обработке аудио и тексты не передаются поставщику модели. График голоса строится по потоку без сохранения файла волны. Отдельные возможности SIM с root требуют явного выбора и разрешения на устройстве.
@@ -93,6 +95,8 @@ The developer does not receive or store any user data.
 - settings and, if the app has crashed, an error log.
 
 App data is excluded from Android system backups. Uninstalling removes app-private files. Exports, files in selected folders and data sent to Android Contacts remain in their respective stores. Android may sync them according to the selected account settings.
+
+**Code and contacts backup.** You can save the secret key and DP Call contacts in a password-encrypted file through the Android document picker. The storage provider you choose may sync the file. M172 reads the file back after saving. Restore previews open the data in memory. The password and preview dialogs request Android screenshot protection.
 
 **Archive and recordings.** Recording requests and consent are exchanged with the other party. Audio, transcripts and their versions, labels, notes, bookmarks, quotations and tasks can be stored in a protected local archive. You choose the import and export locations. Password-protected identity and contact backups are separate from archive backups. Exported audio and text may be readable by other apps.
 

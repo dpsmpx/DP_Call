@@ -22,6 +22,19 @@ Use a consenting partner and a headset with known controls. Keep the results in 
 | SIM call waiting where available | With an ongoing call, a second incoming call can alert. The notification opens the waiting call. Rejecting that call returns the notification to the active one. Confirm a single ringtone and check the audible result on both ends. |
 | Restricted alerts | With full-screen access disabled on Android 14+, verify notification actions remain usable when notifications are allowed. Restore the original settings after testing. |
 
+## Additional M172 backup checks
+
+Use disposable test profiles on both devices. Keep a known good copy in a separate location. Use a candidate signed for in-place upgrades from RC6. Do not remove the existing app to bypass a signature mismatch. Record only counts and outcomes, with no passwords, keys, codes, provider URLs or contact details.
+
+| Check | Expected observation |
+|---|---|
+| Update RC6 with a code, favorites, a sample call and an archive | The code and directory survive a cold start. History and archive remain available. Open an RC6 profile copy in M172, verify it and dismiss. No state changes. |
+| Save to a local folder through Android and reopen | Successful readback. A wrong password or damaged copy leaves the directory and code untouched. With a provider that refuses readback the app reports an unverified copy. |
+| Interrupt file selection, rotate or close the password prompt | No import. No password in the reopened window. Confirm screenshot protection and check TalkBack with the keyboard open. |
+| Preview a copy with overlapping contacts on another test profile | Default import adds missing contacts only. Existing names and stars stay unchanged. Reopen to check the counts. Try editing the directory or receiving a call during preview. A stale list or an active call prevents applying the copy. |
+| Transfer the code after taking the original test phone offline | Explicitly select replacement. After a cold start check the code, contacts and a two-way internet call. Confirm a fresh room join is needed. Phone contacts and the separate archive stay intact. |
+| Locked or unavailable Android Keystore, when reproducible | A failure keeps the stored identity. Check SIM availability, unlock and retry. With a separate test profile check same-code key recovery from a known good copy. Do not remove device keys to simulate an error. |
+
 ## Procedure
 
 1. Obtain the experimental dialer APK, SHA256SUMS.txt and QA_REPORT.json

@@ -2,7 +2,7 @@
 
 [Стандарт и сценарии проверки](DESIGN.md) · [Документация](../README.md)
 
-В основном приложении 117 файлов с Compose, 125 мест создания диалогов и 866 вызовов элементов управления по правилам [скрипта](../../scripts/check-docs.py). Учитываются кнопки, вкладки, поля, переключатели, чипы, пункты меню, жесты выбора и общие элементы DP Call. Повторяемые строки считаются по месту объявления. Вызов компонента и его реализация могут учитываться отдельно. Это указатель исходников, по нему нельзя судить о числе видимых кнопок или о прохождении проверок на телефоне.
+В основном приложении 117 файлов с Compose, 126 мест создания диалогов и 870 вызовов элементов управления по правилам [скрипта](../../scripts/check-docs.py). Учитываются кнопки, вкладки, поля, переключатели, чипы, пункты меню, жесты выбора и общие элементы DP Call. Повторяемые строки считаются по месту объявления. Вызов компонента и его реализация могут учитываться отдельно. Это указатель исходников, по нему нельзя судить о числе видимых кнопок или о прохождении проверок на телефоне.
 
 Обновление после изменений в Kotlin выполняется командой `python3 scripts/check-docs.py --write`. Системные запросы Android, окна сторонних приложений и отдельный стенд QA находятся за пределами таблицы.
 
@@ -99,7 +99,7 @@
 | [ui/home/AboutDialog.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/AboutDialog.kt) | AboutDialog, NoticeDialog | 2 | 5 |
 | [ui/home/AutomaticForwardConsent.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/AutomaticForwardConsent.kt) | AutomaticForwardConsent | 0 | 6 |
 | [ui/home/AutomaticReverseCountdown.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/AutomaticReverseCountdown.kt) | AutomaticReverseCountdown | 1 | 1 |
-| [ui/home/BackupSection.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/BackupSection.kt) | BackupSection, PasswordField, ExportPasswordDialog, RestoreDialog | 2 | 7 |
+| [ui/home/BackupSection.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/BackupSection.kt) | BackupSection, PasswordField, ExportPasswordDialog, RestoreDialog, BackupPreviewDialog | 3 | 11 |
 | [ui/home/ConnectionCheck.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/ConnectionCheck.kt) | ConnectionCheckDialog, CheckRow, NetworkTestDialog | 2 | 5 |
 | [ui/home/ContactDetailsDialog.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/ContactDetailsDialog.kt) | ContactDetailsDialog | 1 | 8 |
 | [ui/home/ContactRouteDialog.kt](../../app/src/main/java/com/dpsmpx/dpcall/ui/home/ContactRouteDialog.kt) | RouteModeMenu, ContactRouteGlobalSettings, ContactRouteDialog | 1 | 7 |

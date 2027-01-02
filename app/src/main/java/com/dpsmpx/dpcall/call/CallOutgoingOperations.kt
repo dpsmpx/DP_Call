@@ -69,6 +69,10 @@ import kotlin.math.abs
 
 internal fun CallManager.startOutgoingImpl(contactName: String, contactCode: String) {
     if (state.isActive) return
+    if (IdentityRepository.recoveryRequired.value) {
+        showFailure(contactName, contactCode, app.getString(R.string.backup_identity_unavailable))
+        return
+    }
     if(ManagedCallUiBridge.occupiesCallSession()){
         showFailure(contactName,contactCode,app.getString(R.string.managed_call_peer_busy))
         return

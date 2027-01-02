@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private val Context.contactsDataStore: DataStore<Preferences> by preferencesDataStore(
+@get:androidx.annotation.VisibleForTesting
+internal val Context.contactsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "contacts_prefs"
 )
 
@@ -51,7 +52,9 @@ class ContactsRepository(private val context: Context) {
      */
     private suspend fun update(transform: (List<Contact>) -> List<Contact>): Result<Unit> = try {
         context.contactsDataStore.edit { prefs ->
-            prefs[keyContacts] = json.encodeToString(transform(decode(prefs[keyContacts])))
+            val current = decode(prefs[keyContacts])
+            val updated = transform(current)
+            if (updated != current) prefs[keyContacts] = json.encodeToString(updated)
         }
         Result.success(Unit)
     } catch (e: CancellationException) {
@@ -70,10 +73,12 @@ class ContactsRepository(private val context: Context) {
         current + contact
     }
 
-    /** Добавляет контакты из резервной копии; уже существующие коды не трогает. */
-    suspend fun merge(contacts: List<Contact>): Result<Unit> = update { current ->
-        val known = current.mapTo(HashSet()) { it.code.uppercase() }
-        current + contacts.filter { known.add(it.code.uppercase()) }
+    /** Check and write in the same DataStore edit, including on compensating writes. */
+    internal suspend fun replaceIfUnchanged(expected: List<Contact>, replacement: List<Contact>) {
+        update { current ->
+            if (current != expected) throw BackupChangedException()
+            replacement
+        }.getOrThrow()
     }
 
     suspend fun updateFavorite(expected:DirectoryPeer,favorite:Boolean):Result<Unit> = update{current->
