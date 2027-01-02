@@ -12,6 +12,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dpsmpx.dpcall.webrtc.PreviewAudio
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.SoundChannel
+import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.*
 import org.junit.Rule
@@ -64,6 +67,40 @@ class ArchiveComparisonUiTest {
         ui.runOnIdle {
             assertFalse(panel.session.ready)
             assertTrue(audio.heard!!.all { it.toInt() == 0 })
+        }
+    }
+
+    @Test fun playbackAndManualAsrHaveSeparateOptInFilters() {
+        var playback by mutableStateOf(SoundChannel(NoiseLevel.OFF))
+        var asr by mutableStateOf(SoundChannel(NoiseLevel.OFF))
+        ui.setContent {
+            MaterialTheme {
+                Column {
+                    ArchiveSoundPicker(playback, playback = true, enabled = true) { playback = it }
+                    ArchiveSoundPicker(asr, playback = false, enabled = true) { asr = it }
+                }
+            }
+        }
+        ui.onNodeWithText("Звук записи · Оригинальный").performClick()
+        ui.onNodeWithText("Усиленное шумоподавление").performScrollTo().performClick()
+        ui.onNodeWithText("Выравнивать громкость голоса").performScrollTo().performClick()
+        ui.onNodeWithText("Применить").performClick()
+        ui.runOnIdle {
+            assertEquals(SoundChannel(NoiseLevel.STRONG, true), playback)
+            assertEquals(SoundChannel(NoiseLevel.OFF), asr)
+        }
+        ui.onNodeWithText("Перед расшифровкой · Без шумоподавления").performClick()
+        ui.onNodeWithText("Выравнивать громкость голоса").assertDoesNotExist()
+        ui.onNodeWithText("RNNoise · нейросеть").assertIsNotEnabled()
+        ui.onNodeWithText("Лёгкое шумоподавление").performScrollTo().performClick()
+        ui.onNodeWithText("Отмена").performClick()
+        ui.runOnIdle { assertEquals(SoundChannel(NoiseLevel.OFF), asr) }
+        ui.onNodeWithText("Перед расшифровкой · Без шумоподавления").performClick()
+        ui.onNodeWithText("Лёгкое шумоподавление").performScrollTo().performClick()
+        ui.onNodeWithText("Применить").performClick()
+        ui.runOnIdle {
+            assertEquals(SoundChannel(NoiseLevel.LIGHT), asr)
+            assertEquals(SoundChannel(NoiseLevel.STRONG, true), playback)
         }
     }
 }

@@ -16,7 +16,8 @@ import java.util.concurrent.CancellationException
 /** MediaExtractor + MediaCodec over authenticated random access. Bounded PCM buffers;
  * no file containing unencrypted audio. Time is relative to decoded samples. */
 internal object AndroidPcmDecoder {
-    fun decode(audio: SeekableAudio, cancelled: () -> Boolean, consume: (ShortArray,Int) -> Unit) {
+    fun decode(audio: SeekableAudio, cancelled: () -> Boolean, startMs: Int = 0, consume: (ShortArray,Int) -> Unit) {
+        require(startMs >= 0)
         val buffer = ShortArray(3200)
         var resampler:SpeechPcmResampler?=null
         var count=0
@@ -32,7 +33,11 @@ internal object AndroidPcmDecoder {
             }
         }
         try{
-            decodeRaw(audio,cancelled){pcm,rate,channels,_->
+            decodeRaw(audio,cancelled,startMs * 1000L){pcm,rate,channels,pts->
+                if (startMs > 0 && decodedFrames == 0L) {
+                    skipPreroll(pcm, rate, channels, pts, startMs)
+                    if (!pcm.hasRemaining()) return@decodeRaw
+                }
                 if(resampler==null){
                     resampler=SpeechPcmResampler(rate)
                     previousRate=rate;previousChannels=channels
@@ -52,6 +57,16 @@ internal object AndroidPcmDecoder {
             if(cancelled())throw CancellationException("Decoding cancelled")
             if(count>0)consume(buffer,count)
         }finally{resampler?.clear();buffer.fill(0)}
+    }
+
+    /** Seek to a sync point and drop only frames before the requested position. */
+    internal fun skipPreroll(pcm: ByteBuffer, rate: Int, channels: Int, ptsUs: Long, startMs: Int) {
+        val target = startMs * 1000L
+        require(ptsUs in maxOf(0, target - 2_000_000)..(target + 1_000_000L / rate))
+        val first = (ptsUs * rate + 500_000L) / 1_000_000L
+        val desired = (startMs.toLong() * rate + 999) / 1000
+        val bytes = (desired - first).coerceAtLeast(0) * channels * 2
+        pcm.position(pcm.position() + minOf(pcm.remaining().toLong(), bytes).toInt())
     }
 
     /** PCM16 native channels and timestamps; buffer valid only during the callback. */

@@ -3,6 +3,9 @@ package com.dpsmpx.dpcall.archive.platform
 
 import com.dpsmpx.dpcall.archive.*
 import android.os.SystemClock
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.RnnoiseWeights
+import com.dpsmpx.dpcall.webrtc.SoundChannel
 import kotlinx.serialization.json.*
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -12,7 +15,13 @@ import java.util.concurrent.CancellationException
 import kotlin.math.roundToLong
 
 /** Native Vosk, one recognizer per recording, no speaker attribution invented. */
-internal class VoskAsrEngine(override val model: AsrModel, private val nativeModel: Model,private val speakerModel:SpeakerModel?=null,private val speakerModelHash:String?=null,private val normalize:Boolean=false,private val onQuality:((PcmSignalQuality)->Unit)?=null,private val onPerformance:((AsrPerformance)->Unit)?=null) : LocalAsrEngine {
+internal class VoskAsrEngine(
+    override val model: AsrModel, private val nativeModel: Model,
+    private val speakerModel: SpeakerModel? = null, private val speakerModelHash: String? = null,
+    private val normalize: Boolean = false, private val onQuality: ((PcmSignalQuality) -> Unit)? = null,
+    private val onPerformance: ((AsrPerformance) -> Unit)? = null,
+    private val noise: NoiseLevel = NoiseLevel.OFF, private val weights: RnnoiseWeights? = null
+) : LocalAsrEngine {
     init { require((speakerModel==null)==(speakerModelHash==null)) }
     override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
         val started=if(onPerformance!=null)SystemClock.elapsedRealtimeNanos() else 0L
@@ -36,10 +45,20 @@ internal class VoskAsrEngine(override val model: AsrModel, private val nativeMod
                     onSegment(it)
                 }
             }
-            AndroidPcmDecoder.decode(audio,cancelled) { pcm,count ->
+            fun feed(pcm: ShortArray, count: Int) {
                 if(onPerformance!=null)decodedSamples+=count.toLong()
                 signal?.process(pcm,count)
                 if (recognizer.acceptWaveForm(pcm,count)) acceptResult(recognizer.result)
+            }
+            if (noise == NoiseLevel.OFF) {
+                AndroidPcmDecoder.decode(audio, cancelled, consume = ::feed)
+            } else {
+                ArchiveSpeechFilter.open(SoundChannel(noise), requireNotNull(weights), realtime = false,
+                    guard = { if (cancelled()) throw CancellationException("ASR cancelled") }, consume = ::feed
+                ).use { filter ->
+                    AndroidPcmDecoder.decode(audio, cancelled, consume = filter::accept)
+                    filter.finish()
+                }
             }
             acceptResult(recognizer.finalResult)
         }

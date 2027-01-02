@@ -290,4 +290,13 @@
     <string name="archive_compare_help">Фрагмент с %1$s · до 4 секунд. Выберите вариант для прослушивания. Оригинал и настройки звонков не изменятся.</string>
     <string name="archive_compare_loading">Подготовка фрагмента…</string>
     <string name="archive_compare_model">Для сравнения с RNNoise установите модель в настройках качества звука.</string>
+    <string name="archive_filter_playback">Звук записи</string>
+    <string name="archive_filter_asr">Перед расшифровкой</string>
+    <string name="archive_filter_leveled">Громкость выровнена</string>
+    <string name="archive_filter_help">Действует до закрытия плеера. Исходная запись и настройки звонков не изменятся.</string>
+    <string name="archive_filter_asr_help">Только для ручной расшифровки этой записи. Фильтр может приглушить тихие слова. Проверьте имена и числа.</string>
+    <string name="archive_filter_model">Для RNNoise нужна локальная модель. Установите её в настройках звука интернет-звонков.</string>
+    <string name="archive_filter_last">Звук при последней расшифровке · %1$s</string>
+    <string name="archive_filter_playback_error">Не удалось воспроизвести запись с фильтром. Выбран оригинал. Нажмите «Воспроизвести», чтобы продолжить.</string>
+    <string name="archive_filter_asr_error">Не удалось применить фильтр. Выберите другой режим и повторите расшифровку.</string>
 </resources>

@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.archive.platform.ArchiveFilterFailure
 import com.dpsmpx.dpcall.archive.*
 import com.dpsmpx.dpcall.archive.tasks.*
 import java.time.LocalDate
@@ -72,7 +74,7 @@ internal fun ArchiveActivity.models() {
 }
 
 
-internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false) {
+internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false, noise: NoiseLevel = NoiseLevel.OFF) {
     clearQuestion()
     conversationNotes=null
     suggestionBatch=null
@@ -93,20 +95,20 @@ internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean
             val result = withContext(Dispatchers.IO) {
                 ArchiveActivity.WRITER.withLock {
                     val repo = VoskModelRepository(this@transcribe)
-                    val cancelled = { !worker.isActive || !active.isAuthorized() }
+                    val cancelled = { !worker.isActive || !active.isAuthorized() || !callsPermitArchive() }
                     var segments = 0
                     var quality:PcmSignalQuality?=null
                     var performance:AsrPerformance?=null
                     var setupNanos=0L
                     repo.withEngine(cancelled,diarize,normalize,onQuality={quality=it},
-                        onPerformance={performance=it},onModelReady={setupNanos=it}) { engine ->
+                        onPerformance={performance=it},onModelReady={setupNanos=it},noise=noise) { engine ->
                         TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
                             onSegment = { _,_ ->
                                 val count = ++segments
                                 runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
                             })
                     }
-                    Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality to performance?.let{AsrRunReport(record.id,it,setupNanos,diarize)})
+                    Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality to performance?.let{AsrRunReport(record.id,it,setupNanos,diarize,noise)})
                 }
             }
             if (stamp == generation && active.isAuthorized()) {
@@ -120,6 +122,8 @@ internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean
         } catch (e: CancellationException) {
             if (stamp == generation) status = R.string.archive_asr_cancelled
             throw e
+        } catch (_: ArchiveFilterFailure) {
+            if (stamp == generation) status = R.string.archive_filter_asr_error
         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
         catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
         finally { if (stamp == generation) { busy = false; transcribing = false } }

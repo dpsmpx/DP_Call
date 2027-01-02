@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.SoundChannel
+import com.dpsmpx.dpcall.archive.platform.FilteredPlayback
 import com.dpsmpx.dpcall.archive.*
 import com.dpsmpx.dpcall.archive.tasks.*
 import java.time.LocalDate
@@ -80,6 +83,10 @@ class ArchiveActivity : ComponentActivity() {
     internal var mediaSource: ArchiveMediaSource? = null
     internal var focus: AudioFocusRequest? = null
     internal val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    internal var originalSpeed = 1f
+    internal var playbackSound by mutableStateOf(SoundChannel(NoiseLevel.OFF))
+    internal var filteredPlayback: FilteredPlayback? = null
+    internal val playbackMutex = Mutex()
     internal var playingRecord by mutableStateOf<ArchiveRecording?>(null)
     internal var ready by mutableStateOf(false)
     internal var playing by mutableStateOf(false)
@@ -230,7 +237,7 @@ class ArchiveActivity : ComponentActivity() {
     internal var asrSegments by mutableIntStateOf(0)
     internal var signalQuality by mutableStateOf<Pair<UUID,PcmSignalQuality>?>(null)
     internal var asrPerformance by mutableStateOf<AsrRunReport?>(null)
-    internal data class AsrRunReport(val id:UUID,val performance:AsrPerformance,val setupNanos:Long,val diarized:Boolean)
+    internal data class AsrRunReport(val id:UUID,val performance:AsrPerformance,val setupNanos:Long,val diarized:Boolean,val noise:NoiseLevel=NoiseLevel.OFF)
     internal var pendingQueue by mutableStateOf<PendingAsrQueue?>(null)
     internal var finishedQueue by mutableStateOf<PendingAsrQueue?>(null)
     internal var autoAsr by mutableStateOf(AutoAsrPolicy())
@@ -416,7 +423,7 @@ class ArchiveActivity : ComponentActivity() {
         clearAudioNavigation()
         clearRecordingLabelState()
         clearPlaybackSilence()
-        if(playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
+        if(filteredPlayback!=null||playbackRepeat!=null||playbackResumeAfterSeek)cancelPlaybackRepeat(pause=true)
         if(autoRunning){autoPaused=true;operation?.cancel()}
         if(backupRunning||textExportRunning||analysisRunning)operation?.cancel()
         if(historySourceOperation||archiveNavigationRunning)operation?.cancel()

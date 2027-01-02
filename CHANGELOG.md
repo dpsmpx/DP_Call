@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M165. В архиве можно включить шумоподавление и выравнивание громкости для прослушивания всей записи. Перед ручной расшифровкой шумоподавление выбирается отдельно. Исходная запись остаётся без изменений.
+- M165. Apply noise reduction and voice leveling while listening to a full archive recording. Choose noise reduction separately for manual transcription. The original recording stays intact.
+
 ## [2.1.0-rc4]
 
 - M164. В плеере архива можно сравнить один фрагмент с оригиналом и без изменения записи попробовать выравнивание голоса, два уровня шумоподавления и установленную модель RNNoise.

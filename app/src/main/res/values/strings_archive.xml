@@ -290,4 +290,13 @@
     <string name="archive_compare_help">Up to 4 seconds from %1$s. Choose a version to play. The recording and call settings stay unchanged.</string>
     <string name="archive_compare_loading">Preparing clip…</string>
     <string name="archive_compare_model">To compare with RNNoise, install the model in call audio settings.</string>
+    <string name="archive_filter_playback">Playback audio</string>
+    <string name="archive_filter_asr">Before transcription</string>
+    <string name="archive_filter_leveled">Volume leveled</string>
+    <string name="archive_filter_help">Applies until you close the player. The recording and call settings stay unchanged.</string>
+    <string name="archive_filter_asr_help">Only for manual transcription of this recording. Filtering may suppress quiet words. Check names and numbers.</string>
+    <string name="archive_filter_model">RNNoise requires a local model. Install it in Internet call audio settings.</string>
+    <string name="archive_filter_last">Last transcription audio · %1$s</string>
+    <string name="archive_filter_playback_error">Filtered playback failed. Original audio selected. Press Play to continue.</string>
+    <string name="archive_filter_asr_error">Audio filtering failed. Choose another mode and retry transcription.</string>
 </resources>

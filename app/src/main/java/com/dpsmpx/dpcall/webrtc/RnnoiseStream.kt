@@ -10,7 +10,7 @@ enum class NeuralStatus {
 }
 
 /** Audio-thread writer, main-thread reader. No timers or allocation in the steady state. */
-internal class FrameBudget {
+internal class FrameBudget(private val realtime: Boolean = true) {
     @Volatile var failure: NeuralStatus? = null
         private set
     @Volatile var frames = 0L
@@ -19,6 +19,7 @@ internal class FrameBudget {
     fun reject(reason: NeuralStatus) { failure = reason }
     fun complete(nanos: Long) {
         frames++
+        if (!realtime) return
         slow = if (nanos >= 8_000_000L) slow + 1 else (slow - 1).coerceAtLeast(0)
         if (slow >= 3) reject(NeuralStatus.OVERLOAD)
     }
@@ -26,7 +27,7 @@ internal class FrameBudget {
 
 /** Only one callback may access the history. Retirement cannot block a callback,
  * free memory underneath JNI, or leak a delayed syllable across a mute interval. */
-internal class RnnoiseStream(private val weights: ByteBuffer) {
+internal class RnnoiseStream(private val weights: ByteBuffer, realtime: Boolean = true) {
     private external fun workspaceSize(): Int
     private external fun prepare(memory: ByteBuffer, weights: ByteBuffer): Boolean
     private external fun filter(memory: ByteBuffer, weights: ByteBuffer, pcm: ByteBuffer, count: Int, reset: Boolean): Boolean
@@ -37,7 +38,7 @@ internal class RnnoiseStream(private val weights: ByteBuffer) {
     @Volatile private var enabled = true
     private var previousEpoch = -1
     private var previousSize = 0
-    val budget = FrameBudget()
+    val budget = FrameBudget(realtime)
 
     init { check(prepare(memory, weights)) }
 
@@ -117,12 +118,12 @@ internal class NeuralSession private constructor(
 
     companion object {
         /** Called on a worker, never from a codec or the main thread. */
-        fun open(store: RnnoiseWeights, sound: CallSound): NeuralSession {
+        fun open(store: RnnoiseWeights, sound: CallSound, realtime: Boolean = true): NeuralSession {
             require(sound.neural)
             val bytes = store.verified()
             val model = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); rewind() }
-            return NeuralSession(if (sound.microphone.neural) RnnoiseStream(model) else null,
-                if (sound.incoming.neural) RnnoiseStream(model) else null)
+            return NeuralSession(if (sound.microphone.neural) RnnoiseStream(model, realtime) else null,
+                if (sound.incoming.neural) RnnoiseStream(model, realtime) else null)
         }
     }
 }

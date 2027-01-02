@@ -2,6 +2,8 @@
 package com.dpsmpx.dpcall.archive.platform
 
 import android.content.Context
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.RnnoiseWeights
 import com.dpsmpx.dpcall.archive.AsrModel
 import com.dpsmpx.dpcall.archive.LocalModelShelf
 import com.dpsmpx.dpcall.archive.ModelZip
@@ -18,7 +20,8 @@ import org.vosk.LibVosk
 
 /** No remote inference. The public model ZIP is imported via SAF on explicit request. */
 internal class VoskModelRepository(context: Context) {
-    private val root = context.applicationContext.noBackupFilesDir.resolve("asr-models")
+    private val privateDir = context.applicationContext.noBackupFilesDir
+    private val root = privateDir.resolve("asr-models")
     private val assets=context.applicationContext.assets
     private val cacheRoot=context.applicationContext.cacheDir.resolve("asr-unpacked-v1").toPath()
     private fun cache():VerifiedModelCache{
@@ -65,13 +68,19 @@ internal class VoskModelRepository(context: Context) {
 
     /** Serialize use/install/remove. Always verify ZIP, reuse extracted public weights only
      * against process-local hashes from trusted extraction. Never retain a native model. */
-    fun <T> withEngine(cancelled: () -> Boolean, diarize:Boolean=false,normalize:Boolean=false,onQuality:((PcmSignalQuality)->Unit)?=null,onPerformance:((AsrPerformance)->Unit)?=null,onModelReady:((Long)->Unit)?=null, action: (VoskAsrEngine) -> T): T = synchronized(LOCK) {
+    fun <T> withEngine(
+        cancelled: () -> Boolean, diarize: Boolean = false, normalize: Boolean = false,
+        onQuality: ((PcmSignalQuality) -> Unit)? = null, onPerformance: ((AsrPerformance) -> Unit)? = null,
+        onModelReady: ((Long) -> Unit)? = null, noise: NoiseLevel = NoiseLevel.OFF,
+        action: (VoskAsrEngine) -> T
+    ): T = synchronized(LOCK) {
         if (cancelled()) throw CancellationException("ASR cancelled")
         val setupStarted=if(onModelReady!=null)SystemClock.elapsedRealtimeNanos() else 0L
         fun ready(){onModelReady?.invoke((SystemClock.elapsedRealtimeNanos()-setupStarted).coerceAtLeast(0L))}
         // Remove only legacy scratch directories created by the previous implementation.
         root.resolve("unpacked").listFiles()?.filter{it.name.startsWith("model-")}?.forEach{it.deleteRecursively()}
         val cached=cache()
+        val weights = if (noise == NoiseLevel.OFF) null else RnnoiseWeights(privateDir)
         val path=cached.prepare(VerifiedModelCache.Slot.SPEECH,SMALL_RU,cancelled,
             {shelf.openVerified(SMALL_RU,cancelled)}){input,destination->
             ModelZip.unpack(input,destination,SMALL_RU.id,cancelled)
@@ -82,7 +91,8 @@ internal class VoskModelRepository(context: Context) {
             Model(path.toString()).use { model ->
                 if(!diarize){
                     ready()
-                    VoskAsrEngine(SMALL_RU,model,normalize=normalize,onQuality=onQuality,onPerformance=onPerformance).use(action)
+                    VoskAsrEngine(SMALL_RU, model, normalize = normalize, onQuality = onQuality,
+                        onPerformance = onPerformance, noise = noise, weights = weights).use(action)
                 }
                 else {
                     val spec=requireNotNull(speakerSpec()){ "Speaker model manifest unavailable" }
@@ -93,7 +103,7 @@ internal class VoskModelRepository(context: Context) {
                     if(cancelled())throw CancellationException("ASR cancelled")
                     SpeakerModel(speakerPath.toString()).use{speaker ->
                         ready()
-                        VoskAsrEngine(SMALL_RU,model,speaker,spec.sha256,normalize,onQuality,onPerformance).use(action)
+                        VoskAsrEngine(SMALL_RU,model,speaker,spec.sha256,normalize,onQuality,onPerformance,noise,weights).use(action)
                     }
                 }
             }

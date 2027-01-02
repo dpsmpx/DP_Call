@@ -75,9 +75,10 @@ internal fun ArchiveActivity.compareRecordingSound(record: ArchiveRecording) {
     if (!resumed || busy || !ready || playbackSeeking || durationMs <= 0 || playingRecord != record ||
         soundComparison != null || !permitted()) return
     val at = try {
+        stopFilteredPlayback()
         if (current.isPlaying) current.pause()
         playing = false
-        current.currentPosition.coerceIn(0, durationMs)
+        if (hasPlaybackFilter) positionMs else current.currentPosition.coerceIn(0, durationMs)
     } catch (_: Exception) {
         status = R.string.archive_playback_error
         return

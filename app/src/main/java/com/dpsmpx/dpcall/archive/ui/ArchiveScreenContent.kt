@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
+import com.dpsmpx.dpcall.webrtc.SoundChannel
 import com.dpsmpx.dpcall.archive.*
 import com.dpsmpx.dpcall.archive.tasks.*
 import java.time.LocalDate
@@ -193,6 +195,10 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         skipSilence=playbackSkipSilence,canSkipSilence=!playbackSilence?.intervals.isNullOrEmpty()&&playbackRepeat==null&&!busy,
                         onSkipSilence=::setPlaybackSilence)
                     if (ready) {
+                        key(record.id) {
+                            ArchiveSoundPicker(playbackSound, playback = true,
+                                enabled = !busy && !playbackSeeking && durationMs > 0, apply = ::applyPlaybackSound)
+                        }
                         TextButton(enabled = !busy && !playbackSeeking && durationMs > 0,
                             onClick = { compareRecordingSound(record) }) {
                             Text(stringResource(R.string.archive_compare_sound))
@@ -267,6 +273,10 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     if(searchReturn)TextButton(enabled=!busy,onClick=::returnToSearch){
                         Text(stringResource(R.string.home_search_back))
                     }
+                    var asrNoise by remember(record.id) { mutableStateOf(NoiseLevel.OFF) }
+                    key(record.id) {
+                        ArchiveSoundPicker(SoundChannel(asrNoise), playback = false, enabled = !busy) { asrNoise = it.noise }
+                    }
                     var normalize by remember(record.id){mutableStateOf(false)}
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         Checkbox(checked=normalize,onCheckedChange={normalize=it},enabled=!busy)
@@ -280,6 +290,8 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                             style=MaterialTheme.typography.bodySmall)
                     }
                     asrPerformance?.takeIf{it.id==record.id}?.let{report->
+                        Text(stringResource(R.string.archive_filter_last, stringResource(report.noise.archiveLabel)),
+                            style = MaterialTheme.typography.bodySmall)
                         val p=report.performance
                         Text(stringResource(R.string.archive_asr_timing,report.setupNanos/1e9,p.processingSeconds,p.audioSeconds),
                             style=MaterialTheme.typography.bodySmall)
@@ -289,17 +301,17 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         Text(stringResource(if(report.diarized)R.string.archive_asr_timing_speaker else R.string.archive_asr_timing_plain),
                             style=MaterialTheme.typography.bodySmall)
                     }
-                    Button(onClick = { if(transcript?.originalTexts?.isNotEmpty()==true)confirmRetranscribe=true else transcribe(record,normalize=normalize) }, enabled = !busy) {
+                    Button(onClick = { if(transcript?.originalTexts?.isNotEmpty()==true)confirmRetranscribe=true else transcribe(record,normalize=normalize,noise=asrNoise) }, enabled = !busy) {
                         Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                     }
                     if(confirmRetranscribe)AlertDialog(onDismissRequest={confirmRetranscribe=false},
                         title={Text(stringResource(R.string.archive_retranscribe))},text={Text(stringResource(R.string.archive_text_retranscribe_warning))},
-                        confirmButton={TextButton(enabled=!busy,onClick={confirmRetranscribe=false;transcribe(record,normalize=normalize)}){Text(stringResource(R.string.archive_retranscribe))}},
+                        confirmButton={TextButton(enabled=!busy,onClick={confirmRetranscribe=false;transcribe(record,normalize=normalize,noise=asrNoise)}){Text(stringResource(R.string.archive_retranscribe))}},
                         dismissButton={TextButton(onClick={confirmRetranscribe=false}){Text(stringResource(R.string.archive_cancel))}})
                     if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
                     if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
                         title={Text(stringResource(R.string.archive_diarize))},text={Column{Text(stringResource(R.string.archive_diarize_confirm));if(transcript?.originalTexts?.isNotEmpty()==true)Text(stringResource(R.string.archive_text_retranscribe_warning))}},
-                        confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize)}){Text(stringResource(R.string.archive_diarize))}},
+                        confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize,asrNoise)}){Text(stringResource(R.string.archive_diarize))}},
                         dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                     if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))
                     else {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall
 
+import com.dpsmpx.dpcall.archive.platform.ArchiveSpeechFilter
 import com.dpsmpx.dpcall.call.CallUiState
 import com.dpsmpx.dpcall.call.LiveSoundController
 import com.dpsmpx.dpcall.webrtc.*
@@ -211,5 +212,36 @@ class StreamingRnnoiseTest {
             withTimeout(3000) { while (states.lastOrNull() != NeuralStatus.POWER_SAVE) delay(10) }
             assertEquals(listOf(CallSound.BALANCED, CallSound.LIGHT), applied)
         } finally { session.retire() }
+    }
+
+    @Test fun archiveDrainsNeuralDelayAndPreservesSampleAlignment() {
+        val mode = SoundChannel(NoiseLevel.RNNOISE)
+        val audio = ShortArray(16000 + 67) { random.nextInt(-5000, 5000).toShort() }
+        fun session() = NeuralSession.open(store, CallSound(incoming = mode), realtime = false)
+        val raw = session()
+        val expected = ShortArray(160 * 103)
+        try {
+            for (i in expected.indices step 160) {
+                frame.clear()
+                repeat(160) { frame.putFloat(it * 4, audio.getOrNull(i + it)?.toFloat() ?: 0f) }
+                raw.incoming!!.process(frame, 160)
+                repeat(160) { expected[i + it] = Math.round(frame.getFloat(it * 4)).toShort() }
+            }
+        } finally { raw.retire() }
+        val real = ShortArray(audio.size)
+        var written = 0
+        ArchiveSpeechFilter(mode, session(), {}, { samples, count ->
+            samples.copyInto(real, written, 0, count)
+            written += count
+        }).use { filter ->
+            for (i in audio.indices step 199) {
+                val n = minOf(audio.size - i, 199)
+                filter.accept(audio.copyOfRange(i, i + n), n)
+            }
+            filter.finish()
+        }
+        assertEquals(audio.size, written)
+        assertTrue(real.any { it.toInt() != 0 })
+        assertArrayEquals(expected.copyOfRange(340, 340 + written), real)
     }
 }
