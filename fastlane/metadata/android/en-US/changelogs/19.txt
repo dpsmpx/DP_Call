@@ -1,0 +1,8 @@
+DP Call 2.1.0
+
+• One APK with Tor, internet calls and a SIM dialer.
+• Updated call screens, contacts, history and settings. Fixed internet call startup and notification controls.
+• Choose audio processing, resume local model downloads, transcribe recordings and jump to a word in the audio.
+• Verify backups and import missing contacts without changing your code.
+
+Android 8+, ARM64 and ARMv7. Back up your code and archive, then install over your previous signed version.

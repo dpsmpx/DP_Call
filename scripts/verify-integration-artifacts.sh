@@ -22,6 +22,13 @@ verification=$("$apksigner" verify --print-certs "$apk")
 printf '%s\n' "$verification"
 digest=$(printf '%s\n' "$verification" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
 [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]]
+# A stable main release must update existing installations signed by the project.
+if [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_EVENT_NAME:-}" != pull_request && "$version" != *-* && "$package_name" == com.dpsmpx.dpcall ]]; then
+  grep -Fxq "AllowedAPKSigningKeys: $digest" docs/fdroid/com.dpsmpx.dpcall.yml || {
+    echo "Unexpected signing certificate for stable DP Call release" >&2
+    exit 1
+  }
+fi
 badging=$("$aapt" dump badging "$apk")
 package=$(printf '%s\n' "$badging" | grep '^package: ')
 [[ "$package" == *"name='$package_name'"* ]]

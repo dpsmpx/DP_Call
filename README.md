@@ -8,9 +8,9 @@
 
 | Канал | Что установить |
 |---|---|
-| Стабильный выпуск | [DP_Call.apk из последнего стабильного релиза](https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk) |
-| Проверка 2.1 | [Подписанный пререлиз 2.1.0-rc6, сборка 305](https://github.com/dpsmpx/DP_Call/releases/tag/v2.1.0-rc6-build.305). Скачайте `DP_Call.apk`. В нём исправлен сбой запуска WebRTC с сообщением `Could not preserve microphone state`. |
-| Рабочая ветка | Обновлены [интерфейс M170](docs/design/DESIGN.md), [управление звонком из фона M171](docs/USER_GUIDE_CALLS.md#управление-из-фона) и [восстановление кода и контактов M172](docs/USER_GUIDE_SETTINGS.md#резервная-копия-и-перенос-на-другой-телефон). Изменения ещё не опубликованы. |
+| Стабильный выпуск | [Скачать DP_Call.apk](https://github.com/dpsmpx/DP_Call/releases/latest/download/DP_Call.apk) · [DP Call 2.1.0 и контрольные суммы](https://github.com/dpsmpx/DP_Call/releases/tag/v2.1.0) |
+| Обновление с RC6 | Установите `DP_Call.apk` поверх подписанной RC6. В 2.1.0 сохранено исправление сбоя запуска интернет-звонков `Could not preserve microphone state`. |
+| Новое в 2.1.0 | Обновлены [интерфейс M170](docs/design/DESIGN.md), [управление звонком из фона M171](docs/USER_GUIDE_CALLS.md#управление-из-фона) и [восстановление кода и контактов M172](docs/USER_GUIDE_SETTINGS.md#резервная-копия-и-перенос-на-другой-телефон). |
 
 Встроенная проверка обновлений обращается к стабильному каналу GitHub. Кандидаты доступны на [странице всех выпусков](https://github.com/dpsmpx/DP_Call/releases). Перед сменой версии сохраните отдельно код с контактами и резервную копию архива. Не удаляйте приложение при обновлении. [Совместимость и восстановление](docs/USER_GUIDE_SETTINGS.md).
 

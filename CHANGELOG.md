@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [2.1.0]
+
+Стабильный выпуск для Android 8 и новее, `versionCode 19`. Включает изменения RC1–RC6 и M170–M172. Один APK объединяет интернет-звонки, SIM-звонилку, Tor и мосты, обработку звука, архив и локальную расшифровку. Перед обновлением сохраните [код и контакты](docs/USER_GUIDE_SETTINGS.md#резервная-копия-и-перенос-на-другой-телефон) и [архив](docs/USER_GUIDE_ARCHIVE.md#копия-архива) отдельно.
+
+Stable release for Android 8 and later, `versionCode 19`. Includes RC1–RC6 and M170–M172. One APK includes internet and SIM calls, Tor and bridges, voice processing, the call archive and local transcription. Back up your code and contacts separately from your archive before updating.
+
 - M172. DP Call проверяет файл копии после записи. Перед восстановлением можно сверить коды и добавить только новые контакты. Замена кода и восстановление недоступного ключа требуют подтверждения. Сбой чтения сохранённого ключа при запуске больше не приводит к автоматической смене кода.
 - M172. DP Call reads back profile backups after saving. Preview the codes and import missing contacts while keeping local names and favorites. Replacing the code or recovering its key requires explicit consent. Startup preserves the stored identity if the key cannot be opened.
 
