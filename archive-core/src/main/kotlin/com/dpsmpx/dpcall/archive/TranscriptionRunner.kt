@@ -8,6 +8,25 @@ import java.util.concurrent.CancellationException
  * Results become visible only after a complete transcript has been authenticated and committed.
  * A failed/canceled re-run preserves the prior transcript. */
 class TranscriptionRunner(private val archive: AuthorizedArchive) {
+    /** Manual recognition is read-only until selectTranscript publishes the reviewed result. */
+    fun preview(record: ArchiveRecording, expected: LocalTranscript?, engine: LocalAsrEngine,
+                cancelled: () -> Boolean = { false }, onSegment: (TranscriptSegment) -> Unit = {}): TranscriptReview {
+        fun stopped() = cancelled() || !archive.isAuthorized()
+        fun ensureActive() { if (stopped()) throw CancellationException("Recognition stopped") }
+        ensureActive()
+        // Share the screen's immutable active text instead of retaining a second decoded copy.
+        val versions = archive.transcriptVersions(record.id).let { saved ->
+            check(saved?.active == expected) { "Transcript changed" }
+            expected?.let { TranscriptVersions(it, saved?.previous) }
+        }
+        val result = archive.withRecordingAudio(record, ::stopped) { audio, guard ->
+            engine.transcribe(audio, ::stopped) { segment -> guard(); onSegment(segment) }
+        }
+        ensureActive()
+        require(result.model == engine.model)
+        return TranscriptReview(archive, record, versions, result, restoring = false).also { ensureActive() }
+    }
+
     data class Progress(val completed: Int, val total: Int, val recordingId: UUID?)
     fun run(ids: List<UUID>, engine: LocalAsrEngine, cancelled: () -> Boolean = { false },
             progress: (Progress) -> Unit = {}, onSegment: (UUID,TranscriptSegment) -> Unit = { _,_ -> }) {

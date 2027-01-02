@@ -253,7 +253,6 @@
     <string name="archive_text_save">Save correction</string>
     <string name="archive_text_corrected">Manually corrected</string>
     <string name="archive_text_corrected_count">Corrected utterances: %1$d</string>
-    <string name="archive_text_retranscribe_warning">New recognition replaces the current transcript and its manual corrections. Audio and existing confirmed tasks remain unchanged.</string>
     <string name="archive_text_export">Export transcript</string>
     <string name="archive_text_export_reauth">Destination selected. Unlock the archive again to export.</string>
     <string name="archive_text_export_warning">Write the current transcript as an unencrypted %1$s file? Other apps or the selected storage provider may read it. Original ASR text and audio are excluded. Cancel if the destination is not trusted.</string>
@@ -306,4 +305,18 @@
     <string name="archive_phrase_same">The result matches the text in the editor.</string>
     <string name="archive_phrase_empty">No speech recognized. Try another mode.</string>
     <string name="archive_phrase_range">To transcribe a passage again, its duration must be known and at most %1$d seconds.</string>
+    <string name="archive_version_current">Current</string>
+    <string name="archive_version_previous">Previous</string>
+    <string name="archive_version_new">New</string>
+    <string name="archive_version_counts">Passages %1$d · Edited %2$d</string>
+    <string name="archive_version_hint">Compare both versions. If you switch, your current text and edits will remain in the previous version.</string>
+    <string name="archive_version_swap">The two versions will swap. You can switch back here.</string>
+    <string name="archive_version_same">Both versions are identical. Nothing has changed.</string>
+    <string name="archive_version_empty">No speech recognized. Your current version is safe.</string>
+    <string name="archive_version_accept">Use new version</string>
+    <string name="archive_version_keep">Keep current version</string>
+    <string name="archive_version_restore">Restore previous version</string>
+    <string name="archive_version_compare">Compare with previous version</string>
+    <string name="archive_version_overwrite">The archive keeps two versions. The new one will become active and the current one will remain available. The older version and its edits will be deleted.</string>
+    <string name="archive_version_error">Could not open or switch versions. Reopen the recording and check available storage.</string>
 </resources>

@@ -227,25 +227,33 @@ class EncryptedArchiveStore(
 
     /** Transcript is bound to the recording id and authenticated audio hash. */
     @Synchronized
-    internal fun saveTranscript(id: UUID, transcript: LocalTranscript, guard: () -> Unit) {
+    internal fun saveTranscript(id: UUID, transcript: LocalTranscript, guard: () -> Unit) =
+        saveVersions(id, TranscriptVersions(transcript), guard)
+
+    @Synchronized
+    internal fun saveVersions(id: UUID, versions: TranscriptVersions, guard: () -> Unit) {
         guard()
         val record=readMetadata(id)
         sidecar.write(path(id).resolve("transcript.enc"),".transcript-",context(id,"transcript:"+record.sha256),
             TranscriptCodec.MAX_BYTES,guard){
-            TranscriptCodec.write(transcript,it)
+            TranscriptCodec.writeVersions(versions, it, guard)
             guard()
         }
     }
 
     @Synchronized
-    internal fun readTranscript(id: UUID, guard: () -> Unit): LocalTranscript? {
+    internal fun readTranscript(id: UUID, guard: () -> Unit): LocalTranscript? =
+        readVersions(id, guard)?.active
+
+    @Synchronized
+    internal fun readVersions(id: UUID, guard: () -> Unit): TranscriptVersions? {
         guard()
         val record=readMetadata(id)
         val file=path(id).resolve("transcript.enc")
         if(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))return null
         if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw IOException("Invalid transcript file")
         return sidecar.read(file,context(id,"transcript:"+record.sha256),TranscriptCodec.MAX_BYTES,guard){
-            TranscriptCodec.read(it).also{guard()}
+            TranscriptCodec.readVersions(it, guard).also{guard()}
         }
     }
 

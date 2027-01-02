@@ -34,12 +34,13 @@ internal class ArchiveConversationAnalysis(
         if (task.sourceFingerprint == null) return TaskSourceResult.Rejected(TaskEvidenceStatus.LEGACY)
         return try {
             val record = store.inspectCatalog(check).records.singleOrNull { it.id == evidence.recordingId }
-            val transcript = record?.let { store.readTranscript(it.id, check) }
+            val versions = record?.let { store.readVersions(it.id, check) }
+            val transcript = versions?.active
             val location = TaskEvidenceChecks.locate(task, transcript, check)
             check()
             if (record == null || transcript == null || location.index == null)
                 TaskSourceResult.Rejected(location.status)
-            else TaskSourceResult.Found(record, transcript, location.index)
+            else TaskSourceResult.Found(record, transcript, location.index, versions.previous != null)
         } catch (e: java.util.concurrent.CancellationException) {
             throw e
         } catch (e: SecurityException) {

@@ -263,29 +263,56 @@ class AuthorizedArchive(
         }
     }
 
-    fun labelSpeaker(id:UUID,index:Int,fingerprint:String,number:Int?):LocalTranscript = synchronized(search.lock) {
+    fun transcriptVersions(id: UUID): TranscriptVersions? = store.readVersions(id, ::guard)
+
+    fun reviewPrevious(record: ArchiveRecording, expected: LocalTranscript): TranscriptReview {
         guard()
-        val current=store.readTranscript(id,::guard) ?: throw IllegalArgumentException("Missing transcript")
-        val edited=SpeakerLabels.relabel(current,index,fingerprint,number)
-        if(edited!==current) {
-            try {store.saveTranscript(id,edited,::guard)}
-            finally {search.invalidate()}
-        }
-        guard()
-        edited
+        require(store.inspectCatalog(::guard).records.singleOrNull { it.id == record.id } == record)
+        val versions = requireNotNull(transcriptVersions(record.id))
+        check(versions.active == expected)
+        val prior = requireNotNull(versions.previous)
+        return TranscriptReview(this, record, TranscriptVersions(expected, prior), prior, restoring = true).also { guard() }
     }
 
-    fun correctTranscript(id:UUID,index:Int,fingerprint:String,replacement:String?):LocalTranscript = synchronized(search.lock){
-        guard()
-        val current=store.readTranscript(id,::guard)?:throw IllegalArgumentException("Missing transcript")
-        val edited=TranscriptCorrections.edit(current,index,fingerprint,replacement)
-        if(edited!==current){
-            try{store.saveTranscript(id,edited,::guard)}
-            finally{search.invalidate()}
+    /** Reject a stale review, even if an intervening change affected only the rollback slot. */
+    fun selectTranscript(review: TranscriptReview, cancelled: () -> Boolean = { false }): LocalTranscript {
+        val checkAccess = archiveCancellationCheck(::guard, cancelled, "Transcript selection cancelled")
+        checkAccess()
+        require(review.owner === this && review.selectable)
+        val record = review.record
+        synchronized(search.lock) {
+            synchronized(store) {
+                check(store.inspectCatalog(checkAccess).records.singleOrNull { it.id == record.id } == record)
+                check(store.readVersions(record.id, checkAccess) == review.baseline) { "Transcript changed" }
+                checkAccess()
+                try {
+                    store.saveVersions(record.id, TranscriptVersions(review.candidate, review.current), checkAccess)
+                } finally { search.invalidate() }
+            }
         }
         guard()
-        edited
+        return review.candidate
     }
+
+    private fun editActive(id: UUID, edit: (LocalTranscript) -> LocalTranscript): LocalTranscript =
+        synchronized(search.lock) {
+            synchronized(store) {
+                val versions = requireNotNull(store.readVersions(id, ::guard))
+                val edited = edit(versions.active)
+                if (edited !== versions.active) {
+                    try { store.saveVersions(id, versions.copy(active = edited), ::guard) }
+                    finally { search.invalidate() }
+                }
+                guard()
+                edited
+            }
+        }
+
+    fun labelSpeaker(id:UUID,index:Int,fingerprint:String,number:Int?):LocalTranscript =
+        editActive(id) { SpeakerLabels.relabel(it,index,fingerprint,number) }
+
+    fun correctTranscript(id:UUID,index:Int,fingerprint:String,replacement:String?):LocalTranscript =
+        editActive(id) { TranscriptCorrections.edit(it,index,fingerprint,replacement) }
 
     fun transcript(id: UUID): LocalTranscript? {
         guard()

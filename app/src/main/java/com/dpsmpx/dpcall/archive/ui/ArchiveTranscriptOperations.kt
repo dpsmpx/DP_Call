@@ -81,11 +81,12 @@ internal fun ArchiveActivity.loadTranscript(record: ArchiveRecording) {
     status = null
     operation = lifecycleScope.launch {
         try {
-            val result = withContext(Dispatchers.IO) { active.transcript(record.id) to VoskModelRepository(this@loadTranscript).speakerVerified{!active.isAuthorized()} }
-            val text=result.first
+            val result = withContext(Dispatchers.IO) { active.transcriptVersions(record.id) to VoskModelRepository(this@loadTranscript).speakerVerified{!active.isAuthorized()} }
+            val text=result.first?.active
             if (stamp == generation && active.isAuthorized()) {
                 searchMode = false
                 searchReport = null
+                previousTranscriptFor = record.id.takeIf { result.first?.previous != null }
                 selectedTranscript = record to text
                 speakerAvailable=result.second
             }
@@ -177,12 +178,13 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
         try{
             val source=withContext(Dispatchers.IO){ArchiveActivity.WRITER.withLock{
                 val record=active.inspectCatalog().records.singleOrNull{it.id==hit.recordingId}
-                val transcript=record?.let{active.transcript(it.id)}
+                val versions = record?.let { active.transcriptVersions(it.id) }
+                val transcript = versions?.active
                 val index=transcript?.let{ArchiveSearchNavigation.exactIndex(hit,it){job.ensureActive()
                     if(!active.isAuthorized()||!callsPermitArchive())throw SecurityException("Archive unavailable")
                 }}
                 if(record==null||transcript==null||index==null)null
-                else Triple(record,transcript,index) to VoskModelRepository(this@openSearchHit).speakerVerified{!job.isActive||!active.isAuthorized()}
+                else Triple(record,versions,index) to VoskModelRepository(this@openSearchHit).speakerVerified{!job.isActive||!active.isAuthorized()}
             }}
             if(stamp==generation&&resumed&&searchMode&&active.isAuthorized()&&callsPermitArchive()){
                 if(source==null){invalidateSearchResults();status=R.string.home_search_source_changed}
@@ -192,7 +194,8 @@ internal fun ArchiveActivity.openSearchHit(hit:TranscriptHit,position:ArchiveSea
                     searchPosition=position
                     searchReturn=true;transcriptAnchor=source.first.third
                     searchMode=false;searchReport = null
-                    selectedTranscript=source.first.first to source.first.second
+                    previousTranscriptFor = source.first.first.id.takeIf { source.first.second.previous != null }
+                    selectedTranscript = source.first.first to source.first.second.active
                     speakerAvailable=source.second
                 }
             }

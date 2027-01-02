@@ -127,6 +127,14 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     onTimeout={choice->timeout=choice;settings.timeoutMinutes=choice},
                     onPassword=::submitPassword,onUnlock=::beginUnlock)
             } else {
+                transcriptReview?.let { review ->
+                    key(review) {
+                        TranscriptVersionDialog(requireNotNull(review.current), review.candidate,
+                            review.restoring, review.unchanged, review.displacesPrevious, busy,
+                            accept = { acceptTranscriptVersion(review) },
+                            keep = { if (!busy) transcriptReview = null })
+                    }
+                }
                 if (showPendingRecordings) PendingRecordingsDialog()
                 if (showSystemHistory) SystemHistoryDialog()
                 if (storageDialog) StorageDialog()
@@ -301,16 +309,17 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         Text(stringResource(if(report.diarized)R.string.archive_asr_timing_speaker else R.string.archive_asr_timing_plain),
                             style=MaterialTheme.typography.bodySmall)
                     }
-                    Button(onClick = { if(transcript?.originalTexts?.isNotEmpty()==true)confirmRetranscribe=true else transcribe(record,normalize=normalize,noise=asrNoise) }, enabled = !busy) {
+                    Button(onClick = { transcribe(record,normalize=normalize,noise=asrNoise) }, enabled = !busy) {
                         Text(stringResource(if (transcript == null) R.string.archive_transcribe else R.string.archive_retranscribe))
                     }
-                    if(confirmRetranscribe)AlertDialog(onDismissRequest={confirmRetranscribe=false},
-                        title={Text(stringResource(R.string.archive_retranscribe))},text={Text(stringResource(R.string.archive_text_retranscribe_warning))},
-                        confirmButton={TextButton(enabled=!busy,onClick={confirmRetranscribe=false;transcribe(record,normalize=normalize,noise=asrNoise)}){Text(stringResource(R.string.archive_retranscribe))}},
-                        dismissButton={TextButton(onClick={confirmRetranscribe=false}){Text(stringResource(R.string.archive_cancel))}})
+                    if (previousTranscriptFor == record.id && transcript != null) {
+                        TextButton(enabled = !busy, onClick = ::reviewPreviousTranscript) {
+                            Text(stringResource(R.string.archive_version_compare))
+                        }
+                    }
                     if(speakerAvailable) Button(enabled=!busy,onClick={confirmDiarization=true}) { Text(stringResource(R.string.archive_diarize)) }
                     if(confirmDiarization) AlertDialog(onDismissRequest={confirmDiarization=false},
-                        title={Text(stringResource(R.string.archive_diarize))},text={Column{Text(stringResource(R.string.archive_diarize_confirm));if(transcript?.originalTexts?.isNotEmpty()==true)Text(stringResource(R.string.archive_text_retranscribe_warning))}},
+                        title={Text(stringResource(R.string.archive_diarize))},text={Text(stringResource(R.string.archive_diarize_confirm))},
                         confirmButton={TextButton(onClick={confirmDiarization=false;transcribe(record,true,normalize,asrNoise)}){Text(stringResource(R.string.archive_diarize))}},
                         dismissButton={TextButton(onClick={confirmDiarization=false}){Text(stringResource(R.string.close))}})
                     if (transcript == null) Text(stringResource(R.string.archive_transcript_missing))

@@ -1,71 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
-import android.app.Activity
-import android.Manifest
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaPlayer
-import android.os.Bundle
-import android.net.Uri
-import android.os.BatteryManager
-import android.os.Build
-import android.os.PowerManager
-import android.os.SystemClock
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dpsmpx.dpcall.R
-import com.dpsmpx.dpcall.webrtc.NoiseLevel
-import com.dpsmpx.dpcall.archive.platform.ArchiveFilterFailure
 import com.dpsmpx.dpcall.archive.*
-import com.dpsmpx.dpcall.archive.tasks.*
-import java.time.LocalDate
-import java.util.UUID
-import com.dpsmpx.dpcall.archive.platform.ArchiveMediaSource
-import com.dpsmpx.dpcall.archive.platform.ArchiveKeyVault
-import com.dpsmpx.dpcall.archive.platform.ArchiveBackupFiles
-import com.dpsmpx.dpcall.archive.platform.ArchiveSettings
-import com.dpsmpx.dpcall.archive.platform.AsrScheduleReminder
-import com.dpsmpx.dpcall.archive.platform.BackgroundAsrService
-import com.dpsmpx.dpcall.archive.platform.BackgroundAsrCoordinator
-import com.dpsmpx.dpcall.archive.platform.ArchiveStorageNotifications
-import com.dpsmpx.dpcall.archive.platform.XiaomiCallSource
+import com.dpsmpx.dpcall.archive.platform.ArchiveFilterFailure
 import com.dpsmpx.dpcall.archive.platform.VoskModelRepository
-import com.dpsmpx.dpcall.archive.platform.PrivateReminderScheduler
-import com.dpsmpx.dpcall.call.CallManager
-import com.dpsmpx.dpcall.data.CallLogRepository
-import com.dpsmpx.dpcall.data.toPeerHistory
-import com.dpsmpx.dpcall.telephony.ExperimentalDialer
-import com.dpsmpx.dpcall.telephony.ManagedCallUiBridge
-import com.dpsmpx.dpcall.telephony.SystemCallLogSource
-import com.dpsmpx.dpcall.telephony.SystemCallLogScan
-import com.dpsmpx.dpcall.telephony.PhoneContactsRepository
-import com.dpsmpx.dpcall.ui.theme.DPCallTheme
+import com.dpsmpx.dpcall.webrtc.NoiseLevel
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.dpsmpx.dpcall.archive.ui.ArchiveActivity.AsrRunReport
 
@@ -75,6 +18,8 @@ internal fun ArchiveActivity.models() {
 
 
 internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean=false,normalize:Boolean=false, noise: NoiseLevel = NoiseLevel.OFF) {
+    val selected = selectedTranscript ?: return
+    if (selected.first != record || !resumed || !callsPermitArchive() || busy || transcriptReview != null) return
     clearQuestion()
     conversationNotes=null
     suggestionBatch=null
@@ -100,21 +45,24 @@ internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean
                     var quality:PcmSignalQuality?=null
                     var performance:AsrPerformance?=null
                     var setupNanos=0L
-                    repo.withEngine(cancelled,diarize,normalize,onQuality={quality=it},
+                    val review = repo.withEngine(cancelled,diarize,normalize,onQuality={quality=it},
                         onPerformance={performance=it},onModelReady={setupNanos=it},noise=noise) { engine ->
-                        TranscriptionRunner(active).run(listOf(record.id),engine,cancelled,
-                            onSegment = { _,_ ->
+                        TranscriptionRunner(active).preview(record, selected.second, engine, cancelled,
+                            onSegment = {
                                 val count = ++segments
                                 runOnUiThread { if (stamp == generation && transcribing) asrSegments = count }
                             })
                     }
-                    Triple(active.transcript(record.id),repo.speakerVerified(cancelled),quality to performance?.let{AsrRunReport(record.id,it,setupNanos,diarize,noise)})
+                    val speakers = repo.speakerVerified(cancelled)
+                    // Only the first run can publish without a review.
+                    if (review.current == null) active.selectTranscript(review, cancelled)
+                    Triple(review, speakers, quality to performance?.let { AsrRunReport(record.id,it,setupNanos,diarize,noise) })
                 }
             }
-            if (stamp == generation && active.isAuthorized()) {
-                searchMode = false
-                searchReport = null
-                selectedTranscript = record to result.first
+            if (stamp == generation && active.isAuthorized() && callsPermitArchive() && selectedTranscript === selected) {
+                val review = result.first
+                if (review.current == null) showSelectedVersion(review)
+                else transcriptReview = review
                 speakerAvailable=result.second
                 signalQuality=result.third.first?.let{record.id to it}
                 asrPerformance=result.third.second
@@ -127,5 +75,72 @@ internal fun ArchiveActivity.transcribe(record: ArchiveRecording,diarize:Boolean
         } catch (_: Exception) { if (stamp == generation) status = R.string.archive_asr_error }
         catch (_: LinkageError) { if (stamp == generation) status = R.string.archive_asr_error }
         finally { if (stamp == generation) { busy = false; transcribing = false } }
+    }
+}
+
+private fun ArchiveActivity.showSelectedVersion(review: TranscriptReview) {
+    closePlayer()
+    clearQuestion()
+    conversationNotes = null
+    suggestionBatch = null
+    suggestionRecord = null
+    searchMode = false
+    invalidateSearchResults()
+    transcriptAnchor = null
+    if (review.restoring) {
+        signalQuality = null
+        asrPerformance = null
+    }
+    previousTranscriptFor = review.record.id.takeIf { review.current != null }
+    selectedTranscript = review.record to review.candidate
+    transcriptReview = null
+}
+
+internal fun ArchiveActivity.reviewPreviousTranscript() {
+    val active = archive ?: return
+    val selected = selectedTranscript ?: return
+    val current = selected.second ?: return
+    if (busy || !resumed || !active.isAuthorized() || !callsPermitArchive() || transcriptReview != null) return
+    closePlayer()
+    val stamp = generation
+    busy = true
+    status = null
+    operation = lifecycleScope.launch {
+        try {
+            val review = withContext(Dispatchers.IO) {
+                ArchiveActivity.WRITER.withLock { active.reviewPrevious(selected.first, current) }
+            }
+            if (stamp == generation && active.isAuthorized() && callsPermitArchive() && selectedTranscript === selected) {
+                transcriptReview = review
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { if (stamp == generation) status = R.string.archive_version_error }
+        finally { if (stamp == generation) busy = false }
+    }
+}
+
+internal fun ArchiveActivity.acceptTranscriptVersion(review: TranscriptReview) {
+    val active = archive ?: return
+    if (busy || !resumed || !active.isAuthorized() || !callsPermitArchive() || !review.selectable ||
+        transcriptReview !== review || selectedTranscript?.first != review.record) return
+    val stamp = generation
+    busy = true
+    status = null
+    operation = lifecycleScope.launch {
+        val worker = currentCoroutineContext().job
+        try {
+            withContext(Dispatchers.IO) {
+                ArchiveActivity.WRITER.withLock {
+                    active.selectTranscript(review) { !worker.isActive || !callsPermitArchive() }
+                }
+            }
+            if (stamp == generation && active.isAuthorized() && callsPermitArchive()) showSelectedVersion(review)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            if (stamp == generation) {
+                transcriptReview = null
+                status = R.string.archive_version_error
+            }
+        } finally { if (stamp == generation) busy = false }
     }
 }

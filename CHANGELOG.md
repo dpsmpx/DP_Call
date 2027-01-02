@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M167. После повторной расшифровки можно сравнить обе версии и выбрать основную. Предыдущий текст с правками и метками говорящих доступен для возврата, в том числе после восстановления резервной копии.
+- M167. Compare a repeat transcription with the current version before switching. Restore the previous text with its edits and speaker labels, including after a backup restore.
+
 - M166. В редакторе реплики можно заново распознать до двух минут записи с отдельным выбором шумоподавления и усиления. Новый текст сохраняется только после подтверждения.
 - M166. Retry transcription of a single passage up to two minutes long with its own noise reduction and gain settings. Review the suggested text before saving.
 

@@ -267,7 +267,8 @@ class ArchiveActivity : ComponentActivity() {
     internal var taskProposal by mutableStateOf<TaskProposal?>(null)
     internal var speakerEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
     internal var textEdit by mutableStateOf<Pair<Int,TranscriptSegment>?>(null)
-    internal var confirmRetranscribe by mutableStateOf(false)
+    internal var transcriptReview by mutableStateOf<TranscriptReview?>(null)
+    internal var previousTranscriptFor by mutableStateOf<UUID?>(null)
     internal var speakerAvailable by mutableStateOf(false)
     internal var confirmDiarization by mutableStateOf(false)
     internal var suggestionBatch by mutableStateOf<TaskSuggestionBatch?>(null)
@@ -547,7 +548,8 @@ class ArchiveActivity : ComponentActivity() {
         taskProposal = null
         speakerEdit = null
         textEdit=null
-        confirmRetranscribe=false
+        transcriptReview = null
+        previousTranscriptFor = null
         speakerAvailable = false
         confirmDiarization = false
         suggestionBatch = null

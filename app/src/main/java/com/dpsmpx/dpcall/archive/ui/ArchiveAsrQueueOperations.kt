@@ -174,7 +174,7 @@ internal fun ArchiveActivity.maybeAutoAsr(){
     if(autoPowerBlock!=null||!AutoAsrPolicy.canStart(autoAsr,q,true,
         busy||backupSelection!=null||textExportSelection!=null||backupReport!=null||generationInventory!=null||generationTarget!=null||playingRecord!=null||showAutoSettings||showAsrDiagnostic||confirmQuarantine||showPendingRecordings||showSystemHistory||storageDialog||
             confirmSkip!=null||confirmClear||confirmBatch!=null||confirmAutoImport||confirmBackgroundAsr!=null||confirmDiarization||privateEditor!=null||
-            questionOpen||archiveQuestionOpen||relatedOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||confirmRetranscribe||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
+            questionOpen||archiveQuestionOpen||relatedOpen||conversationNotes!=null||speakerEdit!=null||textEdit!=null||transcriptReview!=null||removeTaskId!=null||confirmReminders||taskProposal!=null||preview!=null,
         callsPermitArchive(),java.time.LocalTime.now().hour,power.charging==true))return
     runBatch(automatic=true)
 }

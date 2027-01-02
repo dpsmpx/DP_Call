@@ -50,9 +50,29 @@ internal object TranscriptCodec {
         }
         out.flush()
     }
-    fun read(input: InputStream): LocalTranscript {
+    // A non-recursive v4 envelope contains exactly two ordinary v1-v3 records.
+    // Keep the original aggregate size ceiling and the single-record encoding.
+    fun writeVersions(value: TranscriptVersions, output: OutputStream, guard: () -> Unit) {
+        if (value.previous != null) DataOutputStream(output).writeInt(4)
+        write(value.active, output)
+        value.previous?.let { guard(); write(it, output) }
+    }
+
+    fun read(input: InputStream): LocalTranscript = readVersions(input) {}.active
+
+    fun readVersions(input: InputStream, guard: () -> Unit): TranscriptVersions {
         val data = DataInputStream(input)
-        val version=data.readInt()
+        val version = data.readInt()
+        val active = readOne(data, if (version == 4) data.readInt() else version)
+        val previous = if (version == 4) {
+            guard()
+            readOne(data, data.readInt())
+        } else null
+        if (data.read() != -1) throw IOException("Trailing transcript data")
+        return TranscriptVersions(active, previous)
+    }
+
+    private fun readOne(data: DataInputStream, version: Int): LocalTranscript {
         if(version !in 1..3) throw IOException("Unsupported transcript version")
         val id = field(data,MAX_FIELD)
         val revision = field(data,MAX_FIELD)
@@ -97,7 +117,6 @@ internal object TranscriptCodec {
                 originals[index]=original
             }
         }
-        if (data.read() != -1) throw IOException("Trailing transcript data")
         return LocalTranscript(model,segments,diarization,originals)
     }
     private fun field(out: DataOutputStream, value: String, max: Int) {

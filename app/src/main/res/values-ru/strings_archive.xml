@@ -253,7 +253,6 @@
     <string name="archive_text_save">Сохранить исправление</string>
     <string name="archive_text_corrected">Исправлено вручную</string>
     <string name="archive_text_corrected_count">Исправленных реплик: %1$d</string>
-    <string name="archive_text_retranscribe_warning">Новое распознавание заменит текущую расшифровку и ручные исправления. Аудио и подтверждённые задачи сохранятся.</string>
     <string name="archive_text_export">Экспорт расшифровки</string>
     <string name="archive_text_export_reauth">Файл выбран. Разблокируйте архив повторно для экспорта.</string>
     <string name="archive_text_export_warning">Записать текущую расшифровку в незашифрованный файл %1$s? Другие приложения или выбранное хранилище могут прочитать его. Исходный ASR-текст и аудио не включены. Отмените, если хранилище ненадёжно.</string>
@@ -306,4 +305,18 @@
     <string name="archive_phrase_same">Результат совпадает с текстом в поле.</string>
     <string name="archive_phrase_empty">Речь не распознана. Попробуйте другой режим.</string>
     <string name="archive_phrase_range">Повторное распознавание доступно для реплик с указанной длительностью до %1$d секунд.</string>
+    <string name="archive_version_current">Текущая</string>
+    <string name="archive_version_previous">Предыдущая</string>
+    <string name="archive_version_new">Новая</string>
+    <string name="archive_version_counts">Реплик %1$d · Исправлено %2$d</string>
+    <string name="archive_version_hint">Сравните варианты. При замене текущий текст и ваши правки сохранятся в предыдущей версии.</string>
+    <string name="archive_version_swap">Версии поменяются местами. Вернуться можно в этом же окне.</string>
+    <string name="archive_version_same">Версии совпадают. Изменений нет.</string>
+    <string name="archive_version_empty">Речь не распознана. Текущая версия сохранена.</string>
+    <string name="archive_version_accept">Выбрать новую</string>
+    <string name="archive_version_keep">Оставить текущую</string>
+    <string name="archive_version_restore">Вернуть предыдущую</string>
+    <string name="archive_version_compare">Сравнить с предыдущей версией</string>
+    <string name="archive_version_overwrite">Архив хранит две версии. Новая станет основной, текущая останется для возврата. Более старая версия и её правки будут удалены.</string>
+    <string name="archive_version_error">Не удалось открыть или сменить версию. Откройте запись заново и проверьте свободное место.</string>
 </resources>

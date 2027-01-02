@@ -201,6 +201,7 @@ internal fun ArchiveActivity.accessTaskSource(expected: CallTask, action: TaskSo
                     taskReturn = true
                     transcriptAnchor = result.index
                     taskMode = false
+                    previousTranscriptFor = result.recording.id.takeIf { result.hasPrevious }
                     selectedTranscript = result.recording to result.transcript
                     speakerAvailable = lookup.second
                 }
