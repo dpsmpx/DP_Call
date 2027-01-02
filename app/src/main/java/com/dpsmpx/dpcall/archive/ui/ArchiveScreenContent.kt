@@ -127,6 +127,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                     onTimeout={choice->timeout=choice;settings.timeoutMinutes=choice},
                     onPassword=::submitPassword,onUnlock=::beginUnlock)
             } else {
+                soundComparison?.let { ArchiveComparisonDialog(it, ::closeSoundComparison) }
                 transcriptReview?.let { review ->
                     key(review) {
                         TranscriptVersionDialog(requireNotNull(review.current), review.candidate,
@@ -211,7 +212,6 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                             onClick = { compareRecordingSound(record) }) {
                             Text(stringResource(R.string.archive_compare_sound))
                         }
-                        soundComparison?.let { ArchiveComparisonDialog(it, ::closeSoundComparison) }
                     }
                     TextButton(enabled=ready&&!busy&&!playbackSeeking,onClick={openAudioNavigation(record)}){
                         Text(stringResource(R.string.home_audio_navigation))
@@ -285,6 +285,7 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                                 if (ready && playingRecord?.id == record.id) positionMs.toLong() else null,
                                 onEdit = { index -> textEdit = index to transcript.segments[index] },
                                 onTracking = { followingWords = it },
+                                onListen = { index, ordinal -> listenToWord(record, transcript, index, ordinal) },
                                 onPlay = { playAt(record, it) })
                             return@ArchiveBody
                         }

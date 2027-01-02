@@ -35,8 +35,9 @@ private data class Flag(val segment: Int, val ordinal: Int)
 @Composable
 internal fun TranscriptWordReview(
     modifier: Modifier, transcript: LocalTranscript, enabled: Boolean,
-    onPlay: (Long) -> Unit, onEdit: (Int) -> Unit
-) = key(transcript) {
+    onPlay: (Long) -> Unit, onEdit: (Int) -> Unit, onListen: (Int, Int) -> Unit
+) = key(remember(transcript) { Any() }) {
+    // Do not hash the entire word map on each player update.
     val flags by produceState<List<Flag>?>(null) {
         value = withContext(Dispatchers.Default) {
             buildList {
@@ -78,6 +79,11 @@ internal fun TranscriptWordReview(
                         TextButton(enabled = enabled, onClick = { onPlay(word.startMs) }) {
                             Text(stringResource(R.string.archive_words_seek, row.text.substring(word.from, word.until),
                                 phraseTime(word.startMs)))
+                        }
+                        if (WordExcerpt.forReview(word) != null) {
+                            FilledTonalButton(enabled = enabled, onClick = { onListen(index, ordinal) }) {
+                                Text(stringResource(R.string.archive_word_listen))
+                            }
                         }
                         TextButton(enabled = enabled, onClick = { onEdit(index) }) {
                             Text(stringResource(R.string.archive_text_edit))

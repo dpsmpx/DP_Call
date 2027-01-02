@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M169. Расшифровку можно читать сплошным текстом и нажимать на слова для перехода к записи. В списке проверки можно прослушать до четырёх секунд вокруг спорного слова, сохранив позицию основного плеера.
+- M169. Read transcripts as continuous text and tap words to seek. Preview up to four seconds around a flagged word without losing the main player position.
+
 - M168. При чтении новой расшифровки подсвечивается произносимое слово. В списке «Проверить слова» можно перейти к моменту записи и исправить реплику. Доступность зависит от меток Vosk.
 - M168. Follow individual words during playback of new transcripts. Review words flagged by Vosk, jump to their timestamps and edit the passage. Requires aligned word timings.
 

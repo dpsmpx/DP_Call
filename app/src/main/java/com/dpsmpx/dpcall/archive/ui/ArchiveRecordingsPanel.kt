@@ -88,18 +88,32 @@ internal fun ArchiveRecordingsPanel(
 @Composable
 internal fun TranscriptReader(modifier: Modifier, transcript: LocalTranscript, enabled: Boolean,
                               positionMs: Long?, onEdit: (Int) -> Unit, onTracking: (Boolean) -> Unit,
-                              onPlay: (Long) -> Unit) {
+                              onListen: (Int, Int) -> Unit, onPlay: (Long) -> Unit) {
     if (transcript.segments.isEmpty()) {
         Text(stringResource(R.string.archive_no_speech))
         return
     }
-    if (transcript.originalWordTimings.isNotEmpty()) {
-        var reviewing by remember { mutableStateOf(false) }
-        TextButton(enabled = enabled, onClick = { reviewing = !reviewing }) {
-            Text(stringResource(if (reviewing) R.string.archive_words_all else R.string.archive_words_review))
+    val viewport = remember(transcript) { ReaderViewport() }
+    var reviewing by remember { mutableStateOf(false) }
+    val timed = transcript.originalWordTimings.isNotEmpty()
+    Row(Modifier.fillMaxWidth()) {
+        if (!reviewing) {
+            TextButton(enabled = enabled && !viewport.preparing, modifier = Modifier.weight(1f),
+                onClick = viewport::toggle) {
+                Text(stringResource(if (viewport.continuous) R.string.archive_by_passage else R.string.archive_continuous))
+            }
         }
+        if (timed) {
+            TextButton(enabled = enabled && !viewport.preparing, modifier = Modifier.weight(1f),
+                onClick = { reviewing = !reviewing }) {
+                Text(stringResource(if (reviewing) R.string.archive_words_all else R.string.archive_words_review))
+            }
+        }
+    }
+    if (viewport.preparing) PrepareParagraphs(transcript, viewport)
+    if (timed) {
         if (reviewing) {
-            TranscriptWordReview(modifier, transcript, enabled, onPlay, onEdit)
+            TranscriptWordReview(modifier, transcript, enabled, onPlay, onEdit, onListen)
             return
         }
         if (enabled && positionMs != null) DisposableEffect(onTracking) {
@@ -109,7 +123,12 @@ internal fun TranscriptReader(modifier: Modifier, transcript: LocalTranscript, e
     }
     val timeline = remember(transcript) { TranscriptPlaybackIndex(transcript) }
     val active = positionMs?.let { timeline.activeAt(it) }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (viewport.continuous) {
+        val word = active?.let { transcript.wordsAt(it).wordAt(positionMs) }
+        ContinuousTranscript(modifier, transcript, viewport, enabled, active, word, onPlay)
+        return
+    }
+    LazyColumn(modifier, state = viewport.list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(transcript.segments.size) { index ->
             val segment = transcript.segments[index]
             Surface(onClick = { onPlay(segment.startMs) }, enabled = enabled,

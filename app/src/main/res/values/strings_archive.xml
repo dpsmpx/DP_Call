@@ -304,7 +304,7 @@
     <string name="archive_phrase_use">Use in editor</string>
     <string name="archive_phrase_same">The result matches the text in the editor.</string>
     <string name="archive_phrase_empty">No speech recognized. Try another mode.</string>
-    <string name="archive_phrase_range">To transcribe a passage again, its duration must be known and at most %1$d seconds.</string>
+    <string name="archive_phrase_range">To transcribe a passage again, its duration must be known and at most %1$d s.</string>
     <string name="archive_version_current">Current</string>
     <string name="archive_version_previous">Previous</string>
     <string name="archive_version_new">New</string>
@@ -319,6 +319,12 @@
     <string name="archive_version_compare">Compare with previous version</string>
     <string name="archive_version_overwrite">The archive keeps two versions. The new one will become active and the current one will remain available. The older version and its edits will be deleted.</string>
     <string name="archive_version_error">Could not open or switch versions. Reopen the recording and check available storage.</string>
+    <string name="archive_continuous">Continuous text</string>
+    <string name="archive_by_passage">By passage</string>
+    <string name="archive_continuous_hint">Tap a word to jump to it in the recording. Without word timings, playback seeks to the start of the passage.</string>
+    <string name="archive_jump_time">Go to %1$s</string>
+    <string name="archive_word_listen">Listen in context</string>
+    <string name="archive_word_clip_help">Up to 4 seconds from %1$s. Replay with or without a filter.</string>
     <string name="archive_words_review">Review words</string>
     <string name="archive_words_all">All passages</string>
     <string name="archive_words_hint">Words to check · %1$d. Underlined words have a Vosk score below %2$d%%. Check them against the recording. The score does not measure transcription accuracy.</string>

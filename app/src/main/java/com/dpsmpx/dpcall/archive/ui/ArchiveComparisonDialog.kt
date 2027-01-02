@@ -25,10 +25,13 @@ internal fun ArchiveComparisonDialog(comparison: ArchiveSoundComparison, onClose
     val idle = session.active == null
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.archive_compare_sound)) },
+        title = {
+            Text(stringResource(if (comparison.wordPreview) R.string.archive_word_listen else R.string.archive_compare_sound))
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.archive_compare_help, archiveFormatTime(comparison.startMs)),
+                Text(stringResource(if (comparison.wordPreview) R.string.archive_word_clip_help else R.string.archive_compare_help,
+                    archiveFormatTime(comparison.startMs)),
                     style = MaterialTheme.typography.bodySmall)
                 when {
                     comparison.loading -> {

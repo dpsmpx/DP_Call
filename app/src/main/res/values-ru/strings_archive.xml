@@ -319,6 +319,12 @@
     <string name="archive_version_compare">Сравнить с предыдущей версией</string>
     <string name="archive_version_overwrite">Архив хранит две версии. Новая станет основной, текущая останется для возврата. Более старая версия и её правки будут удалены.</string>
     <string name="archive_version_error">Не удалось открыть или сменить версию. Откройте запись заново и проверьте свободное место.</string>
+    <string name="archive_continuous">Сплошной текст</string>
+    <string name="archive_by_passage">По репликам</string>
+    <string name="archive_continuous_hint">Нажмите на слово, чтобы перейти к нему в записи. Без меток слов откроется начало реплики.</string>
+    <string name="archive_jump_time">Перейти к %1$s</string>
+    <string name="archive_word_listen">Послушать с контекстом</string>
+    <string name="archive_word_clip_help">До 4 секунд с %1$s. Можно повторить фрагмент с фильтром или без него.</string>
     <string name="archive_words_review">Проверить слова</string>
     <string name="archive_words_all">Все реплики</string>
     <string name="archive_words_hint">Слов для проверки — %1$d. Подчёркнутые слова получили оценку Vosk ниже %2$d%%. Сверьте их с записью. Оценка модели не измеряет точность расшифровки.</string>

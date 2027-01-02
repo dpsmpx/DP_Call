@@ -31,19 +31,20 @@ internal val NoiseLevel.archiveLabel get() = when (this) {
 }
 
 @Composable
-internal fun ArchiveSoundPicker(value: SoundChannel, playback: Boolean, enabled: Boolean,
+internal fun ArchiveSoundPicker(channel: SoundChannel, playback: Boolean, enabled: Boolean,
                                apply: (SoundChannel) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val title = stringResource(if (playback) R.string.archive_filter_playback else R.string.archive_filter_asr)
-    val mode = if (value.noise == NoiseLevel.OFF && playback && !value.levelVoice)
-        stringResource(R.string.sound_original) else stringResource(value.noise.archiveLabel)
-    val leveling = if (value.levelVoice) " · " + stringResource(R.string.archive_filter_leveled) else ""
+    val mode = if (channel.noise == NoiseLevel.OFF && playback && !channel.levelVoice)
+        stringResource(R.string.sound_original) else stringResource(channel.noise.archiveLabel)
+    val leveling = if (channel.levelVoice) " · " + stringResource(R.string.archive_filter_leveled) else ""
     TextButton(onClick = { open = true }, enabled = enabled) { Text("$title · $mode$leveling") }
     if (!open) return
-    var draft by remember(value) { mutableStateOf(value) }
+    var draft by remember(channel) { mutableStateOf(channel) }
     val context = LocalContext.current.applicationContext
-    val available by produceState<Boolean?>(null, context) {
-        this.value = withContext(Dispatchers.IO) {
+    var available by remember(context) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(context) {
+        available = withContext(Dispatchers.IO) {
             RnnoisePreview.supported && runCatching { RnnoiseWeights(context.noBackupFilesDir).present() }.getOrDefault(false)
         }
     }

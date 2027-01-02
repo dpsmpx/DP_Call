@@ -87,12 +87,49 @@ class ArchiveSoundComparisonTest {
         }
     }
 
+    @Test fun reviewWindowCoversTheEntireWordOrLeavesOnlyNormalSeek() {
+        fun clip(start: Long, end: Long, score: Int? = 300) =
+            WordExcerpt.forReview(TranscriptWord(0, 1, start, end, score))
+        assertEquals(0, clip(50, 500)!!.startMs)
+        assertEquals(8000, clip(50, 500)!!.minSamples)
+        assertEquals(8200, clip(10000, 10400)!!.startMs)
+        assertEquals(35200, clip(10000, 10400)!!.minSamples)
+        assertEquals(64000, clip(8000, 12000)!!.minSamples)
+        assertNull(clip(8000, 12001))
+        assertNull(clip(0, 100, null))
+        assertNull(clip(0, 100, 700))
+    }
+
+    @Test fun explicitReviewPlaysOnceAndNeverPublishesIncompleteOrRevokedAudio() = runBlocking {
+        val word = checkNotNull(WordExcerpt.forReview(TranscriptWord(0, 1, 200, 500, 300)))
+        for (case in listOf("short", "revoked", "complete")) {
+            val audio = Output()
+            val allowed = AtomicBoolean(true)
+            val comparison = ArchiveSoundComparison(word.startMs, this, audio, null, allowed::get)
+            lateinit var staging: ShortArray
+            comparison.prepare(word) { samples, _ ->
+                staging = samples
+                samples.fill(123)
+                if (case == "revoked") allowed.set(false)
+                if (case == "short") word.minSamples - 1 else word.minSamples
+            }
+            until { !comparison.loading && comparison.session.active == null }
+            assertTrue(staging.all { it.toInt() == 0 })
+            assertEquals(case == "complete", comparison.session.ready)
+            if (case == "complete") {
+                assertArrayEquals(ShortArray(8000) { 123 }, audio.heard.single())
+                assertTrue(audio.playing!!.all { it.toInt() == 0 })
+            } else assertTrue(audio.heard.isEmpty())
+            comparison.close()
+        }
+    }
+
     @Test fun closingDuringReadCancelsAndErasesUnpublishedSamples() = runBlocking {
         val audio = Output()
         val comparison = ArchiveSoundComparison(0, this, audio, null) { true }
         val began = AtomicBoolean()
         lateinit var staging: ShortArray
-        comparison.prepare { samples, cancelled ->
+        comparison.prepare(WordExcerpt.forReview(TranscriptWord(0, 1, 200, 500, 300))) { samples, cancelled ->
             staging = samples
             samples.fill(900)
             began.set(true)
