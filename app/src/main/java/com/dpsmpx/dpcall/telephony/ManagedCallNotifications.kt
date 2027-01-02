@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.dpsmpx.dpcall.R
+import com.dpsmpx.dpcall.call.fullScreenAllowed
 import com.dpsmpx.dpcall.archive.*
 import java.util.UUID
 
@@ -55,7 +56,7 @@ internal object ManagedCallNotifications {
             .putExtra(SHOW_KEYPAD,showKeypad)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun publish(context:Context,owner:UUID,calls:List<ManagedCallSnapshot>){
+    fun publish(context:Context,owner:UUID,calls:List<ManagedCallSnapshot>,newRing:Boolean=true){
         val target=ManagedCallPresentation.target(calls)
         if(target==null){cancel(context);return}
         if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){cancel(context);return}
@@ -72,14 +73,15 @@ internal object ManagedCallNotifications {
         val builder=NotificationCompat.Builder(context,if(incoming)INCOMING else ONGOING)
             .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(title).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setOngoing(true).setOnlyAlertOnce(true).setSilent(!incoming).setAutoCancel(false)
+            .setOngoing(true).setOnlyAlertOnce(!incoming || !newRing || target.pendingCommand != null).setSilent(!incoming).setAutoCancel(false)
         if(target.pendingCommand!=null)
             builder.setContentText(context.getString(R.string.managed_lifecycle_pending))
         if(incoming&&target.pendingCommand==null){
             builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
                 action(context,owner,target.id,ManagedCallAction.REJECT),action(context,owner,target.id,ManagedCallAction.ANSWER)))
-            if(channel.importance>=NotificationManager.IMPORTANCE_HIGH &&
-                (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent()))builder.setFullScreenIntent(open,true)
+            if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && context.fullScreenAllowed()) {
+                builder.setFullScreenIntent(open, true)
+            }
         }else if(target.commandAllowed(ManagedCallAction.HANG_UP)){
             builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(person,action(context,owner,target.id,ManagedCallAction.HANG_UP)))
         }

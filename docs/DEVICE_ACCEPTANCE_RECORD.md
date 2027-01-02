@@ -9,6 +9,19 @@ invoke ADB, place calls, change roles or grant permissions. It never approves
 production. The local LLM host/standalone/integrated QA is a separate scope;
 its local_llm_* cases are deliberately not included in this dialer record.
 
+## Additional M171 call checks
+
+Use a consenting partner and a headset with known controls. Keep the results in a separate note with the same build and device identifiers as the standard record. The automated report schema has a fixed set of case IDs.
+
+| Check | Expected observation |
+|---|---|
+| Internet call while another app is open | Depending on Android permissions, an incoming window or notification appears. Minimize it, reopen from the notification, then answer. The audio path remains usable. |
+| Lock the screen, answer and return to the call | Check the first microphone permission prompt separately. If the caller leaves during the prompt, granting permission must not answer another call. |
+| Two consecutive calls to the same contact | A delayed end or mute action from the first notification has no effect on the second call. Repeated mute leaves capture off. Check the actual audio with the partner. |
+| Headset with separate answer and end keys | With the app's fallback handler, end rejects a ringing call. Answer during a conversation must not disconnect it. Record whether Telecom or the fallback handled the event, if known. |
+| SIM call waiting where available | With an ongoing call, a second incoming call can alert. The notification opens the waiting call. Rejecting that call returns the notification to the active one. Confirm a single ringtone and check the audible result on both ends. |
+| Restricted alerts | With full-screen access disabled on Android 14+, verify notification actions remain usable when notifications are allowed. Restore the original settings after testing. |
+
 ## Procedure
 
 1. Obtain the experimental dialer APK, SHA256SUMS.txt and QA_REPORT.json

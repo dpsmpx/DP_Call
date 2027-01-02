@@ -111,7 +111,12 @@ class ManagedInCallService:InCallService() {
         val key=target?.let{NotificationKey(token,it.id,it.phase,it.pendingCommand)}
         if(key!=lastNotification){
             try{
-                ManagedCallNotifications.publish(this,token,calls)
+                // One Android notification ID is shared by active and waiting calls.
+                // A distinct ring must be able to alert even while another call is ongoing.
+                val previous = lastNotification
+                val newRing = key?.phase == ManagedCallPhase.RINGING && (previous?.id != key.id ||
+                    previous.owner != key.owner || previous.phase != ManagedCallPhase.RINGING)
+                ManagedCallNotifications.publish(this, token, calls, newRing)
                 lastNotification=key
             }catch(_:Exception){
                 // Notification failure must not tear down the call or other bindings.

@@ -61,6 +61,27 @@ class SimSystemIntegrationTest {
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
+    @Test fun waitingCallCanAlertOverOngoingNotificationWithoutRealertingOnUpdates() {
+        enableNotifications()
+        val active = incoming.copy(id = UUID.randomUUID(), phase = ManagedCallPhase.ACTIVE)
+        fun notification() = manager.activeNotifications.single().notification
+        ManagedCallNotifications.publish(app, owner, listOf(active))
+        val first = notification()
+        assertTrue(first.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        ManagedCallNotifications.publish(app, owner, listOf(active, incoming), newRing = true)
+        val waiting = notification()
+        assertEquals(ManagedCallNotifications.INCOMING, waiting.channelId)
+        assertEquals(0, waiting.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        assertNotEquals(first.contentIntent, waiting.contentIntent)
+        val open = shadowOf(waiting.contentIntent).savedIntent
+        assertEquals(incoming.id.toString(), open.getStringExtra(ManagedCallNotifications.CALL))
+        ManagedCallNotifications.publish(app, owner, listOf(active, incoming), newRing = false)
+        assertTrue(notification().flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        ManagedCallNotifications.publish(app, owner, listOf(active))
+        assertEquals(first.contentIntent, notification().contentIntent)
+        assertNull(notification().fullScreenIntent)
+    }
+
     @Test fun blockedNotificationsRemoveStaleCallActions() {
         enableNotifications()
         ManagedCallNotifications.publish(app, owner, listOf(incoming))

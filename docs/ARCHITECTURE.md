@@ -109,7 +109,9 @@ it has already seen (call ids persisted in settings) and shows a missed call.
   relays every 25 s instead of 40 s and arms a while-idle watchdog alarm every 15 min.
 - `CallService` — foreground service (`phoneCall|microphone`), keeps the call alive when the app
   is minimized, shows the ongoing-call notification (Hang up, Mute), holds CPU and proximity
-  wake locks.
+  wake locks. Its notification cache key includes the call generation.
+- [Internet call controls](../app/src/main/java/com/dpsmpx/dpcall/call/CallActionReceiver.kt) bind each immutable pending intent to a process-local UUID and call generation. Android matches the action and data URI when looking up a pending intent. The receiver checks the current call phase and applies an explicit mute or unmute request. Answer goes through `MainActivity` with a separate token and a second generation check after a microphone permission prompt.
+- A [managed SIM call](../app/src/main/java/com/dpsmpx/dpcall/telephony/ManagedInCallService.kt) uses the current service owner and call ID. The notification ID stays constant. A new waiting call may alert again, while updates for the same ring suppress repeated alerts.
 - `TelecomBridge` — registers the call as self-managed via Jetpack Core-Telecom: wired and
   Bluetooth headset buttons (answer / hang up), audio endpoints (earpiece, speaker, wired,
   Bluetooth), hold when a cellular call arrives. If Telecom is unavailable the call falls back

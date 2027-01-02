@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M171. Кнопки уведомления управляют только своим интернет-звонком. Повторное выключение микрофона не включает его. Исправлена обработка отдельных клавиш ответа и отбоя гарнитуры и повторного оповещения о втором входящем SIM.
+- M171. Bound internet call controls to the current session, made mute and unmute idempotent, fixed separate headset answer and end keys, and allowed new waiting SIM calls to alert over an ongoing call.
+
 - M170. Настройки разделены по задачам. В контактах действия привязаны к выбранному номеру. Кнопка добавления перенесена к вкладкам, чтобы оставить список открытым. Обновлены окна, шрифты, расположение телефонных инструментов, клавиатура и управление звонком на низких экранах.
 - M170. В архиве основные действия доступны до дополнительных параметров. Загрузка моделей, обработка звука, поиск, расшифровка и инструменты анализа получили компактное расположение. Обновлены руководство, карта интерфейса и проверки компоновки.
 - M170. Added task-based settings, adaptive calling controls, contact menus and compact archive, transcript and model screens. Updated documentation, the Compose index and small-screen tests.

@@ -99,7 +99,7 @@ object CallNotifications {
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
                     person(context, state),
-                    broadcast(context, CallActionReceiver.ACTION_DECLINE),
+                    broadcast(context, CallNotificationAction.DECLINE),
                     activityIntent(context, 2, answer = true)
                 )
             )
@@ -150,7 +150,7 @@ object CallNotifications {
             .setStyle(
                 NotificationCompat.CallStyle.forOngoingCall(
                     person(context, state),
-                    broadcast(context, CallActionReceiver.ACTION_HANGUP)
+                    broadcast(context, CallNotificationAction.HANG_UP)
                 )
             )
         if (connected) {
@@ -161,7 +161,7 @@ object CallNotifications {
                 .addAction(
                     0,
                     if (state.isMuted) context.getString(R.string.unmute) else context.getString(R.string.mute),
-                    broadcast(context, CallActionReceiver.ACTION_TOGGLE_MUTE)
+                    broadcast(context, if (state.isMuted) CallNotificationAction.UNMUTE else CallNotificationAction.MUTE)
                 )
         } else {
             builder.setShowWhen(false)
@@ -204,7 +204,7 @@ object CallNotifications {
     }
 
     /**
-     * Уведомление о пропущенном звонке: нажатие открывает журнал, кнопка — перезванивает.
+     * Уведомление о пропущенном звонке: нажатие открывает журнал, кнопка — карточку контакта.
      * У каждого звонившего своё уведомление (тег — его код).
      */
     fun showMissedCall(context: Context, name: String, code: String, at: Long = System.currentTimeMillis()) {
@@ -248,7 +248,7 @@ object CallNotifications {
             data = Uri.parse("dpcall:missed/$code")
             putExtra(MainActivity.EXTRA_CODE, code)
             putExtra(MainActivity.EXTRA_NAME, name)
-            // «Перезвонить» начинает звонок — такое действие принимаем только от самих себя.
+            // Кнопка «Перезвонить» открывает карточку. Сам вызов требует подтверждения.
             putExtra(MainActivity.EXTRA_INTENT_TOKEN, AppSettings.get(context).intentToken)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -272,7 +272,7 @@ object CallNotifications {
             if (answer) {
                 putExtra(MainActivity.EXTRA_ANSWER_TOKEN, CallManager.answerToken)
                 putExtra(MainActivity.EXTRA_RING, CallManager.generation)
-                data = Uri.parse("dpcall://answer/${CallManager.generation}")
+                data = notificationCallUri(CallManager.generation)
             }
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -283,15 +283,12 @@ object CallNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    private fun broadcast(context: Context, action: String): PendingIntent =
+    private fun broadcast(context: Context, command: CallNotificationAction): PendingIntent =
         PendingIntent.getBroadcast(
-            context, action.hashCode(),
-            Intent(context, CallActionReceiver::class.java).setAction(action).apply {
-                if (action == CallActionReceiver.ACTION_DECLINE) {
-                    putExtra(MainActivity.EXTRA_RING, CallManager.generation)
-                    data = Uri.parse("dpcall://decline/${CallManager.generation}")
-                }
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            context, 0,
+            Intent(context, CallActionReceiver::class.java)
+                .setAction(command.action)
+                .setData(notificationCallUri(CallManager.generation)),
+            PendingIntent.FLAG_IMMUTABLE
         )
 }

@@ -198,6 +198,7 @@ jobs:
           python3 scripts/test-measure-apk-size.py
           python3 scripts/test-license-audit.py
           python3 scripts/verify-string-resources.py --res app/src/main/res
+          python3 scripts/check-docs.py
 
       - name: Unit tests and lint
         env:

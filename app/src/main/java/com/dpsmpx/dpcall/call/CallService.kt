@@ -46,6 +46,7 @@ class CallService : Service() {
     private var cpuLock: PowerManager.WakeLock? = null
     private var proximityLock: PowerManager.WakeLock? = null
     private var mediaSession: MediaSession? = null
+    private var sessionGeneration: Int? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -91,7 +92,7 @@ class CallService : Service() {
     private fun showNotification(state: CallUiState, forceForeground: Boolean) {
         val types = foregroundTypes()
         val key = listOf(
-            state.state, state.contactName, state.isMuted, state.isOnHold, state.isReconnecting, state.remoteRecording, state.incomingConsent, state.localRecording,
+            CallManager.generation, state.state, state.contactName, state.isMuted, state.isOnHold, state.isReconnecting, state.remoteRecording, state.incomingConsent, state.localRecording,
             state.signalToCopy != null, state.statusMessage.takeIf { state.state != CallState.CONNECTED }
         )
         val typesChanged = types != foregroundTypes
@@ -159,19 +160,22 @@ class CallService : Service() {
      * только на устройствах без Telecom.
      */
     private fun updateMediaSession(active: Boolean) {
-        if (!active) {
+        val generation = CallManager.generation
+        if (!active || sessionGeneration != generation) {
             mediaSession?.let {
                 it.isActive = false
                 it.release()
             }
             mediaSession = null
-            return
+            sessionGeneration = null
         }
-        if (mediaSession != null) return
+        if (!active || mediaSession != null) return
         try {
             mediaSession = MediaSession(this, "DPCallHeadset").apply {
+                val session = this
                 setCallback(object : MediaSession.Callback() {
                     override fun onMediaButtonEvent(intent: Intent): Boolean {
+                        if (session !== mediaSession || generation != CallManager.generation) return false
                         val event: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
                         } else {
@@ -181,18 +185,15 @@ class CallService : Service() {
                         if (event == null || event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
                             return event != null
                         }
-                        return when (event.keyCode) {
-                            KeyEvent.KEYCODE_HEADSETHOOK,
-                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                            KeyEvent.KEYCODE_MEDIA_PLAY,
-                            KeyEvent.KEYCODE_MEDIA_PAUSE,
-                            KeyEvent.KEYCODE_CALL,
-                            KeyEvent.KEYCODE_ENDCALL -> {
-                                onHeadsetButton()
-                                true
+                        when (headsetAction(event.keyCode, CallManager.uiState.value.state)) {
+                            HeadsetAction.ANSWER -> if (!CallManager.acceptIncoming()) {
+                                CallNotifications.openApp(this@CallService, answer = true)
                             }
-                            else -> false
+                            HeadsetAction.REJECT -> CallManager.declineIncoming()
+                            HeadsetAction.END -> CallManager.hangup()
+                            null -> return false
                         }
+                        return true
                     }
                 })
                 setPlaybackState(
@@ -203,17 +204,9 @@ class CallService : Service() {
                 )
                 isActive = true
             }
+            sessionGeneration = generation
         } catch (e: Exception) {
             Log.w(TAG, "MediaSession unavailable", e)
-        }
-    }
-
-    private fun onHeadsetButton() {
-        when {
-            CallManager.uiState.value.state == CallState.RINGING -> {
-                if (!CallManager.acceptIncoming()) CallNotifications.openApp(this, answer = true)
-            }
-            else -> CallManager.hangup()
         }
     }
 
@@ -257,5 +250,21 @@ class CallService : Service() {
             Log.w(TAG, "Cannot start call service", e)
             false
         }
+    }
+}
+
+internal enum class HeadsetAction { ANSWER, REJECT, END }
+
+/** Some headsets have distinct call/end keys, others expose a single hook button. */
+internal fun headsetAction(key: Int, state: CallState): HeadsetAction? {
+    if (!state.isActive) return null
+    val ringing = state == CallState.RINGING
+    return when (key) {
+        KeyEvent.KEYCODE_ENDCALL -> if (ringing) HeadsetAction.REJECT else HeadsetAction.END
+        KeyEvent.KEYCODE_CALL -> if (ringing) HeadsetAction.ANSWER else null
+        KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE ->
+            if (ringing) HeadsetAction.ANSWER else HeadsetAction.END
+        else -> null
     }
 }
