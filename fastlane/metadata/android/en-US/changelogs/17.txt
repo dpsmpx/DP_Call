@@ -1,0 +1,2 @@
+DP Call 2.1.0-rc5 · M165–M169
+Choose noise reduction for playback or manual transcription. Retry one passage, compare versions and restore the previous transcript. Read by passage or as continuous text. Tap a timed word to seek or listen to a flagged word in context. Back up your archive before updating. Older versions cannot read the new transcript formats.
