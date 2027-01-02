@@ -338,22 +338,10 @@ internal fun ArchiveBody(padding:PaddingValues, scroll:ScrollState,
                         Text(stringResource(R.string.archive_text_corrected_count,transcript.originalTexts.size),style=MaterialTheme.typography.bodySmall)
                         textEdit?.let{(index,segment)->
                             key(record.id,index,segment){
-                                var draft by remember{mutableStateOf(segment.text)}
-                                val original=transcript.originalTexts[index]
-                                AlertDialog(onDismissRequest={textEdit=null},title={Text(stringResource(R.string.archive_text_edit))},
-                                    text={Column(Modifier.verticalScroll(rememberScrollState())){
-                                        Text(stringResource(R.string.archive_text_edit_notice),style=MaterialTheme.typography.bodySmall)
-                                        original?.let{Text(stringResource(R.string.archive_text_original,it),style=MaterialTheme.typography.bodySmall)}
-                                        OutlinedTextField(draft,{draft=it.take(TranscriptCorrections.MAX_TEXT_BYTES)},Modifier.fillMaxWidth(),
-                                            label={Text(stringResource(R.string.archive_text_edit))},minLines=3,maxLines=8,
-                                            isError=!TranscriptCorrections.validText(draft))
-                                        if(original!=null)TextButton(enabled=!busy,onClick={draft=original}){
-                                            Text(stringResource(R.string.archive_text_restore))
-                                        }
-                                    }},confirmButton={TextButton(enabled=!busy&&draft!=segment.text&&TranscriptCorrections.validText(draft),onClick={
-                                        textEdit=null;correctTranscript(record,index,segment,draft)
-                                    }){Text(stringResource(R.string.archive_text_save))}},
-                                    dismissButton={TextButton(onClick={textEdit=null}){Text(stringResource(R.string.archive_cancel))}})
+                                TranscriptCorrectionDialog(segment, transcript.originalTexts[index], busy, asrNoise, normalize,
+                                    recognize = { noise, gain -> retryPhrase(record, index, segment, noise, gain) },
+                                    save = { text -> textEdit = null; correctTranscript(record, index, segment, text) },
+                                    dismiss = { textEdit = null })
                             }
                         }
                         speakerEdit?.let { (index,segment) ->

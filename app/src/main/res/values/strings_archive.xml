@@ -299,4 +299,11 @@
     <string name="archive_filter_last">Last transcription audio · %1$s</string>
     <string name="archive_filter_playback_error">Filtered playback failed. Original audio selected. Press Play to continue.</string>
     <string name="archive_filter_asr_error">Audio filtering failed. Choose another mode and retry transcription.</string>
+    <string name="archive_phrase_hint">Vosk will process only this passage (%1$s–%2$s). Review the new text before saving.</string>
+    <string name="archive_phrase_retry">Transcribe this passage again</string>
+    <string name="archive_phrase_candidate">Suggested text</string>
+    <string name="archive_phrase_use">Use in editor</string>
+    <string name="archive_phrase_same">The result matches the text in the editor.</string>
+    <string name="archive_phrase_empty">No speech recognized. Try another mode.</string>
+    <string name="archive_phrase_range">To transcribe a passage again, its duration must be known and at most %1$d seconds.</string>
 </resources>

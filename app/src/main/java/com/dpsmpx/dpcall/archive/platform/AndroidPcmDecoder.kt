@@ -16,8 +16,9 @@ import java.util.concurrent.CancellationException
 /** MediaExtractor + MediaCodec over authenticated random access. Bounded PCM buffers;
  * no file containing unencrypted audio. Time is relative to decoded samples. */
 internal object AndroidPcmDecoder {
-    fun decode(audio: SeekableAudio, cancelled: () -> Boolean, startMs: Int = 0, consume: (ShortArray,Int) -> Unit) {
-        require(startMs >= 0)
+    fun decode(audio: SeekableAudio, cancelled: () -> Boolean, startMs: Int = 0,
+               phrase: PhraseWindow? = null, consume: (ShortArray,Int) -> Unit) {
+        require(startMs >= 0 && (phrase == null || startMs == 0))
         val buffer = ShortArray(3200)
         var resampler:SpeechPcmResampler?=null
         var count=0
@@ -33,7 +34,7 @@ internal object AndroidPcmDecoder {
             }
         }
         try{
-            decodeRaw(audio,cancelled,startMs * 1000L){pcm,rate,channels,pts->
+            decodeRaw(audio, cancelled, (phrase?.startMs ?: startMs.toLong()) * 1000L, phrase) {pcm,rate,channels,pts->
                 if (startMs > 0 && decodedFrames == 0L) {
                     skipPreroll(pcm, rate, channels, pts, startMs)
                     if (!pcm.hasRemaining()) return@decodeRaw
@@ -71,7 +72,7 @@ internal object AndroidPcmDecoder {
 
     /** PCM16 native channels and timestamps; buffer valid only during the callback. */
     fun decodeRaw(audio:SeekableAudio,cancelled:()->Boolean,seekUs:Long=0,
-        consume:(ByteBuffer,Int,Int,Long)->Unit){
+        phrase: PhraseWindow? = null, consume:(ByteBuffer,Int,Int,Long)->Unit){
         val source=ArchiveMediaSource(audio)
         val extractor=MediaExtractor()
         var decoder:MediaCodec?=null
@@ -132,7 +133,9 @@ internal object AndroidPcmDecoder {
                             if (pcm.remaining() % (channels*2) != 0) throw IOException("Incomplete PCM frame")
                             decodedFrames+=pcm.remaining()/(channels*2)
                             if(cancelled())throw CancellationException("Decoding cancelled")
-                            consume(pcm,rate,channels,info.presentationTimeUs)
+                            phrase?.trim(pcm, rate, channels, info.presentationTimeUs)
+                            if (pcm.hasRemaining()) consume(pcm,rate,channels,info.presentationTimeUs)
+                            if (phrase?.complete == true) return
                             if(cancelled())throw CancellationException("Decoding cancelled")
                         }
                         outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
@@ -142,6 +145,7 @@ internal object AndroidPcmDecoder {
                 if (SystemClock.elapsedRealtime()-lastProgress > 30_000) throw IOException("Audio decoder stalled")
             }
             if (cancelled()) throw CancellationException("Decoding cancelled")
+            if (phrase != null) throw IOException("Incomplete selected speech")
             if(decodedFrames==0L)throw IOException("Empty audio")
         } finally {
             runCatching { decoder?.stop() }

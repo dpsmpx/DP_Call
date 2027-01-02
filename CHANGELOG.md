@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- M166. В редакторе реплики можно заново распознать до двух минут записи с отдельным выбором шумоподавления и усиления. Новый текст сохраняется только после подтверждения.
+- M166. Retry transcription of a single passage up to two minutes long with its own noise reduction and gain settings. Review the suggested text before saving.
+
 - M165. В архиве можно включить шумоподавление и выравнивание громкости для прослушивания всей записи. Перед ручной расшифровкой шумоподавление выбирается отдельно. Исходная запись остаётся без изменений.
 - M165. Apply noise reduction and voice leveling while listening to a full archive recording. Choose noise reduction separately for manual transcription. The original recording stays intact.
 

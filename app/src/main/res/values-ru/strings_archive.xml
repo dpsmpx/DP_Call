@@ -299,4 +299,11 @@
     <string name="archive_filter_last">Звук при последней расшифровке · %1$s</string>
     <string name="archive_filter_playback_error">Не удалось воспроизвести запись с фильтром. Выбран оригинал. Нажмите «Воспроизвести», чтобы продолжить.</string>
     <string name="archive_filter_asr_error">Не удалось применить фильтр. Выберите другой режим и повторите расшифровку.</string>
+    <string name="archive_phrase_hint">Vosk обработает только эту реплику (%1$s–%2$s). Новую версию можно проверить перед сохранением.</string>
+    <string name="archive_phrase_retry">Распознать реплику заново</string>
+    <string name="archive_phrase_candidate">Новый вариант</string>
+    <string name="archive_phrase_use">Подставить в поле</string>
+    <string name="archive_phrase_same">Результат совпадает с текстом в поле.</string>
+    <string name="archive_phrase_empty">Речь не распознана. Попробуйте другой режим.</string>
+    <string name="archive_phrase_range">Повторное распознавание доступно для реплик с указанной длительностью до %1$d секунд.</string>
 </resources>

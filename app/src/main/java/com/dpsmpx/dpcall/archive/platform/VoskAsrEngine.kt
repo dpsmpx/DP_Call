@@ -23,7 +23,22 @@ internal class VoskAsrEngine(
     private val noise: NoiseLevel = NoiseLevel.OFF, private val weights: RnnoiseWeights? = null
 ) : LocalAsrEngine {
     init { require((speakerModel==null)==(speakerModelHash==null)) }
-    override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript {
+    override fun transcribe(audio: SeekableAudio, cancelled: () -> Boolean, onSegment: (TranscriptSegment)->Unit): LocalTranscript =
+        recognize(audio, cancelled, null, onSegment)
+
+    /** Candidate text only. Recognition timings are relative to the selected interval. */
+    fun phrase(audio: SeekableAudio, segment: TranscriptSegment, cancelled: () -> Boolean): String? {
+        check(speakerModel == null)
+        val window = PhraseWindow(segment.startMs, segment.endMs)
+        val result = recognize(audio, cancelled, window) {}
+        val text = result.segments.joinToString(" ") { it.text }
+        if (text.isBlank()) return null
+        require(TranscriptCorrections.validText(text))
+        return text
+    }
+
+    private fun recognize(audio: SeekableAudio, cancelled: () -> Boolean, window: PhraseWindow?,
+                          onSegment: (TranscriptSegment) -> Unit): LocalTranscript {
         val started=if(onPerformance!=null)SystemClock.elapsedRealtimeNanos() else 0L
         var decodedSamples=0L
         val segments = ArrayList<TranscriptSegment>()
@@ -51,12 +66,12 @@ internal class VoskAsrEngine(
                 if (recognizer.acceptWaveForm(pcm,count)) acceptResult(recognizer.result)
             }
             if (noise == NoiseLevel.OFF) {
-                AndroidPcmDecoder.decode(audio, cancelled, consume = ::feed)
+                AndroidPcmDecoder.decode(audio, cancelled, phrase = window, consume = ::feed)
             } else {
                 ArchiveSpeechFilter.open(SoundChannel(noise), requireNotNull(weights), realtime = false,
                     guard = { if (cancelled()) throw CancellationException("ASR cancelled") }, consume = ::feed
                 ).use { filter ->
-                    AndroidPcmDecoder.decode(audio, cancelled, consume = filter::accept)
+                    AndroidPcmDecoder.decode(audio, cancelled, phrase = window, consume = filter::accept)
                     filter.finish()
                 }
             }

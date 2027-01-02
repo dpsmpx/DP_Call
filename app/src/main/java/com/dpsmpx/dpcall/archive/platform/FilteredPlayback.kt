@@ -116,7 +116,7 @@ internal class FilteredPlayback(private val startMs: Int) {
                         if (speed != 1f) track.playbackParams = track.playbackParams.setSpeed(speed)
                         track.play()
                     }
-                    AndroidPcmDecoder.decode(source, cancelled, startMs, filter::accept)
+                    AndroidPcmDecoder.decode(source, cancelled, startMs, consume = filter::accept)
                     filter.finish()
                     sink.drain(if (Build.VERSION.SDK_INT < 31) track.bufferSizeInFrames else 0)
                 }
