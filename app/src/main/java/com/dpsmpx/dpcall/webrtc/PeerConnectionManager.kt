@@ -288,10 +288,7 @@ class PeerConnectionManager(
         val source = factory.createAudioSource(constraints)
         try {
             val track = factory.createAudioTrack("dpcall-audio-${trackGeneration++}", source)
-            if (!track.setEnabled(micEnabled)) {
-                track.dispose()
-                error("Could not preserve microphone state")
-            }
+            track.prepareMicrophone(micEnabled)
             return source to track
         } catch (e: Exception) {
             source.dispose()
@@ -605,5 +602,21 @@ class PeerConnectionManager(
         override fun onSetSuccess() {}
         override fun onCreateFailure(error: String?) = onError(error ?: "create failed")
         override fun onSetFailure(error: String?) = onError(error ?: "set failed")
+    }
+}
+
+/**
+ * Prepare a new track before addTrack or setTrack takes it. WebRTC returns
+ * whether the flag changed, so setEnabled(true) on a fresh track returns false.
+ * Never attach an unverified replacement while the call is muted or on hold.
+ */
+internal fun AudioTrack.prepareMicrophone(requested: Boolean) {
+    try {
+        if (enabled() == requested) return
+        setEnabled(requested)
+        check(enabled() == requested) { "Could not preserve microphone state" }
+    } catch (e: Exception) {
+        dispose()
+        throw e
     }
 }
