@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,7 +54,8 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
     fun select(kinds:Set<NoteKind>){selected=kinds;onClear()}
     val scroll=key(report==null){rememberScrollState()}
     val filtered=remember(report,kind){report?.notes.orEmpty().filter{kind==null||it.kind==kind}}
-    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_notes_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_notes_title))},
         text={Column(Modifier.verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_notes_notice),style=MaterialTheme.typography.bodySmall)
             if(selected.any{it==NoteKind.PERSON||it==NoteKind.ORGANIZATION})Text(stringResource(R.string.home_analysis_entities_notice),style=MaterialTheme.typography.bodySmall)
@@ -81,7 +84,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
                         }
                     }
                     current?.let{Text(it.name,style=MaterialTheme.typography.titleSmall)}
-                    Row{
+                    ActionFlow {
                         TextButton(enabled=!running&&selected.isNotEmpty()&&saved.size<SavedAnalysisTemplates.MAX_TEMPLATES,
                             onClick={editing=null;name="";naming=true}){
                             Text(stringResource(R.string.home_saved_templates_new))
@@ -179,7 +182,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
         }})
     if(naming&&!running){
         val expected=current
-        AlertDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_saved_templates_name))},
+        DpDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_saved_templates_name))},
             text={OutlinedTextField(name,{name=it.take(SavedAnalysisTemplates.MAX_NAME_BYTES)},singleLine=true,
                 label={Text(stringResource(R.string.home_saved_templates_name))})},
             confirmButton={TextButton(enabled=SavedAnalysisTemplates.validName(name)&&selected.isNotEmpty()&&saved!=null&&
@@ -189,7 +192,7 @@ internal fun ConversationNotesDialog(report:ConversationNotes?,running:Boolean,s
             }},dismissButton={TextButton(onClick={naming=false}){Text(stringResource(R.string.archive_cancel))}})
     }
     deleting?.let{item->
-        if(!running)AlertDialog(onDismissRequest={deleting=null},
+        if(!running)DpDialog(onDismissRequest={deleting=null},
             text={Text(stringResource(R.string.home_saved_templates_confirm_delete,item.name))},
             confirmButton={TextButton(enabled=item in saved.orEmpty(),onClick={deleting=null;editing=null;onSave(item,null)}){
                 Text(stringResource(R.string.home_saved_templates_delete))

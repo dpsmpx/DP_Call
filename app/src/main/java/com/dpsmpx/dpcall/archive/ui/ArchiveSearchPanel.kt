@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.Disclosure
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,6 +38,7 @@ internal fun ArchiveSearchPanel(
     modifier: Modifier,
     rows: List<ArchiveRecording>, report: TranscriptSearchReport?, busy: Boolean,
     input:ArchiveSearchInput,position:ArchiveSearchPosition,onInput:(ArchiveSearchInput)->Unit,
+    filtersExpanded: Boolean, onFilters: (Boolean) -> Unit,
     onSearch: (ArchiveSearchInput) -> Unit,onCancel:()->Unit,
     onOpen:(TranscriptHit,ArchiveSearchPosition)->Unit
 ) {
@@ -49,50 +52,59 @@ internal fun ArchiveSearchPanel(
     val listState = remember(hits, start) { LazyListState(start.index, start.offset) }
     OutlinedTextField(textQuery,{ onInput(input.copy(query=it.take(512))) },Modifier.fillMaxWidth(),
         singleLine = true,enabled = !busy,label = { Text(stringResource(R.string.archive_text_search)) })
-    OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
-        singleLine = true, enabled = !busy, label = {
-            Text(stringResource(if (input.includeLabels) R.string.archive_search_metadata_filter
-                else R.string.archive_search_filename))
-        })
-    FilterChip(selected = input.includeLabels, enabled = !busy,
-        onClick = { onInput(input.copy(includeLabels = !input.includeLabels)) },
-        label = { Text(stringResource(R.string.archive_search_include_labels)) })
-    FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false, fuzzyEdits=0)) },
-        label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
-    FilterChip(selected = input.wordPrefixes, enabled = !busy,
-        onClick = { onInput(input.copy(wordPrefixes = !input.wordPrefixes, phraseOnly = false, fuzzyEdits = 0)) },
-        label = { Text(stringResource(R.string.archive_search_prefix)) })
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (edits in 1..2) {
-            val selected = input.fuzzyEdits == edits
-            FilterChip(selected = selected, enabled = !busy, modifier = Modifier.weight(1f),
-                onClick = { onInput(input.copy(phraseOnly = false, wordPrefixes = false,
-                    fuzzyEdits = if (selected) 0 else edits)) },
-                label = { Text(stringResource(if (edits == 1) R.string.archive_search_one_edit
-                    else R.string.archive_search_two_edits)) })
-        }
-    }
-    if (input.fuzzyEdits > 0) {
-        Text(stringResource(R.string.archive_search_fuzzy_hint), style = MaterialTheme.typography.bodySmall)
-    }
-    if (input.wordPrefixes) {
-        Text(stringResource(R.string.archive_search_prefix_hint), style = MaterialTheme.typography.bodySmall)
-    }
-    PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
-        { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
-        if(!busy)onInput(input.copy(speaker=it))
-    }
-    PrivateChoice(stringResource(R.string.archive_search_source), input.source, TranscriptSource.entries,
-        { transcriptSourceLabel(it) }) { if (!busy) onInput(input.copy(source = it)) }
-    if (input.source == TranscriptSource.UNLINKED) {
-        Text(stringResource(R.string.archive_search_source_unlinked_hint), style = MaterialTheme.typography.bodySmall)
-    }
-    PrivateChoice(stringResource(R.string.archive_search_sort), input.sort, TranscriptSort.entries,
-        { transcriptSortLabel(it) }) { if (!busy) onInput(input.copy(sort = it)) }
-    TranscriptDateFilter(input.dateRange, !busy) { onInput(input.copy(dateRange = it)) }
+    val count = listOf(fileQuery.isNotBlank(), phraseOnly, input.includeLabels, input.wordPrefixes,
+        input.fuzzyEdits > 0, speakerFilter != 0, input.dateRange.active, input.sort != TranscriptSort.RELEVANCE,
+        input.source != TranscriptSource.ALL).count { it }
     val showDate = input.dateRange.active || input.sort != TranscriptSort.RELEVANCE
-    if (showDate) {
-        Text(stringResource(R.string.archive_search_date_hint), style = MaterialTheme.typography.bodySmall)
+    val filters = stringResource(R.string.ui_filters)
+    Disclosure(if (count > 0) "$filters · $count" else filters, filtersExpanded, onFilters)
+    if (filtersExpanded) {
+        OutlinedTextField(fileQuery,{ onInput(input.copy(fileQuery=it.take(256))) },Modifier.fillMaxWidth(),
+            singleLine = true, enabled = !busy, label = {
+                Text(stringResource(if (input.includeLabels) R.string.archive_search_metadata_filter
+                    else R.string.archive_search_filename))
+            })
+        ActionFlow {
+            FilterChip(selected = input.includeLabels, enabled = !busy,
+                onClick = { onInput(input.copy(includeLabels = !input.includeLabels)) },
+                label = { Text(stringResource(R.string.archive_search_include_labels)) })
+            FilterChip(selected = phraseOnly,enabled = !busy,onClick = { onInput(input.copy(phraseOnly=!phraseOnly, wordPrefixes=false, fuzzyEdits=0)) },
+                label = { Text(stringResource(R.string.archive_search_exact_phrase)) })
+            FilterChip(selected = input.wordPrefixes, enabled = !busy,
+                onClick = { onInput(input.copy(wordPrefixes = !input.wordPrefixes, phraseOnly = false, fuzzyEdits = 0)) },
+                label = { Text(stringResource(R.string.archive_search_prefix)) })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (edits in 1..2) {
+                val selected = input.fuzzyEdits == edits
+                FilterChip(selected = selected, enabled = !busy, modifier = Modifier.weight(1f),
+                    onClick = { onInput(input.copy(phraseOnly = false, wordPrefixes = false,
+                        fuzzyEdits = if (selected) 0 else edits)) },
+                    label = { Text(stringResource(if (edits == 1) R.string.archive_search_one_edit
+                        else R.string.archive_search_two_edits)) })
+            }
+        }
+        if (input.fuzzyEdits > 0) {
+            Text(stringResource(R.string.archive_search_fuzzy_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        if (input.wordPrefixes) {
+            Text(stringResource(R.string.archive_search_prefix_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        PrivateChoice(stringResource(R.string.archive_speaker_filter),speakerFilter,(-1..SpeakerLabels.MAX_SPEAKERS).toList(),
+            { if(it==0) stringResource(R.string.archive_speaker_all) else if(it<0) stringResource(R.string.archive_speaker_unknown) else stringResource(R.string.archive_speaker_number,it) }) {
+            if(!busy)onInput(input.copy(speaker=it))
+        }
+        PrivateChoice(stringResource(R.string.archive_search_source), input.source, TranscriptSource.entries,
+            { transcriptSourceLabel(it) }) { if (!busy) onInput(input.copy(source = it)) }
+        if (input.source == TranscriptSource.UNLINKED) {
+            Text(stringResource(R.string.archive_search_source_unlinked_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        PrivateChoice(stringResource(R.string.archive_search_sort), input.sort, TranscriptSort.entries,
+            { transcriptSortLabel(it) }) { if (!busy) onInput(input.copy(sort = it)) }
+        TranscriptDateFilter(input.dateRange, !busy) { onInput(input.copy(dateRange = it)) }
+        if (showDate) {
+            Text(stringResource(R.string.archive_search_date_hint), style = MaterialTheme.typography.bodySmall)
+        }
     }
     Button(onClick = { onSearch(input) },enabled = !busy && textQuery.isNotBlank()) {
         Text(stringResource(R.string.archive_find))

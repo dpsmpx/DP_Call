@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -23,7 +24,8 @@ internal fun ArchiveComparisonDialog(comparison: ArchiveSoundComparison, onClose
     val session = comparison.session
     var level by remember(comparison) { mutableStateOf(false) }
     val idle = session.active == null
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = onClose,
         title = {
             Text(stringResource(if (comparison.wordPreview) R.string.archive_word_listen else R.string.archive_compare_sound))

@@ -1,6 +1,6 @@
 # История M17–M20
 
-[К оглавлению: SIM_TELEPHONY.md](SIM_TELEPHONY.md)
+[К оглавлению](SIM_TELEPHONY.md) · [Подключение роли](PRIMARY_DIALER.md) · [Звук SIM](SIM_AUDIO.md)
 
 ## M17 — permission lint repair and scoped account retry
 M16 CI 48865754555 FAILED: Android Lint MissingPermission on TelecomManager.placeCall (ExperimentalDialer.kt:56). Restore explicit runtime CALL_PHONE check and SecurityException handler, retain other runtime failure handling; no suppression. Scope account retry to consumed UUID; cancel pending callbacks on offer change, phase exit, binding removal/clear and immediate failure. Re-read actual Telecom phase/offer at timeout, never automatically resubmit. Handle rejected handler scheduling without dispatch, prevent stale self-managed snapshot actions, reset USSD consent when role changes, clear obsolete account command feedback. Three additional regression tests. No production role activation or release; M13–M17 remain in PR #13 until green. Device QA pending.

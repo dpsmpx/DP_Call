@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +43,8 @@ internal fun ArchiveAsrDiagnosticDialog(
     onDismiss: () -> Unit, onRequestQuarantine: () -> Unit,
     onFullDiagnostic: () -> Unit, onCancel: () -> Unit
 ) {
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},
         title={Text(stringResource(R.string.archive_asr_diagnostic))},
         text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
             if(busy)LinearProgressIndicator(progress={diagnosticProgress/100f},modifier=Modifier.fillMaxWidth())
@@ -68,7 +71,7 @@ internal fun ArchiveAsrDiagnosticDialog(
 
 @Composable
 internal fun ArchiveAsrQuarantineDialog(busy: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest={onDismiss()},
+    DpDialog(onDismissRequest={onDismiss()},
         title={Text(stringResource(R.string.archive_asr_quarantine))},
         text={Text(stringResource(R.string.archive_asr_quarantine_consent))},
         confirmButton={TextButton(enabled=!busy,onClick={onConfirm()}){Text(stringResource(R.string.archive_asr_quarantine))}},
@@ -82,7 +85,8 @@ internal fun ArchiveAutoAsrSettingsDialog(
     onCharging: (Boolean) -> Unit, onReminder: (Boolean) -> Unit,
     onBattery: (Int) -> Unit, onDismiss: () -> Unit, onClose: () -> Unit
 ) {
-    AlertDialog(onDismissRequest={onDismiss()},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={onDismiss()},
         title={Text(stringResource(R.string.archive_auto_asr_settings))},
         text={Column(Modifier.verticalScroll(rememberScrollState())){
             Text(stringResource(R.string.archive_auto_asr_notice))
@@ -111,7 +115,7 @@ internal fun ArchiveAutoAsrSettingsDialog(
                 Text(stringResource(R.string.archive_asr_schedule_reminder_note),style=MaterialTheme.typography.bodySmall)
             }
             Text(stringResource(R.string.archive_auto_asr_min_battery))
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            ActionFlow {
                 for(value in AutoAsrPolicy.BATTERY_OPTIONS)FilterChip(
                     selected=autoAsr.minimumBattery==value,enabled=!busy,
                     onClick={onBattery(value)},
@@ -132,10 +136,11 @@ internal fun ArchiveAsrQueuePanel(
         q.currentId?.let{id->
         val queueNames=remember(rows){rows.associateBy{it.id}}
             Text(stringResource(R.string.archive_queue_current,queueNames[id]?.displayName
-                ?:stringResource(R.string.archive_queue_missing)),maxLines=1)
+                ?:stringResource(R.string.archive_queue_missing)), maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         LinearProgressIndicator(progress = { q.completed.toFloat()/q.ids.size }, modifier = Modifier.fillMaxWidth())
-        if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!busy) ActionFlow {
             TextButton(onClick = { onResume() }) { Text(stringResource(R.string.archive_queue_resume)) }
             TextButton(enabled=q.remaining>0,onClick = { onSkip(q) }) { Text(stringResource(R.string.archive_queue_skip)) }
             TextButton(onClick = { onClear() }) { Text(stringResource(R.string.archive_queue_clear)) }

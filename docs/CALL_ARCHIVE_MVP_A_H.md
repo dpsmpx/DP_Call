@@ -1,6 +1,6 @@
 # История A–H
 
-[К оглавлению: CALL_ARCHIVE_MVP.md](CALL_ARCHIVE_MVP.md)
+[К оглавлению](CALL_ARCHIVE_MVP.md) · [Текущая работа с архивом](USER_GUIDE_ARCHIVE.md) · [Хронология](ROADMAP.md)
 
 ## Пакет A — начало реализации
 - [x] Согласованное ТЗ v0.4.

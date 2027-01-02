@@ -1,6 +1,6 @@
 # Ранжирование и приёмка M77–M80
 
-[К оглавлению: LOCAL_LLM_REFERENCE.md](LOCAL_LLM_REFERENCE.md)
+[К оглавлению](LOCAL_LLM_REFERENCE.md) · [Модели в приложении](USER_GUIDE_ARCHIVE.md#какую-модель-выбрать) · [Приёмка на ARM64](LLM_DEVICE_ACCEPTANCE.md)
 
 ## M77 — experimental candidate ranking before prompt construction
 

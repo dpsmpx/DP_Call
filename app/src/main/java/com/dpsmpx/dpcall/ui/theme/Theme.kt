@@ -3,6 +3,9 @@ package com.dpsmpx.dpcall.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -20,7 +23,7 @@ private val DarkColorScheme = darkColorScheme(
     surface = Color(0xFF10181E), onSurface = Color(0xFFE7EFF3),
     surfaceContainerLowest = Color(0xFF0B1217), surfaceContainerLow = Color(0xFF172127),
     surfaceContainer = Color(0xFF1C2830), surfaceContainerHigh = Color(0xFF23333D),
-    surfaceContainerHighest = Color(0xFF30424B), surfaceVariant = Color(0xFF2C3B43),
+    surfaceContainerHighest = Color(0xFF293942), surfaceVariant = Color(0xFF2C3B43),
     onSurfaceVariant = Color(0xFFB2C4CD), outlineVariant = Color(0xFF3B4D55),
     outline = Color(0xFF879CA5), surfaceTint = Color(0xFF8DE1D1)
 )
@@ -33,8 +36,8 @@ private val LightColorScheme = lightColorScheme(
     background = Color(0xFFF5F8F9), onBackground = Color(0xFF14232D),
     surface = Color(0xFFF5F8F9), onSurface = Color(0xFF14232D),
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainer = Color(0xFFECF2F4), surfaceContainerHigh = Color(0xFFE6EEF0),
-    surfaceContainerHighest = Color(0xFFDDE7E9), surfaceVariant = Color(0xFFE3EBEE),
+    surfaceContainer = Color(0xFFECF2F4), surfaceContainerHigh = Color(0xFFF0F5F6),
+    surfaceContainerHighest = Color(0xFFE6EFF1), surfaceVariant = Color(0xFFE3EBEE),
     onSurfaceVariant = Color(0xFF4A6069), outline = Color(0xFF687E86),
     outlineVariant = Color(0xFFC7D4D9), surfaceTint = Color(0xFF00685F)
 )
@@ -57,6 +60,11 @@ fun DPCallTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
+            medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp),
+            extraLarge = RoundedCornerShape(24.dp)
+        ),
         content = content
     )
 }

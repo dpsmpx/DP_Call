@@ -1,5 +1,7 @@
 # Optional service carrier and Tor native module
 
+The adapter and Tor bridges are packaged in the [single product APK](../docs/RELEASING.md). See [room behavior](../docs/ROOM_CALLS.md) and [network privacy](../docs/PRIVACY.md) for user-visible routing and disclosure.
+
 The adapter in `mobile.go` uses the Telemost/VK guest clients and VP8 frame transport
 from [kulikov0/whitelist-bypass](https://github.com/kulikov0/whitelist-bypass), MIT,
 pinned to `a26b5555728e5b3e990b8204f7663cc742c9de3b` (v0.5.1).

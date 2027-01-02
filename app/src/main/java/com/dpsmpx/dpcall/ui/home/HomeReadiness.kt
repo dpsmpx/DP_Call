@@ -1,5 +1,7 @@
 package com.dpsmpx.dpcall.ui.home
 
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -130,7 +132,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
-internal val OnlineGreen = Color(0xFF2E9E5B)
+internal val OnlineGreen: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF8DE1D1) else Color(0xFF00685F)
 
 /** Насколько приложение готово принять звонок. Порядок — от самого серьёзного препятствия. */
 internal enum class Readiness { OFFLINE, NO_PATH, NO_NOTIFICATIONS, BACKGROUND_OFF, BATTERY_RESTRICTED, VENDOR_SETUP, READY }
@@ -163,6 +166,8 @@ internal fun ReadinessBanner(
     path: PathCheck?,
     tor: TorState?,
     restriction: Restriction,
+    roomsOpen: Boolean = false,
+    toggleRooms: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val warning = if (isSystemInDarkTheme()) Color(0xFFFFC04D) else Color(0xFF8A5A00)
@@ -187,25 +192,31 @@ internal fun ReadinessBanner(
         Readiness.BATTERY_RESTRICTED -> stringResource(R.string.ready_battery_restricted)
         Readiness.VENDOR_SETUP -> stringResource(R.string.ready_vendor_setup, Vendor.current()?.title.orEmpty())
     }
-    Surface(onClick = onClick, shape = RoundedCornerShape(22.dp), color = color.copy(alpha = 0.12f)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(color, CircleShape))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(text, style = MaterialTheme.typography.labelLarge, color = color)
-                // Готов, но без TURN: в сетях, где прямой путь закрыт, звонок может не соединиться.
-                if (readiness == Readiness.READY && path != null && !path.turn) {
-                    Text(
-                        stringResource(R.string.ready_no_turn),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Surface(onClick = onClick, shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f),
+            color = color.copy(alpha = 0.10f)) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(color, CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+                    // Готов, но без TURN: в сетях, где прямой путь закрыт, звонок может не соединиться.
+                    if (readiness == Readiness.READY && path != null && !path.turn) {
+                        Text(
+                            stringResource(R.string.ready_no_turn),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (readiness != Readiness.READY && readiness != Readiness.OFFLINE) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.fix), Modifier.size(18.dp), tint = color)
                 }
             }
-            if (readiness != Readiness.READY && readiness != Readiness.OFFLINE) {
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.fix), Modifier.size(18.dp), tint = color)
-            }
+        }
+        if (toggleRooms != null) IconToggleButton(checked = roomsOpen, onCheckedChange = { toggleRooms() }) {
+            Icon(Icons.Default.Groups, stringResource(R.string.carrier_title))
         }
     }
 }

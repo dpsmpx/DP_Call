@@ -1,5 +1,7 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -84,12 +85,12 @@ fun BackupSection() {
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { askExportPassword = true }, modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.backup_save), maxLines = 1)
+    ActionFlow {
+        FilledTonalButton(onClick = { askExportPassword = true }) {
+            Text(stringResource(R.string.backup_save))
         }
-        TextButton(onClick = { openFile.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.backup_restore), maxLines = 1)
+        TextButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
+            Text(stringResource(R.string.backup_restore))
         }
     }
 
@@ -128,7 +129,7 @@ private fun ExportPasswordDialog(onConfirm: (String) -> Unit, onDismiss: () -> U
     var repeat by remember { mutableStateOf("") }
     val tooShort = password.isNotEmpty() && password.length < BackupCodec.MIN_PASSWORD_LENGTH
     val mismatch = repeat.isNotEmpty() && repeat != password
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.backup_save_title)) },
         text = {
@@ -172,7 +173,7 @@ private fun RestoreDialog(file: ByteArray, onDone: () -> Unit) {
     val restoreFailed = stringResource(R.string.backup_restore_failed)
     val restored = stringResource(R.string.backup_restored)
 
-    AlertDialog(
+    DpDialog(
         // Пока идёт расшифровка и замена ключа, диалог не закрывается.
         onDismissRequest = { if (!working) onDone() },
         title = { Text(stringResource(R.string.backup_restore_title)) },

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.PageTitle
+import com.dpsmpx.dpcall.ui.components.Disclosure
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -108,12 +112,11 @@ class LocalLlmModelsActivity:ComponentActivity(){
     }
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Content(){
-        Scaffold(topBar={TopAppBar(title={Text(stringResource(R.string.archive_llm_models))},
-            navigationIcon={TextButton(onClick={finish()}){Text(stringResource(R.string.close))}})}){pad->
+        Scaffold(topBar = { PageTitle(stringResource(R.string.ui_summary)) { finish() } }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement=Arrangement.spacedBy(12.dp)){
+                verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(stringResource(if (LocalInference.supported()) R.string.archive_llm_notice
-                    else R.string.llm_unsupported))
+                    else R.string.llm_unsupported), style = MaterialTheme.typography.bodySmall)
                 if(com.dpsmpx.dpcall.BuildConfig.EXPERIMENTAL_LLM &&
                     android.os.Build.VERSION.SDK_INT>=30 && android.os.Process.is64Bit() &&
                     android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")){
@@ -140,7 +143,8 @@ class LocalLlmModelsActivity:ComponentActivity(){
                 for(model in LocalLanguageModel.entries){
                     HorizontalDivider()
                     Text(model.title,style=MaterialTheme.typography.titleMedium)
-                    Text(Formatter.formatShortFileSize(this@LocalLlmModelsActivity,model.bytes)+" · "+model.license)
+                    Text(Formatter.formatShortFileSize(this@LocalLlmModelsActivity,model.bytes)+" · "+model.license,
+                        style = MaterialTheme.typography.bodySmall)
                     val state=states[model]?.state
                     Text(stringResource(when(state){
                         ModelFileState.MISSING->R.string.archive_llm_missing
@@ -149,29 +153,33 @@ class LocalLlmModelsActivity:ComponentActivity(){
                         ModelFileState.DAMAGED->R.string.archive_llm_damaged
                         null->R.string.archive_llm_unavailable
                     }))
-                    OutlinedButton(enabled=!busy&&!picking,onClick={
-                        try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=getString(R.string.archive_llm_error)}
-                    }){Text(stringResource(R.string.archive_llm_source))}
                     val pending = partial[model] ?: 0L
                     if (pending > 0) Text(stringResource(R.string.archive_model_partial,
                         Formatter.formatShortFileSize(this@LocalLlmModelsActivity, pending)))
                     if (LocalInference.supported() && state == ModelFileState.MISSING) {
-                        Button(enabled = !busy && !picking, onClick = { downloadChoice = model }) {
+                        Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && !picking, onClick = { downloadChoice = model }) {
                             Text(stringResource(if (pending > 0) R.string.llm_resume else R.string.llm_download))
                         }
                     }
-                    OutlinedButton(enabled=!busy&&!picking&&state==ModelFileState.MISSING,onClick={pick(model)}){
-                        Text(stringResource(R.string.archive_llm_import))
-                    }
-                    TextButton(enabled=!busy&&!picking&&state!=null&&state!=ModelFileState.MISSING,onClick={verify(model)}){
-                        Text(stringResource(R.string.archive_model_verify))
-                    }
-                    TextButton(enabled=!busy&&!picking&&state!=null&&(state!=ModelFileState.MISSING||pending>0),onClick={confirm=model}){
-                        Text(stringResource(R.string.archive_model_remove))
+                    var expanded by remember(model) { mutableStateOf(false) }
+                    Disclosure(stringResource(R.string.ui_management), expanded) { expanded = it }
+                    if (expanded) ActionFlow {
+                        if (state == ModelFileState.MISSING) OutlinedButton(enabled=!busy&&!picking,onClick={pick(model)}){
+                            Text(stringResource(R.string.archive_llm_import))
+                        }
+                        if (state != null && state != ModelFileState.MISSING) TextButton(enabled=!busy&&!picking,onClick={verify(model)}){
+                            Text(stringResource(R.string.archive_model_verify))
+                        }
+                        if (state != null && (state != ModelFileState.MISSING || pending > 0)) TextButton(enabled=!busy&&!picking,onClick={confirm=model}){
+                            Text(stringResource(R.string.archive_model_remove))
+                        }
+                        OutlinedButton(enabled=!busy&&!picking,onClick={
+                            try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.source)))}catch(_:Exception){failure=getString(R.string.archive_llm_error)}
+                        }){Text(stringResource(R.string.archive_llm_source))}
                     }
                 }
                 downloadChoice?.let { model ->
-                    AlertDialog(onDismissRequest = { downloadChoice = null }, title = { Text(model.title) },
+                    DpDialog(onDismissRequest = { downloadChoice = null }, title = { Text(model.title) },
                         text = { Text(stringResource(R.string.llm_confirm_download,
                             Formatter.formatShortFileSize(this@LocalLlmModelsActivity, model.bytes))) },
                         confirmButton = { TextButton(onClick = { downloadChoice = null; install(model, null) }) {
@@ -181,7 +189,7 @@ class LocalLlmModelsActivity:ComponentActivity(){
                             Text(stringResource(R.string.archive_cancel))
                         } })
                 }
-                confirm?.let{model->AlertDialog(onDismissRequest={confirm=null},title={Text(model.title)},
+                confirm?.let{model->DpDialog(onDismissRequest={confirm=null},title={Text(model.title)},
                     text={Text(stringResource(R.string.archive_model_remove_confirm))},
                     confirmButton={TextButton(onClick={confirm=null;remove(model)}){Text(stringResource(R.string.archive_model_remove))}},
                     dismissButton={TextButton(onClick={confirm=null}){Text(stringResource(R.string.close))}})}

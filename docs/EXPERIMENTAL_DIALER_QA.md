@@ -1,6 +1,8 @@
-# Experimental dialer device acceptance (M4)
+# Dialer device acceptance
 
-Status: not performed. No production role activation. Build locally on the existing SDK:
+The [main application](PRIMARY_DIALER.md) includes the phone role since M144. Physical acceptance must be recorded for the precise build under test. The M4–M72 notes below preserve earlier test scenarios and results. The historical role and packaging restrictions applied to those builds.
+
+Use the [native prerequisites](../README.md#сборка) before running the debug check.
 ```sh
 ./gradlew :app:assembleDebug
 ```

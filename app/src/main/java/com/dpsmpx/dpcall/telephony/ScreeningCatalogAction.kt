@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,7 +26,7 @@ internal fun ScreeningCatalogAction(enabled: Boolean, onDownload: (ScreeningData
         }
     }
     pending?.let { entry ->
-        AlertDialog(onDismissRequest={pending=null},
+        DpDialog(onDismissRequest={pending=null},
             title={Text(stringResource(R.string.dataset_catalog_title))},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(stringResource(R.string.dataset_catalog_confirm,entry.bytes))

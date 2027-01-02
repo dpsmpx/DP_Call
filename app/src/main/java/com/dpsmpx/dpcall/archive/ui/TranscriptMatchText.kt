@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +67,8 @@ internal fun TranscriptResultText(hit: TranscriptHit, highlights: TranscriptHigh
     StyledMatchText(ready.snippet.text, ready.snippet.spans)
     TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.archive_search_show_full)) }
     if (expanded) {
-        AlertDialog(
+        DpDialog(
+            bodyScrolls = true,
             onDismissRequest = { expanded = false },
             title = { Text(stringResource(R.string.archive_search_full_segment)) },
             text = {

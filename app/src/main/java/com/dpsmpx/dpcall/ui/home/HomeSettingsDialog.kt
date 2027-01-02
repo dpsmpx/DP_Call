@@ -1,5 +1,14 @@
 package com.dpsmpx.dpcall.ui.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import com.dpsmpx.dpcall.ui.components.SectionLink
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -58,7 +67,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -132,14 +140,32 @@ import kotlinx.coroutines.launch
 
 @Composable
 private fun SettingRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)
+        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+internal enum class SettingsPage(val title: Int) {
+    MENU(R.string.settings), LISTEN(R.string.ui_notifications), LAYOUT(R.string.ui_layout),
+    ROUTING(R.string.ui_routing), MODELS(R.string.ui_models), NETWORK(R.string.ui_network),
+    ABOUT(R.string.ui_about)
+}
+
+@Composable
+internal fun SettingsMenu(open: (SettingsPage) -> Unit, sound: () -> Unit) {
+    SectionLink(stringResource(R.string.ui_notifications), Icons.Default.Notifications) { open(SettingsPage.LISTEN) }
+    SectionLink(stringResource(R.string.sound_title), Icons.Default.GraphicEq, sound)
+    SectionLink(stringResource(R.string.ui_routing), Icons.Default.Phone) { open(SettingsPage.ROUTING) }
+    SectionLink(stringResource(R.string.ui_models), Icons.Default.Memory) { open(SettingsPage.MODELS) }
+    SectionLink(stringResource(R.string.ui_layout), Icons.Default.Dashboard) { open(SettingsPage.LAYOUT) }
+    SectionLink(stringResource(R.string.ui_network), Icons.Default.CloudQueue) { open(SettingsPage.NETWORK) }
+    SectionLink(stringResource(R.string.ui_about), Icons.Default.Info) { open(SettingsPage.ABOUT) }
 }
 
 @Composable
@@ -165,127 +191,158 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
     val upToDate = stringResource(R.string.update_none)
     val checkFailed = stringResource(R.string.update_check_failed)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings)) },
+    var page by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
+    val back: () -> Unit = {
+        if (page == SettingsPage.MENU) onDismiss() else page = SettingsPage.MENU
+    }
+    DpDialog(
+        bodyScrolls = true,
+        onDismissRequest = back,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (page != SettingsPage.MENU) IconButton(onClick = back) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_back))
+                }
+                Text(stringResource(page.title))
+            }
+        },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    if (roomActive) stringResource(R.string.carrier_title)
-                    else if (relayStatus.online) stringResource(R.string.relays_connected, relayStatus.connected, relayStatus.total)
-                    else stringResource(R.string.relays_offline),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (relayStatus.online) OnlineGreen else MaterialTheme.colorScheme.error
-                )
-                IncomingSettings()
-                Spacer(Modifier.height(8.dp))
-                SettingRow(
-                    title = stringResource(R.string.setting_background),
-                    description = stringResource(R.string.setting_background_desc),
-                    checked = background,
-                    onChange = {
-                        settings.setBackgroundListening(it)
-                        ListenService.sync(context)
-                    }
-                )
-                if (background && !unrestricted) {
-                    Text(
-                        stringResource(R.string.battery_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(onClick = { requestBatteryExemption(context) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.battery_button))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (background && vendor != null) {
-                    FilledTonalButton(onClick = { showVendorSetup = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.vendor_button, vendor.title))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (background) {
-                    SettingRow(
-                        title = stringResource(R.string.setting_hard_background),
-                        description = stringResource(R.string.setting_hard_background_desc),
-                        checked = hardBackground,
-                        onChange = { enable ->
-                            if (enable) {
-                                confirmHard = true
-                            } else {
-                                settings.setHardBackground(false)
-                                ListenService.sync(context)
-                                RelaySignaling.restart(context)
-                            }
+            key(page) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    when (page) {
+                        SettingsPage.MENU -> {
+                            Text(
+                                if (roomActive) stringResource(R.string.carrier_title)
+                                else if (relayStatus.online) stringResource(R.string.relays_connected, relayStatus.connected, relayStatus.total)
+                                else stringResource(R.string.relays_offline),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (relayStatus.online) OnlineGreen else MaterialTheme.colorScheme.error
+                            )
+                            SettingsMenu({ page = it }, { soundGeneration = CallManager.generation })
                         }
-                    )
-                }
-                SettingRow(
-                    title = stringResource(R.string.setting_contacts_only),
-                    description = stringResource(R.string.setting_contacts_only_desc),
-                    checked = contactsOnly,
-                    onChange = { settings.setContactsOnly(it) }
-                )
-                if (!roomActive) {
-                    SettingRow(
-                        title = stringResource(R.string.setting_missed_notices),
-                        description = stringResource(R.string.setting_missed_notices_desc),
-                        checked = missedNotices,
-                        onChange = {
-                            settings.setMissedNotices(it)
-                            // Подписка на отметки задаётся при подключении к релеям.
-                            RelaySignaling.restart(context)
-                        }
-                    )
-                    SettingRow(
-                        title = stringResource(R.string.setting_update_check),
-                        description = stringResource(
-                            R.string.setting_update_check_desc, UpdateChecker.installedVersion(context)
-                        ),
-                        checked = updateCheck,
-                        onChange = { settings.setUpdateCheck(it) }
-                    )
-                    TextButton(
-                        enabled = !checking,
-                        onClick = {
-                            checking = true
-                            scope.launch {
-                                val result = UpdateChecker.check(context)
-                                checking = false
-                                when (result) {
-                                    // О найденной версии скажет плашка на главном экране.
-                                    UpdateChecker.Result.UPDATE_AVAILABLE -> onDismiss()
-                                    UpdateChecker.Result.UP_TO_DATE -> Toast.makeText(context, upToDate, Toast.LENGTH_SHORT).show()
-                                    UpdateChecker.Result.FAILED -> Toast.makeText(context, checkFailed, Toast.LENGTH_SHORT).show()
+                        SettingsPage.LISTEN -> {
+                            IncomingSettings()
+                            Spacer(Modifier.height(8.dp))
+                            SettingRow(
+                                title = stringResource(R.string.setting_background),
+                                description = stringResource(R.string.setting_background_desc),
+                                checked = background,
+                                onChange = {
+                                    settings.setBackgroundListening(it)
+                                    ListenService.sync(context)
                                 }
+                            )
+                            if (background && !unrestricted) {
+                                Text(
+                                    stringResource(R.string.battery_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                FilledTonalButton(onClick = { requestBatteryExemption(context) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.battery_button))
+                                }
+                                Spacer(Modifier.height(8.dp))
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
+                            if (background && vendor != null) {
+                                FilledTonalButton(onClick = { showVendorSetup = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.vendor_button, vendor.title))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (background) {
+                                SettingRow(
+                                    title = stringResource(R.string.setting_hard_background),
+                                    description = stringResource(R.string.setting_hard_background_desc),
+                                    checked = hardBackground,
+                                    onChange = { enable ->
+                                        if (enable) {
+                                            confirmHard = true
+                                        } else {
+                                            settings.setHardBackground(false)
+                                            ListenService.sync(context)
+                                            RelaySignaling.restart(context)
+                                        }
+                                    }
+                                )
+                            }
+                            if (!roomActive) {
+                                SettingRow(
+                                    title = stringResource(R.string.setting_missed_notices),
+                                    description = stringResource(R.string.setting_missed_notices_desc),
+                                    checked = missedNotices,
+                                    onChange = {
+                                        settings.setMissedNotices(it)
+                                        // Подписка на отметки задаётся при подключении к релеям.
+                                        RelaySignaling.restart(context)
+                                    }
+                                )
+                            }
+                        }
+                        SettingsPage.ROUTING -> {
+                            SettingRow(
+                                title = stringResource(R.string.setting_contacts_only),
+                                description = stringResource(R.string.setting_contacts_only_desc),
+                                checked = contactsOnly,
+                                onChange = { settings.setContactsOnly(it) }
+                            )
+                            ContactRouteGlobalSettings()
+                            PeerBlockSettings()
+                            if (com.dpsmpx.dpcall.BuildConfig.SYSTEM_DIALER && android.os.Build.VERSION.SDK_INT >= 29) {
+                                OutlinedButton(onClick = {
+                                    context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.LocalScreeningActivity::class.java))
+                                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.screening_title)) }
+                            }
+                        }
+                        SettingsPage.MODELS -> {
+                            SectionLink(stringResource(R.string.ui_speech), Icons.Default.Mic) {
+                                context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.AsrModelsActivity::class.java))
+                            }
+                            SectionLink(stringResource(R.string.ui_denoise), Icons.Default.GraphicEq) {
+                                soundGeneration = CallManager.generation
+                            }
+                            SectionLink(stringResource(R.string.ui_summary), Icons.AutoMirrored.Filled.Article) {
+                                context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.LocalLlmModelsActivity::class.java))
+                            }
+                        }
+                        SettingsPage.LAYOUT -> HomeLayoutSettings(settings)
+                        SettingsPage.NETWORK -> AdvancedSettings(onManualInvite = onManualInvite)
+                        SettingsPage.ABOUT -> {
+                            SectionLink(stringResource(R.string.about_title), Icons.Default.Info) { showAbout = true }
+                            if (!roomActive) {
+                                SettingRow(
+                                    title = stringResource(R.string.setting_update_check),
+                                    description = stringResource(
+                                        R.string.setting_update_check_desc, UpdateChecker.installedVersion(context)
+                                    ),
+                                    checked = updateCheck,
+                                    onChange = { settings.setUpdateCheck(it) }
+                                )
+                                TextButton(
+                                    enabled = !checking,
+                                    onClick = {
+                                        checking = true
+                                        scope.launch {
+                                            val result = UpdateChecker.check(context)
+                                            checking = false
+                                            when (result) {
+                                                // О найденной версии скажет плашка на главном экране.
+                                                UpdateChecker.Result.UPDATE_AVAILABLE -> onDismiss()
+                                                UpdateChecker.Result.UP_TO_DATE -> Toast.makeText(context, upToDate, Toast.LENGTH_SHORT).show()
+                                                UpdateChecker.Result.FAILED -> Toast.makeText(context, checkFailed, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now)) }
+                            }
+                        }
+                    }
                 }
-                OutlinedButton(onClick={showAbout=true},modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(R.string.about_title))
-                }
-                OutlinedButton(onClick = {
-                    context.startActivity(Intent(context, com.dpsmpx.dpcall.archive.ui.LocalLlmModelsActivity::class.java))
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.archive_llm_models)) }
-                OutlinedButton(onClick = { soundGeneration = CallManager.generation },
-                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sound_title)) }
-                HomeLayoutSettings(settings)
-                ContactRouteGlobalSettings()
-                PeerBlockSettings()
-                if (com.dpsmpx.dpcall.BuildConfig.SYSTEM_DIALER && android.os.Build.VERSION.SDK_INT >= 29) {
-                    OutlinedButton(onClick = {
-                        context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.LocalScreeningActivity::class.java))
-                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.screening_title)) }
-                }
-                AdvancedSettings(onManualInvite = onManualInvite)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
-        dismissButton = { TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_use)) } }
+        dismissButton = { if (page == SettingsPage.MENU) TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_use)) } }
     )
 
     soundGeneration?.let { generation ->
@@ -298,7 +355,7 @@ internal fun SettingsDialog(relayStatus: RelayStatus, onManualInvite: () -> Unit
     if(showAbout)AboutDialog(onDismiss={showAbout=false})
 
     if (confirmHard) {
-        AlertDialog(
+        DpDialog(
             onDismissRequest = { confirmHard = false },
             title = { Text(stringResource(R.string.setting_hard_background)) },
             text = { Text(stringResource(R.string.hard_background_warning)) },

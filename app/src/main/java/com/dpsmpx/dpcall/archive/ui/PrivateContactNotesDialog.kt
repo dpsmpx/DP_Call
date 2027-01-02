@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +26,8 @@ internal fun PrivateContactNotesDialog(scope:HistoryContactScope,rows:List<Priva
     val dirty=selected!=null&&draft!=saved?.text.orEmpty()
     val key=selected
     fun back(){if(dirty)discard=true else if(key!=null)selected=null else onDismiss()}
-    AlertDialog(onDismissRequest={if(!busy)back()},title={Text(stringResource(R.string.home_private_notes_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)back()},title={Text(stringResource(R.string.home_private_notes_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_private_notes_hint),style=MaterialTheme.typography.bodySmall)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -65,12 +67,12 @@ internal fun PrivateContactNotesDialog(scope:HistoryContactScope,rows:List<Priva
         dismissButton={TextButton(onClick={if(busy)onCancel()else back()}){
             Text(stringResource(R.string.archive_cancel))
         }})
-    if(remove&&key!=null&&saved!=null&&!busy)AlertDialog(onDismissRequest={remove=false},
+    if(remove&&key!=null&&saved!=null&&!busy)DpDialog(onDismissRequest={remove=false},
         text={Text(stringResource(R.string.home_private_notes_confirm_remove))},
         confirmButton={TextButton(onClick={remove=false;onSave(key,saved,null)}){
             Text(stringResource(R.string.home_private_notes_remove))}},
         dismissButton={TextButton(onClick={remove=false}){Text(stringResource(R.string.archive_cancel))}})
-    if(discard&&!busy)AlertDialog(onDismissRequest={discard=false},
+    if(discard&&!busy)DpDialog(onDismissRequest={discard=false},
         text={Text(stringResource(R.string.home_private_notes_discard))},
         confirmButton={TextButton(onClick={discard=false;selected=null}){Text(stringResource(R.string.archive_cancel))}},
         dismissButton={TextButton(onClick={discard=false}){Text(stringResource(R.string.close))}})

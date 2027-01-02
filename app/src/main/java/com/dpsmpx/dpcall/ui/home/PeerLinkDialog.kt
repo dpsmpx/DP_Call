@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +27,8 @@ internal fun PeerLinkDialog(row:PhoneContactCandidate,peers:List<Contact>,busy:B
     val matches=remember(available,query){available.filter{ContactDirectorySearch.matchesPeer(it.name,it.code,query)}}
     val selectedPeer=available.singleOrNull{PhonePeerLink(it.code,it.createdAt)==selected}
     val existing=row.peerLink
-    AlertDialog(onDismissRequest=onDismiss,
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,
         title={Text(stringResource(if(existing==null)R.string.directory_link else R.string.directory_unlink))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)){

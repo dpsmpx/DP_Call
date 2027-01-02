@@ -1,9 +1,10 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +28,7 @@ import com.dpsmpx.dpcall.util.VendorSettings
 fun VendorSetupDialog(vendor: Vendor, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { AppSettings.get(context) }
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.vendor_title, vendor.title)) },
         text = {
@@ -50,6 +51,6 @@ fun VendorSetupDialog(vendor: Vendor, onDismiss: () -> Unit) {
                 onDismiss()
             }) { Text(stringResource(R.string.vendor_done)) }
         },
-        dismissButton = { Row { TextButton(onClick = onDismiss) { Text(stringResource(R.string.vendor_later)) } } }
+        dismissButton = { ActionFlow { TextButton(onClick = onDismiss) { Text(stringResource(R.string.vendor_later)) } } }
     )
 }

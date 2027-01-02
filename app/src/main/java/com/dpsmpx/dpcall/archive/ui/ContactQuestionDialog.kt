@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,7 +20,8 @@ internal fun ContactQuestionDialog(report:ContactQuestionReport?,failed:Boolean,
     // No rememberSaveable: query and excerpts belong to the authenticated foreground session.
     var query by remember{mutableStateOf("")}
     var fileQuery by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.home_contact_question_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.home_contact_question_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_contact_question_notice),style=MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.archive_question_scope_limit,ArchiveQuestionSearch.MAX_RECORDS),style=MaterialTheme.typography.bodySmall)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +38,8 @@ internal fun CommunicationTopicsDialog(
     }
 
     val running = report == null && !failed
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.archive_topics_title)) },
         text = {

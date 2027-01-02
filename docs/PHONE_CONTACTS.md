@@ -1,4 +1,10 @@
-# Phonebook import L1
+# Телефонная книга
+
+В M170 откройте **Тел. книга** на главном экране. Если инструмент скрыт, включите инструменты телефонии в «Настройки → Главный экран». В **Импорт и экспорт** находятся чтение контактов Android, выбор vCard, обновление локальных данных и экспорт. Отфильтруйте список, проверьте отмеченные номера и подтвердите импорт. Обычная выдача разрешения на чтение контактов сама по себе не подтверждает импорт.
+
+В карточке доступны набор и редактирование. Меню ⋮ у номера содержит избранное, быстрый набор, управление группой, копирование в Android и удаление в зависимости от доступности действия. На главной вкладке контактов меню номера даёт доступ к его истории и связи с кодом DP Call. [Редактор Android](SYSTEM_CONTACT_EDITOR.md) · [Маршруты](CONTACT_ROUTING.md).
+
+## Phonebook import L1
 Explicit READ_CONTACTS, read system phone rows and raw-contact account type (Google, local, other, unknown). Synced accounts only, no OAuth or cloud requests. Android 12+ SimPhonebookContract enumerates ADN elementary files and queries each subscription, preserves SIM slot, reports partial/unavailable; no hidden ICC provider on older Android. System Contacts import fallback. Preview filter/search then import displayed rows to separate local DataStore; exact normalized dialable numbers only, existing names win, no region guessing or P2P identity merge. Multiple numbers retained as independent entries. No write permission to Android contacts or SIM. Phonebook accessible on home screen; ACTION_DIAL only, blocked during DP Call. 20k bound; no automatic deletion. Eight core fixtures. Next: device QA, VCF, manual edit/delete/export, grouping multiple numbers, source refresh and unified P2P/SIM UI. API references https://developer.android.com/reference/android/provider/SimPhonebookContract and https://developer.android.com/reference/android/provider/ContactsContract.RawContacts .
 
 ## L2 — VCF and local contact management

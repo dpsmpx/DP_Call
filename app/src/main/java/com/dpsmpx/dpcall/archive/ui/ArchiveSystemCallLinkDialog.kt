@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,7 +30,8 @@ import java.util.Date
     val candidates=remember(historyLinkCandidates,query){
         historyLinkCandidates.filter{query.isBlank()||it.displayName.contains(query.trim(),ignoreCase=true)}
     }
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},
         title={Text(stringResource(R.string.system_history_link_title))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -41,7 +44,7 @@ import java.util.Date
                         val record=recordsById[link.recordingId]
                         Column(Modifier.fillMaxWidth()){
                             Text(record?.displayName?:stringResource(R.string.system_history_missing_recording),maxLines=2)
-                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            ActionFlow {
                                 if(record!=null)TextButton(enabled=!busy,onClick={onPlayback(record)}){Text(stringResource(R.string.system_history_open_recording))}
                                 TextButton(enabled=!busy,onClick={onUnlink(link.recordingId)}){
                                     Text(stringResource(R.string.system_history_unlink))

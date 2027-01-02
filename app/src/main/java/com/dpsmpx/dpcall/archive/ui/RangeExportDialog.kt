@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -21,7 +22,7 @@ import java.util.Locale
     var menu by remember{mutableStateOf(false)}
     val a=start.toLongOrNull();val b=end.toLongOrNull()
     val valid=a!=null&&b!=null&&a>=0&&b>a&&b<=durationMs.toLong()
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_range_export))},
+    DpDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_range_export))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_range_notice),style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(start,{start=it.filter{ch->ch in '0'..'9'}.take(10)},enabled=!busy,singleLine=true,

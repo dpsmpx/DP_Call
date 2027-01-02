@@ -1,6 +1,6 @@
 # История K3–M7
 
-[К оглавлению: SIM_TELEPHONY.md](SIM_TELEPHONY.md)
+[К оглавлению](SIM_TELEPHONY.md) · [Подключение роли](PRIMARY_DIALER.md) · [Звук SIM](SIM_AUDIO.md)
 
 ## K3 — managed Telecom lifecycle groundwork
 Official Android contracts: https://developer.android.com/reference/android/telecom/InCallService and https://developer.android.com/reference/android/telecom/Call . Separate ephemeral ManagedCallRegistry, state/capability-gated commands, fresh state recheck at dispatch, multi-call UUIDs, caller presentation privacy, restricted DTMF, stale-call rejection, cleanup without ending actual calls. Android adapter maps live Call state (API31 Details.state / legacy Call.state), registers/unregisters callbacks, excludes self-managed calls, bounds DTMF tone to 150ms and stops on state change/removal. ManagedInCallService lifecycle implemented but intentionally NOT registered in manifest; no role eligibility/request, incoming screen, notifications or real SIM capture yet. Managed calls are not assumed to be SIM-only. Seven JVM fixture tests; no physical call tests. Next: incoming/outgoing UI, secure action notification, role loss/unbind, dual-SIM and emergency behavior before enabling role. No new permissions.

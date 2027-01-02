@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -25,13 +26,9 @@ import com.dpsmpx.dpcall.telephony.PhoneContactsActivity
 internal fun HomeLayoutSettings(settings:AppSettings){
     val layout by settings.homeLayout.collectAsStateWithLifecycle()
     val context=LocalContext.current
-    var expanded by remember{mutableStateOf(false)}
-    TextButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
-        Text(stringResource(R.string.home_layout_title))
-    }
-    if(!expanded)return
+
     Text(stringResource(R.string.home_layout_start_hint),style=MaterialTheme.typography.bodySmall)
-    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+    ActionFlow {
         FilterChip(selected=layout.start==HomeTab.RECENT,
             onClick={settings.updateHomeLayout{it.copy(start=HomeTab.RECENT)}},
             label={Text(stringResource(R.string.call_log))})

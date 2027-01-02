@@ -1,5 +1,9 @@
 package com.dpsmpx.dpcall.ui.home
 
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -132,6 +136,32 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.lazy.LazyListScope
 
+@Composable
+internal fun DirectorySearch(
+    query: String, selected: ContactDirectorySearch.Filter, favoritesOnly: Boolean, onQuery: (String) -> Unit,
+    onFilter: (ContactDirectorySearch.Filter) -> Unit, onFavoritesOnly: (Boolean) -> Unit
+) {
+    OutlinedTextField(query, { onQuery(it.take(256)) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.phone_contacts_search)) },
+        trailingIcon = {
+            IconToggleButton(checked = favoritesOnly, onCheckedChange = onFavoritesOnly) {
+                Icon(if (favoritesOnly) Icons.Default.Star else Icons.Default.StarBorder,
+                    stringResource(R.string.phone_favorites))
+            }
+        })
+    ActionFlow {
+        for (filter in ContactDirectorySearch.Filter.values()) {
+            val label = when (filter) {
+                ContactDirectorySearch.Filter.ALL -> R.string.ui_all
+                ContactDirectorySearch.Filter.P2P -> R.string.directory_p2p
+                ContactDirectorySearch.Filter.PHONE -> R.string.directory_phone
+            }
+            androidx.compose.material3.FilterChip(selected = selected == filter, onClick = { onFilter(filter) },
+                label = { Text(stringResource(label)) })
+        }
+    }
+}
+
 internal fun LazyListScope.homeDirectoryItems(
     context: Context, directoryQuery: String, directoryFilter: ContactDirectorySearch.Filter,
     phoneDirectory: Result<List<PhoneContactCandidate>>?, combined: List<PhonePeerAssociation.Combined>,
@@ -144,23 +174,8 @@ internal fun LazyListScope.homeDirectoryItems(
     onAdd: () -> Unit, onInvite: () -> Unit
 ) {
     item(key = "directory-search") {
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(directoryQuery,{onQuery(it.take(256))},singleLine=true,
-                modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.phone_contacts_search))})
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                for(filter in ContactDirectorySearch.Filter.values()) {
-                    val label=when(filter){
-                        ContactDirectorySearch.Filter.ALL->R.string.phone_contacts_all
-                        ContactDirectorySearch.Filter.P2P->R.string.directory_p2p
-                        ContactDirectorySearch.Filter.PHONE->R.string.directory_phone
-                    }
-                    androidx.compose.material3.FilterChip(
-                        selected=directoryFilter==filter,onClick={onFilter(filter)},
-                        label={Text(stringResource(label))})
-                }
-            }
-            androidx.compose.material3.FilterChip(selected=favoritesOnly,onClick={onFavoritesOnly(!favoritesOnly)},
-                label={Text(stringResource(R.string.phone_favorites))})
+        Column {
+            DirectorySearch(directoryQuery, directoryFilter, favoritesOnly, onQuery, onFilter, onFavoritesOnly)
             if(directoryFilter!=ContactDirectorySearch.Filter.P2P && phoneDirectory?.isFailure==true)
                 Text(stringResource(R.string.phone_contacts_error),color=MaterialTheme.colorScheme.error)
         }

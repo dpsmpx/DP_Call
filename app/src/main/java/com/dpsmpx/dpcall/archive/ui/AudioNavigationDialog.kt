@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +26,8 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
     var name by remember(record.id){mutableStateOf("")}
     var at by remember(record.id){mutableLongStateOf(0L)}
     var rangeOpen by remember(record.id){mutableStateOf(false)}
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_audio_navigation))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_audio_navigation))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(enabled=!busy&&DecodedAudioLimits.supportedDuration(durationMs.toLong()),onClick=onSilence){Text(stringResource(R.string.home_silence_scan))}
@@ -42,7 +45,7 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
                 LazyColumn(Modifier.heightIn(max=220.dp)){
                     items(rows,key={it.id}){row->
                         Text(row.name,style=MaterialTheme.typography.bodyMedium)
-                        Row{
+                        ActionFlow {
                             TextButton(enabled=!busy&&row.positionMs<=durationMs,onClick={onSeek(row.positionMs.toInt())}){
                                 Text(archiveFormatTime(row.positionMs.toInt()))
                             }
@@ -57,13 +60,13 @@ internal fun AudioNavigationDialog(record:ArchiveRecording,positionMs:Int,durati
             }
         }},confirmButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.close))}})
     if(rangeOpen)RangeExportDialog(record,positionMs,durationMs,busy,onExport,{rangeOpen=false})
-    if(naming&&!busy)AlertDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_audio_bookmark_name))},
+    if(naming&&!busy)DpDialog(onDismissRequest={naming=false},title={Text(stringResource(R.string.home_audio_bookmark_name))},
         text={OutlinedTextField(name,{name=it.take(AudioBookmarks.MAX_NAME_BYTES)},singleLine=true)},
         confirmButton={TextButton(enabled=rows!=null&&AudioBookmarks.validName(name)&&(editing==null||editing in rows.orEmpty())&&at in 0L..durationMs.toLong(),
             onClick={naming=false;onSave(editing,AudioBookmarkDraft(at,name));editing=null}){
             Text(stringResource(R.string.phone_contacts_save))
         }},dismissButton={TextButton(onClick={naming=false}){Text(stringResource(R.string.archive_cancel))}})
-    deleting?.let{item->if(!busy)AlertDialog(onDismissRequest={deleting=null},
+    deleting?.let{item->if(!busy)DpDialog(onDismissRequest={deleting=null},
         text={Text(stringResource(R.string.home_audio_bookmark_delete,item.name))},
         confirmButton={TextButton(enabled=item in rows.orEmpty(),onClick={deleting=null;onSave(item,null)}){
             Text(stringResource(R.string.home_saved_templates_delete))

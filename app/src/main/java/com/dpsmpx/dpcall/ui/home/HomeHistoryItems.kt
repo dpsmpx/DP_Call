@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.Disclosure
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -147,13 +148,17 @@ internal fun LazyListScope.homeHistoryItems(
 ) {
     item(key="protected-history"){
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            OutlinedButton(onClick={
-                if(!HistoryNavigation.openAll(context))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
-            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
-            OutlinedButton(onClick={
-                if(!HistoryNavigation.openAll(context,HistorySource.SYSTEM))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
-            },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.home_history_sim_protected))}
-            Text(stringResource(R.string.home_history_protected_hint),style=MaterialTheme.typography.bodySmall)
+            var expanded by remember { mutableStateOf(false) }
+            Disclosure(stringResource(R.string.ui_protected), expanded) { expanded = it }
+            if (expanded) {
+                OutlinedButton(onClick={
+                    if(!HistoryNavigation.openAll(context))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
+                },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.unified_history_archive_open))}
+                OutlinedButton(onClick={
+                    if(!HistoryNavigation.openAll(context,HistorySource.SYSTEM))Toast.makeText(context,R.string.contact_history_unavailable,Toast.LENGTH_SHORT).show()
+                },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.home_history_sim_protected))}
+                Text(stringResource(R.string.home_history_protected_hint),style=MaterialTheme.typography.bodySmall)
+            }
         }
     }
     if(callLogState !is CallLogState.Ready){

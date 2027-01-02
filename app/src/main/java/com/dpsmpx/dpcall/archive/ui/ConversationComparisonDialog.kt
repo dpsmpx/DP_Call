@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,7 +23,8 @@ internal fun ConversationComparisonDialog(first:ArchiveRecording,records:List<Ar
         ArchiveCatalog.filter(records.groupBy{it.id}.values.mapNotNull{it.singleOrNull()}.filter{it.id!=first.id},query)
             .sortedWith(compareByDescending<ArchiveRecording>{it.importedAtMs}.thenBy{it.id})
     }
-    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.home_compare_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.home_compare_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(first.displayName,style=MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.home_compare_notice),style=MaterialTheme.typography.bodySmall)

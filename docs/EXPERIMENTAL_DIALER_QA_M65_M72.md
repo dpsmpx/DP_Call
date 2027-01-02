@@ -1,6 +1,6 @@
 # Локальный LLM
 
-[К оглавлению: EXPERIMENTAL_DIALER_QA.md](EXPERIMENTAL_DIALER_QA.md)
+[К оглавлению](EXPERIMENTAL_DIALER_QA.md) · [Основная звонилка в 2.1](PRIMARY_DIALER.md) · [Отчёт на устройстве](DEVICE_ACCEPTANCE_RECORD.md)
 
 ## M65 — local LLM reference (NOT RUN)
 See LOCAL_LLM_REFERENCE.md. Fix M64 global search budget regression without relaxing the original test. Manually compile pinned CPU reference and verify both known GGUF weights, Russian/English/unknown/injection fixtures, actual token output/timings, wrong digest, RAM refusal, timeout. Ordinary APK remains without native LLM; host reference is not Android acceptance.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +20,8 @@ import androidx.compose.foundation.lazy.items
     pendingImportResult:Int?,pendingImportInfo:PcmJournalInfo?,pendingRecordingIds:List<UUID>,
     onRecover:()->Unit,onImport:(UUID,PcmDirection?)->Unit,onDismiss:()->Unit,onCancel:()->Unit
 ) {
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.pending_recordings_title)) },
         text = {
@@ -42,7 +45,7 @@ import androidx.compose.foundation.lazy.items
                     items(pendingRecordingIds,key={it.toString()}) { id ->
                         Column {
                             Text(id.toString(),style=MaterialTheme.typography.bodySmall)
-                            Row {
+                            ActionFlow {
                                 TextButton(enabled=!busy,onClick={onImport(id,PcmDirection.LOCAL)}) {
                                     Text(stringResource(R.string.pending_recording_local))
                                 }

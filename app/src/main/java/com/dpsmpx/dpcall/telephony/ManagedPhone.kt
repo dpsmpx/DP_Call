@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +72,8 @@ internal fun ManagedPhone(state: ManagedCallUiSnapshot, call: ManagedCallSnapsho
             while (true) { clock = SystemClock.elapsedRealtime(); delay(1000L) }
         }
     }
-    if (routes || more) AlertDialog(
+    if (routes || more) DpDialog(
+        bodyScrolls = true,
         onDismissRequest = { routes = false; more = false },
         title = { Text(stringResource(if (routes) R.string.managed_audio_routes else R.string.managed_calls_title)) },
         text = {

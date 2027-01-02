@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +34,8 @@ internal fun PhoneContactGroupDialog(
             PhoneContactGrouping.canMove(source,it)&&ContactDirectorySearch.matchesPhone(it,query)
         }.sortedWith(compareBy<PhoneContactCandidate>({it.name.lowercase()},{it.number}))
     }
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest={if(!busy)onDismiss()},
         title={Text(stringResource(R.string.phone_contacts_group_manage))},
         text={

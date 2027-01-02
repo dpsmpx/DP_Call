@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -53,7 +54,8 @@ internal fun TranscriptDateFilter(range: TranscriptDateRange, enabled: Boolean, 
     val endError = end.isNotBlank() && through == null
     val reversed = from != null && through != null && from > through
 
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = { open = false },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(stringResource(R.string.archive_dates_title)) },

@@ -1,6 +1,6 @@
 # История I–K11
 
-[К оглавлению: CALL_ARCHIVE_MVP.md](CALL_ARCHIVE_MVP.md)
+[К оглавлению](CALL_ARCHIVE_MVP.md) · [Текущая работа с архивом](USER_GUIDE_ARCHIVE.md) · [Хронология](ROADMAP.md)
 
 ## Пакет I1 — защищённые задачи из разговоров
 Отдельная ветка feature/archive-private-tasks от integration 63efadb, чтобы не отменять контрольный CI 48595212010. PrivateTaskLedger + bounded codec, AES-GCM tasks.enc, atomic update, validation parent/cycle/repeat/marks, authenticated confirmation with real transcript timestamp, completion/reopen/delete and search, UI manual selection task/promise/agreement from segment, explicit save/delete, navigation to audio. Reuse DP Clock TaskRules/TaskTree/TaskHistory; source TaskStore reviewed. Four JVM tests. Не считать AI extraction/diarization/scheduler готовыми; сроки/повторы пока core only. CI pending. См. TASKS_REUSE.md.

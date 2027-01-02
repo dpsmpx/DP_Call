@@ -1,6 +1,6 @@
 # История ASR M19–M29
 
-[К оглавлению: ASR_VOSK.md](ASR_VOSK.md)
+[К оглавлению](ASR_VOSK.md) · [Установка и докачка](USER_GUIDE_CALLS.md#как-продолжить-загрузку) · [Версии текста](USER_GUIDE_CALLS.md#как-выбрать-версию-расшифровки)
 
 ## M19 — streaming ASR anti-alias preprocessing
 M18 CI 48869710259 SUCCESS; main 48869418363 SUCCESS. Android decoder now uses SpeechPcmResampler: symmetric normalized Hamming-windowed sinc FIR before downsampling to 16 kHz, cutoff 0.42 × target rate, odd bounded kernel (up to 145 taps for 192 kHz→16 kHz), constant edge extension and delayed drain to retain the baseline sample count/time origin. Equal-rate and upsampling retain the existing linear path. PCM scratch ring and output buffer cleared on completion/failure; reuse callback, check cancellation during large decoder buffers and validate buffer bounds before reading. No changes to original encrypted source, model, transcript schema, speaker assignment, no normalization/gain or live SIM processing. Synthetic PCM tests cover DC, passband, attenuation above target Nyquist, sample count, edge drain, lifecycle and bypass. No measured WER/RTF or physical device CPU/battery result; compare against baseline on consented HyperOS recordings before making quality claims. CI pending.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +19,7 @@ import java.util.UUID
     if(!unlocked){
         Text(stringResource(R.string.archive_text_export_reauth))
         TextButton(enabled=!busy&&!awaitingCredential,onClick={onCancel()}){Text(stringResource(R.string.archive_cancel))}
-    }else if(!busy)AlertDialog(onDismissRequest={onCancel()},
+    }else if(!busy)DpDialog(onDismissRequest={onCancel()},
         title={Text(stringResource(R.string.archive_text_export))},
         text={Text(stringResource(when{
             range->R.string.home_range_export_warning

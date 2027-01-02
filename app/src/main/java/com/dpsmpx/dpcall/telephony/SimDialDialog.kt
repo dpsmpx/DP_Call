@@ -260,155 +260,170 @@ internal fun SimDialDialog(initial:String="",contactScope:PhoneContactCandidate?
         else -> R.string.experimental_dial_call
     }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss, enabled = !dispatched && !validatingContact) {
-                    Icon(Icons.Default.Close, stringResource(R.string.close))
-                }
-                Text(stringResource(R.string.sim_dial_title), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                if (contactScope == null) IconButton(enabled = editing && input.isNotEmpty(), onClick = { changeInput("") }) {
-                    Icon(Icons.Default.ClearAll, stringResource(R.string.sim_dial_clear))
-                } else Spacer(Modifier.size(48.dp))
-            }
-            Column(Modifier.weight(1f).widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                // Keep keys fixed while contact matches and SIM choices change below them.
-                val extra = (LocalConfiguration.current.screenHeightDp - 650).coerceIn(0, 256)
-                Spacer(Modifier.height((6 + extra / 2).dp))
-                if (contactScope != null) Text(contactScope.name, style = MaterialTheme.typography.titleLarge)
-                BasicTextField(input, { changeInput(it.take(DialInput.MAX_LENGTH + 1)) },
-                    enabled = numberEditing, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, showKeyboardOnFocus = false),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    textStyle = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = if (input.length > 13) 25.sp else 32.sp, textAlign = TextAlign.Center,
-                        color = if(input.isNotBlank() && destination == null) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurface),
-                    decorationBox = { field ->
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            if (input.isEmpty()) Text(stringResource(R.string.sim_dial_number),
-                                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            field()
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            val wide = contactScope == null && maxWidth >= 540.dp && maxWidth > maxHeight
+            val short = maxHeight < 700.dp
+            val gap = if (short) 4.dp else 8.dp
+            val keyHeight = if (wide) ((maxHeight - 28.dp) / 4).coerceIn(48.dp, 72.dp)
+                else ((maxHeight - 334.dp) / 4).coerceIn(48.dp, 72.dp)
+            val keypad: @Composable ColumnScope.() -> Unit = {
+                for (row in listOf("123","456","789","*0#")) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (c in row) {
+                        val assigned = if (input.isEmpty()) index?.shortcut(c) else null
+                        val plus = c == '0' && input.isEmpty()
+                        val holdLabel = when {
+                            plus -> "+"
+                            assigned != null -> stringResource(R.string.phone_speed_hold_action, assigned.name)
+                            else -> null
                         }
-                    })
-                if (contactScope != null) Text(stringResource(R.string.contact_sim_scoped_notice), style = MaterialTheme.typography.bodySmall)
-                if (contactScope == null) {
-                    for (row in listOf("123","456","789","*0#")) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (c in row) {
-                            val assigned = if (input.isEmpty()) index?.shortcut(c) else null
-                            val plus = c == '0' && input.isEmpty()
-                            val holdLabel = when {
-                                plus -> "+"
-                                assigned != null -> stringResource(R.string.phone_speed_hold_action, assigned.name)
-                                else -> null
-                            }
-                            val shape = RoundedCornerShape(50)
-                            key(c, index, generation, input.isEmpty()) {
-                                Surface(modifier = Modifier.weight(1f).heightIn(min = 68.dp).clip(shape).combinedClickable(
-                                    enabled = editing && active, role = Role.Button, onClick = { digit(c) },
-                                    onLongClickLabel = holdLabel, onLongClick = if (holdLabel == null) null else ({
-                                        if (plus && input.isEmpty() && foreground()) changeInput("+")
-                                        else longPress(c,index,generation)
-                                    })), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                                    Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center) {
-                                        Text(c.toString() + (if (assigned != null) " ·" else ""),
-                                            style = MaterialTheme.typography.headlineMedium)
-                                        val letters = if (c == '0') "+" else DialContactIndex.keyLetters(c,russian)
-                                        if (letters.isNotEmpty()) Text(letters, style = MaterialTheme.typography.labelSmall,
-                                            letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    }
+                        val shape = RoundedCornerShape(50)
+                        key(c, index, generation, input.isEmpty()) {
+                            Surface(modifier = Modifier.weight(1f).heightIn(min = keyHeight).clip(shape).combinedClickable(
+                                enabled = editing && active, role = Role.Button, onClick = { digit(c) },
+                                onLongClickLabel = holdLabel, onLongClick = if (holdLabel == null) null else ({
+                                    if (plus && input.isEmpty() && foreground()) changeInput("+")
+                                    else longPress(c,index,generation)
+                                })), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                                Column(Modifier.padding(vertical = if (short) 1.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center) {
+                                    Text(c.toString() + (if (assigned != null) " ·" else ""),
+                                        style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                                    val letters = if (c == '0') "+" else DialContactIndex.keyLetters(c,russian)
+                                    if (letters.isNotEmpty()) Text(letters, style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
                         }
                     }
                 }
-                if (companion) TextButton(enabled = editing && active, onClick = {
-                    if (currentRender() && !ExperimentalDialer.isHeld(context)) {
-                        runCatching { context.startActivity(android.content.Intent(context, ManagedCallsActivity::class.java)) }
-                            .onFailure { failed = true }
-                    }
-                }) { Text(stringResource(R.string.primary_dialer_setup)) }
-                Text(stringResource(if (managed) R.string.experimental_dial_notice else if (companion)
-                    R.string.primary_dialer_setup_notice else R.string.sim_dial_notice),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center)
-                if(active&&directory?.isFailure==true)Text(stringResource(R.string.phone_contacts_error),style=MaterialTheme.typography.bodySmall)
-                if(input.isEmpty()&&editing&&index!=null){
-                    if(index.shortcuts.isNotEmpty()){
-                        Text(stringResource(R.string.phone_speed_dial),style=MaterialTheme.typography.labelMedium)
-                        Text(stringResource(R.string.phone_speed_hold_hint),style=MaterialTheme.typography.bodySmall)
-                        for(row in index.shortcuts)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
-                            Text("${row.speedSlot} · ${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    val favorites=index.favorites.filter{favorite->index.shortcuts.none{it.number==favorite.number}}
-                    if(favorites.isNotEmpty()){
-                        Text(stringResource(R.string.phone_favorites),style=MaterialTheme.typography.labelMedium)
-                        for(row in favorites)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
-                            Text("${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                if (managed && active && android.os.Build.VERSION.SDK_INT >= 29 && destination?.kind == DialInput.Kind.NUMBER) {
-                    PreDialSimSelector(accountOptions, selectedAccount, accountsChecked, editing,
-                        onRefresh = ::refreshAccounts, onSelect = ::chooseAccount)
-                } else if (selectedAccount!=null && !renderedAccounts.ready) {
-                    Text(stringResource(R.string.predial_sim_stale),color=MaterialTheme.colorScheme.error)
-                    TextButton(enabled=editing&&active,onClick={chooseAccount(null)}) { Text(stringResource(R.string.predial_sim_system)) }
-                }
-                if(contactScope==null&&suggestions.isNotEmpty()&&editing){
-                    Text(stringResource(R.string.dial_contact_suggestions),style=MaterialTheme.typography.labelMedium)
-                    for(row in suggestions)OutlinedButton(onClick={
-                        prefill(row,index,query)
-                    },modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.fillMaxWidth()){
-                            Text(row.name,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(row.number,style=MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                if(consentAvailable())Row{
-                    Checkbox(checked=renderedConsent,enabled=editing,onCheckedChange={if(currentRender())automaticConsent=it})
-                    Text(stringResource(R.string.auto_reverse_consent),modifier=Modifier.padding(top=10.dp))
-                }
-                if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
-                    Row {
-                        Checkbox(checked=confirmed,enabled=editing,onCheckedChange={confirmedCode=if(it&&foreground())destination.value else null})
-                        Text(stringResource(if(managed)R.string.sim_service_execute else R.string.sim_dial_service_confirm),modifier=Modifier.padding(top=10.dp))
-                    }
-                }
-                if(validatingContact)LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(permissionPending)Text(stringResource(R.string.dial_permission_pending),style=MaterialTheme.typography.bodySmall)
-                if(!available)Text(stringResource(R.string.finish_current_call),color=MaterialTheme.colorScheme.error)
-                if(failed)Text(stringResource(when {
-                    managed && !canCall -> R.string.sim_permission_denied
-                    contactScope!=null -> R.string.contact_sim_changed
-                    managed -> R.string.sim_place_error
-                    else -> R.string.sim_dial_error
-                }),color=MaterialTheme.colorScheme.error)
             }
-            Row(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                if (contactScope == null) TextButton(onClick = { changeInput("+") },
-                    enabled = numberEditing && input.isEmpty(), modifier = Modifier.size(56.dp)) {
-                    Text("+", fontSize = 24.sp)
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                Column(Modifier.widthIn(max = if (wide) this@BoxWithConstraints.maxWidth / 2 else 440.dp).fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onDismiss, enabled = !dispatched && !validatingContact) {
+                            Icon(Icons.Default.Close, stringResource(R.string.close))
+                        }
+                        Text(stringResource(R.string.sim_dial_title), Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        if (contactScope == null) IconButton(enabled = editing && input.isNotEmpty(), onClick = { changeInput("") }) {
+                            Icon(Icons.Default.ClearAll, stringResource(R.string.sim_dial_clear))
+                        } else Spacer(Modifier.size(48.dp))
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (contactScope != null) Text(contactScope.name, style = MaterialTheme.typography.titleLarge)
+                        BasicTextField(input, { changeInput(it.take(DialInput.MAX_LENGTH + 1)) },
+                            enabled = numberEditing, singleLine = true,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = if (short) 48.dp else 60.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, showKeyboardOnFocus = false),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            textStyle = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = if (input.length > 13) 25.sp else 32.sp, textAlign = TextAlign.Center,
+                                color = if(input.isNotBlank() && destination == null) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurface),
+                            decorationBox = { field ->
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    if (input.isEmpty()) Text(stringResource(R.string.sim_dial_number),
+                                        style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    field()
+                                }
+                            })
+                        if (contactScope != null) Text(stringResource(R.string.contact_sim_scoped_notice), style = MaterialTheme.typography.bodySmall)
+                        if (!wide && contactScope == null) keypad()
+                        if (companion) TextButton(enabled = editing && active, onClick = {
+                            if (currentRender() && !ExperimentalDialer.isHeld(context)) {
+                                runCatching { context.startActivity(android.content.Intent(context, ManagedCallsActivity::class.java)) }
+                                    .onFailure { failed = true }
+                            }
+                        }) { Text(stringResource(R.string.primary_dialer_setup)) }
+                        Text(stringResource(if (managed) R.string.experimental_dial_notice else if (companion)
+                            R.string.primary_dialer_setup_notice else R.string.sim_dial_notice),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
+                        if(active&&directory?.isFailure==true)Text(stringResource(R.string.phone_contacts_error),style=MaterialTheme.typography.bodySmall)
+                        if(input.isEmpty()&&editing&&index!=null){
+                            if(index.shortcuts.isNotEmpty()){
+                                Text(stringResource(R.string.phone_speed_dial),style=MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.phone_speed_hold_hint),style=MaterialTheme.typography.bodySmall)
+                                for(row in index.shortcuts)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
+                                    Text("${row.speedSlot} · ${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                }
+                            }
+                            val favorites=index.favorites.filter{favorite->index.shortcuts.none{it.number==favorite.number}}
+                            if(favorites.isNotEmpty()){
+                                Text(stringResource(R.string.phone_favorites),style=MaterialTheme.typography.labelMedium)
+                                for(row in favorites)OutlinedButton(onClick={prefill(row,index,"")},modifier=Modifier.fillMaxWidth()){
+                                    Text("${row.name} · ${row.number}",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        if (managed && active && android.os.Build.VERSION.SDK_INT >= 29 && destination?.kind == DialInput.Kind.NUMBER) {
+                            PreDialSimSelector(accountOptions, selectedAccount, accountsChecked, editing,
+                                onRefresh = ::refreshAccounts, onSelect = ::chooseAccount)
+                        } else if (selectedAccount!=null && !renderedAccounts.ready) {
+                            Text(stringResource(R.string.predial_sim_stale),color=MaterialTheme.colorScheme.error)
+                            TextButton(enabled=editing&&active,onClick={chooseAccount(null)}) { Text(stringResource(R.string.predial_sim_system)) }
+                        }
+                        if(contactScope==null&&suggestions.isNotEmpty()&&editing){
+                            Text(stringResource(R.string.dial_contact_suggestions),style=MaterialTheme.typography.labelMedium)
+                            for(row in suggestions)OutlinedButton(onClick={
+                                prefill(row,index,query)
+                            },modifier=Modifier.fillMaxWidth()){
+                                Column(Modifier.fillMaxWidth()){
+                                    Text(row.name,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(row.number,style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if(consentAvailable())Row{
+                            Checkbox(checked=renderedConsent,enabled=editing,onCheckedChange={if(currentRender())automaticConsent=it})
+                            Text(stringResource(R.string.auto_reverse_consent),modifier=Modifier.padding(top=10.dp))
+                        }
+                        if(destination?.kind==DialInput.Kind.SERVICE_CODE) {
+                            Row {
+                                Checkbox(checked=confirmed,enabled=editing,onCheckedChange={confirmedCode=if(it&&foreground())destination.value else null})
+                                Text(stringResource(if(managed)R.string.sim_service_execute else R.string.sim_dial_service_confirm),modifier=Modifier.padding(top=10.dp))
+                            }
+                        }
+                        if(validatingContact)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(permissionPending)Text(stringResource(R.string.dial_permission_pending),style=MaterialTheme.typography.bodySmall)
+                        if(!available)Text(stringResource(R.string.finish_current_call),color=MaterialTheme.colorScheme.error)
+                        if(failed)Text(stringResource(when {
+                            managed && !canCall -> R.string.sim_permission_denied
+                            contactScope!=null -> R.string.contact_sim_changed
+                            managed -> R.string.sim_place_error
+                            else -> R.string.sim_dial_error
+                        }),color=MaterialTheme.colorScheme.error)
+                    }
+                    Row(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(top = gap),
+                        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        if (contactScope == null) TextButton(onClick = { changeInput("+") },
+                            enabled = numberEditing && input.isEmpty(), contentPadding = PaddingValues(0.dp), modifier = Modifier.size(56.dp)) {
+                            Text("+", fontSize = 24.sp)
+                        }
+                        FilledIconButton(enabled = enabled, onClick = ::open, modifier = Modifier.size(if (short) 56.dp else 72.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = AnswerColor, contentColor = Color.White)) {
+                            Icon(Icons.Default.Call, stringResource(action), Modifier.size(34.dp))
+                        }
+                        if (contactScope == null) IconButton(onClick = { changeInput(input.dropLast(1)) },
+                            enabled = numberEditing && input.isNotEmpty(), modifier = Modifier.size(56.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.Backspace, stringResource(R.string.phone_delete_digit))
+                        }
+                    }
+                    Text(stringResource(action), style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(vertical = gap), textAlign = TextAlign.Center)
                 }
-                FilledIconButton(enabled = enabled, onClick = ::open, modifier = Modifier.size(72.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = AnswerColor, contentColor = Color.White)) {
-                    Icon(Icons.Default.Call, stringResource(action), Modifier.size(34.dp))
-                }
-                if (contactScope == null) IconButton(onClick = { changeInput(input.dropLast(1)) },
-                    enabled = numberEditing && input.isNotEmpty(), modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Backspace, stringResource(R.string.phone_delete_digit))
-                }
+                if (wide) Column(
+                    Modifier.widthIn(max = 400.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = keypad
+                )
             }
-            Text(stringResource(action), style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(vertical = 8.dp), textAlign = TextAlign.Center)
         }
     }
 }

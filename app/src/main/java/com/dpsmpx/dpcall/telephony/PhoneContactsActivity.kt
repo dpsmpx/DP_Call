@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.Icons
+import com.dpsmpx.dpcall.ui.components.PageTitle
+import com.dpsmpx.dpcall.ui.components.Disclosure
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -297,7 +305,7 @@ class PhoneContactsActivity:ComponentActivity(){
             var name by remember(old,anchor){mutableStateOf(old?.name?:anchor?.name.orEmpty())}
             var number by remember(old){mutableStateOf(old?.number.orEmpty())}
             val valid=DialInput.parse(number)?.kind==DialInput.Kind.NUMBER
-            AlertDialog(onDismissRequest={if(!busy){editing=false;editRow=null;addingTo=null}},
+            DpDialog(onDismissRequest={if(!busy){editing=false;editRow=null;addingTo=null}},
                 title={Text(stringResource(if(anchor!=null)R.string.phone_contacts_add_number else if(old==null)R.string.phone_contacts_new else R.string.phone_contacts_edit))},
                 text={
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -318,7 +326,8 @@ class PhoneContactsActivity:ComponentActivity(){
         shortcutRow?.let{row->
             var favorite by remember(row){mutableStateOf(row.favorite)}
             var slot by remember(row){mutableStateOf(row.speedSlot)}
-            AlertDialog(onDismissRequest={if(!busy)shortcutRow=null},
+            DpDialog(
+                bodyScrolls = true, onDismissRequest={if(!busy)shortcutRow=null},
                 title={Text(stringResource(R.string.phone_shortcuts))},
                 text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -329,7 +338,7 @@ class PhoneContactsActivity:ComponentActivity(){
                             Text(stringResource(R.string.phone_favorites),modifier=Modifier.padding(top=10.dp))
                         }
                         Text(stringResource(R.string.phone_speed_dial))
-                        for(keys in listOf(2..5,6..9))Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        for(keys in listOf(2..5,6..9))ActionFlow {
                             for(key in keys){
                                 val occupied=saved.any{it.number!=row.number&&it.speedSlot==key}
                                 FilterChip(selected=slot==key,enabled=!busy&&!occupied,onClick={slot=if(slot==key)null else key},
@@ -345,7 +354,7 @@ class PhoneContactsActivity:ComponentActivity(){
                 dismissButton={TextButton(enabled=!busy,onClick={shortcutRow=null}){Text(stringResource(R.string.archive_cancel))}})
         }
         confirmExport?.let{plan->
-            AlertDialog(onDismissRequest={confirmExport=null},
+            DpDialog(onDismissRequest={confirmExport=null},
                 title={Text(stringResource(R.string.phone_contacts_export))},
                 text={Text(stringResource(
                     if(plan.selected.size==plan.expected.size)R.string.phone_contacts_export_confirm
@@ -359,7 +368,7 @@ class PhoneContactsActivity:ComponentActivity(){
                 onConfirm={target->changeGroup(session,target)})
         }
         deleting?.let{row->
-            AlertDialog(onDismissRequest={if(!busy)deleting=null},
+            DpDialog(onDismissRequest={if(!busy)deleting=null},
                 title={Text(stringResource(R.string.phone_contacts_delete))},
                 text={Text(stringResource(R.string.phone_contacts_delete_confirm,row.name,row.number))},
                 confirmButton={TextButton(enabled=!busy,onClick={deleteContact(row)}){
@@ -368,133 +377,148 @@ class PhoneContactsActivity:ComponentActivity(){
                     Text(stringResource(R.string.archive_cancel))}})
         }
         importPlan?.let{plan->
-            AlertDialog(onDismissRequest={if(!busy)importPlan=null},
+            DpDialog(onDismissRequest={if(!busy)importPlan=null},
                 title={Text(stringResource(R.string.phone_contacts_import_confirm_title))},
                 text={Text(stringResource(R.string.phone_contacts_import_confirm_summary,plan.selected.size,plan.added,plan.retained,plan.duplicate))},
                 confirmButton={TextButton(enabled=!busy&&plan.added>0,onClick={commit(plan)}){Text(stringResource(R.string.done))}},
                 dismissButton={TextButton(enabled=!busy,onClick={importPlan=null}){Text(stringResource(R.string.cancel))}})
         }
-        Scaffold{padding->
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text(stringResource(R.string.phone_contacts_title),style=MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.phone_contacts_hint),style=MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(onClick=::scan,enabled=!busy){Text(stringResource(R.string.phone_contacts_scan))}
-                    TextButton(onClick={finish()}){Text(stringResource(R.string.close))}
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedButton(enabled=!busy,onClick={
-                        vcardPicker.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))
-                    }){Text(stringResource(R.string.phone_contacts_vcf))}
-                    if(current==null)OutlinedButton(enabled=!busy,onClick={editRow=null;addingTo=null;failure=null;editing=true}){
-                        Text(stringResource(R.string.phone_contacts_new))
+        Scaffold(topBar = { PageTitle(stringResource(R.string.phone_contacts_title)) { finish() } }) { padding ->
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+                val listLimit = maxHeight
+                val scroll = rememberScrollState()
+                LaunchedEffect(current) { scroll.scrollTo(0) }
+                Column(Modifier.widthIn(max = 780.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (current == null) FilledTonalButton(enabled = !busy, onClick = {
+                        editRow = null; addingTo = null; failure = null; editing = true
+                    }) { Text(stringResource(R.string.phone_contacts_new)) }
+                    var tools by remember { mutableStateOf(false) }
+                    if (current == null) Disclosure(stringResource(R.string.ui_contacts_tools), tools) { tools = it }
+                    if (tools && current == null) {
+                        Text(stringResource(R.string.phone_contacts_hint),style=MaterialTheme.typography.bodySmall)
+                        ActionFlow {
+                            Button(onClick=::scan,enabled=!busy){Text(stringResource(R.string.phone_contacts_scan))}
+
+                            OutlinedButton(enabled=!busy,onClick={
+                                vcardPicker.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))
+                            }){Text(stringResource(R.string.phone_contacts_vcf))}
+                        }
+                        TextButton(enabled=!busy,onClick=::refreshLocal){Text(stringResource(R.string.phone_contacts_refresh_local))}
+                        TextButton(enabled=!busy&&pendingExport==null&&saved.isNotEmpty(),onClick={prepareExport(saved)}){
+                            Text(stringResource(R.string.phone_contacts_export))}
+                        if(rows.isNotEmpty()&&rows.size<saved.size)
+                            TextButton(enabled=!busy&&pendingExport==null,onClick={prepareExport(rows)}){
+                                Text(stringResource(R.string.phone_contacts_export_selected,rows.size))
+                            }
                     }
-                }
-                if(current==null)TextButton(enabled=!busy,onClick=::refreshLocal){Text(stringResource(R.string.phone_contacts_refresh_local))}
-                if(current==null)SystemContactActions(!busy,systemDraft,onClearDraft={systemDraft=null})
-                if(current==null)TextButton(enabled=!busy&&pendingExport==null&&saved.isNotEmpty(),onClick={prepareExport(saved)}){
-                    Text(stringResource(R.string.phone_contacts_export))}
-                if(current==null&&rows.isNotEmpty()&&rows.size<saved.size)
-                    TextButton(enabled=!busy&&pendingExport==null,onClick={prepareExport(rows)}){
-                        Text(stringResource(R.string.phone_contacts_export_selected,rows.size))
-                    }
-                if(exported)Text(stringResource(R.string.phone_contacts_exported))
-                failure?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
-                if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))
-                added?.let{Text(stringResource(R.string.phone_contacts_added,it))}
-                if(current?.simUnavailable==true)Text(stringResource(R.string.phone_contacts_sim_unavailable))
-                if(current?.accountsUnavailable==true)Text(stringResource(R.string.phone_contacts_accounts_unavailable))
-                var menu by remember{mutableStateOf(false)}
-                Box{
-                    OutlinedButton(onClick={menu=true},enabled=!busy){
-                        Text(stringResource(filter?.let(::sourceLabel)?:R.string.phone_contacts_all))
-                    }
-                    DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                        DropdownMenuItem(text={Text(stringResource(R.string.phone_contacts_all))},onClick={filter=null;menu=false})
-                        PhoneContactSource.values().forEach{s->
-                            DropdownMenuItem(text={Text(stringResource(sourceLabel(s)))},onClick={filter=s;menu=false})
+                    if(current==null)SystemContactActions(!busy,systemDraft,onClearDraft={systemDraft=null})
+                    if(exported)Text(stringResource(R.string.phone_contacts_exported))
+                    failure?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                    if(current!=null&&skipped>0)Text(stringResource(R.string.phone_contacts_skipped,skipped))
+                    added?.let{Text(stringResource(R.string.phone_contacts_added,it))}
+                    if(current?.simUnavailable==true)Text(stringResource(R.string.phone_contacts_sim_unavailable))
+                    if(current?.accountsUnavailable==true)Text(stringResource(R.string.phone_contacts_accounts_unavailable))
+                    var menu by remember{mutableStateOf(false)}
+                    Box{
+                        OutlinedButton(onClick={menu=true},enabled=!busy){
+                            Text(stringResource(filter?.let(::sourceLabel)?:R.string.phone_contacts_all))
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                            DropdownMenuItem(text={Text(stringResource(R.string.phone_contacts_all))},onClick={filter=null;menu=false})
+                            PhoneContactSource.values().forEach{s->
+                                DropdownMenuItem(text={Text(stringResource(sourceLabel(s)))},onClick={filter=s;menu=false})
+                            }
                         }
                     }
-                }
-                if(current==null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    FilterChip(selected=favoritesOnly,enabled=!busy,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
-                        label={Text(stringResource(R.string.phone_favorites))})
-                    FilterChip(selected=assignedOnly,enabled=!busy,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
-                        label={Text(stringResource(R.string.phone_speed_dial))})
-                }
-                OutlinedTextField(query,{query=it.take(256)},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
-                    label={Text(stringResource(R.string.phone_contacts_search))})
-                if(current!=null){
-                    Text(stringResource(R.string.phone_contacts_selection_count,selectedRows.size,rows.size),
-                        style=MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        TextButton(enabled=!busy&&selectedRows.size<rows.size,onClick={
-                            selection=selection?.setVisible(rows,true)
-                        }){Text(stringResource(R.string.phone_contacts_select_shown))}
-                        TextButton(enabled=!busy&&selectedRows.isNotEmpty(),onClick={
-                            selection=selection?.setVisible(rows,false)
-                        }){Text(stringResource(R.string.phone_contacts_clear_shown))}
+                    if(current==null)ActionFlow {
+                        FilterChip(selected=favoritesOnly,enabled=!busy,onClick={favoritesOnly=!favoritesOnly;assignedOnly=false},
+                            label={Text(stringResource(R.string.phone_favorites))})
+                        FilterChip(selected=assignedOnly,enabled=!busy,onClick={assignedOnly=!assignedOnly;favoritesOnly=false},
+                            label={Text(stringResource(R.string.phone_speed_dial))})
                     }
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        Button(enabled=!busy&&selectedRows.isNotEmpty(),onClick={prepareImport(selectedRows)}){
-                            Text(stringResource(R.string.phone_contacts_import,selectedRows.size))
+                    OutlinedTextField(query,{query=it.take(256)},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),
+                        label={Text(stringResource(R.string.phone_contacts_search))})
+                    if(current!=null){
+                        Text(stringResource(R.string.phone_contacts_selection_count,selectedRows.size,rows.size),
+                            style=MaterialTheme.typography.bodySmall)
+                        ActionFlow {
+                            TextButton(enabled=!busy&&selectedRows.size<rows.size,onClick={
+                                selection=selection?.setVisible(rows,true)
+                            }){Text(stringResource(R.string.phone_contacts_select_shown))}
+                            TextButton(enabled=!busy&&selectedRows.isNotEmpty(),onClick={
+                                selection=selection?.setVisible(rows,false)
+                            }){Text(stringResource(R.string.phone_contacts_clear_shown))}
                         }
-                        TextButton(enabled=!busy,onClick={preview=null;importPlan=null;filter=null;query=""}){Text(stringResource(R.string.archive_cancel))}
+                        ActionFlow {
+                            Button(enabled=!busy&&selectedRows.isNotEmpty(),onClick={prepareImport(selectedRows)}){
+                                Text(stringResource(R.string.phone_contacts_import,selectedRows.size))
+                            }
+                            TextButton(enabled=!busy,onClick={preview=null;importPlan=null;filter=null;query=""}){Text(stringResource(R.string.archive_cancel))}
+                        }
+                        Text(stringResource(R.string.phone_contacts_selection_hint),style=MaterialTheme.typography.bodySmall)
                     }
-                    Text(stringResource(R.string.phone_contacts_selection_hint),style=MaterialTheme.typography.bodySmall)
-                }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    items(groups,key={it.key}){group->
-                        Card(Modifier.fillMaxWidth()){
-                            Column(Modifier.padding(12.dp)){
-                                Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
-                                for(row in group.rows){
-                                if(current!=null){
-                                    val checked=selection?.isSelected(row)==true
-                                    Row(Modifier.fillMaxWidth().toggleable(value=checked,enabled=!busy,
-                                        role=Role.Checkbox,onValueChange={value->selection=selection?.setVisible(listOf(row),value)})
-                                        .padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                                        Checkbox(checked=checked,onCheckedChange=null,enabled=!busy)
-                                        Column(Modifier.weight(1f).padding(start=8.dp)){
-                                            Text(row.name)
-                                            Text(row.number)
-                                            Text(stringResource(sourceLabel(row.source))+
-                                                (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.heightIn(max = listLimit).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        items(groups,key={it.key}){group->
+                            Card(Modifier.fillMaxWidth()){
+                                Column(Modifier.padding(12.dp)){
+                                    if (current == null) Text(group.rows.first().name,style=MaterialTheme.typography.titleMedium)
+                                    for(row in group.rows){
+                                    if(current!=null){
+                                        val checked=selection?.isSelected(row)==true
+                                        Row(Modifier.fillMaxWidth().toggleable(value=checked,enabled=!busy,
+                                            role=Role.Checkbox,onValueChange={value->selection=selection?.setVisible(listOf(row),value)})
+                                            .padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                            Checkbox(checked=checked,onCheckedChange=null,enabled=!busy)
+                                            Column(Modifier.weight(1f).padding(start=8.dp)){
+                                                Text(row.name)
+                                                Text(row.number)
+                                                Text(stringResource(sourceLabel(row.source))+
+                                                    (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }else{
+                                        var menuOpen by remember(row) { mutableStateOf(false) }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                if (row.name != group.rows.first().name) Text(row.name)
+                                                Text((if (row.favorite) "★ " else "") + row.number)
+                                                Text(stringResource(sourceLabel(row.source)) +
+                                                    (row.simSlot?.let { " · SIM " + (it + 1) } ?: "") +
+                                                    (row.speedSlot?.let { " · " + it } ?: ""),
+                                                    style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            FilledTonalIconButton(enabled = call.state == CallState.IDLE && !busy, onClick = {
+                                                if (ContactSimAuthorization.free() && directSimRow == null) directSimRow = row
+                                                else failure = R.string.sim_dial_error
+                                            }) { Icon(Icons.Default.Call, stringResource(R.string.sim_dial_open) + " · " + row.number) }
+                                            IconButton(enabled = !busy, onClick = {
+                                                editRow = row; addingTo = null; failure = null; editing = true
+                                            }) { Icon(Icons.Default.Edit, stringResource(R.string.phone_contacts_edit) + " · " + row.number) }
+                                            Box {
+                                                IconButton(enabled = !busy, onClick = { menuOpen = true }) {
+                                                    Icon(Icons.Default.MoreVert, stringResource(R.string.ui_actions) + " · " + row.number)
+                                                }
+                                                DropdownMenu(expanded = menuOpen && !busy, onDismissRequest = { menuOpen = false }) {
+                                                    DropdownMenuItem(text = { Text(stringResource(R.string.phone_shortcuts)) },
+                                                        onClick = { menuOpen = false; failure = null; shortcutRow = row })
+                                                    if (row.groupId != null || saved.size > 1) DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.phone_contacts_group_manage)) },
+                                                        onClick = { menuOpen = false; failure = null; groupEdit = PhoneGroupEdit(row, saved.toList()) })
+                                                    DropdownMenuItem(text = { Text(stringResource(R.string.system_contacts_copy)) },
+                                                        onClick = { menuOpen = false; systemDraft = row })
+                                                    DropdownMenuItem(text = { Text(stringResource(R.string.phone_contacts_delete),
+                                                        color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; deleting = row })
+                                                }
+                                            }
                                         }
                                     }
-                                }else{
-                                    if(row.name!=group.rows.first().name)Text(row.name)
-                                    Text(row.number)
-                                    Text(stringResource(sourceLabel(row.source))+
-                                        (row.simSlot?.let{" · SIM ${it+1}"}?:""),style=MaterialTheme.typography.bodySmall)
-                                }
-                                if(current==null){
-                                    TextButton(enabled=!busy,onClick={failure=null;shortcutRow=row}){
-                                        Text(stringResource(R.string.phone_shortcuts)+(if(row.favorite)" ★" else "")+(row.speedSlot?.let{" · $it"}?:""))
                                     }
+                                    if(current==null)TextButton(enabled=!busy,onClick={
+                                        editRow=null;addingTo=group.rows.first();failure=null;editing=true
+                                    }){Text(stringResource(R.string.phone_contacts_add_number))}
                                 }
-                                if(current==null&&(row.groupId!=null||saved.size>1))
-                                    TextButton(enabled=!busy,onClick={
-                                        failure=null;groupEdit=PhoneGroupEdit(row,saved.toList())
-                                    }){Text(stringResource(R.string.phone_contacts_group_manage))}
-                                if(current==null)TextButton(enabled=!busy,onClick={systemDraft=row}){
-                                    Text(stringResource(R.string.system_contacts_copy))
-                                }
-                                if(current==null)Row{
-                                    TextButton(enabled=call.state==CallState.IDLE&&!busy,onClick={
-                                        if(ContactSimAuthorization.free()&&directSimRow==null)directSimRow=row
-                                        else failure=R.string.sim_dial_error
-                                    }){Text(stringResource(R.string.sim_dial_open))}
-                                    TextButton(enabled=!busy,onClick={editRow=row;addingTo=null;failure=null;editing=true}){
-                                        Text(stringResource(R.string.phone_contacts_edit))}
-                                    TextButton(enabled=!busy,onClick={deleting=row}){
-                                        Text(stringResource(R.string.phone_contacts_delete))}
-                                }
-                                }
-                                if(current==null)TextButton(enabled=!busy,onClick={
-                                    editRow=null;addingTo=group.rows.first();failure=null;editing=true
-                                }){Text(stringResource(R.string.phone_contacts_add_number))}
                             }
                         }
                     }

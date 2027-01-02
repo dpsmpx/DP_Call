@@ -1,5 +1,8 @@
 package com.dpsmpx.dpcall.ui.call
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.update.UpdateChecker
@@ -55,7 +58,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -196,22 +198,23 @@ private fun StepCard(number: Int, title: String, content: @Composable () -> Unit
 @Composable
 private fun SendButtons(signal: String, what: String) {
     val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { shareText(context, signal, context.getString(R.string.share_to_peer)) }, modifier = Modifier.weight(1f)) {
+    ActionFlow {
+        val padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        Button(onClick = { shareText(context, signal, context.getString(R.string.share_to_peer)) }, contentPadding = padding) {
             Icon(Icons.Default.Share, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.send), maxLines = 1)
+            Text(stringResource(R.string.send))
         }
         FilledTonalButton(
             onClick = {
                 copyToClipboard(context, signal)
                 Toast.makeText(context, context.getString(R.string.copied_what, what), Toast.LENGTH_SHORT).show()
             },
-            modifier = Modifier.weight(1f)
+            contentPadding = padding
         ) {
             Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.copy), maxLines = 1)
+            Text(stringResource(R.string.copy))
         }
     }
     var confirmSms by remember { mutableStateOf(false) }
@@ -227,7 +230,7 @@ private fun SendButtons(signal: String, what: String) {
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.sms_signal_send))
     }
-    if (confirmSms) AlertDialog(
+    if (confirmSms) DpDialog(
         onDismissRequest = { confirmSms = false },
         title = { Text(stringResource(R.string.sms_signal_send)) },
         text = { Text(stringResource(R.string.sms_signal_confirm, smsParts)) },

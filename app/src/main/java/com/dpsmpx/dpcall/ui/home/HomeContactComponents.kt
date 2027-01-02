@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -134,27 +134,20 @@ import kotlinx.coroutines.launch
 internal fun OwnCodeCard(copied: Boolean, onQr: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         // Сам код не показывается: он длинный и нужен только для передачи собеседнику.
         Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Поля уже стандартных: иначе «Копировать» не помещается на узких экранах.
-            val padding = PaddingValues(horizontal = 12.dp)
-            Button(onClick = onCopy, modifier = Modifier.weight(1f), contentPadding = padding) {
-                Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (copied) stringResource(R.string.copied) else stringResource(R.string.copy), maxLines = 1)
+            Text(stringResource(if (copied) R.string.copied else R.string.ui_my_code),
+                Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = onCopy) {
+                Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, stringResource(R.string.copy))
             }
-            FilledTonalButton(onClick = onShare, modifier = Modifier.weight(1f), contentPadding = padding) {
-                Icon(Icons.Default.Share, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.send), maxLines = 1)
-            }
+            IconButton(onClick = onShare) { Icon(Icons.Default.Share, stringResource(R.string.send)) }
             FilledTonalIconButton(onClick = onQr) {
                 Icon(Icons.Default.QrCode2, stringResource(R.string.show_qr))
             }
@@ -165,7 +158,7 @@ internal fun OwnCodeCard(copied: Boolean, onQr: () -> Unit, onCopy: () -> Unit, 
 @Composable
 internal fun EmptyContacts(onAdd: () -> Unit, onInvite: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
@@ -212,15 +205,15 @@ internal fun ContactItem(contact: Contact, onCall: () -> Unit, onRename: () -> U
     val legacy = !CodeValidator.isValid(contact.code)
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Avatar(name = contact.name, seed = contact.code)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     if(contact.favorite)"★ "+contact.name else contact.name,
@@ -297,7 +290,7 @@ internal fun AddContactDialog(
     LaunchedEffect(codeComplete) {
         if (codeComplete) runCatching { nameFocus.requestFocus() }
     }
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.new_contact)) },
         text = {
@@ -339,7 +332,7 @@ internal fun IncomingOfferDialog(
     offerInput: String, error: String?, onOfferChange: (String) -> Unit,
     onPaste: () -> Unit, onAccept: () -> Unit, onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.AutoMirrored.Filled.PhoneCallback, null) },
         title = { Text(stringResource(R.string.answer_call_title)) },

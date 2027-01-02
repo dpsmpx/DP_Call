@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.call
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -63,14 +64,21 @@ internal fun PhonePortrait(name: String?, compact: Boolean = false) {
 internal fun PhoneAction(icon: ImageVector, label: String, onClick: () -> Unit,
                          enabled: Boolean = true, selected: Boolean = false, color: Color? = null,
                          large: Boolean = false, modifier: Modifier = Modifier) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 680 || LocalDensity.current.fontScale > 1.2f
+    val size = when {
+        large && compact -> 60.dp
+        large -> 76.dp
+        compact -> 48.dp
+        else -> 58.dp
+    }
     val bg = color ?: if (selected) MaterialTheme.colorScheme.primary else Color(0xFF2A3D48)
     Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(if (large) 76.dp else 58.dp),
+        FilledIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(size),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = bg,
                 contentColor = if (selected && color == null) MaterialTheme.colorScheme.onPrimary else Color.White)) {
             Icon(icon, label, Modifier.size(if (large) 34.dp else 26.dp))
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
             color = if (enabled) Color(0xFFE0EBEF) else Color(0xFF92A2AB),
             maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -84,9 +92,9 @@ internal fun PhoneStage(source: String, minimize: () -> Unit, controls: @Composa
     PhoneBackdrop {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val wide = maxWidth > maxHeight && maxWidth >= 520.dp
-            val short = maxHeight < 540.dp
+            val short = maxHeight < 680.dp || LocalDensity.current.fontScale > 1.2f
             val identity: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+                Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = if (short) 4.dp else 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) { content(short) }
             }
@@ -105,8 +113,8 @@ internal fun PhoneStage(source: String, minimize: () -> Unit, controls: @Composa
                     }
                 } else {
                     identity(Modifier.weight(1f, fill = true).fillMaxWidth())
-                    Box(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .56f)
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = if(short) 10.dp else 28.dp)) {
+                    Box(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * (if (short) .60f else .56f))
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = if (short) 4.dp else 20.dp)) {
                         controls()
                     }
                 }

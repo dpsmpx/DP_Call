@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.carrier
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -55,7 +56,7 @@ fun CarrierPanel(onCall: (String) -> Unit) {
                     context.startActivity(Intent().setClassName(context, "com.dpsmpx.dpcall.carrier.CarrierCaptchaActivity")
                         .putExtra("url", status.captchaUrl))
                 }) { Text(stringResource(R.string.carrier_captcha)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionFlow {
                     Button(onClick = { onCall(status.peerCode) }, enabled = !busy && CarrierTransport.ready) {
                         Text(stringResource(R.string.call))
                     }

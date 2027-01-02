@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +18,8 @@ import java.util.UUID
 internal fun RelatedConversationsDialog(report:RelatedConversationReport?,running:Boolean,failed:Boolean,
     onSearch:(String)->Unit,onClear:()->Unit,onCancel:()->Unit,onPlay:(UUID,Long)->Unit,onOpen:(UUID)->Unit,onDismiss:()->Unit){
     var fileQuery by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_related_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_related_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.archive_related_notice),style=MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.archive_question_scope_limit,ArchiveQuestionSearch.MAX_RECORDS),style=MaterialTheme.typography.bodySmall)

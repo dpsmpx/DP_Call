@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +30,8 @@ import com.dpsmpx.dpcall.archive.*
         Text(stringResource(R.string.archive_emergency_recovery))
     }
     generationInventory?.let{inventory->
-        if(generationTarget==null)AlertDialog(onDismissRequest=onClose,
+        if(generationTarget==null)DpDialog(
+            bodyScrolls = true, onDismissRequest=onClose,
             title={Text(stringResource(R.string.archive_generations))},
             text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
                 Text(stringResource(R.string.archive_generations_notice))
@@ -50,7 +52,8 @@ import com.dpsmpx.dpcall.archive.*
         key(target.id){
             var password by remember{mutableStateOf("")}
             var consent by remember{mutableStateOf(false)}
-            AlertDialog(onDismissRequest={onTarget(null)},
+            DpDialog(
+                bodyScrolls = true, onDismissRequest={onTarget(null)},
                 title={Text(stringResource(R.string.archive_generation_switch))},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     Text(stringResource(R.string.archive_generation_switch_notice))

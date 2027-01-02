@@ -1,7 +1,10 @@
 # Manual SIM dialer acceptance record
 
-The experimental dialer still requires physical-device acceptance. This tool
-records human observations against an exact APK and does not install an APK,
+The dialer ships in the main 2.1 APK. Physical acceptance of the current UI is pending on Redmi Note 13 (Android 15, no root) and ASUS Zenfone Max Pro M1 ZB602KL (Android 12, root available). Record the APK version, hash, certificate, firmware, role, permissions and observed outcome for each run. Keep identifiers, real numbers, personal contacts and recording contents out of the report.
+
+Use the [UI matrix](design/DESIGN.md#проверка) alongside the [SIM checks](PRIMARY_DIALER.md). Run ordinary audio first on both devices. Privileged tests on a compatible device require a separate user choice. Mark unavailable paths explicitly.
+
+The reporting tool records human observations against an exact APK and does not install an APK,
 invoke ADB, place calls, change roles or grant permissions. It never approves
 production. The local LLM host/standalone/integrated QA is a separate scope;
 its local_llm_* cases are deliberately not included in this dialer record.

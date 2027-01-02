@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +88,8 @@ internal fun ArchiveActivity.SavedSearchButton() {
 
     val pending = deleting
     if (pending != null) {
-        AlertDialog(
+        DpDialog(
+            bodyScrolls = true,
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.saved_search_remove)) },
             text = { Column(Modifier.verticalScroll(remember { ScrollState(0) })) { SearchDetails(pending.input) } },
@@ -100,7 +103,8 @@ internal fun ArchiveActivity.SavedSearchButton() {
         )
         return
     }
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.saved_search_title)) },
         text = {
@@ -127,7 +131,7 @@ internal fun ArchiveActivity.SavedSearchButton() {
                     for (row in saved) {
                         HorizontalDivider()
                         SearchDetails(row.input)
-                        Row {
+                        ActionFlow {
                             TextButton(enabled = !busy, onClick = {
                                 if (resumed && unlocked && searchMode && archive?.isAuthorized() == true && callsPermitArchive()) {
                                     if (searchInput == row.input) invalidateSearchResults()

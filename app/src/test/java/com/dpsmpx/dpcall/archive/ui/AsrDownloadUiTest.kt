@@ -32,6 +32,18 @@ class AsrDownloadUiTest {
         assertTrue(ctx.modelError(ModelIntegrityException(), fallback).contains("контрольная сумма"))
     }
 
+    @Test fun directInstallIsVisibleBeforeMaintenanceAndRequiresConsent() {
+        val ctx = ui.activity
+        val download = ui.onAllNodesWithText(ctx.getString(R.string.archive_model_direct_download)).onFirst()
+        ui.waitUntil(15000) { runCatching { download.assertIsEnabled() }.isSuccess }
+        download.assertIsDisplayed().performClick()
+        ui.onNodeWithText(ctx.getString(R.string.archive_model_direct_confirm)).assertIsDisplayed()
+        ui.onNode(hasText(ctx.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        ui.onNodeWithText(ctx.getString(R.string.archive_model_import)).assertDoesNotExist()
+        ui.onAllNodesWithText(ctx.getString(R.string.ui_management)).onFirst().performScrollTo().performClick()
+        ui.onNodeWithText(ctx.getString(R.string.archive_model_import)).performScrollTo().assertIsDisplayed()
+    }
+
     /** Exercise the actual activity, including consent, the resume button and repository. */
     @Test fun liveResumeRussianFromSettings() {
         assumeTrue(System.getenv("DPCALL_LIVE_MODEL_DIR") != null)

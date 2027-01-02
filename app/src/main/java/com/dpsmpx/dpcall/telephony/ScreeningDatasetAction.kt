@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -85,7 +86,8 @@ private fun DatasetDialog(onDismiss:()->Unit) {
         }
     }
     val current=state
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.dataset_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.dataset_title))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(stringResource(R.string.dataset_notice),style=MaterialTheme.typography.bodySmall)
@@ -124,7 +126,8 @@ private fun DatasetDialog(onDismiss:()->Unit) {
             }
         },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(R.string.close))}})
     preview?.let{(expected,candidate)->
-        AlertDialog(onDismissRequest={if(!busy){preview=null;rights=false}},
+        DpDialog(
+            bodyScrolls = true, onDismissRequest={if(!busy){preview=null;rights=false}},
             title={Text(stringResource(R.string.dataset_import))},
             text={Column(Modifier.verticalScroll(rememberScrollState())){
                 DatasetMetadata(candidate)
@@ -139,7 +142,7 @@ private fun DatasetDialog(onDismiss:()->Unit) {
             }){Text(stringResource(R.string.done))}},
             dismissButton={TextButton(enabled=!busy,onClick={preview=null;rights=false}){Text(stringResource(R.string.cancel))}})
     }
-    if(confirmRemove)AlertDialog(onDismissRequest={confirmRemove=false},
+    if(confirmRemove)DpDialog(onDismissRequest={confirmRemove=false},
         title={Text(stringResource(R.string.dataset_remove))},text={Text(stringResource(R.string.dataset_remove_confirm))},
         confirmButton={TextButton(enabled=!busy,onClick={confirmRemove=false;change{store.remove()}}){Text(stringResource(R.string.delete))}},
         dismissButton={TextButton(onClick={confirmRemove=false}){Text(stringResource(R.string.cancel))}})

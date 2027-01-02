@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.Icons
+import com.dpsmpx.dpcall.ui.components.SectionLink
+import com.dpsmpx.dpcall.ui.components.PageTitle
+import com.dpsmpx.dpcall.ui.components.Disclosure
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -123,16 +130,14 @@ class AsrModelsActivity : ComponentActivity() {
     }
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Content() {
-        Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.archive_models)) },
-            navigationIcon = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) } }) }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(enabled=!busy,onClick={startActivity(Intent(this@AsrModelsActivity,LocalLlmModelsActivity::class.java))}){Text(stringResource(R.string.archive_llm_models))}
-                Text("Vosk · vosk-model-small-ru-0.22",style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.archive_model_description))
-                Text(stringResource(R.string.archive_model_cache_size,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,cacheBytes)))
-                Text(stringResource(R.string.archive_model_cache_note),style=MaterialTheme.typography.bodySmall)
-                TextButton(enabled=!busy&&cacheBytes>0,onClick={confirmCacheClear=true}){Text(stringResource(R.string.archive_model_cache_clear))}
-                if(confirmCacheClear)AlertDialog(onDismissRequest={confirmCacheClear=false},
+        Scaffold(topBar = { PageTitle(stringResource(R.string.ui_speech)) { finish() } }) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!busy) SectionLink(stringResource(R.string.ui_summary), Icons.AutoMirrored.Filled.Article) {
+                    startActivity(Intent(this@AsrModelsActivity, LocalLlmModelsActivity::class.java))
+                }
+                Text(stringResource(R.string.ui_russian), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.archive_model_description), style = MaterialTheme.typography.bodySmall)
+                if(confirmCacheClear)DpDialog(onDismissRequest={confirmCacheClear=false},
                     title={Text(stringResource(R.string.archive_model_cache_clear))},
                     text={Text(stringResource(R.string.archive_model_cache_note))},
                     confirmButton={TextButton(onClick={confirmCacheClear=false;clearCache()}){Text(stringResource(R.string.archive_model_cache_clear))}},
@@ -146,65 +151,83 @@ class AsrModelsActivity : ComponentActivity() {
                     TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.archive_cancel_asr)) }
                 }
                 status?.let { Text(it) }
-                OutlinedButton(enabled = !busy,onClick = {
-                    try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
-                    catch (e: Exception) { status = modelError(e, R.string.archive_model_error) }
-                }) { Text(stringResource(R.string.archive_model_download)) }
                 if (partial > 0 && !installed) {
                     Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,partial)))
                     TextButton(enabled = !busy,onClick = { confirmDiscard = true }) { Text(stringResource(R.string.archive_model_discard_partial)) }
                 }
-                if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false },
+                if (confirmDiscard) DpDialog(onDismissRequest = { confirmDiscard = false },
                     title = { Text(stringResource(R.string.archive_model_discard_partial)) },
                     text = { Text(stringResource(R.string.archive_model_discard_confirm)) },
                     confirmButton = { TextButton(onClick = { confirmDiscard = false; discard() }) { Text(stringResource(R.string.archive_model_discard_partial)) } },
                     dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.close)) } })
-                Button(enabled = !busy && !installed,onClick = { confirmDownload = true }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) }
-                if (confirmDownload) AlertDialog(onDismissRequest = { confirmDownload = false },
+                if (!installed) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = { confirmDownload = true }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) }
+                if (confirmDownload) DpDialog(onDismissRequest = { confirmDownload = false },
                     title = { Text(stringResource(R.string.archive_model_direct_download)) },
                     text = { Text(stringResource(R.string.archive_model_direct_confirm)) },
                     confirmButton = { TextButton(onClick = { confirmDownload = false; download() }) { Text(stringResource(if (partial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download)) } },
                     dismissButton = { TextButton(onClick = { confirmDownload = false }) { Text(stringResource(R.string.close)) } })
-                Button(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
-                TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
-                // Also allow removal of a damaged blob.
-                TextButton(enabled = !busy,onClick = { confirmRemove = true }) { Text(stringResource(R.string.archive_model_remove)) }
+                var manageSpeech by remember { mutableStateOf(false) }
+                Disclosure(stringResource(R.string.ui_management), manageSpeech) { manageSpeech = it }
+                if (manageSpeech) {
+                    Text("vosk-model-small-ru-0.22", style = MaterialTheme.typography.labelLarge)
+                    ActionFlow {
+                        OutlinedButton(enabled = !busy,onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.archive_model_import)) }
+                        TextButton(enabled = !busy,onClick = ::verify) { Text(stringResource(R.string.archive_model_verify)) }
+                        // Also allow removal of a damaged blob.
+                        TextButton(enabled = !busy,onClick = { confirmRemove = true }) { Text(stringResource(R.string.archive_model_remove)) }
+                        OutlinedButton(enabled = !busy,onClick = {
+                            try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(VoskModelRepository.MODEL_URL))) }
+                            catch (e: Exception) { status = modelError(e, R.string.archive_model_error) }
+                        }) { Text(stringResource(R.string.archive_model_download)) }
+                    }
+                    Text(stringResource(R.string.archive_model_cache_size,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,cacheBytes)))
+                    Text(stringResource(R.string.archive_model_cache_note),style=MaterialTheme.typography.bodySmall)
+                    TextButton(enabled=!busy&&cacheBytes>0,onClick={confirmCacheClear=true}){Text(stringResource(R.string.archive_model_cache_clear))}
+                }
                 HorizontalDivider()
-                Text("Vosk · vosk-model-spk-0.4",style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_speakers), style = MaterialTheme.typography.titleLarge)
                 if(speakerSpec==null) Text(stringResource(R.string.archive_speaker_manifest_pending))
                 else {
-                    Text(stringResource(R.string.archive_speaker_experimental_notice))
+                    Text(stringResource(R.string.archive_speaker_experimental_notice), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(if(speakerInstalled) R.string.archive_model_installed else R.string.archive_model_missing))
-                    OutlinedButton(enabled=!busy,onClick={try {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(com.dpsmpx.dpcall.archive.SpeakerModelManifest.SOURCE)))} catch(_:Exception){status=getString(R.string.archive_model_error)}}){Text(stringResource(R.string.archive_model_download))}
                     if(speakerPartial>0 && !speakerInstalled) {
                         Text(stringResource(R.string.archive_model_partial,android.text.format.Formatter.formatShortFileSize(this@AsrModelsActivity,speakerPartial)))
                         TextButton(enabled=!busy,onClick={confirmSpeakerDiscard=true}) { Text(stringResource(R.string.archive_model_discard_partial)) }
                     }
-                    Button(enabled=!busy && !speakerInstalled,onClick={confirmSpeakerDownload=true}) {
+                    if (!speakerInstalled) Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = { confirmSpeakerDownload = true }) {
                         Text(stringResource(if(speakerPartial>0) R.string.archive_model_resume else R.string.archive_model_direct_download))
                     }
-                    Button(enabled=!busy,onClick={speakerPicker.launch(arrayOf("*/*"))}){Text(stringResource(R.string.archive_model_import))}
-                    TextButton(enabled=!busy,onClick={confirmSpeakerRemove=true}){Text(stringResource(R.string.archive_model_remove))}
+                    var manageSpeakers by remember { mutableStateOf(false) }
+                    Disclosure(stringResource(R.string.ui_management), manageSpeakers) { manageSpeakers = it }
+                    if (manageSpeakers) {
+                        Text("vosk-model-spk-0.4", style = MaterialTheme.typography.labelLarge)
+                        ActionFlow {
+                            OutlinedButton(enabled=!busy,onClick={speakerPicker.launch(arrayOf("*/*"))}){Text(stringResource(R.string.archive_model_import))}
+                            TextButton(enabled=!busy,onClick={confirmSpeakerRemove=true}){Text(stringResource(R.string.archive_model_remove))}
+                            OutlinedButton(enabled=!busy,onClick={try {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(com.dpsmpx.dpcall.archive.SpeakerModelManifest.SOURCE)))} catch(_:Exception){status=getString(R.string.archive_model_error)}}){Text(stringResource(R.string.archive_model_download))}
+                        }
+                    }
                 }
-                if(confirmSpeakerDownload) AlertDialog(onDismissRequest={confirmSpeakerDownload=false},
+                if(confirmSpeakerDownload) DpDialog(onDismissRequest={confirmSpeakerDownload=false},
                     title={Text("Vosk · vosk-model-spk-0.4")},
                     text={Text(stringResource(R.string.model_speaker_confirm))},
                     confirmButton={TextButton(onClick={confirmSpeakerDownload=false;downloadSpeaker()}){Text(stringResource(if (speakerPartial > 0) R.string.archive_model_resume else R.string.archive_model_direct_download))}},
                     dismissButton={TextButton(onClick={confirmSpeakerDownload=false}){Text(stringResource(R.string.close))}})
-                if(confirmSpeakerDiscard) AlertDialog(onDismissRequest={confirmSpeakerDiscard=false},
+                if(confirmSpeakerDiscard) DpDialog(onDismissRequest={confirmSpeakerDiscard=false},
                     title={Text(stringResource(R.string.archive_model_discard_partial))},
                     text={Text(stringResource(R.string.archive_model_discard_confirm))},
                     confirmButton={TextButton(onClick={confirmSpeakerDiscard=false;discardSpeaker()}){Text(stringResource(R.string.archive_model_discard_partial))}},
                     dismissButton={TextButton(onClick={confirmSpeakerDiscard=false}){Text(stringResource(R.string.close))}})
-                if(confirmSpeakerRemove) AlertDialog(onDismissRequest={confirmSpeakerRemove=false},title={Text(stringResource(R.string.archive_model_remove))},text={Text(stringResource(R.string.archive_model_remove_confirm))},
+                if(confirmSpeakerRemove) DpDialog(onDismissRequest={confirmSpeakerRemove=false},title={Text(stringResource(R.string.archive_model_remove))},text={Text(stringResource(R.string.archive_model_remove_confirm))},
                     confirmButton={TextButton(onClick={confirmSpeakerRemove=false;removeSpeaker()}){Text(stringResource(R.string.archive_model_remove))}},dismissButton={TextButton(onClick={confirmSpeakerRemove=false}){Text(stringResource(R.string.close))}})
                 HorizontalDivider()
-                Text(stringResource(R.string.archive_model_research),style = MaterialTheme.typography.titleMedium)
-                for (entry in com.dpsmpx.dpcall.archive.AsrResearchCatalog.entries) {
+                var catalog by remember { mutableStateOf(false) }
+                Disclosure(stringResource(R.string.archive_model_research), catalog) { catalog = it }
+                if (catalog) for (entry in com.dpsmpx.dpcall.archive.AsrResearchCatalog.entries) {
                     Text(entry.id,style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(R.string.archive_model_server_only,entry.approximateSize,entry.license))
                 }
-                if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
+                if (confirmRemove) DpDialog(onDismissRequest = { confirmRemove = false },
                     title = { Text(stringResource(R.string.archive_model_remove)) },
                     text = { Text(stringResource(R.string.archive_model_remove_confirm)) },
                     confirmButton = { TextButton(onClick = { confirmRemove = false; remove() }) { Text(stringResource(R.string.archive_model_remove)) } },

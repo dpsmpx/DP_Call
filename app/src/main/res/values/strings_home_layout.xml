@@ -1,5 +1,4 @@
 <resources>
-    <string name="home_layout_title">Home screen layout</string>
     <string name="home_layout_start_hint">Start section on next app opening</string>
     <string name="home_layout_recent_first">Recent calls tab first</string>
     <string name="home_layout_compact">Compact spacing</string>
@@ -7,7 +6,7 @@
     <string name="home_layout_phone_tools">Show additional phone tools</string>
     <string name="home_layout_reset">Reset home layout</string>
     <string name="home_layout_bottom_navigation">Navigation at the bottom</string>
-    <string name="home_layout_add_contact">Show add-contact floating button</string>
+    <string name="home_layout_add_contact">Show the add contact button next to the tabs</string>
     <string name="home_layout_block_order">Content block order</string>
     <string name="home_layout_block_order_hint">Move blocks up or down. Navigation, connection status and fallback notices remain in their fixed positions.</string>
     <string name="home_layout_block_tools">Phone tools</string>

@@ -32,8 +32,8 @@ class MissedHistoryAttentionTest{
         for(count in listOf(-1,0,1,Int.MAX_VALUE))for(tab in HomeTab.entries)for(ready in listOf(false,true))for(resumed in listOf(false,true))
             assertEquals(count>0&&tab==HomeTab.RECENT&&ready&&resumed,MissedHistoryAttention.canAcknowledge(tab.id,ready,resumed,count))
     }
-    @Test fun defaultAnchor(){assertEquals(6,MissedHistoryAttention.recentFiltersIndex(HomeLayout(),false))}
-    @Test fun optionalUpdateAddsOne(){assertEquals(7,MissedHistoryAttention.recentFiltersIndex(HomeLayout(),true))}
+    @Test fun defaultAnchor(){assertEquals(5,MissedHistoryAttention.recentFiltersIndex(HomeLayout(),false))}
+    @Test fun optionalUpdateAddsOne(){assertEquals(6,MissedHistoryAttention.recentFiltersIndex(HomeLayout(),true))}
     @Test fun directoryFirstOrHiddenToolsAnchor(){assertEquals(3,MissedHistoryAttention.recentFiltersIndex(HomeLayout(blockOrder=HomeBlockOrder.DIRECTORY_CODE_TOOLS),false));assertEquals(3,MissedHistoryAttention.recentFiltersIndex(HomeLayout(showPhoneTools=false,showOwnCode=false),false))}
     @Test fun everyPermutationAndVisibilityMatchesRenderedKeys(){
         for(order in HomeBlockOrder.entries)for(tools in listOf(false,true))for(code in listOf(false,true))for(update in listOf(false,true)){
@@ -41,7 +41,7 @@ class MissedHistoryAttentionTest{
             val keys=mutableListOf("reverse-fallback","status")
             if(update)keys.add("update")
             for(block in order.blocks)when(block){
-                HomeBlock.PHONE_TOOLS->if(tools){keys.add("sim-capabilities");keys.add("phone-contacts")}
+                HomeBlock.PHONE_TOOLS->if(tools)keys.add("phone-tools")
                 HomeBlock.OWN_CODE->if(code)keys.add("own-code")
                 HomeBlock.DIRECTORY->{keys.add("protected-history");keys.add(MissedHistoryAttention.FILTERS_KEY)}
             }

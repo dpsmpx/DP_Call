@@ -1,5 +1,7 @@
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.update.UpdateChecker
@@ -55,7 +57,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -132,7 +133,7 @@ internal fun LocalRecordingControls(state:CallUiState){
     when(phase){
         LocalRecordingPhase.WAITING,LocalRecordingPhase.PREPARING,LocalRecordingPhase.ACTIVE->
             OutlinedButton(onClick=CallManager::stopLocalRecording){Text(stringResource(R.string.recording_local_stop))}
-        LocalRecordingPhase.AUTH_REQUIRED->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        LocalRecordingPhase.AUTH_REQUIRED->ActionFlow {
             Button(onClick={
                 val token=CallManager.recordingAuthorizationToken()
                 if(token!=null)context.startActivity(Intent(context,RecordingAuthorizationActivity::class.java)
@@ -145,7 +146,7 @@ internal fun LocalRecordingControls(state:CallUiState){
             Text(stringResource(R.string.recording_local_request))
         }
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},
+    if(confirm)DpDialog(onDismissRequest={confirm=false},
         title={Text(stringResource(R.string.recording_local_request))},
         text={Text(stringResource(R.string.recording_local_experimental))},
         confirmButton={TextButton(onClick={confirm=false;CallManager.requestLocalRecording()}){

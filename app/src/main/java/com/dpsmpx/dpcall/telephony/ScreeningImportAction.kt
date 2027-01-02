@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
@@ -58,7 +59,7 @@ internal fun ScreeningImportAction(rules: LocalScreeningPolicy.Rules?, enabled: 
     if (error) Text(stringResource(R.string.screening_import_error), color = MaterialTheme.colorScheme.error)
     preview?.let { plan ->
         val fresh = rules == plan.expected
-        AlertDialog(onDismissRequest = { preview = null },
+        DpDialog(onDismissRequest = { preview = null },
             title = { Text(stringResource(R.string.screening_import)) },
             text = { Text(if (fresh) stringResource(R.string.screening_import_preview,
                 plan.added, plan.retained, plan.duplicates) else stringResource(R.string.screening_import_stale)) },

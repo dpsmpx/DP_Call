@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import androidx.activity.compose.BackHandler
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,14 +63,14 @@ internal fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: ()
             }
         }
     }) { compact ->
-        if (compact) PhonePortrait(state.contactName, compact = true) else PulsingAvatar(
+        if (compact || state.state == CallState.CONNECTED) PhonePortrait(state.contactName, compact) else PulsingAvatar(
             name = state.contactName.ifBlank { "?" },
             seed = state.contactCode,
             pulsing = state.state == CallState.CONNECTING ||
                 state.isReconnecting ||
                 (state.state == CallState.WAITING_FOR_ANSWER && state.viaRelay && !state.peerUnreachable)
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
         Text(
             state.contactName.ifBlank { stringResource(R.string.call) },
             style = MaterialTheme.typography.headlineMedium,
@@ -110,7 +110,7 @@ internal fun CallScreen(state: CallUiState, onAccept: () -> Unit, onMinimize: ()
         }
         if (state.state == CallState.CONNECTED) {
             state.incomingConsent.requestId?.let { requestId ->
-                AlertDialog(
+                DpDialog(
                     onDismissRequest = { CallManager.decideIncomingRecording(requestId, false) },
                     title = { Text(stringResource(R.string.recording_consent_request)) },
                     text = { Text(stringResource(R.string.recording_consent_notice)) },

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,7 +46,8 @@ internal fun CommunicationStatisticsDialog(rows:List<UnifiedHistoryRow>,peerReco
         CommunicationTopicsDialog(window,period,onTopics){topicsOpen=false}
         return
     }
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.archive_stats_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(R.string.archive_stats_title))},
         text={Column(Modifier.verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(stringResource(R.string.archive_stats_notice),style=MaterialTheme.typography.bodySmall)
             if(peerUnavailable)Text(stringResource(R.string.unified_history_peer_error),color=MaterialTheme.colorScheme.error)

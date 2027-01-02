@@ -1,5 +1,7 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.tor.TorBridges
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -126,7 +127,7 @@ fun FoundCodeDialog(
     onDismiss: () -> Unit
 ) {
     val short = code.take(5) + " … " + code.takeLast(5)
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -164,7 +165,7 @@ fun FoundCodeDialog(
         },
         dismissButton = if (own) null else {
             {
-                Row {
+                ActionFlow {
                     if (contact == null) TextButton(onClick = onSave) { Text(stringResource(R.string.found_save)) }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                 }
@@ -203,7 +204,7 @@ private fun QrCodeDialog(
     action: (@Composable () -> Unit)? = null
 ) {
     val bitmap = remember(content) { qrBitmap(content) }
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

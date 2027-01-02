@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -59,7 +60,7 @@ internal fun SimSoundPanel(view: SimDisplay, dismiss: () -> Unit) {
         else SimSound.request(context,target,false,profile)
     }
     if (consent && target!=null) {
-        AlertDialog(onDismissRequest={consent=false}, title={Text(stringResource(if (pending==null) R.string.sim_root else R.string.sim_apply_root))},
+        DpDialog(onDismissRequest={consent=false}, title={Text(stringResource(if (pending==null) R.string.sim_root else R.string.sim_apply_root))},
             text={Text(stringResource(if (pending==null) R.string.sim_consent_probe else R.string.sim_consent_live))},
             confirmButton={TextButton(onClick={
                 consent=false
@@ -81,7 +82,8 @@ internal fun SimSoundPanel(view: SimDisplay, dismiss: () -> Unit) {
     }
     var custom by remember(target) { mutableStateOf(false) }
     val busy = view.status == SimStatus.CHECKING || view.status == SimStatus.STARTING
-    AlertDialog(onDismissRequest=dismiss,title={Text(stringResource(R.string.sim_sound))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=dismiss,title={Text(stringResource(R.string.sim_sound))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(if (target==null) stringResource(R.string.sim_restricted) else simStatus(view),
@@ -157,7 +159,8 @@ internal fun SimReviewPrompt() {
         edit.putInt("mode",next.code)
         edit.apply()
     }
-    AlertDialog(onDismissRequest={finish(0,trial.profile)},title={Text(stringResource(R.string.sim_review))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={finish(0,trial.profile)},title={Text(stringResource(R.string.sim_review))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.sound_tried,simLabel(trial.profile)))

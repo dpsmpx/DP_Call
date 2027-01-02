@@ -1,6 +1,6 @@
 # История архива M30–M40
 
-[К оглавлению: ASR_VOSK.md](ASR_VOSK.md)
+[К оглавлению](ASR_VOSK.md) · [Установка и докачка](USER_GUIDE_CALLS.md#как-продолжить-загрузку) · [Версии текста](USER_GUIDE_CALLS.md#как-выбрать-версию-расшифровки)
 
 ## M30 — opt-in folder import and incremental ASR checkpoint
 M29 CI 48898541451 SUCCESS; M24–M29 integrated at f5a981f. Optional import of the selected SAF folder after foreground archive authentication, default off and reset when folder changes. Manual preview remains available. Scan cancellable between rows, max 20,000 visited rows, duplicate document IDs ignored, no source modification or broad storage permission. Newly committed folder imports enter the encrypted auto-ASR queue every 32 added records; flush tail on completion or authorized cancellation/error, refresh durable queue after interruption. Manual/other model queue preserved, overflow deferred, no auto retry after canceled/failed import. A process kill or archive revocation can leave up to an unflushed group outside the queue; records remain in archive and manually queueable. Duplicate content is not requeued; no filename/mtime shortcut. Seven new JVM tests. No background import while locked, no measured performance claim. CI pending.

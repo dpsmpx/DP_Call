@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -15,13 +17,13 @@ internal fun ArchiveModeSelector(
     recordingsSelected: Boolean, searchSelected: Boolean, tasksSelected: Boolean, busy: Boolean,
     onRecordings: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ActionFlow {
         FilterChip(selected = recordingsSelected, enabled = !busy,
             onClick = onRecordings,
             label = { Text(stringResource(R.string.archive_recordings)) })
         FilterChip(selected = searchSelected, enabled = !busy,
             onClick = onSearch,
-            label = { Text(stringResource(R.string.archive_text_search)) })
+            label = { Text(stringResource(R.string.ui_search)) })
         FilterChip(selected = tasksSelected,enabled = !busy,onClick = onTasks,label = { Text(stringResource(R.string.archive_tasks)) })
     }
 }
@@ -38,15 +40,12 @@ internal fun ArchiveImportPanel(
     onConfirmAutoImport: () -> Unit, onDismissAutoImport: () -> Unit,
     onCancel: () -> Unit, onImport: () -> Unit
 ) {
-    Text(stringResource(R.string.archive_hint))
+    Text(stringResource(R.string.archive_hint), style = MaterialTheme.typography.bodySmall)
     storageUsage?.let{usage->
         val warning=storageThresholds.evaluate(usage)
         if(warning.archiveHigh)Text(stringResource(R.string.storage_warning_archive_high),color=MaterialTheme.colorScheme.error)
         if(warning.freeLow)Text(stringResource(R.string.storage_warning_free_low),color=MaterialTheme.colorScheme.error)
     }
-    OutlinedButton(onClick=onStorage,enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
-    OutlinedButton(onClick=onHistory,enabled=!busy){Text(stringResource(if(contactScoped)R.string.contact_history_title else R.string.unified_history_title))}
-    OutlinedButton(onClick=onPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onChooseFolder, enabled = !busy, modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.archive_choose_folder))
@@ -59,7 +58,7 @@ internal fun ArchiveImportPanel(
         Checkbox(checked=autoImportOnUnlock,enabled=!busy&&hasFolder&&catalogFailures==0,onCheckedChange=onAutoImport)
         Text(stringResource(R.string.archive_auto_import))
     }
-    if(confirmAutoImport)AlertDialog(onDismissRequest={onDismissAutoImport()},
+    if(confirmAutoImport)DpDialog(onDismissRequest={onDismissAutoImport()},
         title={Text(stringResource(R.string.archive_auto_import))},
         text={Text(stringResource(R.string.archive_auto_import_consent))},
         confirmButton={TextButton(enabled=!busy&&hasFolder,onClick={
@@ -76,5 +75,10 @@ internal fun ArchiveImportPanel(
         LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.processed.toFloat()/p.total }, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.archive_progress, p.processed,p.total,p.added,p.duplicates,p.rejected,p.failed))
     }
-    Text(stringResource(R.string.archive_count, recordCount))
+    ActionFlow {
+        OutlinedButton(onClick=onStorage,enabled=!busy){Text(stringResource(R.string.storage_warning_title))}
+        OutlinedButton(onClick=onHistory,enabled=!busy){Text(stringResource(if(contactScoped)R.string.contact_history_title else R.string.unified_history_title))}
+        OutlinedButton(onClick=onPending,enabled=!busy) { Text(stringResource(R.string.pending_recordings_title)) }
+    }
+    Text(stringResource(R.string.archive_count, recordCount), style = MaterialTheme.typography.titleSmall)
 }

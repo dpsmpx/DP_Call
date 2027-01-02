@@ -1,6 +1,6 @@
 # Защита источников и измерения M72–M76
 
-[К оглавлению: LOCAL_LLM_REFERENCE.md](LOCAL_LLM_REFERENCE.md)
+[К оглавлению](LOCAL_LLM_REFERENCE.md) · [Модели в приложении](USER_GUIDE_ARCHIVE.md#какую-модель-выбрать) · [Приёмка на ARM64](LLM_DEVICE_ACCEPTANCE.md)
 
 ## M72 — explicit-fact lexical veto, independent of model score
 Keep M70/M71 raw prompt and parser unchanged. Add optional guarded resolver in authenticated archive core: recognize a narrow RU/EN question about price/amount, length or full address; require corresponding explicit value-shaped markers in selected current quotations (currency, numeric length+unit, street+number); do not return selected quotes if required markers absent. Reject tentative, questioned and negated value-shaped text conservatively. Unsupported questions are NOT_APPLICABLE, markers present is NOT entailment. False positives remain possible for unrelated values of the same type; false negatives for unrecognized wording, spelled-out numbers and legitimate qualified/negative statements. A veto does not prove that the entire archive lacks a fact, or turn a wrong model selection into a correct model UNKNOWN. Preserve raw status and exact match separately. No production runtime connection or UI.

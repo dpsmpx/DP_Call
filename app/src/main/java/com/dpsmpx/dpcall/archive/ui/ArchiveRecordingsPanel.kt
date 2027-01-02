@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Label
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,10 +33,14 @@ internal fun ArchiveRecordingsPanel(
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(),
-        singleLine = true, label = { Text(stringResource(R.string.archive_search)) })
+        singleLine = true, label = { Text(stringResource(R.string.archive_search)) },
+        trailingIcon = {
+            IconButton(enabled = !busy, onClick = onLoadLabels) {
+                if (labels == null) Icon(Icons.Default.Label, stringResource(R.string.home_recording_labels_load))
+                else Icon(Icons.Default.Refresh, stringResource(R.string.home_audio_reload))
+            }
+        })
     val labelMap=remember(labels){labels.orEmpty().associateBy{it.recordingId}}
-    if(labels==null)TextButton(enabled=!busy,onClick=onLoadLabels){Text(stringResource(R.string.home_recording_labels_load))}
-    else TextButton(enabled=!busy,onClick=onLoadLabels){Text(stringResource(R.string.home_audio_reload))}
     if(labelsFailed)Text(stringResource(R.string.home_recording_labels_failed),color=MaterialTheme.colorScheme.error)
     val filtered = remember(rows, query,labels) {
         if(labels==null)ArchiveCatalog.filter(rows,query)
@@ -44,7 +51,7 @@ internal fun ArchiveRecordingsPanel(
             onClick = { onRequestBatch(filtered.map { it.id }) }) { Text(stringResource(R.string.archive_batch_transcribe,filtered.size)) }
     }
     confirmBatch?.let { ids ->
-        AlertDialog(onDismissRequest = { onDismissBatch() },
+        DpDialog(onDismissRequest = { onDismissBatch() },
             title = { Text(stringResource(R.string.archive_batch_transcribe,ids.size)) },
             text = { Text(stringResource(R.string.archive_batch_confirm)) },
             confirmButton = { TextButton(onClick = { onConfirmBatch(ids) }) { Text(stringResource(R.string.archive_transcribe)) } },
@@ -54,13 +61,17 @@ internal fun ArchiveRecordingsPanel(
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(filtered, key = { it.id.toString() }) { record ->
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     val label=labelMap[record.id]?.takeIf{it.audioHash==record.sha256}
                     Text(label?.draft?.title?.takeIf{it.isNotBlank()}?:record.displayName, style = MaterialTheme.typography.bodyLarge)
                     if(label!=null){
                         if(label.draft.title.isNotBlank())Text(record.displayName,style=MaterialTheme.typography.bodySmall)
                         if(label.draft.tags.isNotEmpty())Text(label.draft.tags.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
                     }
+                    Text(stringResource(R.string.archive_size,
+                        android.text.format.Formatter.formatShortFileSize(context, record.byteCount),
+                        DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),
+                        style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         FilledTonalButton(onClick = { onTranscript(record) }, enabled = !busy, modifier = Modifier.weight(1f),
@@ -69,15 +80,13 @@ internal fun ArchiveRecordingsPanel(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.archive_transcript))
                         }
+                        IconButton(enabled = !busy, onClick = { onEditLabel(record) }) {
+                            Icon(Icons.Default.Label, stringResource(R.string.home_recording_labels))
+                        }
                         FilledIconButton(onClick = { onPlay(record) }, enabled = !busy) {
                             Icon(Icons.Default.PlayArrow, stringResource(R.string.archive_play))
                         }
                     }
-                    TextButton(enabled=!busy,onClick={onEditLabel(record)}){Text(stringResource(R.string.home_recording_labels))}
-                    Text(stringResource(R.string.archive_size,
-                        android.text.format.Formatter.formatShortFileSize(context, record.byteCount),
-                        DateFormat.getDateTimeInstance().format(Date(record.transcriptSortTimeMs))),
-                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

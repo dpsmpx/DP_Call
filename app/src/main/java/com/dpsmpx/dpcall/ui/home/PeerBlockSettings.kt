@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +42,8 @@ private fun PeerBlockDialog(onDismiss: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var chooseContact by remember { mutableStateOf(false) }
     val names = remember(contacts) { contacts.associate { it.code.uppercase() to it.name } }
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.peer_block_title)) },
         text = {
@@ -48,7 +51,7 @@ private fun PeerBlockDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.peer_block_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(input, { input = it.take(201); failed = false },
                     modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.peer_block_code)) })
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionFlow {
                     TextButton(onClick = {
                         val code = CodeValidator.extract(input)
                         if (code == null) failed = true else { pending = code; failed = false }
@@ -74,7 +77,8 @@ private fun PeerBlockDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
-    if (chooseContact) AlertDialog(
+    if (chooseContact) DpDialog(
+        bodyScrolls = true,
         onDismissRequest = { chooseContact = false },
         title = { Text(stringResource(R.string.peer_block_choose)) },
         text = {
@@ -86,7 +90,7 @@ private fun PeerBlockDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { chooseContact = false }) { Text(stringResource(R.string.cancel)) } })
     pending?.let { code ->
-        AlertDialog(onDismissRequest = { pending = null },
+        DpDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.peer_block_add)) },
             text = { Text(stringResource(R.string.peer_block_confirm, names[code.uppercase()] ?: code)) },
             confirmButton = { TextButton(onClick = {

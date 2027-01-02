@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +39,8 @@ internal fun ConversationQuestionContent(
     onDismiss: () -> Unit, onModels: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_question_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!running)onDismiss()},title={Text(stringResource(R.string.archive_question_title))},
         text={LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){
             item {
                 Text(stringResource(R.string.archive_question_notice),style=MaterialTheme.typography.bodySmall)

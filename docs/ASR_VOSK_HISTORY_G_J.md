@@ -1,6 +1,6 @@
 # История G–J
 
-[К оглавлению: ASR_VOSK.md](ASR_VOSK.md)
+[К оглавлению](ASR_VOSK.md) · [Установка и докачка](USER_GUIDE_CALLS.md#как-продолжить-загрузку) · [Версии текста](USER_GUIDE_CALLS.md#как-выбрать-версию-расшифровки)
 
 ## G update
 Explicit in-app download from pinned Hugging Face URL, HTTPS-only allowlisted redirects, no audio upload, full verified ZIP before installation; browser/SAF still supported. No HTTP range yet. Published SHA also independently listed at https://github.com/BartekReterski/VoskModels/releases ; no actual model bytes downloaded here. Persistent encrypted queue supports manual restart and skips existing transcripts. 

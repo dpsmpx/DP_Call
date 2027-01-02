@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,7 +29,7 @@ internal fun ContactSimDialog(row:PhoneContactCandidate,onDismiss:()->Unit){
     var failed by remember(row){mutableStateOf(false)}
     fun current()=epoch.valid(opened)&&CallManager.generation==generation&&
         RouteForeground.isAllowed(context,lifecycle)&&ContactSimAuthorization.free()
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},
+    DpDialog(onDismissRequest={if(!busy)onDismiss()},
         title={Text(stringResource(R.string.contact_sim_confirm_title))},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(row.name)

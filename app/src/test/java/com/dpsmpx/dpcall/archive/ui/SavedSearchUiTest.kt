@@ -54,7 +54,23 @@ class SavedSearchUiTest {
                 searchInput = input
             }
         }
+        compose.onNodeWithText(label(R.string.ui_filters), substring = true).performScrollTo().performClick()
         return active
+    }
+
+    @Test fun collapsingFiltersKeepsActiveCriteriaAndFindOnTheFirstScreen() {
+        prepare()
+        val disclosure = compose.onNodeWithText(label(R.string.ui_filters) + " · 3")
+        disclosure.performScrollTo().performClick()
+        compose.onNodeWithText(label(R.string.archive_search_include_labels)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.archive_find)).performScrollTo().assertIsDisplayed().performClick()
+        idle()
+        compose.runOnIdle {
+            assertEquals(form, compose.activity.searchInput)
+            assertEquals("Срок оплаты завтра", compose.activity.hits.single().text)
+        }
+        disclosure.performScrollTo().performClick()
+        compose.onNodeWithText(label(R.string.archive_search_exact_phrase)).assertIsSelected()
     }
 
     private fun open() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +22,8 @@ internal fun ContactContextDialog(report:ContactContextReport?,failed:Boolean,bu
     var kind by remember(report){mutableStateOf<NoteKind?>(null)}
     var menu by remember{mutableStateOf(false)}
     val filtered=remember(report,kind){report?.excerpts.orEmpty().filter{kind==null||it.note.kind==kind}}
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_contact_context_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_contact_context_title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(stringResource(R.string.home_contact_context_notice),style=MaterialTheme.typography.bodySmall)
             if(report?.excerpts?.any{it.note.kind==NoteKind.PERSON||it.note.kind==NoteKind.ORGANIZATION}==true)

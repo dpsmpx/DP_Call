@@ -1,6 +1,6 @@
 # Транскрипты и анализ
 
-[К оглавлению: EXPERIMENTAL_DIALER_QA.md](EXPERIMENTAL_DIALER_QA.md)
+[К оглавлению](EXPERIMENTAL_DIALER_QA.md) · [Основная звонилка в 2.1](PRIMARY_DIALER.md) · [Отчёт на устройстве](DEVICE_ACCEPTANCE_RECORD.md)
 
 ## M58 — manual transcript correction (NOT_TESTED)
 Edit a recognized utterance, repeat edits, restore original, verify playback timestamps, speaker review, updated search and unconfirmed task suggestions. Verify lock/stop dismisses draft, stale edits rejected, backup roundtrip preserves original and corrected text. Confirm re-recognition warning and unchanged confirmed tasks. M57 CI 48983396676 SUCCESS.

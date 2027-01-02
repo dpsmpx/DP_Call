@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.SectionLink
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -32,11 +34,7 @@ internal fun IncomingSettings() {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val title = stringResource(R.string.phone_incoming_settings)
-    TextButton(onClick = { open = true }) {
-        Icon(Icons.Default.Fullscreen, null)
-        Spacer(Modifier.width(6.dp))
-        Text(title)
-    }
+    SectionLink(title, Icons.Default.Fullscreen) { open = true }
     if (!open) return
     var revision by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -56,7 +54,8 @@ internal fun IncomingSettings() {
             Text(stringResource(label))
         }
     }
-    AlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = {
+    DpDialog(
+        bodyScrolls = true, onDismissRequest = { open = false }, title = { Text(title) }, text = {
         key(revision) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.phone_over_apps_hint))

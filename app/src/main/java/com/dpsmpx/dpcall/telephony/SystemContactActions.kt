@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,7 +51,7 @@ internal fun SystemContactActions(enabled: Boolean, draftRow: PhoneContactCandid
     }
     if (expanded) {
         Text(stringResource(R.string.system_contacts_notice),style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        ActionFlow {
             OutlinedButton(enabled=enabled&&!busy,onClick={pendingCreate=true}) {
                 Text(stringResource(R.string.system_contacts_create))
             }
@@ -63,14 +65,14 @@ internal fun SystemContactActions(enabled: Boolean, draftRow: PhoneContactCandid
     }
     if (error) Text(stringResource(R.string.system_contacts_error),color=MaterialTheme.colorScheme.error)
     if (returned) Text(stringResource(R.string.system_contacts_return),style=MaterialTheme.typography.bodySmall)
-    if (pendingCreate) AlertDialog(onDismissRequest={pendingCreate=false},
+    if (pendingCreate) DpDialog(onDismissRequest={pendingCreate=false},
         title={Text(stringResource(R.string.system_contacts_create))},
         text={Text(stringResource(R.string.system_contacts_notice))},
         confirmButton={TextButton(enabled=enabled&&!busy,onClick={pendingCreate=false;launch(SystemContactEditor.create())}) {
             Text(stringResource(R.string.system_contacts_open))
         }},dismissButton={TextButton(onClick={pendingCreate=false}){Text(stringResource(R.string.cancel))}})
     selected?.let { uri ->
-        AlertDialog(onDismissRequest={selected=null},
+        DpDialog(onDismissRequest={selected=null},
             title={Text(stringResource(R.string.system_contacts_choose))},
             text={Text(stringResource(R.string.system_contacts_edit_confirm))},
             confirmButton={TextButton(enabled=enabled&&!busy,onClick={selected=null;launch(SystemContactEditor.edit(uri))}) {
@@ -79,7 +81,7 @@ internal fun SystemContactActions(enabled: Boolean, draftRow: PhoneContactCandid
     }
     draftRow?.let { row ->
         val draft = SystemContactEditorPolicy.draft(row.name,row.number)
-        AlertDialog(onDismissRequest=onClearDraft,
+        DpDialog(onDismissRequest=onClearDraft,
             title={Text(stringResource(R.string.system_contacts_copy))},
             text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(row.name);Text(row.number)

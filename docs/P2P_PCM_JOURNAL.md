@@ -1,5 +1,7 @@
 # K5 — encrypted PCM journal (intermediate format)
 
+This file records the K4 worker design. The 2.1 [consent controls](P2P_RECORDING_CONSENT.md) and [archive workflow](USER_GUIDE_ARCHIVE.md) are integrated. The journal stores authorized recording data. The optional live waveform has no waveform file or persistent cache.
+
 K4 CI 48646210259 and 48646210285 SUCCESS. This package implements the offline worker-side storage primitive, not an enabled recording feature.
 
 - Reuses existing DPC1 framing, 64 KiB AES-GCM chunks and authenticated final marker. Fresh random nonce per chunk; separate AAD purpose and journal UUID. No per-frame cipher allocation, plaintext files, or entire-call RAM buffer.

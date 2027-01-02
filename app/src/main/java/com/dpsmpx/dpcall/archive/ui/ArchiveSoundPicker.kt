@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -48,7 +49,8 @@ internal fun ArchiveSoundPicker(channel: SoundChannel, playback: Boolean, enable
             RnnoisePreview.supported && runCatching { RnnoiseWeights(context.noBackupFilesDir).present() }.getOrDefault(false)
         }
     }
-    AlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = {
+    DpDialog(
+        bodyScrolls = true, onDismissRequest = { open = false }, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(if (playback) R.string.archive_filter_help else R.string.archive_filter_asr_help))
             Column(Modifier.selectableGroup()) {

@@ -3,7 +3,11 @@ package com.dpsmpx.dpcall.ui.home
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,7 +25,8 @@ import com.dpsmpx.dpcall.archive.HomeTab
 @Composable
 internal fun HomeNavigation(
     layout:HomeLayout,tab:Int,contactCount:Int,unseenMissed:Int,
-    onSelect:(Int)->Unit,onDial:()->Unit
+    onSelect:(Int)->Unit,onDial:()->Unit,
+    onAdd:(()->Unit)?=null,phoneDirectory:Boolean=false
 ){
     val visible=layout.visibleTabs()
     val hidden=layout.hiddenTabs()
@@ -35,9 +40,14 @@ internal fun HomeNavigation(
             if(hidden.isEmpty()){
                 TabRow(selectedTabIndex=layout.indexOf(tab),modifier=Modifier.weight(1f),containerColor=Color.Transparent){
                     visible.forEach{entry->
-                        Tab(selected=tab==entry.id,onClick={onSelect(entry.id)},text={
-                            HomeSectionLabel(entry,contactCount,unseenMissed)
-                        })
+                        Tab(selected = tab == entry.id, onClick = { onSelect(entry.id) }) {
+                            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center) {
+                                ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                                    HomeSectionLabel(entry, contactCount, unseenMissed)
+                                }
+                            }
+                        }
                     }
                 }
             }else{
@@ -78,7 +88,23 @@ internal fun HomeNavigation(
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            // Keep both shortcuts outside the list, including when navigation moves to the top.
+            if (layout.showAddContact && onAdd != null) {
+                val wide = LocalConfiguration.current.screenWidthDp >= 520 * LocalDensity.current.fontScale
+                if (wide && !phoneDirectory) {
+                    TextButton(onClick = onAdd) {
+                        Icon(Icons.Default.PersonAdd, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.contact))
+                    }
+                } else {
+                    IconButton(onClick = onAdd) {
+                        if (phoneDirectory) Icon(Icons.Default.Contacts, stringResource(R.string.phone_contacts_title))
+                        else Icon(Icons.Default.PersonAdd, stringResource(R.string.add_contact))
+                    }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
             FilledIconButton(onClick=onDial,modifier=Modifier.size(48.dp)){
                 Icon(Icons.Default.Dialpad,contentDescription=stringResource(R.string.sim_dial_title))
             }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -60,7 +62,8 @@ internal fun systemHistoryKindLabel(kind:SystemCallKind)=when(kind){
         unifiedContent()
         return
     }
-    AlertDialog(onDismissRequest={if(!busy){onDismiss()}},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy){onDismiss()}},
         title={Text(stringResource(R.string.system_history_title))},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -73,7 +76,7 @@ internal fun systemHistoryKindLabel(kind:SystemCallKind)=when(kind){
                     if(preview.truncated)Text(stringResource(R.string.system_history_truncated))
                     Text(stringResource(R.string.home_system_selected_count,selectedAll.size,source.size,selectedVisible.size),
                         style=MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    ActionFlow {
                         TextButton(enabled=!busy&&visible.isNotEmpty(),onClick={
                             excluded=excluded-visible.map(SystemCallHistory::key).toSet()
                         }){Text(stringResource(R.string.home_system_select_visible))}
@@ -153,7 +156,7 @@ internal fun systemHistoryKindLabel(kind:SystemCallKind)=when(kind){
         confirmButton={TextButton(enabled=!busy,onClick={onDismiss()}){Text(stringResource(R.string.close))}},
         dismissButton={if(busy)TextButton(onClick={onCancel()}){Text(stringResource(R.string.archive_cancel))}})
     confirm?.let{plan->
-        AlertDialog(onDismissRequest={confirm=null},title={Text(stringResource(R.string.home_system_confirm_title))},
+        DpDialog(onDismissRequest={confirm=null},title={Text(stringResource(R.string.home_system_confirm_title))},
             text={Text(stringResource(R.string.home_system_confirm,plan.selected.size,plan.added,plan.existingCount))},
             confirmButton={TextButton(enabled=!busy,onClick={confirm=null;onImport(plan)}){
                 Text(stringResource(R.string.home_system_confirm_title))

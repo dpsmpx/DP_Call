@@ -1,6 +1,6 @@
 # CI, методика и ранняя приёмка
 
-[К оглавлению: EXPERIMENTAL_DIALER_QA.md](EXPERIMENTAL_DIALER_QA.md)
+[К оглавлению](EXPERIMENTAL_DIALER_QA.md) · [Основная звонилка в 2.1](PRIMARY_DIALER.md) · [Отчёт на устройстве](DEVICE_ACCEPTANCE_RECORD.md)
 
 ## CI follow-up — M5 manifest regression
 Run 48793299721: unit tests, normal debug lint, release lint/build and standard/Tor release manifest isolation passed. The opt-in debug lint failed `ForegroundServiceType`: source-set lint checks require `CallService` and `ListenService` declarations in the experimental overlay too. Added exact existing types (`microphone|phoneCall`, `remoteMessaging`) with merge replacement; no lint suppression. Expanded decoded-APK verifier to require base application permissions/components and both foreground service types in ordinary and experimental APKs, in addition to role/CallLog permission isolation. Re-run pending.

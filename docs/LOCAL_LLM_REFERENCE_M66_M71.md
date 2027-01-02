@@ -1,6 +1,6 @@
 # Подготовка, измерения и QA M66–M71
 
-[К оглавлению: LOCAL_LLM_REFERENCE.md](LOCAL_LLM_REFERENCE.md)
+[К оглавлению](LOCAL_LLM_REFERENCE.md) · [Модели в приложении](USER_GUIDE_ARCHIVE.md#какую-модель-выбрать) · [Приёмка на ARM64](LLM_DEVICE_ACCEPTANCE.md)
 
 ## M66 — separate Android QA harness (compile and device acceptance pending)
 Shared CPU generation implementation now serves host reference and ARM64 JNI. Separate opt-in Gradle module `:llm-qa`, application ID `com.dpsmpx.dpcall.llmqa`, debug only, no network/contacts/microphone permissions or DP Call application initialization. Select the exact GGUF file via SAF every run (regular read-only seekable FD, no persisted grant or copy); isolated non-exported worker checks full digest, size/header, memory, uses fixed synthetic fixtures only. Provider must supply a local stable file; concurrent privileged writes are not prevented. Cancel/background/death/watchdog stop worker; no actual archive text. APK packaging verifies exact stripped ELF, ARM64/16KiB alignment, JNI export, dependencies, license/revision and no weights; ordinary APK exclusion. CI compiles host and ARM64 only for native-changing PR HEAD or explicit experimental_llm dispatch, no weights fetched.

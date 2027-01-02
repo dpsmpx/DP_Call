@@ -1,5 +1,7 @@
 # Интеграционный контроль DP Call — 2026-12-10
 
+Исторический срез интеграции на указанную дату. [Актуальная база и различия версий](STATUS.md) · [Текущий план](ROADMAP.md).
+
 Проверка всех доступных веток и PR перед продолжением функциональной разработки. Canonical working branch: `docs/unified-dialer-call-archive-tz`, draft PR [#7](https://github.com/dpsmpx/DP_Call/pull/7). Базовый проверенный head `872a8ba2f60e16c1747fa37c88fedefe3d649511`; main `a16357c7e3176e280fa1745ff2a476daba872a42`. Состояние до настоящего контрольного коммита: working branch 12 commits ahead of main, main 0 ahead. Всего 8 веток, 1 открытый PR.
 
 | Ветка | Head | Ahead/behind относительно H | Решение |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,7 +33,8 @@ import androidx.compose.foundation.verticalScroll
     storageNotifications:Boolean,onArchiveLimit:(Int)->Unit,onFreeLimit:(Int)->Unit,
     onNotifications:(Boolean)->Unit,onRefresh:()->Unit,onDismiss:()->Unit,onCancel:()->Unit
 ){
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},
         title={Text(stringResource(R.string.storage_warning_title))},
         text={
             Column(Modifier.heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),

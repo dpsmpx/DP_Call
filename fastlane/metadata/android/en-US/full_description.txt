@@ -1,33 +1,23 @@
-DP Call is a minimalist dialer for peer-to-peer voice calls. There are no accounts, no phone numbers and no developer-run servers: the conversation goes directly between the two phones (WebRTC, DTLS-SRTP encryption).
+DP Call brings internet and SIM calls, a phone book and a protected conversation archive together on Android.
 
-<b>How it works</b>
+<b>Calls by DP Call code</b>
 
-Every user gets a code, which is their public key. Exchange codes, add each other to contacts and call: the other phone rings even when the app is closed.
+Exchange codes or scan a QR code and add a contact. Both callers need DP Call for internet calls. No account or phone number is required. Encrypted invitations travel through public Nostr relays and WebRTC protects the audio. Built-in Tor is optional for signaling. Call audio travels outside Tor.
 
-The call request travels end-to-end encrypted through public Nostr relays. A relay cannot see who is calling whom, the codes or the connection details — only an IP address and a timestamp. If the other side is offline, the invitation can be sent manually through any messenger.
+<b>SIM calls</b>
 
-<b>Features</b>
+Dial a phone number, choose an available SIM and set up speed dial. Select DP Call as the default phone app to manage system calls. Full-screen incoming calls depend on Android settings and device software. Your mobile plan applies to SIM calls.
 
-* Incoming calls like a regular dialer: Accept / Decline notification, shown over the lock screen
-* Calls continue when the app is minimized and can be ended from the notification
-* Answer and hang up with wired and Bluetooth headset buttons
-* Mute, audio output selection: earpiece, speaker, headset, Bluetooth
-* Noise suppression in both directions, echo cancellation, Opus at 48 kHz
-* Connection quality indicator
-* Calls survive a network switch (Wi-Fi ↔ mobile)
-* QR codes for exchanging contacts, call history
-* Missed calls show up even if your phone was offline
-* Password-protected backup of your code and contacts
-* New version notice
-* Calls from codes outside your contacts ring as “Unknown caller”; a “Contacts only” mode is available
+<b>Audio controls</b>
 
-<b>Good to know</b>
+Try a voice sample and choose separate microphone and incoming audio settings for internet calls. The default profile is Light. SIM audio options depend on the phone. Ordinary calls work without root.
 
-* Voice only: no video, chats or files
-* To receive calls in the background the app keeps a persistent connection to the relays (a silent notification) — no Google Play Services or push services involved
-* Public STUN servers are used for NAT traversal; when a direct connection is impossible a TURN relay is needed — you can set your own in Settings
-* The key is stored only on the device; save a backup to keep your code when reinstalling
-* Interface languages: English and Russian
+<b>Recordings and transcripts</b>
 
+Import audio, add bookmarks, transcribe Russian speech locally and correct the text. Jump to the original passage, create a task or check suggested quotes against the audio. Comply with local recording laws and obtain all required consent. Access to SIM call recordings depends on the device.
 
-Both APKs offer optional Telemost/VK guest rooms for encrypted calls. The service sees your IP and metadata; Tor is paused in this mode. The feature is off by default. Operation on whitelist-only networks remains unverified.
+<b>Local models</b>
+
+Choose which optional speech recognition, speaker labeling, noise suppression and text analysis models to install. Interrupted downloads can resume. Processing runs on the device. Qwen3 requires Android 11 or later and 64-bit ARM64. Check generated results against the original recording.
+
+DP Call supports Android 8.0 and later. A single APK supports ARM64 and ARMv7. Source code is available under GPL-3.0-only.

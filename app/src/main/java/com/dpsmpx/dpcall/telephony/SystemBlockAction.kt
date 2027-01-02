@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -59,7 +60,7 @@ private fun SystemBlockDialog(onDismiss: () -> Unit) {
             } finally { busy = false }
         }
     }
-    AlertDialog(
+    DpDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.system_block_title)) },
         text = {
@@ -99,7 +100,7 @@ private fun SystemBlockDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.close)) } })
     confirm?.let { requested ->
-        AlertDialog(onDismissRequest = { confirm = null },
+        DpDialog(onDismissRequest = { confirm = null },
             title = { Text(stringResource(R.string.system_block_add)) },
             text = { Text(stringResource(R.string.system_block_confirm, requested)) },
             confirmButton = { TextButton(enabled = !busy && foreground && requested == number, onClick = {

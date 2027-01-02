@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.dpsmpx.dpcall.ui.components.PageTitle
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -83,70 +88,73 @@ class LocalScreeningActivity : ComponentActivity() {
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf<Pair<String, Action>?>(null) }
         val snapshot = rules
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.screening_title), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.screening_notice), style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(if (held) R.string.screening_role_held else R.string.screening_role_missing))
-                if (available && !held) {
-                    OutlinedButton(enabled = !busy, onClick = {
-                        if (RouteForeground.isAllowed(this@LocalScreeningActivity, lifecycle)) {
-                            val intent = ScreeningRole.request(this@LocalScreeningActivity)
-                            if (intent != null) runCatching { roleRequest.launch(intent) }.onFailure { failed = true }
-                            else failed = true
-                        }
-                    }) { Text(stringResource(R.string.screening_request_role)) }
-                }
-                Row {
-                    Switch(checked = snapshot?.enabled == true && held,
-                        enabled = !busy && snapshot != null && (held || snapshot.enabled),
-                        onCheckedChange = { enabled -> change({ it.copy(enabled = enabled) }) })
-                    Text(stringResource(R.string.screening_enabled), modifier = Modifier.padding(12.dp))
-                }
-                if (snapshot?.enabled == true && !held) {
-                    TextButton(enabled = !busy, onClick = { change({ it.copy(enabled = false) }) }) {
-                        Text(stringResource(R.string.screening_disable_saved))
-                    }
-                }
-                OutlinedTextField(input, { input = it.take(81) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), enabled = !busy && snapshot != null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    label = { Text(stringResource(R.string.screening_number)) })
-                val normalized = LocalScreeningPolicy.number(input)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (action in Action.values()) OutlinedButton(
-                        enabled = !busy && snapshot != null && normalized != null,
-                        onClick = { normalized?.let { pending = it to action } }) {
-                        Text(stringResource(if (action == Action.BLOCK) R.string.screening_block else R.string.screening_allow))
-                    }
-                }
-                SystemBlockAction(!busy)
-                ScreeningDatasetAction(!busy)
-                ScreeningImportAction(snapshot, !busy) { plan, done ->
-                    change({ com.dpsmpx.dpcall.archive.ScreeningRuleImport.apply(it, plan) }, done)
-                }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (failed) Text(stringResource(R.string.screening_error), color = MaterialTheme.colorScheme.error)
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(snapshot?.entries?.entries?.sortedBy { it.key }.orEmpty(), key = { it.key }) { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                Text(row.key)
-                                Text(stringResource(if (row.value == Action.BLOCK) R.string.screening_block else R.string.screening_allow),
-                                    style = MaterialTheme.typography.bodySmall)
+        Scaffold(topBar = { PageTitle(stringResource(R.string.screening_title)) { finish() } }) { padding ->
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding(),
+                contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                val listLimit = maxHeight
+                Column(Modifier.widthIn(max = 780.dp).fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.screening_notice), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(if (held) R.string.screening_role_held else R.string.screening_role_missing))
+                    if (available && !held) {
+                        OutlinedButton(enabled = !busy, onClick = {
+                            if (RouteForeground.isAllowed(this@LocalScreeningActivity, lifecycle)) {
+                                val intent = ScreeningRole.request(this@LocalScreeningActivity)
+                                if (intent != null) runCatching { roleRequest.launch(intent) }.onFailure { failed = true }
+                                else failed = true
                             }
-                            TextButton(enabled = !busy, onClick = { change({ LocalScreeningPolicy.edit(it, row.key, null) }) }) {
-                                Text(stringResource(R.string.delete))
-                            }
+                        }) { Text(stringResource(R.string.screening_request_role)) }
+                    }
+                    Row {
+                        Switch(checked = snapshot?.enabled == true && held,
+                            enabled = !busy && snapshot != null && (held || snapshot.enabled),
+                            onCheckedChange = { enabled -> change({ it.copy(enabled = enabled) }) })
+                        Text(stringResource(R.string.screening_enabled), modifier = Modifier.padding(12.dp))
+                    }
+                    if (snapshot?.enabled == true && !held) {
+                        TextButton(enabled = !busy, onClick = { change({ it.copy(enabled = false) }) }) {
+                            Text(stringResource(R.string.screening_disable_saved))
                         }
                     }
+                    OutlinedTextField(input, { input = it.take(81) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy && snapshot != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        label = { Text(stringResource(R.string.screening_number)) })
+                    val normalized = LocalScreeningPolicy.number(input)
+                    ActionFlow {
+                        for (action in Action.values()) OutlinedButton(
+                            enabled = !busy && snapshot != null && normalized != null,
+                            onClick = { normalized?.let { pending = it to action } }) {
+                            Text(stringResource(if (action == Action.BLOCK) R.string.screening_block else R.string.screening_allow))
+                        }
+                    }
+                    SystemBlockAction(!busy)
+                    ScreeningDatasetAction(!busy)
+                    ScreeningImportAction(snapshot, !busy) { plan, done ->
+                        change({ com.dpsmpx.dpcall.archive.ScreeningRuleImport.apply(it, plan) }, done)
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (failed) Text(stringResource(R.string.screening_error), color = MaterialTheme.colorScheme.error)
+                    LazyColumn(Modifier.heightIn(max = listLimit).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(snapshot?.entries?.entries?.sortedBy { it.key }.orEmpty(), key = { it.key }) { row ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                    Text(row.key)
+                                    Text(stringResource(if (row.value == Action.BLOCK) R.string.screening_block else R.string.screening_allow),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(enabled = !busy, onClick = { change({ LocalScreeningPolicy.edit(it, row.key, null) }) }) {
+                                    Text(stringResource(R.string.delete))
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
                 }
-                TextButton(onClick = { finish() }) { Text(stringResource(R.string.close)) }
             }
         }
         pending?.let { (number, action) ->
-            AlertDialog(onDismissRequest = { pending = null },
+            DpDialog(onDismissRequest = { pending = null },
                 title = { Text(stringResource(if (action == Action.BLOCK) R.string.screening_block else R.string.screening_allow)) },
                 text = { Text(stringResource(R.string.screening_confirm, number)) },
                 confirmButton = { TextButton(enabled = !busy, onClick = {

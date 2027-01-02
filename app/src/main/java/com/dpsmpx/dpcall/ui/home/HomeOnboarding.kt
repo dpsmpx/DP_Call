@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -138,14 +138,14 @@ private fun appVersion(context: Context): String = try {
 
 @Composable
 private fun OnboardingStep(number: Int, title: String, text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Box(
             Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(number.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(2.dp))
@@ -158,7 +158,8 @@ private fun OnboardingStep(number: Int, title: String, text: String) {
 @Composable
 internal fun OnboardingDialog(firstRun: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         // При первом запуске закрывается только кнопкой — чтобы инструкцию не смахнули случайно.
         onDismissRequest = { if (!firstRun) onDone() },
         icon = { Icon(Icons.Default.Call, null) },

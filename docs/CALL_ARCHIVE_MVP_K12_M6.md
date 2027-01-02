@@ -1,6 +1,6 @@
 # История L, K12–K16 и M1–M6
 
-[К оглавлению: CALL_ARCHIVE_MVP.md](CALL_ARCHIVE_MVP.md)
+[К оглавлению](CALL_ARCHIVE_MVP.md) · [Текущая работа с архивом](USER_GUIDE_ARCHIVE.md) · [Хронология](ROADMAP.md)
 
 ## L1 — phone contacts and SIM audio requirement
 Owner requested live SIM audio enhancement and phone/SIM/Google/other contact import. K11 audit success, build running at start; separate branch avoids canceling canonical CI. Added READ_CONTACTS on demand, read-only provider + source classification, API31+ per-SIM ADN, source-filtered preview and local phonebook, exact normalized-number dedup (no P2P identity merge), explicit ACTION_DIAL, RU/EN, eight core tests. No cloud login, VCF yet, pre-31 direct SIM API or real SIM DSP claim. See PHONE_CONTACTS.md and SIM_TELEPHONY.md; K12 recorder auth remains pending. CI pending. No release.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.telephony
 
+import com.dpsmpx.dpcall.ui.components.PageTitle
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
@@ -164,7 +166,7 @@ class ManagedCallsActivity:ComponentActivity(){
             report=result.first;readiness=result.second
         }
         LaunchedEffect(setupVisible){if(!setupVisible)confirmRole=false}
-        if(confirmRole&&setupVisible)AlertDialog(onDismissRequest={confirmRole=false},
+        if(confirmRole&&setupVisible)DpDialog(onDismissRequest={confirmRole=false},
             title={Text(stringResource(R.string.experimental_dialer_request))},
             text={Text(stringResource(R.string.experimental_dialer_notice))},
             confirmButton={TextButton(onClick={
@@ -176,10 +178,12 @@ class ManagedCallsActivity:ComponentActivity(){
                 else runCatching{roleRequest.launch(request)}.onFailure{roleError=true}
             }){Text(stringResource(R.string.experimental_dialer_request))}},
             dismissButton={TextButton(onClick={confirmRole=false}){Text(stringResource(R.string.close))}})
-        Scaffold{padding->
-            LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),
+        Scaffold(topBar = {
+            if (setupVisible) PageTitle(stringResource(R.string.managed_calls_title)) { finish() }
+        }) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
-                item(key="header"){
+                if (!setupVisible) item(key="header"){
                     Text(stringResource(R.string.managed_calls_title),style=MaterialTheme.typography.titleLarge)
                     TextButton(onClick={finish()}){Text(stringResource(R.string.close))}
                 }
@@ -300,12 +304,12 @@ class ManagedCallsActivity:ComponentActivity(){
         if(locked||mergeTarget !in call.conferenceableIds)mergeTarget=null
         if(locked||!call.commandAllowed(ManagedCallAction.DTMF))keypad=false
     }
-    mergeTarget?.takeUnless{locked}?.let{target->AlertDialog(onDismissRequest={mergeTarget=null},
+    mergeTarget?.takeUnless{locked}?.let{target->DpDialog(onDismissRequest={mergeTarget=null},
         title={Text(stringResource(R.string.managed_merge))},text={Text(stringResource(R.string.managed_merge_confirm))},
         confirmButton={TextButton(onClick={mergeTarget=null;result=conference(target)}){Text(stringResource(R.string.managed_merge))}},
         dismissButton={TextButton(onClick={mergeTarget=null}){Text(stringResource(R.string.close))}})}
     conferenceCommand?.takeUnless{locked||!call.commandAllowed(it)}?.let{action->
-        AlertDialog(onDismissRequest={conferenceCommand=null},
+        DpDialog(onDismissRequest={conferenceCommand=null},
             title={Text(stringResource(R.string.managed_conference_action_confirm))},
             text={Text(stringResource(conferenceActionLabel(action)))},
             confirmButton={TextButton(onClick={conferenceCommand=null;result=dispatch(action,null)}){

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -9,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.dpsmpx.dpcall.R
@@ -52,10 +52,10 @@ internal fun TranscriptVersionDialog(
     }
     val action = stringResource(if (restoring) R.string.archive_version_restore else R.string.archive_version_accept)
     val secure = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
-    Dialog(onDismissRequest = { if (!busy) keep() }, properties = secure) {
-        Surface(shape = MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    DpDialog(
+        onDismissRequest = { if (!busy) keep() }, properties = secure, bodyScrolls = true,
+        text = {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.90f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!showCandidate, { switch(false) },
                         label = { Text(stringResource(R.string.archive_version_current)) }, modifier = Modifier.weight(1f))
@@ -95,15 +95,18 @@ internal fun TranscriptVersionDialog(
                     }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (allowed) Button(enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                    onClick = { if (displacesPrevious) confirm = true else accept() }) { Text(action) }
-                TextButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = keep) {
-                    Text(stringResource(R.string.archive_version_keep))
-                }
             }
+        },
+        confirmButton = {
+            if (allowed) Button(enabled = !busy, onClick = { if (displacesPrevious) confirm = true else accept() }) {
+                Text(action)
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = keep) { Text(stringResource(R.string.archive_version_keep)) }
         }
-    }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, properties = secure,
+    )
+    if (confirm) DpDialog(onDismissRequest = { confirm = false }, properties = secure,
         title = { Text(action) },
         text = { Text(stringResource(R.string.archive_version_overwrite)) },
         confirmButton = { TextButton(enabled = !busy, onClick = { confirm = false; accept() }) { Text(action) } },

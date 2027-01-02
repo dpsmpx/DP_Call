@@ -19,8 +19,8 @@ object MissedHistoryAttention{
     fun canAcknowledge(tab:Int,ready:Boolean,resumed:Boolean,count:Int):Boolean=
         canNavigate(tab,ready,resumed)&&count>0
     /** Matches HomeScreen: fallback, status, optional update, optional blocks before
-     * DIRECTORY (tools are two items), protected-history shortcut, then filters. */
+     * DIRECTORY (one item per block), protected-history shortcut, then filters. */
     fun recentFiltersIndex(layout:HomeLayout,hasUpdate:Boolean):Int=
         2+(if(hasUpdate)1 else 0)+layout.visibleBlocks().takeWhile{it!=HomeBlock.DIRECTORY}
-            .map{if(it==HomeBlock.PHONE_TOOLS)2 else 1}.sum()+1
+            .size+1
 }

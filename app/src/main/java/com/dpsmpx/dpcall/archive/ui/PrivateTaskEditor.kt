@@ -2,6 +2,9 @@
 // Editor pattern and recurrence mapping adapted from DP Clock TasksUi.kt.
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,10 +71,10 @@ internal fun PrivateTaskEditor(request:PrivateEditorRequest,onDismiss:()->Unit,o
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 TopAppBar(title={Text(stringResource(if(request.existing) R.string.archive_task_edit else R.string.archive_task_confirm))},
-                    navigationIcon={TextButton(onClick=onDismiss){Text(stringResource(R.string.close))}},
+                    navigationIcon={IconButton(onClick=onDismiss){Icon(Icons.Default.Close, stringResource(R.string.close))}},
                     actions={TextButton(enabled=draft.title.isNotBlank()&&!dateError&&!timeError,
                         onClick={onSave(draft.copy(date=date,time=time),kind)}){Text(stringResource(R.string.archive_task_save))}})
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(request.proposal?.kind==CallTaskKind.OPEN_QUESTION)
                         Text(stringResource(R.string.archive_notes_open_notice),style=MaterialTheme.typography.bodySmall)
                     OutlinedTextField(draft.title,{draft=draft.copy(title=it.take(Task.MAX_TITLE))},Modifier.fillMaxWidth(),
@@ -86,7 +89,7 @@ internal fun PrivateTaskEditor(request:PrivateEditorRequest,onDismiss:()->Unit,o
                     if(!draft.permanent) {
                         OutlinedTextField(dateText,{dateText=it.take(10)},Modifier.fillMaxWidth(),singleLine=true,
                             label={Text(stringResource(R.string.archive_task_date))},isError=dateError)
-                        Row {
+                        ActionFlow {
                             TextButton(onClick={dateText=LocalDate.now().toString()}){Text(stringResource(R.string.archive_task_today))}
                             TextButton(onClick={dateText=LocalDate.now().plusDays(1).toString()}){Text(stringResource(R.string.archive_task_tomorrow))}
                             TextButton(onClick={dateText="";timeText=""}){Text(stringResource(R.string.archive_repeat_none))}

@@ -1,6 +1,6 @@
 # REC-01a — P2P recording consent, K1
 
-Protocol foundation only. Capture and consent UI are deliberately not connected yet. No recorder or ACTIVE status is advertised. The existing recording presence protocol remains independent.
+The current product connects consent with [call controls](../app/src/main/java/com/dpsmpx/dpcall/ui/call/CallRecordingControls.kt), capture and the protected archive. Verify both parties, stop, revocation, expiry and call termination on devices. The rules below document the K1 protocol baseline. At K1 the consent UI and recorder were still disconnected. The existing recording presence protocol remains independent.
 
 - One RecordingConsent per authenticated ordered data channel. Strict versioned UUID messages, no user/audio metadata; independent directions.
 - Explicit REQUEST / ALLOW / DENY. UI must display notice and approve the exact request ID; no approval from presence, old clients or timeout.

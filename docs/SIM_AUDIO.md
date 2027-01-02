@@ -1,5 +1,7 @@
 # Звук SIM в M160
 
+В M170 откройте «Вызовы SIM» для просмотра возможностей телефона. Во время активного разговора используйте «Звук SIM» после разблокировки. Базовый путь не требует root. Отдельно проверяйте работу без привилегий на Redmi Note 13 и опциональный режим на ASUS ZB602KL. [Пошаговая инструкция](USER_GUIDE_CALLS.md#звук-sim) · [Журнал приёмки](DEVICE_ACCEPTANCE_RECORD.md).
+
 [Как включить](USER_GUIDE_CALLS.md#звук-sim) · [Модуль Host PCM](../native/sim/host_voice.c) · [Управление сеансом](../app/src/main/java/com/dpsmpx/dpcall/telephony/SimSound.kt)
 
 ## Что проверяет приложение

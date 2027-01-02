@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.Icons
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -18,7 +22,11 @@ internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:
     onSpeed:()->Unit,onCancelRepeat:()->Unit,onClose:()->Unit,
     player: MediaPlayer?, navigationOpen: Boolean,
     skipSilence:Boolean,canSkipSilence:Boolean,onSkipSilence:(Boolean)->Unit){
-    Text(record.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(record.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.archive_stop_playback)) }
+    }
     if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
     else {
         var dragging by remember(record.id) { mutableStateOf<Float?>(null) }
@@ -28,11 +36,18 @@ internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:
             valueRange = 0f..durationMs.coerceAtLeast(1).toFloat())
         PlaybackWaveformControl(player, playing && !seeking && dragging == null && !navigationOpen,
             stringResource(R.string.archive_position, archiveFormatTime(positionMs), archiveFormatTime(durationMs)))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(enabled=!seeking,onClick = onToggle) { Text(stringResource(if (playing) R.string.archive_pause else R.string.archive_play)) }
-            TextButton(enabled=!seeking,onClick = { onSeek((positionMs.toLong()-15_000L).coerceAtLeast(0).toInt()) }) { Text("−15s") }
-            TextButton(enabled=!seeking,onClick = { onSeek((positionMs.toLong()+15_000L).coerceAtMost(durationMs.toLong()).toInt()) }) { Text("+15s") }
-            TextButton(onClick = onSpeed, enabled = playing&&!seeking) { Text("${speed}×") }
+        ActionFlow {
+            FilledIconButton(enabled = !seeking, onClick = onToggle) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    stringResource(if (playing) R.string.archive_pause else R.string.archive_play))
+            }
+            TextButton(enabled = !seeking, onClick = { onSeek((positionMs.toLong() - 15_000L).coerceAtLeast(0).toInt()) }) {
+                Text(stringResource(R.string.ui_rewind))
+            }
+            TextButton(enabled = !seeking, onClick = { onSeek((positionMs.toLong() + 15_000L).coerceAtMost(durationMs.toLong()).toInt()) }) {
+                Text(stringResource(R.string.ui_forward))
+            }
+            TextButton(onClick = onSpeed, enabled = playing && !seeking) { Text("$speed×") }
         }
     }
     if(ready&&canSkipSilence)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
@@ -40,5 +55,4 @@ internal fun ArchivePlaybackPanel(record:ArchiveRecording,ready:Boolean,playing:
         Text(stringResource(R.string.home_skip_digital_silence),style=MaterialTheme.typography.bodySmall)
     }
     if(repeatActive)TextButton(onClick=onCancelRepeat){Text(stringResource(R.string.home_playback_repeat_stop))}
-    TextButton(onClick = onClose) { Text(stringResource(R.string.archive_stop_playback)) }
 }

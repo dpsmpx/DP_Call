@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +62,8 @@ internal fun UnifiedHistoryDialog(system:List<SystemCallEntry>,peers:List<PeerHi
         CommunicationStatisticsDialog(visible,peerRecordings,peerUnavailable,contactsUnavailable,onTopics){showStats=false}
         return
     }
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(if(scope!=null)R.string.contact_history_title else R.string.unified_history_title))},
         text={
             Column(Modifier.verticalScroll(historyScroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(stringResource(R.string.unified_history_notice),style=MaterialTheme.typography.bodySmall)

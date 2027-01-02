@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -12,7 +13,7 @@ import com.dpsmpx.dpcall.archive.*
 
 @Composable
 internal fun ArchiveBackgroundAsrConfirmation(busy: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-        AlertDialog(onDismissRequest={onDismiss()},
+        DpDialog(onDismissRequest={onDismiss()},
             title={Text(stringResource(R.string.archive_asr_background_start))},
             text={Text(stringResource(R.string.archive_asr_background_consent))},
             confirmButton={TextButton(enabled=!busy,onClick={onConfirm()}){
@@ -30,7 +31,7 @@ internal fun ArchiveFinishedQueue(q: PendingAsrQueue, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ArchiveSkipQueueConfirmation(busy: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-        AlertDialog(onDismissRequest={onDismiss()},
+        DpDialog(onDismissRequest={onDismiss()},
             title={Text(stringResource(R.string.archive_queue_skip))},
             text={Text(stringResource(R.string.archive_queue_skip_confirm))},
             confirmButton={TextButton(enabled=!busy,onClick={onConfirm()}){Text(stringResource(R.string.archive_queue_skip))}},
@@ -39,7 +40,7 @@ internal fun ArchiveSkipQueueConfirmation(busy: Boolean, onConfirm: () -> Unit, 
 
 @Composable
 internal fun ArchiveClearQueueConfirmation(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = { onDismiss() },
+    DpDialog(onDismissRequest = { onDismiss() },
         title = { Text(stringResource(R.string.archive_queue_clear)) },
         text = { Text(stringResource(R.string.archive_queue_clear_confirm)) },
         confirmButton = { TextButton(onClick = { onConfirm() }) { Text(stringResource(R.string.archive_queue_clear)) } },

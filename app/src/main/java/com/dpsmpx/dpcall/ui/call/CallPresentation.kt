@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.update.UpdateChecker
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -133,7 +133,7 @@ internal fun AddUnknownContact(code: String) {
         Text(stringResource(R.string.add_to_contacts))
     }
     if (dialog) {
-        AlertDialog(
+        DpDialog(
             onDismissRequest = { dialog = false },
             title = { Text(stringResource(R.string.new_contact)) },
             text = {

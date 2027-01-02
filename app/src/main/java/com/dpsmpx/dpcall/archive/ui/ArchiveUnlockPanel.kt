@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -24,13 +25,13 @@ internal fun ArchiveUnlockPanel(
     onCancelBackground: () -> Unit, onTimeout: (Int) -> Unit,
     onPassword: (String) -> Unit, onUnlock: () -> Unit
 ) {
-    Text(stringResource(R.string.archive_locked))
+    Text(stringResource(R.string.archive_locked), style = MaterialTheme.typography.titleMedium)
     if(backgroundRunning){
         Text(stringResource(R.string.archive_asr_background_running))
         TextButton(onClick={onCancelBackground()}){Text(stringResource(R.string.archive_cancel_asr))}
     }
     Text(stringResource(R.string.archive_timeout))
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    ActionFlow {
         for (choice in ArchiveSettings.OPTIONS) {
             FilterChip(selected = timeout == choice, enabled = !busy,
                 onClick = { onTimeout(choice) },
@@ -53,5 +54,5 @@ internal fun ArchiveUnlockPanel(
             onClick = { val value = password; password = ""; repeated = ""; onPassword(value) }) {
             Text(stringResource(if (createPassword) R.string.archive_create_password else R.string.archive_unlock))
         }
-    } else Button(onClick = onUnlock, enabled = canUnlock) { Text(stringResource(R.string.archive_unlock)) }
+    } else Button(onClick = onUnlock, enabled = canUnlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.archive_unlock)) }
 }

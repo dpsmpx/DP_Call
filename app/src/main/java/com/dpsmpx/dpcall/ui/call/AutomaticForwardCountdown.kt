@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.os.SystemClock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,7 +69,7 @@ internal fun AutomaticForwardCountdown(state:CallUiState,manualOpen:Boolean){
         finally{remaining=null;if(AutomaticForwardBridge.offer.value===current)AutomaticForwardBridge.clear()}
     }
     remaining?.let{seconds->
-        AlertDialog(onDismissRequest={AutomaticForwardBridge.clear();remaining=null},
+        DpDialog(onDismissRequest={AutomaticForwardBridge.clear();remaining=null},
             title={Text(stringResource(R.string.auto_forward_title))},
             text={Text(stringResource(R.string.auto_forward_countdown,p.row.number,seconds))},
             confirmButton={TextButton(onClick={AutomaticForwardBridge.clear();remaining=null}){

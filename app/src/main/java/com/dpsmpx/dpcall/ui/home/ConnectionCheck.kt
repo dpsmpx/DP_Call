@@ -1,5 +1,6 @@
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +64,7 @@ fun ConnectionCheckDialog(relayStatus: RelayStatus, path: PathCheck?, onDismiss:
     val good = Color(0xFF2E9E5B)
     val bad = MaterialTheme.colorScheme.error
 
-    AlertDialog(
+    DpDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.check_title)) },
         text = {
@@ -163,7 +163,8 @@ private fun NetworkTestDialog(onDismiss: () -> Unit) {
             NetworkTest.run(context) { line -> scope.launch { lines += line } }
         }
     }
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.network_test_title)) },
         text = {

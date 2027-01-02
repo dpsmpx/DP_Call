@@ -1,0 +1,31 @@
+<resources>
+    <string name="ui_expanded">Развёрнуто</string>
+    <string name="ui_collapsed">Свёрнуто</string>
+    <string name="ui_back">Назад</string>
+    <string name="ui_notifications">Фон и уведомления</string>
+    <string name="ui_network">Сеть и резервная копия</string>
+    <string name="ui_routing">Вызовы и блокировка</string>
+    <string name="ui_layout">Главный экран</string>
+    <string name="ui_about">О приложении и обновления</string>
+    <string name="ui_models">Локальные модели</string>
+    <string name="ui_speech">Речь и голос</string>
+    <string name="ui_summary">Конспекты и анализ</string>
+    <string name="ui_filters">Фильтры</string>
+    <string name="ui_actions">Другие действия</string>
+    <string name="ui_my_code">Мой код</string>
+    <string name="ui_protected">Защищённый журнал и SIM</string>
+    <string name="ui_recovery">Копии и восстановление</string>
+    <string name="ui_playback">Звук, закладки и экспорт</string>
+    <string name="ui_recognition">Распознавание речи</string>
+    <string name="ui_search">Поиск</string>
+    <string name="ui_rewind">−15 с</string>
+    <string name="ui_forward">+15 с</string>
+    <string name="ui_management">Импорт и управление</string>
+    <string name="ui_russian">Русская речь · Vosk</string>
+    <string name="ui_speakers">Метки говорящих · Vosk</string>
+    <string name="ui_denoise">Шумоподавление · RNNoise</string>
+    <string name="ui_contacts_tools">Импорт и экспорт</string>
+    <string name="ui_sim">Вызовы SIM</string>
+    <string name="ui_phonebook">Тел. книга</string>
+    <string name="ui_all">Все</string>
+</resources>

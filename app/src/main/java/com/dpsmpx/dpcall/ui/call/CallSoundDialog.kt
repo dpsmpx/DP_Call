@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.call
 
+import androidx.compose.ui.platform.LocalDensity
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -108,7 +110,8 @@ internal fun CallSoundEditor(
             RnnoisePreview.supported && runCatching { RnnoiseWeights(context.noBackupFilesDir).present() }.getOrDefault(false)
         }
     }
-    AlertDialog(
+    DpDialog(
+        bodyScrolls = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (review) R.string.sound_review else R.string.sound_title)) },
         text = {
@@ -132,10 +135,18 @@ internal fun CallSoundEditor(
                     Text(stringResource(R.string.sound_next), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(stringResource(R.string.sound_active, soundName(draft)))
-                Column(Modifier.selectableGroup()) {
-                    for (preset in listOf(CallSound.ORIGINAL, CallSound.LIGHT, CallSound.STRONG,
-                        CallSound.AUTOMATIC, CallSound.BALANCED, CallSound.MAXIMUM)) {
-                        SoundOption(soundName(preset), draft == preset, preset.automatic || !preset.neural || installed) { code = preset.code }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val columns = if (maxWidth >= 320.dp * LocalDensity.current.fontScale) 2 else 1
+                    val presets = listOf(CallSound.ORIGINAL, CallSound.LIGHT, CallSound.STRONG,
+                        CallSound.AUTOMATIC, CallSound.BALANCED, CallSound.MAXIMUM)
+                    Column(Modifier.selectableGroup()) {
+                        for (row in presets.chunked(columns)) Row {
+                            for (preset in row) Box(Modifier.weight(1f)) {
+                                SoundOption(soundName(preset), draft == preset, preset.automatic || !preset.neural || installed) {
+                                    code = preset.code
+                                }
+                            }
+                        }
                     }
                 }
                 Text(stringResource(when {

@@ -1,6 +1,6 @@
 # История M8–M16
 
-[К оглавлению: SIM_TELEPHONY.md](SIM_TELEPHONY.md)
+[К оглавлению](SIM_TELEPHONY.md) · [Подключение роли](PRIMARY_DIALER.md) · [Звук SIM](SIM_AUDIO.md)
 
 ## M8 — live Telecom presentation and lifecycle hardening
 M7 PR #12 CI 48837701117 SUCCESS: ordinary tests/lint/APKs, experimental dialer validation, no publication. M8 binds notification-origin screen to matching live service/call and closes stale screens instead of following unrelated calls; only the current ringing target may wake the display. Keyguard-aware screen updates, hidden caller/account labels and no role/settings, keypad or conference confirmation on locked screen. Cancel obsolete notification when permission unavailable; release empty owner on adapter destroy/registration failure, distinguish actual bindings from temporarily unreadable snapshots, reduce conference snapshot mapping overhead. Three added core tests. Existing PR continued to avoid extra main release CI. No production role, new permissions or SIM PCM claim. CI pending.

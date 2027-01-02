@@ -1,5 +1,11 @@
 # Первый локальный ASR backend
 
+## Состояние в 2.1
+
+В M170 откройте «Настройки → Локальные модели → Речь и голос». Речевой ZIP скачивается с Hugging Face, дополнительная модель говорящих — с Alpha Cephei. Продолжение загрузки доступно при наличии частичных данных. Проверка, импорт ZIP, удаление и кэш доступны в «Импорт и управление». [Разрешённые источники](../app/src/main/java/com/dpsmpx/dpcall/archive/platform/ModelDownload.kt) определены в приложении.
+
+В RC5 и RC6 доступны раздельные настройки обработки плеера и распознавания, повторная обработка реплики до двух минут, сравнение версий, временные метки слов и сплошной текст. Результат с метками зависит от модели и исходной записи. [Руководство](USER_GUIDE_CALLS.md#как-прочитать-расшифровку) · [Состояние и проверки](STATUS.md).
+
 - Vosk Android 0.3.75: https://central.sonatype.com/artifact/com.alphacephei/vosk-android/0.3.75 (Apache-2.0, transitive JNA 5.18.1). Source https://github.com/alphacep/vosk-api . JNA offers Apache-2.0/LGPL-2.1 licensing. Full transitive native notice/ABI/16 KiB alignment audit is still a release gate; APK size and real-device performance not measured.
 - Alpha Cephei small Russian model vosk-model-small-ru-0.22, Apache-2.0, listed at https://alphacephei.com/vosk/models . Official archive URL https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip . The exact ZIP selected for MVP is the published mirror https://huggingface.co/localstack/vosk-models/blob/134b459/vosk-model-small-ru-0.22.zip (upstream model license from author; mirror repository's generic label is not a new model license). Pinned Git LFS pointer https://huggingface.co/localstack/vosk-models/raw/134b459/vosk-model-small-ru-0.22.zip supplies SHA256 961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4 and 46236750 bytes. Official ZIP was not independently downloaded/rehashed in this session. No model weight redistributed in repo or APK. Browser download and SAF import are explicit. Unsupported files fail size/hash check.
 - Model extraction: freshly verified ZIP, private scratch tree, exact root and required Vosk layout, traversal/duplicate/size/entry checks, reserve, cleanup; no untrusted model archive is passed to native runtime before hash validation.

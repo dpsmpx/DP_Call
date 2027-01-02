@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
@@ -17,16 +19,21 @@ import com.dpsmpx.dpcall.R
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeTopBar(onArchive: () -> Unit, onInvite: () -> Unit, onSettings: () -> Unit) {
+    val compact = LocalConfiguration.current.screenWidthDp < 380 * LocalDensity.current.fontScale
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.GraphicEq, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
+                if (!compact) {
+                    Icon(Icons.Default.GraphicEq, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text("DP Call", fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         },
         actions = {
-            FilledTonalButton(onClick = onArchive, contentPadding = PaddingValues(horizontal = 12.dp)) {
+            if (compact) FilledTonalIconButton(onClick = onArchive) {
+                Icon(Icons.AutoMirrored.Filled.LibraryBooks, stringResource(R.string.archive_open))
+            } else FilledTonalButton(onClick = onArchive, contentPadding = PaddingValues(horizontal = 12.dp)) {
                 Icon(Icons.AutoMirrored.Filled.LibraryBooks, stringResource(R.string.archive_open), Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.phone_archive))

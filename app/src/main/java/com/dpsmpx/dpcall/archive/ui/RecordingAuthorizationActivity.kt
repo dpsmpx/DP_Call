@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.dpsmpx.dpcall.ui.components.ActionFlow
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -162,11 +165,12 @@ class RecordingAuthorizationActivity:ComponentActivity(){
     @Composable private fun Content(){
         var password by remember{mutableStateOf("")}
         Scaffold{padding->
-            Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)){
                 Text(stringResource(R.string.recording_local_auth),style=MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.recording_auth_notice))
+                Text(stringResource(R.string.recording_auth_notice), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.recording_duration_limit))
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                ActionFlow {
                     for(choice in RecordingLimits.choices)FilterChip(selected=minutes==choice,enabled=!busy&&!awaiting,
                         onClick={minutes=choice;settings.recordingMinutes=choice},label={Text(stringResource(R.string.archive_minutes,choice))})
                 }

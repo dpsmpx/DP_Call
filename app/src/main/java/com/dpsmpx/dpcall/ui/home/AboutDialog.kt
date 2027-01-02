@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -44,7 +45,8 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
             add(Notice(R.string.about_historical,"about/historical-MIT.txt"))
         }
     }
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.about_title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(R.string.about_title))},
         text={LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
             item{
                 Text("DP Call",style=MaterialTheme.typography.headlineSmall)
@@ -95,7 +97,8 @@ private const val MAX_NOTICE_CHARS=16*1024*1024
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(notice.title))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(notice.title))},
         text={
             if(failed)Text(stringResource(R.string.about_notice_failed))
             else if(lines==null)LinearProgressIndicator(Modifier.fillMaxWidth())

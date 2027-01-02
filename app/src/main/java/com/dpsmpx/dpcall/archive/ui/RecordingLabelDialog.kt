@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +21,8 @@ import com.dpsmpx.dpcall.archive.*
     var deleting by remember(record.id,value?.revision){mutableStateOf(false)}
     val tags=tagText.lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toList()
     val valid=RecordingLabels.validDraft(title,tags)
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_recording_labels))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.home_recording_labels))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(record.displayName,style=MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.home_recording_labels_hint),style=MaterialTheme.typography.bodySmall)
@@ -59,7 +61,7 @@ import com.dpsmpx.dpcall.archive.*
         }},confirmButton={TextButton(enabled=loaded&&!busy&&valid,onClick={onSave(value,RecordingLabelDraft(title,tags))}){
             Text(stringResource(R.string.phone_contacts_save))
         }},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(R.string.close))}})
-    if(deleting&&value!=null&&!busy)AlertDialog(onDismissRequest={deleting=false},
+    if(deleting&&value!=null&&!busy)DpDialog(onDismissRequest={deleting=false},
         text={Text(stringResource(R.string.home_recording_labels_delete))},
         confirmButton={TextButton(onClick={deleting=false;onSave(value,null)}){
             Text(stringResource(R.string.home_saved_templates_delete))

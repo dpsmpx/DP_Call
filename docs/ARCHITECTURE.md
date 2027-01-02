@@ -2,7 +2,19 @@
 
 ## Overview
 
-Pure P2P voice calls over WebRTC. No servers of our own. Identity is a secp256k1 key pair; the
+The Android app combines internet calls, an Android Telecom dialer, a protected recording archive and optional local inference. It ships as one product APK. See [current scope](STATUS.md) and [repository layout](STRUCTURE.md).
+
+## Product boundaries
+
+- Internet calls use WebRTC. The normal route carries invitations over relays and negotiates a direct or TURN media path. Optional [room transport](ROOM_CALLS.md) has its own lifecycle. Tor covers relay signaling and update checks. SIM traffic remains under Android and the carrier.
+- [Telephony](PRIMARY_DIALER.md) consumes Telecom callbacks and checks role, foreground state and current call identity before acting. A phone number and a DP Call code are distinct identifiers. An explicit link can associate them and offer a choice of route.
+- [Archive](USER_GUIDE_ARCHIVE.md) authorization gates recording data, transcripts, search and tasks. Android storage and audio adapters live in the app. JVM domain rules live in `archive-core`. Consent, recording, import, transcription and export are separate actions.
+- Local Vosk, RNNoise and Qwen weights are obtained explicitly. The [downloader](../app/src/main/java/com/dpsmpx/dpcall/archive/platform/ModelDownload.kt) checks source and file integrity. Conversation content stays on the device during inference. Large-model capability is checked independently of installation.
+- [Compose](design/DESIGN.md) uses shared controls, accessible wrapping and bounded dialog bodies. Search, playback and editor state belong to the authorized archive session. Optional waveform rendering follows foreground visibility.
+
+## Internet call identity
+
+DP Call does not operate a signaling backend. Identity uses a secp256k1 key pair. The
 shareable code is the public key (Crockford Base32). SDP Offer/Answer (DPCALL1 format) travel
 end-to-end encrypted through public Nostr relays (see ADR-002); manual exchange through any
 messenger remains as a fallback.
@@ -54,7 +66,7 @@ it has already seen (call ids persisted in settings) and shows a missed call.
 
 ## Reachability, updates, backup
 
-- The home screen banner is green only when a call will actually get through: relays
+- The home screen banner indicates local readiness based on available checks: relays
   connected, a path for audio exists, notifications allowed, background listening on,
   battery optimization lifted, and on known vendor skins (Xiaomi, Huawei, Honor, OPPO,
   vivo, Samsung, Meizu, ASUS — `Vendor`) the user has confirmed the autostart setup.
@@ -131,9 +143,11 @@ Crashes are written to a local file; the user can share a report manually (`Diag
 
 ## Localization
 
-All UI text lives in `res/values/strings.xml` (English, default) and `res/values-ru/`.
+User-facing strings are grouped in `res/values/strings*.xml` (English default) and `res/values-ru/`. Check parity using `scripts/verify-string-resources.py`.
 
 ## Audio quality
+
+[Internet calls](USER_GUIDE_CALLS.md#звук-интернет-звонков) start in the light profile. Live processing can use optional RNNoise weights and separate choices for local and incoming audio. The live waveform consumes samples only while enabled and visible. [SIM audio](SIM_AUDIO.md) depends on firmware. [Archive listening and recognition](ASR_VOSK.md) have independent filter settings. The details below describe the WebRTC path.
 
 - Capture: WebRTC Audio Processing — echo cancellation (hardware when available), noise
   suppression, automatic gain control, high-pass filter.
@@ -173,6 +187,6 @@ before `TorService` starts. Built-in bridges come from Tor Browser's `pt_config.
 ## Constraints
 
 - Android only
-- Voice only
-- Open source (MIT)
-- Distribution: GitHub Releases (`DP_Call.apk`); the app announces new versions itself
+- Voice calls, local recordings and text workflows
+- Current project license [GPL-3.0-only](LICENSE_TRANSITION.md)
+- Distribution: GitHub Releases (`DP_Call.apk`); the app checks the stable channel

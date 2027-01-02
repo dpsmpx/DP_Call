@@ -1,6 +1,6 @@
 # Политика конфиденциальности DP Call / Privacy Policy
 
-*Действует с версии 1.2.0. / Effective from version 1.2.0.*
+*Описание обработки данных для линии 2.1 / Data handling in the 2.1 series.*
 
 ## Русский
 
@@ -14,12 +14,11 @@ DP Call не имеет собственных серверов, учётных 
 - журнал звонков (последние 100 записей);
 - настройки и, если приложение аварийно завершалось, журнал ошибок.
 
-Эти данные не покидают устройство и не попадают в системные резервные копии. Удаление
-приложения удаляет их полностью.
+Данные приложения исключены из системного резервного копирования. Удаление приложения очищает его внутренние файлы. Экспортированные копии, файлы в выбранной папке и данные, переданные в системные контакты, остаются в соответствующих хранилищах. Android может синхронизировать их согласно настройкам выбранного аккаунта.
 
-Исключение — резервная копия, которую вы создаёте сами: файл с вашим ключом и контактами,
-зашифрованный вашим паролем. Он сохраняется туда, куда вы укажете; приложение никуда его
-не отправляет.
+**Архив и записи.** Запрос и согласие на запись интернет-звонка передаются собеседнику. Записи, расшифровки, их версии, названия, заметки, закладки, цитаты и задачи могут храниться в защищённом архиве на устройстве. Пользователь сам выбирает файлы для импорта и место экспорта. Копия ключа и контактов с паролем создаётся отдельно от копии архива. Экспортированные аудио и текст могут оказаться открытыми для других приложений.
+
+**Модели и звук.** По запросу приложение скачивает публичные веса Vosk, RNNoise и Qwen3 с серверов проекта модели или сети доставки файлов. Источники, включая Alpha Cephei, Xiph и Hugging Face, видят сетевой адрес и запрос файла. Загрузка может оставить частичный файл для продолжения. Можно импортировать подходящий файл вручную. Сигналинг через Tor не распространяется на этот трафик. При локальной обработке аудио и тексты не передаются поставщику модели. График голоса строится по потоку без сохранения файла волны. Отдельные возможности SIM с root требуют явного выбора и разрешения на устройстве.
 
 **Поиск в архиве разговоров.** Приложение сохраняет текст запроса и выбранные фильтры только по команде «Сохранить текущий запрос». Зашифрованный список входит в создаваемую вами резервную копию архива. Удаление запроса не изменяет ранее созданные копии. Результаты поиска и позиция в списке остаются в памяти сеанса. Для поиска и сохранения запросов приложение не обращается к сети.
 
@@ -93,11 +92,11 @@ The developer does not receive or store any user data.
 - call history (the last 100 entries);
 - settings and, if the app has crashed, an error log.
 
-This data never leaves the device and is excluded from system backups. Uninstalling the
-app removes it completely.
+App data is excluded from Android system backups. Uninstalling removes app-private files. Exports, files in selected folders and data sent to Android Contacts remain in their respective stores. Android may sync them according to the selected account settings.
 
-The exception is a backup you create yourself: a file with your key and contacts,
-encrypted with your password. It is saved where you choose; the app never sends it anywhere.
+**Archive and recordings.** Recording requests and consent are exchanged with the other party. Audio, transcripts and their versions, labels, notes, bookmarks, quotations and tasks can be stored in a protected local archive. You choose the import and export locations. Password-protected identity and contact backups are separate from archive backups. Exported audio and text may be readable by other apps.
+
+**Models and audio.** Optional downloads fetch public Vosk, RNNoise and Qwen3 weights. Providers including Alpha Cephei, Xiph, Hugging Face and their delivery networks see your network address and file request. Partial downloads may be kept for resuming. You can import the expected files manually. The Tor signaling setting does not cover downloads. On-device inference does not send audio or text to model providers. Live waveform display does not create waveform files. Optional root features for SIM calls require explicit selection and device authorization.
 
 **Call archive searches.** The app stores query text and filters only when you choose “Save current search”. The encrypted list is included in archive backups you create. Deleting a search leaves previous backups unchanged. Search results and scroll position stay in session memory. Searching and saving searches require no network requests.
 

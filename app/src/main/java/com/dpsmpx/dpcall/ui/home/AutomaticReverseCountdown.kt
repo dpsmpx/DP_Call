@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.os.SystemClock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,7 +64,7 @@ internal fun AutomaticReverseCountdown(offer:SimFallbackTracker.Offer?,allow:Boo
         finally{remaining=null}
     }
     remaining?.let{seconds->
-        AlertDialog(onDismissRequest={SimFallbackBridge.take(current);remaining=null},
+        DpDialog(onDismissRequest={SimFallbackBridge.take(current);remaining=null},
             title={Text(stringResource(R.string.auto_reverse_title))},
             text={Text(stringResource(R.string.auto_reverse_countdown,seconds))},
             confirmButton={TextButton(onClick={SimFallbackBridge.take(current);remaining=null}){

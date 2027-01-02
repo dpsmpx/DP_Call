@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.home
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,7 +33,8 @@ internal fun ContactDetailsDialog(card:ContactCardSnapshot,current:Boolean,callF
     onPeerCall:()->Unit,onDial:(PhoneContactCandidate)->Unit,onHistory:()->Unit,
     onNumberHistory:(PhoneContactCandidate)->Unit,onLink:(PhoneContactCandidate)->Unit,
     onPeerFavorite:()->Unit,onFavorite:(PhoneContactCandidate)->Unit,onDismiss:()->Unit){
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_contact_details))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest=onDismiss,title={Text(stringResource(R.string.home_contact_details))},
         text={
             if(!current){
                 Text(stringResource(R.string.home_contact_details_unavailable),color=MaterialTheme.colorScheme.error)

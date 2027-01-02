@@ -1,6 +1,6 @@
 # Телефония, контакты и журнал
 
-[К оглавлению: EXPERIMENTAL_DIALER_QA.md](EXPERIMENTAL_DIALER_QA.md)
+[К оглавлению](EXPERIMENTAL_DIALER_QA.md) · [Основная звонилка в 2.1](PRIMARY_DIALER.md) · [Отчёт на устройстве](DEVICE_ACCEPTANCE_RECORD.md)
 
 ## M45 — dial entry and consent lifecycle
 M44 CI [48951691487](https://github.com/dpsmpx/DP_Call/actions/runs/48951691487) SUCCESS. Check a replacement ACTION_DIAL (including identical number, empty, malformed and hierarchical tel URI), background/screen lock and unlock, permission grant/denial after service confirmation, rapid taps and P2P busy transition before handoff. No number should dispatch from an incoming intent or permission result. Service-code confirmation must be renewed after background/permission request; do not execute billable or emergency codes as tests. Verify new intent does not retain previous confirmation. All device cases remain NOT_TESTED.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -84,7 +85,8 @@ internal fun TranscriptCorrectionDialog(
         job = pending
         pending.start()
     }
-    AlertDialog(onDismissRequest = ::close, title = { Text(stringResource(R.string.archive_text_edit)) },
+    DpDialog(
+        bodyScrolls = true, onDismissRequest = ::close, title = { Text(stringResource(R.string.archive_text_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.archive_text_edit_notice), style = MaterialTheme.typography.bodySmall)

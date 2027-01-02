@@ -1,5 +1,7 @@
 package com.dpsmpx.dpcall.ui.home
 
+import androidx.compose.foundation.layout.imePadding
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.ui.res.stringResource
 import com.dpsmpx.dpcall.R
 import com.dpsmpx.dpcall.call.CallManager
@@ -52,14 +54,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,7 +67,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -310,9 +309,15 @@ fun HomeScreen(
     val openDial:()->Unit={
         context.startActivity(Intent(Intent.ACTION_DIAL).setClass(context,com.dpsmpx.dpcall.telephony.DialEntryActivity::class.java))
     }
+    val opensPhoneBook = tab == HomeTab.CONTACTS.id && directoryFilter == ContactDirectorySearch.Filter.PHONE
+    val addContact: (() -> Unit)? = if (state.isLoading || state.error != null) null else ({
+        if (opensPhoneBook) {
+            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
+        } else viewModel.openAddDialog()
+    })
     val navigation: @Composable ()->Unit = {
         HomeNavigation(layout=layout,tab=tab,contactCount=contactCount,unseenMissed=unseenMissed,
-            onSelect=viewModel::selectTab,onDial=openDial)
+            onSelect=viewModel::selectTab,onDial=openDial,onAdd=addContact,phoneDirectory=opensPhoneBook)
     }
     Scaffold(
         topBar = {
@@ -324,19 +329,6 @@ fun HomeScreen(
         },
         bottomBar = {
             if(layout.bottomNavigation)navigation()
-        },
-        floatingActionButton = {
-            if (layout.showAddContact && !state.isLoading && state.error == null) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        if(tab==0 && directoryFilter==ContactDirectorySearch.Filter.PHONE)
-                            context.startActivity(Intent(context, com.dpsmpx.dpcall.telephony.PhoneContactsActivity::class.java))
-                        else viewModel.openAddDialog()
-                    },
-                    icon = { Icon(Icons.Default.PersonAdd, null) },
-                    text = { Text(stringResource(R.string.contact)) }
-                )
-            }
         }
     ) { padding ->
         when {
@@ -352,17 +344,18 @@ fun HomeScreen(
             }
             else -> {
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(padding),
+                    Modifier.fillMaxSize().padding(padding).imePadding(),
                     state = if(tab==HomeTab.RECENT.id)recentScroll else contactsScroll,
                     contentPadding = PaddingValues(start = if(layout.compact) 8.dp else 16.dp,
-                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = if(layout.showAddContact)96.dp else 16.dp),
+                        end = if(layout.compact) 8.dp else 16.dp, top = 8.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(if(layout.compact) 4.dp else 8.dp)
                 ) {
                     item(key="reverse-fallback") { ReverseFallbackOffer { routeContact=it } }
                     item(key = "status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!roomActive) {
-                            ReadinessBanner(readiness, pathCheck, relayStatus.tor, restriction) {
+                            ReadinessBanner(readiness, pathCheck, relayStatus.tor, restriction, showCarrier,
+                                toggleRooms = { showCarrier = !showCarrier }) {
                                 when (readiness) {
                                     Readiness.NO_NOTIFICATIONS -> openNotificationSettings(context)
                                     Readiness.BATTERY_RESTRICTED -> requestBatteryExemption(context)
@@ -379,9 +372,6 @@ fun HomeScreen(
                                 else onCall(Contact(name = code.take(5),code = code))
                             }
                         }
-                        if (!roomActive) TextButton(onClick = { showCarrier = !showCarrier }) {
-                            Text(stringResource(if (showCarrier) R.string.close else R.string.carrier_title))
-                        }
                         }
                     }
                     update?.let { available ->
@@ -395,10 +385,9 @@ fun HomeScreen(
                     }
                     for(block in layout.visibleBlocks())when(block){
                         HomeBlock.PHONE_TOOLS->homePhoneActions(context)
-                        HomeBlock.OWN_CODE->
-item(key = "own-code") {
+                        HomeBlock.OWN_CODE -> item(key = "own-code") {
                                 OwnCodeCard(
-                                                                copied = state.copied,
+                                    copied = state.copied,
                                     onQr = { showQr = true },
                                     onCopy = { viewModel.copyCodeToClipboard() },
                                     onShare = {
@@ -484,7 +473,7 @@ item(key = "own-code") {
             onP2p = onRoutedCall, onDismiss = { routeContact = null },canStartPeer=canStartPeer)
     }
     clearLogSnapshot?.let{expected->
-        AlertDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.home_history_remove_title))},
+        DpDialog(onDismissRequest={clearLogSnapshot=null},title={Text(stringResource(R.string.home_history_remove_title))},
             text={Text(stringResource(R.string.home_history_remove_confirm,expected.indices.size,expected.expected.size))},
             confirmButton={TextButton(onClick={
                 clearLogSnapshot=null
@@ -619,7 +608,7 @@ item(key = "own-code") {
     }
 
     contactToDelete?.let { contact ->
-        AlertDialog(
+        DpDialog(
             onDismissRequest = { contactToDelete = null },
             title = { Text(stringResource(R.string.delete_contact_title)) },
             text = { Text(stringResource(R.string.delete_contact_text, contact.name)) },
@@ -635,7 +624,7 @@ item(key = "own-code") {
 
     contactToRename?.let { contact ->
         var name by remember(contact.code) { mutableStateOf(contact.name) }
-        AlertDialog(
+        DpDialog(
             onDismissRequest = { contactToRename = null },
             title = { Text(stringResource(R.string.rename)) },
             text = {

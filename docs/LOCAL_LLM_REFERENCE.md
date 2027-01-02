@@ -1,4 +1,8 @@
-# M65 — local LLM reference (experimental, NOT RUN with weights)
+# Local language model reference
+
+The 2.1 product supports optional Qwen3 0.6B inference on ARM64 Android 11+. Use [model installation](USER_GUIDE_ARCHIVE.md#какую-модель-выбрать) and [device acceptance](LLM_DEVICE_ACCEPTANCE.md). The host reference and dedicated QA builds remain separate test environments. Installation, loading, citation quality and device performance require separate evidence.
+
+## M65 reference baseline before weight tests
 
 Reuse the real CPU generation loop and protocol from DP Knowledge System commit 0b036d33a9eb5ca35b066db38c4af071760eb51a, Apache-2.0 adapter, upstream llama.cpp MIT, pinned revision d3146f2b56c2db4711ac8391871c9e529d1946d7. DPKS previously compiled its Android ARM64 adapter (run 47577780123); DP Call's host port is new and has not been compiled or run with weights. No native binary or weight is included in the APK. No cloud API or automatic download.
 

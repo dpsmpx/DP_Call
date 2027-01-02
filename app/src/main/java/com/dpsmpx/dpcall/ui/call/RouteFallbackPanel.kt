@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,7 +68,7 @@ internal fun RouteFallbackPanel(state: CallUiState) {
         }
     }
     if (open && options.isNotEmpty()) {
-        AlertDialog(onDismissRequest = { if (!busy) open = false },
+        DpDialog(onDismissRequest = { if (!busy) open = false },
             title = { Text(stringResource(R.string.route_fallback_offer)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

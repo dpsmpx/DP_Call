@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.ui.call
 
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.net.Uri
 import android.text.format.Formatter
 import com.dpsmpx.dpcall.archive.ModelTransport
@@ -140,7 +141,7 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
                     Text(stringResource(R.string.archive_model_discard_partial))
                 }
             }
-            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (pending > 0) R.string.archive_model_resume else R.string.rn_download))
             }
             TextButton(onClick = {
@@ -148,7 +149,7 @@ internal fun RnnoiseControls(store: RnnoiseWeights, idle: Boolean, generation: I
             }) { Text(stringResource(R.string.rn_import)) }
         }
     }
-    if (confirm) AlertDialog(
+    if (confirm) DpDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.rn_title)) },
         text = { Text(stringResource(R.string.rn_consent)) },

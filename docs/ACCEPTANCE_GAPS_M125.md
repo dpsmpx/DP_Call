@@ -1,5 +1,7 @@
 # DP Call — first full release: acceptance gaps (M125)
 
+Historical assessment of M125. Use [current status](STATUS.md), [device evidence](DEVICE_ACCEPTANCE_RECORD.md) and [open work](../TODO.md) for the 2.1 release decision.
+
 Baseline: working M123 5c6ed68, full CI 49567395170 SUCCESS; M124 4d84e75, CI 49574887339 running at M125 branch creation. Requirements: CALL_ARCHIVE_TZ_INTELLIGENCE.md and TODO.md. This is a targeted gap review, not a declaration of full implementation or device acceptance.
 
 | Requirement | Evidence / state | Remaining acceptance |

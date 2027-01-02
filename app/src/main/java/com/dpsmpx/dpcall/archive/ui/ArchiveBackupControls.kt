@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +30,7 @@ internal data class BackupSelection(val uri:Uri,val action:BackupAction)
 ){
     val selection=backupSelection
     if(selection==null&&!backupRunning){
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        ActionFlow {
             TextButton(enabled=!busy&&!awaitingCredential&&!recoveryAwaiting&&!recoveryPermitPending&&!passwordMode,onClick={onChoose(BackupAction.EXPORT)}){
                 Text(stringResource(R.string.archive_backup_export))
             }
@@ -60,7 +62,8 @@ internal data class BackupSelection(val uri:Uri,val action:BackupAction)
                 BackupAction.VERIFY->R.string.archive_backup_verify
                 BackupAction.RESTORE->R.string.archive_backup_restore
             }
-            AlertDialog(onDismissRequest={onClearSelection()},
+            DpDialog(
+                bodyScrolls = true, onDismissRequest={onClearSelection()},
                 title={Text(stringResource(actionLabel))},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     Text(stringResource(if(exporting)R.string.archive_backup_notice else if(restoring)R.string.archive_backup_restore_notice else R.string.archive_backup_verify_notice))
@@ -101,7 +104,7 @@ internal data class BackupSelection(val uri:Uri,val action:BackupAction)
         TextButton(onClick={onCancelOperation()}){Text(stringResource(R.string.archive_cancel))}
     }
     backupReport?.let{report->
-        AlertDialog(onDismissRequest={onClearReport()},
+        DpDialog(onDismissRequest={onClearReport()},
             title={Text(stringResource(R.string.archive_backup_verified))},
             text={Column{
                 Text(stringResource(R.string.archive_backup_report,report.files,report.ciphertextBytes/(1024.0*1024.0)))

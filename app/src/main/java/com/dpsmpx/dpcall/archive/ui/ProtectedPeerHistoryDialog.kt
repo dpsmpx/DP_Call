@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,7 +26,8 @@ internal fun ProtectedPeerHistoryDialog(protectedRows:List<PeerHistoryEntry>,rec
     var confirmDelete by remember(recentMode,rows){mutableStateOf(false)}
     var confirmAuto by remember{mutableStateOf(false)}
     var ageMenu by remember{mutableStateOf(false)}
-    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.peer_history_manage))},
+    DpDialog(
+        bodyScrolls = true, onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(R.string.peer_history_manage))},
         text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 FilterChip(selected=!recentMode,enabled=!busy,onClick={recentMode=false},label={Text(stringResource(R.string.peer_history_protected_tab))})
@@ -49,7 +52,7 @@ internal fun ProtectedPeerHistoryDialog(protectedRows:List<PeerHistoryEntry>,rec
                     }
                 }
             }
-            Row{
+            ActionFlow {
                 TextButton(enabled=!busy&&rows.isNotEmpty(),onClick={selected=rows.indices.toSet()}){
                     Text(stringResource(R.string.peer_history_select_all))
                 }
@@ -78,12 +81,12 @@ internal fun ProtectedPeerHistoryDialog(protectedRows:List<PeerHistoryEntry>,rec
         dismissButton={TextButton(enabled=!busy&&selected.isNotEmpty(),onClick={confirmDelete=true}){
             Text(stringResource(R.string.peer_history_remove_selected))
         }})
-    if(confirmAuto)AlertDialog(onDismissRequest={confirmAuto=false},title={Text(stringResource(R.string.peer_history_auto_archive))},
+    if(confirmAuto)DpDialog(onDismissRequest={confirmAuto=false},title={Text(stringResource(R.string.peer_history_auto_archive))},
         text={Text(stringResource(R.string.peer_history_auto_consent))},
         confirmButton={TextButton(enabled=!busy,onClick={confirmAuto=false;onAutoArchive(true)}){
             Text(stringResource(R.string.peer_history_enable))
         }},dismissButton={TextButton(onClick={confirmAuto=false}){Text(stringResource(R.string.archive_cancel))}})
-    if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},title={Text(stringResource(R.string.peer_history_remove_selected))},
+    if(confirmDelete)DpDialog(onDismissRequest={confirmDelete=false},title={Text(stringResource(R.string.peer_history_remove_selected))},
         text={Text(stringResource(if(recentMode)R.string.peer_history_recent_remove_confirm else R.string.peer_history_remove_confirm,selected.size))},
         confirmButton={TextButton(enabled=!busy&&selected.isNotEmpty(),onClick={
             confirmDelete=false;if(recentMode)onRemoveRecent(rows,selected)else onRemove(rows,selected)

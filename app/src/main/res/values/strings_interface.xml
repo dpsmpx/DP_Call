@@ -1,0 +1,31 @@
+<resources>
+    <string name="ui_expanded">Expanded</string>
+    <string name="ui_collapsed">Collapsed</string>
+    <string name="ui_back">Back</string>
+    <string name="ui_notifications">Background and notifications</string>
+    <string name="ui_network">Network and backup</string>
+    <string name="ui_routing">Calls and blocking</string>
+    <string name="ui_layout">Home screen</string>
+    <string name="ui_about">About and updates</string>
+    <string name="ui_models">Local models</string>
+    <string name="ui_speech">Speech and voice</string>
+    <string name="ui_summary">Summaries and analysis</string>
+    <string name="ui_filters">Filters</string>
+    <string name="ui_actions">More actions</string>
+    <string name="ui_my_code">My code</string>
+    <string name="ui_protected">Protected history and SIM</string>
+    <string name="ui_recovery">Backup and recovery</string>
+    <string name="ui_playback">Sound, bookmarks and export</string>
+    <string name="ui_recognition">Speech recognition</string>
+    <string name="ui_search">Search</string>
+    <string name="ui_rewind">−15 s</string>
+    <string name="ui_forward">+15 s</string>
+    <string name="ui_management">Import and management</string>
+    <string name="ui_russian">Russian speech · Vosk</string>
+    <string name="ui_speakers">Speaker labels · Vosk</string>
+    <string name="ui_denoise">Noise suppression · RNNoise</string>
+    <string name="ui_contacts_tools">Import and export</string>
+    <string name="ui_sim">SIM calls</string>
+    <string name="ui_phonebook">Phone book</string>
+    <string name="ui_all">All</string>
+</resources>

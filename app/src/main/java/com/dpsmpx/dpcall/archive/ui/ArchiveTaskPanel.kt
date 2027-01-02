@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dpcall.archive.ui
 
+import com.dpsmpx.dpcall.ui.components.ActionFlow
+import com.dpsmpx.dpcall.ui.components.DpDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ScrollState
@@ -55,7 +57,7 @@ internal fun ArchiveTaskPanel(
     var includeDone by viewport.includeDone
     var kind by viewport.kind
     var taskSort by viewport.sort
-    if(confirmReminders) AlertDialog(onDismissRequest={onConfirmReminders(false)},
+    if(confirmReminders) DpDialog(onDismissRequest={onConfirmReminders(false)},
         title={Text(stringResource(R.string.archive_reminder_enable))},text={Text(stringResource(R.string.archive_reminder_consent))},
         confirmButton={TextButton(onClick={onConfirmReminders(false);onToggleReminders(true)}){Text(stringResource(R.string.archive_task_save))}},
         dismissButton={TextButton(onClick={onConfirmReminders(false)}){Text(stringResource(R.string.close))}})
@@ -91,7 +93,7 @@ internal fun ArchiveTaskPanel(
                     taskLedger.plannedReminder(row,java.time.ZoneId.systemDefault(),java.time.Instant.now())?.let {
                         Text(stringResource(R.string.archive_task_planned,java.text.DateFormat.getDateTimeInstance().format(Date(it.at.toEpochMilli()))),style=MaterialTheme.typography.bodySmall)
                     }
-                    Row {
+                    ActionFlow {
                         TextButton(enabled=!busy,onClick={
                             onToggleDone(row.task.id,row.task.done)
                         }) {
@@ -123,7 +125,8 @@ internal fun ArchiveTaskPanel(
         }
     }
     evidenceReview?.let{review->
-        AlertDialog(onDismissRequest={onCloseReview()},title={Text(stringResource(R.string.archive_evidence_check))},
+        DpDialog(
+            bodyScrolls = true, onDismissRequest={onCloseReview()},title={Text(stringResource(R.string.archive_evidence_check))},
             text={Column(Modifier.verticalScroll(rememberScrollState())){
                 Text(stringResource(when(review.status){
                     TaskEvidenceStatus.CURRENT->R.string.archive_evidence_current
@@ -137,7 +140,7 @@ internal fun ArchiveTaskPanel(
             }},confirmButton={TextButton(onClick={onCloseReview()}){Text(stringResource(R.string.close))}})
     }
     removeTaskId?.let { id ->
-        AlertDialog(onDismissRequest={onRemoveTarget(null)},
+        DpDialog(onDismissRequest={onRemoveTarget(null)},
             title={Text(stringResource(R.string.archive_task_remove))},
             text={Text(stringResource(R.string.archive_task_remove_confirm))},
             confirmButton={TextButton(onClick={onRemoveTarget(null);onRemove(id)}) {Text(stringResource(R.string.archive_task_remove))}},

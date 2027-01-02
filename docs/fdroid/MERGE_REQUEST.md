@@ -1,5 +1,7 @@
 # Текст заявки (merge request) в fdroiddata
 
+Архив заявки для 1.1.1. [Публикация в F-Droid отменена](../FDROID.md). Для актуального выпуска используйте [GitHub Releases](../RELEASING.md).
+
 Заголовок заявки:
 
 ```
